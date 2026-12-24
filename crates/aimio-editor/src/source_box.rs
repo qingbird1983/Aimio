@@ -1,4 +1,4 @@
-//! 编辑页公式/图表源码框文本输入与删除的纯计算：仅 MathBlock 与 Mermaid 代码块保留源码框；
+//! 编辑页源码框文本输入与删除的纯计算（公式/Mermaid/HTML/frontmatter/Raw/Definition 等源块）；
 //! 更新经 `RichEditor::edit_source_block` 事务（App 负责执行）。
 
 use aimio_markdown::document::{BlockId, BlockKind, PlacePath, RichEditor};
@@ -26,9 +26,10 @@ pub fn source_context(editor: &RichEditor) -> Option<SourceContext> {
     let text = match &block.kind {
         BlockKind::MathBlock { tex } => tex.clone(),
         BlockKind::CodeBlock { lang } if is_mermaid(lang.as_deref()) => block.text.text.clone(),
-        BlockKind::Frontmatter { raw } | BlockKind::HtmlBlock { raw } | BlockKind::Raw { raw } => {
-            raw.clone()
-        }
+        BlockKind::Frontmatter { raw }
+        | BlockKind::HtmlBlock { raw }
+        | BlockKind::Raw { raw }
+        | BlockKind::Definition { raw } => raw.clone(),
         _ => return None,
     };
     let len = text.len();

@@ -94,14 +94,14 @@ fn convert_and_insert_availability_follow_model_rules() {
     ));
     assert!(!can_insert_block(&doc, &DocSelection::caret(code_start)));
 
-    // 列表内叶：不允许插入块。
+    // 列表内叶：Phase-20 M2 起允许容器内局部插入。
     let list_item = doc
         .editable_leaves()
         .into_iter()
         .find(|(start, _)| start.block == doc.blocks[2].id)
         .map(|(start, _)| start)
         .expect("list leaf");
-    assert!(!can_insert_block(&doc, &DocSelection::caret(list_item)));
+    assert!(can_insert_block(&doc, &DocSelection::caret(list_item)));
 
     // 空文档：只允许插入。
     let empty = import("").unwrap();

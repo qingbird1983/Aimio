@@ -120,8 +120,9 @@ pub(super) fn layout_math_source(
     card_h + preview_h
 }
 
-/// 编辑显示态块分派（`editing=true`）：仅公式与 Mermaid 保留「源码 + 渲染同显」；
-/// 其余块族（含图片/HTML/frontmatter/普通代码卡）返回 `None`，统一走阅读态唯一排版路径。
+/// 编辑显示态块分派（`editing=true`）：公式与 Mermaid 保留「源码 + 渲染同显」，
+/// `Definition`（Phase-20 M2）按原文位置显示可编辑源码框；其余块族（含图片/HTML/frontmatter/
+/// 普通代码卡）返回 `None`，统一走阅读态唯一排版路径。
 pub(super) fn layout_editing_block(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
@@ -148,6 +149,9 @@ pub(super) fn layout_editing_block(
             kind: crate::semantic::DiagramKind::Mermaid,
             source,
         } => layout_mermaid_code(ctx, out, path, source, origin_x, origin_y, width, env),
+        LayoutFamily::Definition { raw } => {
+            layout_editable_source(ctx, out, path, raw, origin_x, origin_y, width)
+        }
         _ => return None,
     })
 }

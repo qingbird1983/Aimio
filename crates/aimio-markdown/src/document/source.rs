@@ -297,6 +297,12 @@ pub fn set_source_block(
             "frontmatter source cannot be empty".into(),
         ));
     }
+    // 空 Definition 无合法 Markdown 表示（Phase-20 M2）：拒绝并保持原值。
+    if matches!(block.kind, BlockKind::Definition { .. }) && text.trim().is_empty() {
+        return Err(EditError::InvalidText(
+            "definition source cannot be empty".into(),
+        ));
+    }
     let field = crate::document::model::source_text_mut(block)
         .ok_or_else(|| EditError::Unsupported("block has no editable source".into()))?;
     *field = text.to_owned();

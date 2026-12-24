@@ -1,6 +1,6 @@
 # Phase 20 设计稿 00：编辑器强化（输入手感 + 容器与定义编辑 + 块级重排）
 
-- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2~M4 待实施
+- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已实现待所有者验收（2026-12-24）；M3~M4 待实施
 - 日期：2026-12-24
 - 关联：[Phase-20 方案](../../plans/phase-20-editor-strengthening.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -121,25 +121,60 @@
 
 - **核心作用域扩展**：`can_convert_target` / `can_insert_block` 支持「选区所在局部兄弟块序列 +
   所在容器」；`convert` 的转换/插入在容器 `children` 内完成，保持路径定位与 `DocPos` 迁移。
-  不复制第二套算法：把顶层序列与容器子序列统一为同一局部序列操作。
-- **容器范围**：列表项内段落、引用正文段、callout 正文段、脚注正文段；**不脱出容器**，不可在容器内
-  表达的目标显式禁用（由核心可用性矩阵给出，UI 不猜）。
-- **app 门控**：`slash_menu` 由「仅顶层 Paragraph/Heading」扩为「容器内文本叶」（仍排除表格单元格、
-  代码块、源码框、纯容器自身）；右键「转换为 / 插入」同源可用性；确认执行走同一命令层与事务，
-  清理 `/query` 与目标一步撤销。
+  不复制第二套算法：复用既有 `convert_one`/`merge_*` 局部序列操作。
+- **作用域规则（实现定稿）**：
+  - 顶层 `List` 控目标（`Paragraph` / 无序 / 有序 / 任务列表）保留 Phase-11 容器级转换
+    （列表类型切换与解散列表）；顶层 `Blockquote` 控目标（`Paragraph` / `Blockquote`）保留容器级
+    转换（退出引用 / callout 归一普通引用）。
+  - 其余目标走**局部转换**：在最近公共父容器的局部兄弟块上转换（标题/引用内列表/列表内引用/
+    代码块等），结果留在容器内，不脱出容器；脚注正文全部局部转换。
+  - 容器内插入一律局部：段首/段尾直接在当前块前/后拼接（不产生空段落壳），中间拆分保留首段 +
+    新块 + 尾段；嵌套表格单元格不支持转换/插入。
+- **容器范围**：列表项内段落、引用正文段、callout 正文段、脚注正文段；不可表达的局部目标由核心
+  可用性矩阵给出禁用，UI 不猜。
+- **app 门控**：`slash_menu` 由「仅顶层 Paragraph/Heading」扩为「任意段落/标题文本叶」（顶层或
+  嵌套容器内；仍排除表格单元格、代码块、源码框）；右键「转换为 / 插入」同源可用性；确认执行走
+  同一命令层与事务，清理 `/query` 与目标一步撤销。
 - **不纳入**：嵌套容器内的块级输入规则（`# ` 等）；拖拽/块手柄不作用于嵌套块。
-- **验证**：核心可用性矩阵（各容器 × 各目标）；容器内插入/转换后导出并重导入语义一致的往返语料
-  （列表项内表格/代码/引用、callout 内列表、脚注内代码块等）；app Harness（容器内斜杠/右键/撤销）。
+- **行为变化（相对 Phase-11）**：列表/引用内 caret 转换到「标题 / 列表内引用 / 列表内代码块 /
+  引用内列表」原为整个顶层容器转换，现改为只改当前局部块（Phase-20 M2「不脱出容器」；Phase-11
+  的列表类型切换/解散与引用退出保持原行为）。
 
 ### 4.2 Definition 编辑入口
 
 - **布局**：编辑态把 `BlockKind::Definition` 按原文位置投影为源码框（复用
   `source_box::layout_editable_source` / `append_source_card` 的 `Consecutive` 映射）；阅读/预览/
-  翻译/缩略图保持高度 0。
+  翻译/缩略图保持高度 0（`typeset/cache.rs` 的全 Definition 跳过只在非编辑态生效）。
 - **编辑**：放开 `query::caret` 对 Definition 文本叶的可编辑判定；输入经既有源文本事务
-  （`edit_source_block` 或专有入口），空源拒绝、一步撤销；引用解析随重解析生效。
+  `edit_source_block`（`aimio-editor::source_box` 源码上下文加入 Definition），空源拒绝、一步撤销；
+  引用解析随重解析生效。
 - **验证**：核心（编辑态布局有高/映射可编辑、阅读态 0 高、编辑与撤销往返、空源拒绝）；app
   Harness（Definition 源码框出现/编辑/撤销/阅读页隐藏）；导出重导入一致。
+
+### 4.3 M2 实施记录（2026-12-24）
+
+- 核心：新增 `document/convert/nested.rs`（`convert_scope` / `can_convert_local` /
+  `can_insert_nested` / `set_block_kind_local` / `insert_block_nested`）；`convert/apply.rs`
+  `set_block_kind_with` 接入嵌套分支、`insert_block` 接入嵌套插入；`convert/availability.rs`
+  `can_convert_target` / `can_insert_block` 扩嵌套判定；`document/source.rs` 拒绝空 Definition
+  源；`typeset/source_box.rs` 编辑态 Definition 源码框；`typeset/cache.rs` 编辑态不再跳过全
+  Definition 块组；`query/caret.rs` 放开 Definition 可编辑；`aimio-editor/source_box.rs` 源码
+  上下文加入 Definition。
+- app：`richtext/slash_menu.rs` 门控改为 `is_text_block`（`query::caret::resolve_block` 判
+  段落/标题，顶层与容器内均可）；右键「转换为/插入」与选区工具栏经核心判定自动支持容器内。
+- 测试：核心 `tests/phase20_m2.rs` 3 条（嵌套转换矩阵：列表/引用/callout/脚注 + 控目标保留；
+  嵌套插入矩阵：列表/引用/callout/脚注 + 嵌套表格拒绝；Definition 编辑态源码框/阅读隐藏/源码
+  事务与空源拒绝）；app `richtext/tests_phase20_m2.rs` 2 条（列表项内 `/code` 插入代码块、
+  引用内 `/table` 插入表格；Definition 源码框可见、编辑与一步撤销）；既有测试按新口径更新
+  （`phase11_structure` 局部转换期望与嵌套插入成功、`m1c_menu_state` 列表内可插入、app
+  `tests_m1c` 斜杠门控只排除代码块/表格）。
+- 证据（2026-12-24）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets
+  --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（全过，含新增
+  5 条与更新旧断言）、`scripts/check-size`、`scripts/check-secrets` 全通过；
+  `cargo xtask selfcheck --perf` 通过（`wysiwyg_200k` steady p95 2.51ms / scroll 5.77ms /
+  type 7.68ms；`wysiwyg_code` type p95 12.04ms；1MB heavy PASS；宫格 p95 1.4ms）。
+  已知边界：编辑态窗口化滚动时离屏 Definition 的估算高度仍为 0（`typeset/cache_estimate.rs`），
+  进入视口后按实测源码框高度替换，仅影响视口外滚动条占位。待所有者实机验收。
 
 ## 5. M3 设计：块手柄、块菜单与上下移动（B1）
 

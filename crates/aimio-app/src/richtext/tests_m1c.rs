@@ -353,10 +353,8 @@ fn slash_menu_trigger_filter_cleanup_and_scroll() {
     harness.settle();
     let _ = std::fs::remove_dir_all(&root);
 
-    // 上下文门控：列表/引用/代码块/表格内不触发；顶层标题允许。
+    // 上下文门控：代码块/表格内不触发；顶层标题允许（列表/引用容器内自 Phase-20 M2 起允许）。
     for (tag, markdown, needle) in [
-        ("m1c-slash-list", "- item\n", "item"),
-        ("m1c-slash-quote", "> quote\n", "quote"),
         ("m1c-slash-code", "```\ncode\n```\n", "code"),
         ("m1c-slash-table", "| A |\n| --- |\n| x |\n", "x"),
     ] {

@@ -518,3 +518,6 @@ mod m1a;
 
 #[path = "tests_phase20_m1.rs"]
 mod phase20_m1;
+
+#[path = "tests_phase20_m2.rs"]
+mod phase20_m2;

@@ -638,18 +638,19 @@ fn convert_code_list_quote_matrix() {
         convert(&list, &lsel, BlockTarget::TaskList).export(),
         "- [ ] a\n- [ ] b\n"
     );
+    // 其余目标走容器内局部转换（Phase-20 M2）：只改当前项内段落，不脱出容器。
     assert_eq!(
         convert(&list, &lsel, BlockTarget::Heading(2)).export(),
-        "## a\n\n## b\n"
+        "-\n  ## a\n- b\n"
     );
     assert_eq!(
         convert(&list, &lsel, BlockTarget::Blockquote).export(),
-        "> a\n>\n> b\n"
+        "-\n  > a\n- b\n"
     );
-    assert!(matches!(
-        set_block_kind(&list, &lsel, None, BlockTarget::CodeBlock),
-        Err(EditError::Unsupported(_))
-    ));
+    assert_eq!(
+        convert(&list, &lsel, BlockTarget::CodeBlock).export(),
+        "-\n  ```\n  a\n  ```\n- b\n"
+    );
 
     let tasks = import("- [x] done\n- [ ] todo\n").unwrap();
     let tsel = caret(first_para_of_item(&tasks, 0, 0, 0));
@@ -687,17 +688,18 @@ fn convert_quote_callout_matrix() {
         convert(&quote, &sel, BlockTarget::Blockquote).export(),
         "> a **b**\n>\n> c\n"
     );
+    // 其余目标在容器内局部转换（Phase-20 M2）：只改当前段，不脱出引用。
     assert_eq!(
         convert(&quote, &sel, BlockTarget::Heading(2)).export(),
-        "## a **b**\n\n## c\n"
+        "> [!NOTE] 标题\n> ## a **b**\n>\n> c\n"
     );
     assert_eq!(
         convert(&quote, &sel, BlockTarget::BulletList).export(),
-        "- a **b**\n- c\n"
+        "> [!NOTE] 标题\n> - a **b**\n>\n> c\n"
     );
     assert_eq!(
         convert(&quote, &sel, BlockTarget::CodeBlock).export(),
-        "```\na b\nc\n```\n"
+        "> [!NOTE] 标题\n> ```\n> a b\n> ```\n>\n> c\n"
     );
     let plain = import("> a\n>\n> b\n").unwrap();
     let psel = caret(DocPos {
@@ -861,13 +863,22 @@ fn insert_blocks_shapes_and_carets() {
     assert_eq!(plan.selection_after.caret.path, PlacePath::Cell(0));
     roundtrip(&after, "replace blank paragraph with table");
 
-    // 非文本顶层块拒绝
-    let list = import("- a\n").unwrap();
-    let lsel = caret(first_para_of_item(&list, 0, 0, 0));
-    assert!(matches!(
-        insert_block(&list, &lsel, None, InsertBlock::CodeBlock),
-        Err(EditError::Unsupported(_))
-    ));
+    // 容器内插入（Phase-20 M2）：列表项段落中间插入代码块，结果留在项内并往返一致。
+    let list = import("- abc\n").unwrap();
+    let lsel = caret(first_para_of_item(&list, 0, 0, 1));
+    let plan = insert_block(&list, &lsel, None, InsertBlock::CodeBlock)
+        .expect("nested insert into list item");
+    let after = apply(&list, &plan);
+    assert!(
+        after.blocks[0].children[0]
+            .children
+            .iter()
+            .any(|child| matches!(child.kind, BlockKind::CodeBlock { .. })),
+        "code block nested inside list item: {:?}",
+        after.blocks[0].children[0].children
+    );
+    assert_eq!(plan.selection_after.caret.block, after.blocks[0].id);
+    roundtrip(&after, "nested insert code");
 }
 
 #[test]

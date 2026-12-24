@@ -290,7 +290,7 @@ impl LayoutCache {
                         .blocks
                         .iter()
                         .all(|laid| matches!(laid.family, LayoutFamily::Definition { .. }));
-                if only_definitions {
+                if only_definitions && !env.options.editing {
                     continue;
                 }
                 group = Some(normalized);

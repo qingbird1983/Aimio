@@ -18,7 +18,7 @@ fn top_blocks<'a>(doc: &'a RichDoc, selection: &DocSelection) -> Vec<&'a Block> 
         .unwrap_or_default()
 }
 
-fn convert_allowed(block: &Block, target: BlockTarget) -> bool {
+pub(super) fn convert_allowed(block: &Block, target: BlockTarget) -> bool {
     let text = &block.text.text;
     let has_object = text.contains(OBJECT_CHAR);
     match target {
@@ -68,16 +68,38 @@ fn convert_allowed(block: &Block, target: BlockTarget) -> bool {
     }
 }
 
-/// 选区覆盖的顶层块是否都允许转换为 `target`（空文档/无效选区为 `false`）。
+/// 选区覆盖的顶层块是否都允许转换为 `target`（空文档/无效选区为 `false`）；
+/// 嵌套容器内选区按容器作用域判定（Phase-20 M2）。
 pub fn can_convert_target(doc: &RichDoc, selection: &DocSelection, target: BlockTarget) -> bool {
+    match super::nested::convert_scope(doc, selection, target) {
+        Some(super::nested::ConvertScope::Container) => {}
+        Some(super::nested::ConvertScope::Local {
+            parent_steps,
+            range,
+        }) => {
+            let (start, _) = doc.ordered_selection(selection);
+            return super::nested::can_convert_local(
+                doc,
+                start.block,
+                &parent_steps,
+                range,
+                target,
+            );
+        }
+        Some(super::nested::ConvertScope::Unsupported) => return false,
+        None => {}
+    }
     let blocks = top_blocks(doc, selection);
     !blocks.is_empty() && blocks.iter().all(|block| convert_allowed(block, target))
 }
 
-/// 当前选区是否允许插入新块（空文档允许；顶层段落/标题的文本叶才允许）。
+/// 当前选区是否允许插入新块（空文档允许；顶层或容器内段落/标题的文本叶允许）。
 pub fn can_insert_block(doc: &RichDoc, selection: &DocSelection) -> bool {
     if doc.blocks.is_empty() {
         return true;
+    }
+    if let Some(nested) = super::nested::can_insert_nested(doc, selection) {
+        return nested;
     }
     let pos = if selection.is_empty() {
         selection.caret.clone()

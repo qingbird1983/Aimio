@@ -1,4 +1,4 @@
-//! 斜杠命令菜单（M1c）：顶层 Paragraph/Heading 行首或空白后输入 `/` 触发；query 过滤（中英/拼音
+//! 斜杠命令菜单（M1c / Phase-20 M2）：顶层或容器内 Paragraph/Heading 行首或空白后输入 `/` 触发；query 过滤（中英/拼音
 //! 别名）、↑↓/Enter/Tab/Esc/点击确认；确认清理 `/query` 与目标转换/插入同一 Structure 步。
 //! 定位只消费核心 `query::caret_rect` 与滚动视口矩形。
 
@@ -241,16 +241,10 @@ fn filtered_count(query: &str) -> usize {
         .count()
 }
 
-/// 顶层 Paragraph/Heading（`path == Text` 即非嵌套容器/表格/源码框）。
-fn is_top_text_block(doc: &aimio_markdown::document::RichDoc, pos: &DocPos) -> bool {
-    pos.path == PlacePath::Text
-        && doc
-            .blocks
-            .iter()
-            .find(|block| block.id == pos.block)
-            .is_some_and(|block| {
-                matches!(block.kind, BlockKind::Paragraph | BlockKind::Heading { .. })
-            })
+/// 段落/标题文本叶（顶层或嵌套容器内；表格单元格/代码块/源码框不算）。
+fn is_text_block(doc: &aimio_markdown::document::RichDoc, pos: &DocPos) -> bool {
+    query::caret::resolve_block(doc, pos)
+        .is_some_and(|block| matches!(block.kind, BlockKind::Paragraph | BlockKind::Heading { .. }))
 }
 
 /// 每帧校验菜单状态：焦点/选区/块/文本切片变化或出现空白 → 关闭；query 变化重置选中。
@@ -270,7 +264,7 @@ pub(crate) fn validate(state: &mut RichEditorState) {
             if editor.selection.is_empty()
                 && caret.block == block_id
                 && caret.path == path
-                && is_top_text_block(&editor.doc, caret)
+                && is_text_block(&editor.doc, caret)
                 && let Some(leaf) = editor.doc.text_at(caret)
             {
                 let text = leaf.text.as_str();
@@ -329,7 +323,7 @@ pub(crate) fn after_text_input(app: &mut App, inserted: &str) {
             return;
         };
         let selection = &editor.selection;
-        if !selection.is_empty() || !is_top_text_block(&editor.doc, &selection.caret) {
+        if !selection.is_empty() || !is_text_block(&editor.doc, &selection.caret) {
             return;
         }
         let Some(leaf) = editor.doc.text_at(&selection.caret) else {

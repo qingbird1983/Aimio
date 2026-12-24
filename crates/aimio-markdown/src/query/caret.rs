@@ -29,8 +29,8 @@ pub fn resolve_block<'a>(doc: &'a RichDoc, pos: &DocPos) -> Option<&'a Block> {
     }
 }
 
-/// 该模型位置是否可编辑：基础文本、代码块、表格单元格、callout 子树、frontmatter/HTML/Raw
-/// 源码框与脚注正文；含图片的 HTML 块与独占图片只读（图片类编辑另开版）。
+/// 该模型位置是否可编辑：基础文本、代码块、表格单元格、callout 子树、frontmatter/HTML/Raw/
+/// Definition 源码框与脚注正文；含图片的 HTML 块与独占图片只读（图片类编辑另开版）。
 pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
     if doc.blocks.is_empty() {
         return pos.block == 0 && pos.path == PlacePath::Text;
@@ -53,7 +53,8 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
                     | BlockKind::MathBlock { .. }
                     | BlockKind::CodeBlock { .. }
                     | BlockKind::Frontmatter { .. }
-                    | BlockKind::Raw { .. } => true,
+                    | BlockKind::Raw { .. }
+                    | BlockKind::Definition { .. } => true,
                     _ => false,
                 };
             }
@@ -80,6 +81,7 @@ fn block_is_editable_area(block: &Block) -> bool {
         | BlockKind::CodeBlock { .. }
         | BlockKind::Table { .. }
         | BlockKind::Frontmatter { .. }
+        | BlockKind::Definition { .. }
         | BlockKind::Raw { .. } => block.children.is_empty(),
         BlockKind::HtmlBlock { raw } => {
             block.children.is_empty() && !crate::semantic::html_block_has_image(raw)

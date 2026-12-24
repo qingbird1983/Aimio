@@ -1,6 +1,6 @@
 use super::*;
 
-fn convert_one(
+pub(super) fn convert_one(
     work: &mut RichDoc,
     old: Block,
     target: BlockTarget,
@@ -19,7 +19,7 @@ fn convert_one(
     }
 }
 
-fn merge_list(out: &mut Vec<Block>, mut pieces: Vec<Block>) {
+pub(super) fn merge_list(out: &mut Vec<Block>, mut pieces: Vec<Block>) {
     if pieces.len() == 1
         && matches!(pieces[0].kind, BlockKind::List { .. })
         && let Some(last) = out.last_mut()
@@ -32,7 +32,7 @@ fn merge_list(out: &mut Vec<Block>, mut pieces: Vec<Block>) {
     }
 }
 
-fn merge_quote(out: &mut Vec<Block>, mut pieces: Vec<Block>) {
+pub(super) fn merge_quote(out: &mut Vec<Block>, mut pieces: Vec<Block>) {
     if pieces.len() == 1
         && matches!(pieces[0].kind, BlockKind::Blockquote { callout: None })
         && let Some(last) = out.last_mut()
@@ -122,6 +122,46 @@ pub fn set_block_kind_with(
         return Err(EditError::Unsupported("document is empty".into()));
     }
     let (sel_start, sel_end) = work.ordered_selection(&eff_selection);
+    if let Some(scope) = super::nested::convert_scope(&work, &eff_selection, target) {
+        match scope {
+            super::nested::ConvertScope::Container => {}
+            super::nested::ConvertScope::Unsupported => {
+                return Err(EditError::Unsupported(
+                    "nested selection cannot be converted".into(),
+                ));
+            }
+            super::nested::ConvertScope::Local {
+                parent_steps,
+                range,
+            } => {
+                let caret_steps = super::nested::text_steps(&selection.caret.path);
+                let caret_in_first = cleanup.is_none()
+                    && caret_steps.as_ref().is_some_and(|steps| {
+                        steps.len() > parent_steps.len()
+                            && steps[..parent_steps.len()] == parent_steps[..]
+                            && steps[parent_steps.len()] as usize == range.start
+                    });
+                let desired_offset = if cleanup.is_some() {
+                    eff_selection.caret.offset
+                } else if caret_in_first {
+                    selection.caret.offset
+                } else {
+                    0
+                };
+                return super::nested::set_block_kind_local(
+                    doc,
+                    work,
+                    &sel_start,
+                    &sel_end,
+                    parent_steps,
+                    range,
+                    target,
+                    &options,
+                    desired_offset,
+                );
+            }
+        }
+    }
     let mut start_top = work
         .top_index(sel_start.block)
         .ok_or_else(|| EditError::InvalidPosition("convert start block missing".into()))?;
@@ -201,7 +241,10 @@ fn doc_pos_eq(left: &DocPos, right: &DocPos) -> bool {
     left.block == right.block && left.path == right.path && left.offset == right.offset
 }
 
-fn build_insert_blocks(work: &mut RichDoc, block: InsertBlock) -> Result<Vec<Block>, EditError> {
+pub(super) fn build_insert_blocks(
+    work: &mut RichDoc,
+    block: InsertBlock,
+) -> Result<Vec<Block>, EditError> {
     match block {
         InsertBlock::Table { cols } => {
             if cols == 0 {
@@ -346,6 +389,9 @@ pub fn insert_block(
         EditError::InvalidPosition("insert caret missing after deleting selection".into())
     })?;
     crate::document::edit::validate_pos(&work, &caret)?;
+    if super::nested::is_nested_text_caret(&caret) {
+        return super::nested::insert_block_nested(doc, work, &caret, block);
+    }
     let top_index = work
         .top_index(caret.block)
         .ok_or_else(|| EditError::InvalidPosition("insert caret block missing".into()))?;

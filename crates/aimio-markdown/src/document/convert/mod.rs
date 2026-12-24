@@ -8,6 +8,7 @@ use crate::document::mutation::delete_selection_in_work;
 
 mod apply;
 mod availability;
+mod nested;
 pub use apply::{insert_block, set_block_kind, set_block_kind_with};
 pub use availability::{can_convert_target, can_insert_block};
 
