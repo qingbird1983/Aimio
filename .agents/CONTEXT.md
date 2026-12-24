@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Phase-21 所有者实机验收通过并重建安装版；新增规范 12 交互优先与渐进加载；Q-211 长文档打开优化入 backlog；Q-212 宫格改宽缩略图冻结缩放已实现待所有者验收** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-21 与 Q-212 所有者实机验收通过并重建安装版；新增规范 12 交互优先与渐进加载；下一轮优先 Q-211 长文档打开优化（先实测再出方案）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
 - **所有者 2026-12-24 实机验收通过 Phase-21（反馈“可以了，现在丝滑了，秒进了”）并定调长期规则 [规范 12 交互优先与渐进加载](../docs/design/standards/12-interaction-first.md)**：用户动作第一供应（检测到用户动作，后台写盘/加载/预取/解析/解码暂停让位）；先搭要显示的页面骨架、首屏只取轻摘要、数据后台回填（重活留后台线程，UI 帧不做 import/解码/写盘/整树过滤）；转场期间延迟缩略图绘制并暂停预取；长文档打开先首屏内容 → 立即回填首屏图片/徽标/网络图片/链接 → 下半内容按视口懒加载（不整篇一次加载/排版）。
-- **Q-212 宫格改宽缩略图冻结缩放（2026-12-24 实现完成，待所有者实机验收）**：窗口/侧栏拉宽拉窄（`body` 变化）期间 `ThumbStore` 进入冻结模式，缩略图沿用上次稳定 `ThumbScale` + 外层容器 cpui 官方 `.scale(factor)` 只整体缩放跟随卡片（不重排/不重算缩略图数据）；停止约 120ms 后每帧预算 2 张逐批按新尺寸重排；悬停/风格变化保持原即时刷新；同尺寸重排预算耗尽会 `request_repaint` 补帧。
+- **Q-212 宫格改宽缩略图冻结缩放（2026-12-24 所有者实机验收通过；安装版已重建，0.1.0 未升）**：窗口/侧栏拉宽拉窄（`body` 变化）期间 `ThumbStore` 进入冻结模式，缩略图沿用上次稳定 `ThumbScale` + 外层容器 cpui 官方 `.scale(factor)` 只整体缩放跟随卡片（不重排/不重算缩略图数据）；停止约 120ms 后每帧预算 2 张逐批按新尺寸重排；悬停/风格变化保持原即时刷新；同尺寸重排预算耗尽会 `request_repaint` 补帧。
 - **Q-211 长文档打开的交互优先与渐进加载（未开始，下轮优先）**：已入 roadmap §3.1；现状打开文档已在后台整篇 parse/import，但打开仍同步读盘 + 多处全文克隆、整篇完成才出首屏；远程图磁盘命中/data URL 解码仍在 UI 线程；待实测首屏耗时并出方案（含 Q-154 远程图后台解码缺口）。
 - **所有者 2026-12-24 已验收通过 Q-199 / Q-200 / Q-202 / Q-203 / Q-204 及细节修订；安装版已重建**：`dist\aimio-md-0.1.0-setup.exe`，8,111,954 B，2026-12-24 17:58，版本 0.1.0 未升（`cargo build --release -p aimio --locked` 212s + `ISCC.exe installer\aimio-md.iss` 4.03s）。
 - **本轮细节修订（提交 `33410a0` + `6e85647` + 圆角提交）**：
@@ -33,13 +33,14 @@
 - **本轮（2026-12-24 Phase-21 二次修订：节点自带子目录摘要 + 转场延迟缩略图/后台导入 + 宫格/列表不联动侧栏）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-r2-full-test.log`）、`cargo xtask selfcheck --shots`（全 PASS；期间已知 flake `list_page_snapshots_stay_list_for_workspace_and_roots` 并行首跑失败，单跑通过）、`bash scripts/check-size`（仅既有 briefs/tmp 提醒）、`bash scripts/check-secrets` 通过。实测（debug 离屏，cc-haha）：根冷读 32.6→3.6ms、src 冷读 118.8→5.2ms、热读约 0.15ms；点击 `release-notes` 含转场约 906→62ms（旧页快照捕获 36ms 固定成本）。新增/更新回归：`dir_view::tests`（摘要计数/首文档不读孙层、40 层深树逐层只生成当前层节点、节点往返/损坏降级、移除工作区清理）、`gallery::index::tests::entries_from_listing_uses_folder_summary_counts_and_first_doc`、`thumb::prefetch::tests::running_transition_pauses_thumbnail_prefetch_until_it_finishes`、`sidebar::gate_tests`（宫格/列表不联动、侧栏操作仍联动、侧栏展开只加载一次）、`dir_cache::tests`、`display_filter` 两条。
 - 上一轮（Phase-21 首版 + Q-204/203/202/199/200）：`cargo fmt --all`、`clippy -D warnings`、全仓测试（95 target，0 失败）、`selfcheck --shots`、`check-size`、`check-secrets` 通过（安装版 `dist\aimio-md-0.1.0-setup.exe` 8,111,954 B，2026-12-24 17:58，0.1.0 未升，上一轮细节修订后重建）。
 - **Q-212 本轮（2026-12-24）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-r3-full-test.log`）、`cargo xtask selfcheck --shots`（全 PASS）、`check-size`、`check-secrets` 通过。新增/更新回归：`gallery::thumb::state::tests::resize_mode_holds_thumbs_then_settles_after_delay`、`gallery::thumb::prefetch::tests::resizing_window_freezes_thumbnail_scale_until_settled`；缩略图预取测试外置 `prefetch_tests.rs`。
-- **本轮安装版（Phase-21 验收后重建；Q-212 待验收，尚未重建）**：`cargo build --release -p aimio --locked`（3m36s）+ `ISCC.exe installer\aimio-md.iss`（4.08s）→ `dist\aimio-md-0.1.0-setup.exe` **8,165,249 B**（2026-12-24 20:40:54，版本 0.1.0 未升）；ISCC 路径 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`。
-- 上一轮安装版：`dist\aimio-md-0.1.0-setup.exe` 8,111,954 B（2026-12-24 17:58，0.1.0 未升）。
+- **Q-212 验收后安装版**：`cargo build --release -p aimio --locked`（3m26s）+ `ISCC.exe installer\aimio-md.iss`（4.17s）→ `dist\aimio-md-0.1.0-setup.exe` **8,170,228 B**（2026-12-24 21:48:20，版本 0.1.0 未升）；ISCC 路径 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`。
+- 上一轮安装版（Phase-21 验收后重建）：`cargo build --release -p aimio --locked`（3m36s）+ `ISCC.exe installer\aimio-md.iss`（4.08s）→ `dist\aimio-md-0.1.0-setup.exe` **8,165,249 B**（2026-12-24 20:40:54，版本 0.1.0 未升）。
+- 更早安装版：`dist\aimio-md-0.1.0-setup.exe` 8,111,954 B（2026-12-24 17:58，0.1.0 未升）。
 - Q-204/203/202/199/200：见 CHANGELOG 与 `%TEMP%\aimio-q204-test.log` 等前轮记录。
 
 ## 下一步
 
-1. **Phase-21 已所有者实机验收通过**（“丝滑了、秒进”），安装版已重建（0.1.0 未升，见 CHANGELOG）；[方案](../docs/design/plans/phase-21-cache-layout-and-workspace-tree.md) 与 [规范 12](../docs/design/standards/12-interaction-first.md) 为后续同类优化的范式样板。
+1. **Phase-21 与 Q-212 均已所有者实机验收通过**（Phase-21“丝滑了、秒进”；Q-212 拉宽拉窄缩略图冻结缩放），安装版已重建（0.1.0 未升，见 CHANGELOG）；[方案](../docs/design/plans/phase-21-cache-layout-and-workspace-tree.md) 与 [规范 12](../docs/design/standards/12-interaction-first.md) 为后续同类优化的范式样板。
 2. **下一轮优先 Q-211 长文档打开的交互优先与渐进加载**（[规范 12](../docs/design/standards/12-interaction-first.md)）：先实测打开长文档/含大量图片/网络图文档的首屏耗时；方案含 ① 打开先出文档首页/骨架，不整篇读盘/克隆/等整篇 parse/import；② 首屏图片/徽标/网络图片/链接立即后台回填（解码/下载/磁盘缓存解码/data URL 全后台，补 roadmap 远程图后台解码条目）；③ 长文档分块/流式解析 + 视口按需懒加载下半内容；④ 后台任务检测用户动作暂停让位；后端优先归 `aimio-markdown`/`aimio-workspace`，出设计稿后实现。
 3. 随后 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场直接用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换（富编辑+源码）；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
 4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只能取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
