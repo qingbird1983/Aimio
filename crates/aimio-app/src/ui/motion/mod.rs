@@ -1,18 +1,21 @@
-//! 动效标准库:时长规格表(唯一真源)、预设(`fold` / `hover` / `reveal` / `fold_vertical`)与子模块出口。
+//! 动效标准库:时长规格表(唯一真源)、预设与子模块出口。
 //!
+//! 规范文档:[motion-standards](../../../../docs/design/ui/motion-standards.md)。
 //! 时长口径与 cpui 内建动画对齐:cpui 的对话框、`accordion` / `collapsible` 展开收起用
 //! `theme.motion × REVEAL`(REVEAL = 5/3 ≈ 0.2s),缓动是它的默认 `EaseOut`;浮层弹层
 //! (`float_shown`)用 `theme.motion`(0.12s)。这里复用同一条口径,不再引入第二套时长或曲线。
 //!
-//! 规格表([architecture/03-motion-library](../../../../docs/architecture/03-motion-library.md)):
-//! - quick = `theme.motion`(悬停反馈 / 弹层反馈)
-//! - fold  = `theme.motion × 5/3`(展开 / 收起,cpui 内建同款)
+//! 规格表:
+//! - quick = `theme.motion`(悬停反馈 / 光标平滑)
+//! - fold / panel = `theme.motion × 5/3`(展开收起 / 下拉·弹窗·侧滑面板,cpui 内建同款)
+//! - scroll = 0.32s(平滑滚动;easeOutCubic)
 //! - enter 0.36s / exit 0.34s / switch 0.28s(页面转场)
 //!
-//! 规范:凡「展开 / 收起」都走 [`fold`]（`ui.animate_with` 官方过渡进度，自动补帧/中途反向/
-//! `theme.motion=0` 到终态）；悬停抬升等小反馈走 [`hover`]；宫格卡片的姿态动效走
-//! [`Spring`](物理积分,§gallery-cards)；不要把像素值直接喂给 `ui.animate` / `ui.animate_with`——
-//! 它们的时长按数值跨度缩放(0→240 会慢 240 倍)，像素动画先归一化 0→1 再映射。
+//! 规范:凡「展开 / 收起」都走 [`fold`] / [`fold_vertical`]；下拉/弹窗/侧滑面板进入退出走
+//! [`panel`]（返回 0..1 进度，调用方乘到透明度/位移）；高亮游动与光标平滑游动走 [`glide`]
+//! （`ui.spring`，位置像素值，可连续改目标）；平滑滚动走 [`SCROLL_SECONDS`]。不要把像素值
+//! 直接喂给 `ui.animate` / `ui.animate_with`——它们的时长按数值跨度缩放(0→240 会慢 240 倍)，
+//! 位移类用 `glide` / `slot(progress, distance)`（归一化进度再映射）。
 //!
 //! 驱动分工:时长类走 cpui `animate_with`(`theme.motion == 0` 即到终态);物理类 [`Spring`]、
 //! 转场时钟(`ui.elapsed`)按配置 `reduce_motion` 显式跳到目标(由场景传入;`ui/` 不读 `App`)。
@@ -30,12 +33,15 @@ const REVEAL: f32 = 5. / 3.;
 /// 展开到该比例后内容才显形(参照 Winc 的 `REVEAL_FROM`)。
 pub(crate) const REVEAL_FROM: f32 = 0.7;
 
-/// 页面转场时长档(秒;gallery-cards §7.2,以 plinth 实测为准)。
+/// 页面转场时长档(秒;以 plinth 实测为准)。
 pub(crate) const ENTER_SECONDS: f32 = 0.36;
 pub(crate) const EXIT_SECONDS: f32 = 0.34;
 pub(crate) const SWITCH_SECONDS: f32 = 0.28;
 
-/// 时长档位:quick(悬停 / 弹层反馈,取主题 motion)。
+/// 平滑滚动时长档(秒):目录/脚注跳转等程序滚动,easeOutCubic。
+pub(crate) const SCROLL_SECONDS: f32 = 0.32;
+
+/// 时长档位:quick(悬停 / 光标平滑反馈,取主题 motion)。
 pub(crate) fn quick_seconds(motion: f32) -> f32 {
     motion
 }
@@ -43,6 +49,11 @@ pub(crate) fn quick_seconds(motion: f32) -> f32 {
 /// 时长档位:fold(展开 / 收起,主题 motion × 5/3)。
 pub(crate) fn fold_seconds(motion: f32) -> f32 {
     motion * REVEAL
+}
+
+/// 时长档位:panel(下拉 / 弹窗 / 侧滑面板进入退出,与折叠同档 ≈0.2s)。
+pub(crate) fn panel_seconds(motion: f32) -> f32 {
+    fold_seconds(motion)
 }
 
 /// 展开 / 收起的进度(0 关、1 开):文件树子树、设置页折叠区共用。
@@ -56,13 +67,41 @@ pub(crate) fn fold(ui: &mut Ui<'_>, key: impl Hash, open: bool) -> f32 {
     )
 }
 
-/// 悬停反馈的进度(0..1):侧栏分隔条高亮等小反馈,时长取主题 motion(0.12s)。
+/// 悬浮反馈的进度(0..1):侧栏分隔条高亮等小反馈,时长取主题 motion(0.12s)。
 pub(crate) fn hover(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) -> f32 {
     ui.animate_with(
         key,
         if hovered { 1. } else { 0. },
         Motion::new(quick_seconds(ui.theme().motion)),
     )
+}
+
+/// 下拉 / 弹窗 / 侧滑面板的进入退出进度(0 关、1 开)。
+///
+/// 调用方把进度乘到透明度/归一化位移（用 [`slot`]）/可选缩放上；时长取
+/// [`panel_seconds`]（≈0.2s，`theme.motion == 0` 即到终态）。所有浮动面板统一走本函数，
+/// 不要再散写 `ui.animate_with` 或按面板各自定时长。
+pub(crate) fn panel(ui: &mut Ui<'_>, key: impl Hash, open: bool) -> f32 {
+    ui.animate_with(
+        key,
+        if open { 1. } else { 0. },
+        Motion::new(panel_seconds(ui.theme().motion)),
+    )
+}
+
+/// 归一化位移：progress 0→1 映射为 distance→0（进入时从偏移处滑到落位）。
+// Q-204 统一动效迁移：面板/侧滑接入时使用（motion-standards §3）。
+#[allow(dead_code)]
+pub(crate) fn slot(progress: f32, distance: f32) -> f32 {
+    (1.0 - progress.clamp(0., 1.)) * distance
+}
+
+/// 高亮游动 / 光标平滑游动：目标为像素坐标，走 cpui 临界阻尼弹簧（保留速度、可连续改目标，
+/// `theme.motion == 0` 时直达目标）。禁止用 `ui.animate_with` 直接喂像素值。
+// Q-204 统一动效迁移：高亮/光标接入时使用（motion-standards §3）。
+#[allow(dead_code)]
+pub(crate) fn glide(ui: &mut Ui<'_>, key: impl Hash, target: f32) -> f32 {
+    ui.spring(key, target)
 }
 
 /// 展开途中内容的不透明度:70% 之前不显示,之后平滑到 1,避免露出被裁掉的半个字。
@@ -133,7 +172,19 @@ mod tests {
     fn duration_tiers_follow_the_theme_motion() {
         assert_eq!(quick_seconds(0.12), 0.12);
         assert!((fold_seconds(0.12) - 0.2).abs() < 0.001);
+        assert_eq!(panel_seconds(0.12), fold_seconds(0.12));
         assert_eq!(quick_seconds(0.0), 0.0);
         assert_eq!(fold_seconds(0.0), 0.0);
+        assert_eq!(panel_seconds(0.0), 0.0);
+        assert_eq!(SCROLL_SECONDS, 0.32);
+    }
+
+    #[test]
+    fn slot_maps_progress_to_enter_offset() {
+        assert_eq!(slot(0., 4.), 4.);
+        assert_eq!(slot(1., 4.), 0.);
+        assert_eq!(slot(0.5, 4.), 2.);
+        assert_eq!(slot(2., 4.), 0.);
+        assert_eq!(slot(-1., 4.), 4.);
     }
 }

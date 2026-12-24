@@ -1,0 +1,77 @@
+# UI 动效统一标准（活文档）
+
+- 状态：生效（2026-12-24，Q-204；ADR-0022 配套）
+- 何时读：新增/修改任何展开、折叠、下拉、弹窗、侧滑、高亮、光标、滚动、页面转场、悬停反馈之前。
+- 关联：[component-standards](component-standards.md) · [layout-standards](layout-standards.md) ·
+  [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) ·
+  [03-motion-library](../../architecture/03-motion-library.md)（历史实现记录） ·
+  实现入口 `crates/aimio-app/src/ui/motion/`
+
+## 1. 唯一原则
+
+1. **统一入口**：所有动效只经 `crates/aimio-app/src/ui/motion/` 的时长档与预设函数；
+   组件只按自身属性调用对应函数（展开用 `fold*`、面板用 `panel`、游动用 `glide`、滚动用
+   `SCROLL_SECONDS`+`scroll_motion`），禁止页面手写 `Motion::new(...)` / 像素 `animate_with` / 自定计时器。
+2. **时长只取档位表**（唯一真源 `ui/motion/mod.rs`；`theme.motion` 由 `reduce_motion` 统一置 0，
+   时长类自动直达终态；物理类在 `reduce_motion` 时 `snap`）。
+3. **像素位移先归一化**：`ui.animate_with` 的时长按数值跨度缩放，禁止直接喂像素；位移用
+   `progress(0..1) × distance`（`motion::slot`）。连续位置（高亮/光标）用 `motion::glide`（cpui `ui.spring`）。
+4. **不叠加多套曲线/时长**：同一动作只用一个 preset；组件不得另定缓动或时长字面值。
+5. **可打断、可反向**：依赖 `ui.animate_with`/`ui.spring` 的按键状态自动从当前值继续；
+   用户滚动/输入打断程序滚动（见 `scroll_motion::interrupted`）。
+
+## 2. 时长档位表（唯一真源）
+
+| 档位 | 秒数 | 来源 / 公式 | 用途 |
+|---|---|---|---|
+| quick | 0.12s（`theme.motion`） | `quick_seconds` / `motion::hover` | 悬停/聚焦反馈淡入、光标平滑（`glide` 物理弹簧另计） |
+| fold | ≈0.20s（`theme.motion × 5/3`） | `fold_seconds` / `motion::fold` | 展开/收起（树、设置折叠、折叠头） |
+| panel | ≈0.20s（同 fold） | `panel_seconds` / `motion::panel` | 下拉/弹出面板/对话框/侧滑面板进入退出 |
+| scroll | 0.32s | `SCROLL_SECONDS` | 目录/脚注/查找/大纲程序平滑滚动，easeOutCubic |
+| page enter | 0.36s | `ENTER_SECONDS` | 页面进入转场（`gallery/transition`） |
+| page exit | 0.34s | `EXIT_SECONDS` | 页面退出转场 |
+| page switch | 0.28s | `SWITCH_SECONDS` | 页面间切换（文档/根视图等） |
+| blink | 0.50s 周期 | 编辑光标闪烁（非过渡，见 layout-standards §5） | 光标闪烁 |
+
+## 3. 效果 → 预设函数（组件只按属性调用）
+
+| 效果 | 预设 / API | 用法（属性 → 函数） | 当前状态 |
+|---|---|---|---|
+| 展开 / 收起（垂直/水平/树/折叠头） | `motion::fold(ui,key,open)` / `fold_vertical(...)` + `reveal(progress)` | 高度/宽度/字块缩放乘 `fold` 进度；内容显隐用 `reveal`（70% 前不显） | 已用于设置导航、目录、侧栏树、设置折叠区、侧栏显隐；`fold_vertical` 已用于模型区折叠 |
+| 下拉 / 弹出面板（菜单、快速打开、选择列表、工具栏浮层） | `motion::panel(ui,key,open)` → 进度 0..1 | `opacity = progress`；可选 `dy = motion::slot(progress, 4.0)`（下方 4px 滑入）或 `scale = 0.98 + 0.02*progress` | `quick_open` 已接 `panel`；`menu_system`/`popup_list`/`selection_toolbar` 仍为瞬显，待 Q-204 迁移 |
+| 弹窗面板（原生 dialog / 自绘模态） | 原生 `ui.dialog` 内建 `float_shown`（`theme.motion`）或 `motion::panel` + `scrim` | 遮罩淡入 + 面板 progress（opacity + 4px 上浮）；关闭反向；`reduce_motion` 直显 | 原生 dialog 已用内建；自绘模态 Q-204 统一 |
+| 左侧 / 右侧滑面板（侧滑抽屉、边栏） | `motion::panel(ui,key,open)` | `dx = motion::slot(progress, width)`（左滑入）或负值（右滑入）；内容随宽度/位移；不改变主内容布局 | 侧栏/目录已有 fold/reveal；通用侧滑面板 Q-204 统一 |
+| 高亮 / 选中块平滑游动（分段选中、tab 指示条、列表选中高亮） | `motion::glide(ui,key,target_px)` | 目标 = 选中项 x/y/w/h（像素）；用 `ui.spring` 从当前值追目标，可连续改目标；**只用于小指示条/高亮，不用于整块布局** | 待 Q-204 接入（现有分段/导航为静态高亮） |
+| 光标平滑游动（编辑光标、选区手柄） | `motion::glide(ui,key,target_px)` | 光标 x/y 或选区端点坐标走 `glide`；输入/点击时目标瞬变，仍由弹簧追上；`reduce_motion` 主题 motion=0 直达 | 待 Q-204 接入（当前光标定位为即显） |
+| 平滑滚动（程序滚动/跳转） | `SCROLL_SECONDS` + `workspace/scroll_motion.rs`（`ScrollJump`/`interrupted`）+ `reading_base/shell` | 0→1 进度经 `easeOutCubic`（`cubic_bezier(1/3,1,2/3,1)`）映射 from→target；用户滚动 >24px 打断；修正 ≤2 次 | 已用于目录/脚注/查找等阅读跳转；大纲跟随用同曲线 |
+| 页面转场（进入/退出/切换） | `gallery/transition.rs` + `ENTER_SECONDS/EXIT_SECONDS/SWITCH_SECONDS` | 复用页面转场组件；不另造时长 | 已验收 |
+| 宫格卡片姿态（flap/纸叠/按压/悬停） | `Spring` + `gallery/motion.rs`（物理弹簧） | 仅宫格卡片专用；常量在 `gallery/motion.rs`；不扩散到其它控件 | 已验收 |
+| 悬停反馈（分隔条、微亮） | `motion::hover(ui,key,hovered)` | 返 0..1 进度，乘到透明度/亮度；简单颜色切换用主题 `hover` 或 tokens 填充，不需动画 | 已用于侧栏分隔条等 |
+
+**Fade-only 规则**：面板至少要有 opacity 过渡；位置/缩放在有明确锚点/空间时可选，不强制所有面板缩放；
+减少动效（`reduce_motion` / `theme.motion = 0`）一律直达终态，不保留延迟感。
+
+## 4. 状态与联动规则
+
+- 展开/折叠中途反向：`ui.animate_with` 自动从当前进度反向；`fold_vertical` 收起归零后不再声明内容。
+- 面板打开期间内容可交互：`panel` 返回进度，旧内容立即按最终状态布局，透明度/位移只做视觉过渡。
+- 关闭清理：面板关闭后状态必须清空（搜索词/焦点/游离草稿），下次打开从 `progress=0` 重新进入。
+- 与滚动联动：面板内滚动由 `ui.scroll` 负责（原生滚动行为），不做惯性自造；程序滚动统一 0.32s。
+- 动效不承担信息传达：状态/校验/提示必须有静态呈现，动效只做过渡；`reduce_motion` 下信息完整。
+
+## 5. 禁止清单与守卫
+
+- 禁止页面直接 `Motion::new(...)` / `ui.animate_with(...)` / `ui.animate(...)` 自定曲线或时长：
+  守卫 `structure_guard::manual_motion_timings_are_forbidden`（白名单仅 `ui/motion/mod.rs` 与
+  既有滚动/大纲/树折叠的迁移项；新增项必须进 `ui/motion`）。
+- 禁止把像素值直接喂 `ui.animate_with`；连续位置只能 `motion::glide`（`ui.spring`）或归一化进度映射。
+- 禁止用 `std::thread::sleep`、轮询或自建时间累积器做 UI 动效。
+- 禁止重复造转场/弹簧：页面转场只用 `gallery/transition.rs`；宫格弹簧只用 `gallery/motion.rs`。
+
+## 6. 待办（Q-204 迁移清单）
+
+- [ ] `menu_system` 下拉面板 / `popup_list` / `selection_toolbar` 接入 `panel` 进入退出（保留指针行为）。
+- [ ] 统一浮层宿主（Q-201 G-01）内置 `panel` 进出场与遮罩淡入。
+- [ ] 分段/导航/列表选中高亮接 `glide`；编辑器光标与选区手柄接 `glide`（测 `reduce_motion` 与性能）。
+- [ ] 侧滑面板组件（`SideSheet` 规格见 component-standards §5）接 `panel` + `slot`。
+- [ ] 把白名单内遗留手写 `animate_with`（大纲跟随、侧栏树折叠、阅读滚动）迁入 `ui/motion` 出口。

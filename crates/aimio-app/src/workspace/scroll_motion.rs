@@ -7,7 +7,7 @@
 //! 业务状态与打断判定。
 
 /// 跳转动画总时长（秒）。
-pub(crate) const JUMP_DURATION: f32 = 0.32;
+pub(crate) const JUMP_DURATION: f32 = crate::ui::motion::SCROLL_SECONDS;
 /// 用户滚动打断容差（逻辑像素）。
 pub(crate) const INTERRUPT_PX: f32 = 24.;
 /// 终点实测后的最大校正次数，避免高度表抖动导致无限补帧。

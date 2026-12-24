@@ -158,8 +158,9 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                 // 导航行(30 行 / 28 高亮,sidebar_item)。
                 ui.scroll().w_fill().h_fill().children(|ui| {
                     ui.column().w_fill().px(14.).children(|ui| {
+                        let heading_size = ui.theme().font_size_heading;
                         ui.text(t!("workspace-settings"))
-                            .text_size(15.)
+                            .text_size(heading_size)
                             .mx(4.)
                             .mb(6.);
                         let labels: [&'static str; 8] = Section::ALL.map(|section| section.label());

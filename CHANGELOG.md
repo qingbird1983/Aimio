@@ -7,6 +7,16 @@
 
 ### Added
 
+- **Q-204 UI 统一标准体系与动效库补齐（2026-12-24；标准已落、硬编码归一已做，面板/游动接线与 CLI 动作命令列 backlog；待所有者实机验收）**：
+  - 标准文档：`docs/design/ui/component-standards.md` 扩为 UI 标准体系唯一入口（§0 地图、§5 面板五型规格：锚定浮层/模态弹窗/侧滑抽屉/内嵌卡/Toast，§6 颜色使用与装饰色例外、§7 悬停/选中唯一真源、§8 引用权威文档、§10 守卫）；新增 `motion-standards.md`（时长档唯一真源 + 效果→预设表 + 禁止清单 + 迁移清单）与 `action-standards.md`（一个动作一套注册、CLI 分层 T0~T3、快捷键口径、现状覆盖矩阵）；`typography.md` 收敛字号四档 {11,13,17,20} 与界面字重仅 400（明示例外品牌首字块/文档正文）；`layout-standards.md` 新增 §6 间距刻度/行距/对齐通则（含截断与可交互最小尺寸）；`icon-system.md` 对齐自研菜单面板 1.25 描边与关联文档。
+  - 动效库：`ui/motion` 新增 `panel(ui,key,open)`（下拉/弹窗/侧滑进入退出，≈0.2s，与 cpui/fold 同档）、`slot(progress,distance)`（归一化位移）、`glide(ui,key,target)`（高亮/光标游走，走 `ui.spring`）与 `SCROLL_SECONDS=0.32` / `panel_seconds`；`quick_open` 入场改用 `panel`；`scroll_motion::JUMP_DURATION` 改引用 `SCROLL_SECONDS`（不再各写 0.32）。
+  - 归一：行悬停/选中唯一真源 `tokens::row_fills`（亮 0.045/0.072、暗 0.06/0.10），`nav_fill` 改为同源（亮 hover 0.036→0.045，暗 hover/selected 0.036/0.072→0.06/0.10，需实机确认）；设置页 3 处 `font_medium()` 移除（对话框标题改用 `font_size_heading` 17）、设置侧栏标题硬编码 15→17、文件列表行名 +1→`font_size`(13)；自绘选区工具栏阴影 12,2→16,4 与菜单面板统一。
+  - 守卫/测试：`structure_guard` 新增 `ui_font_weights_are_uniform`（禁 `font_medium/bold/semibold`，品牌 logo 例外）与 `manual_motion_timings_are_forbidden`（禁 `Motion::new`/`animate_with`，迁移白名单 ui/motion、outline、sidebar/tree、reading_base/shell）；`tokens` 单测行高亮同源、`ui::motion` 单测 `slot`/`panel_seconds`；fmt / clippy `-D warnings` / 全仓测试（95 target，0 失败）/ check-size / check-secrets 通过。
+  - 未闭环（已入 roadmap）：面板进入退出接线（`menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑）、高亮/光标 `glide` 接入、动作注册表与 CLI `edit`/`batch`/`export`（Q-205）、T2/T3 命令（Q-206）；标准已立、不得只做标准不落地。
+- **Q-203 全局焦点环统一与组件选型阶梯（2026-12-24，提交 `e90e131`；待所有者实机验收）**：
+  - 新增 ADR-0022 与 `docs/design/ui/component-standards.md`：组件选型阶梯（原生 → theme/token/参数微调到标准 → 自定义原子件组合 → 自研，自研仍守统一属性/动作/状态）、全局 1px accent 发丝焦点环、统一状态/面板/颜色/悬停口径。
+  - cpui 快照最小补丁（6 文件）：`Theme::focus_ring_width` 默认 3、应用置 1，`ring = accent`；补丁与上游候选登记 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`。
+  - `tokens::app_theme` 设 `ring=accent`、`focus_ring_width=1`；自绘选择工具栏补 `focusable/keys`；`tests/input_focus_style.rs` 增加原生按钮与自定义导航行键盘焦点 1px accent 像素断言；`structure_guard::manual_focus_rings_are_forbidden` 禁页面手写 `Style::ring`。
 - **Phase-20 M4 顶层块拖拽排序与阶段收尾（2026-12-24，所有者验收通过；拖拽动效顺延 backlog；已重建安装版 `dist\aimio-md-0.1.0-setup.exe`，8,098,441 B，2026-12-24 12:52，0.1.0 未升）**：
   - 按住块手柄拖动顶层块重排：移动超过 5px 进入拖动（不拖只单击仍打开块菜单）；块间显示水平落点指示线（正文列宽、主题强调色 2px，亮暗自动跟随）；落回原位不显示指示线、无操作、不产生撤销步；松开一步撤销，重排保留块内原书写字节。
   - 滚动视口上下边缘 28px 内按帧自动滚动；Esc / 右键取消不改文档、不弹块菜单/右键菜单；拖拽中不选字、不触发全局快捷键；取消后按住不放不会重新进入拖拽（P-060）。

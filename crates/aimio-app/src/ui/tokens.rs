@@ -20,9 +20,18 @@ pub(crate) const NAV_PAD_X: f32 = 14.;
 pub(crate) const NAV_PAD_INNER: f32 = 8.;
 pub(crate) const NAV_GAP: f32 = 4.;
 
-/// 导航行悬停 / 选中底色:lit 0.5 = 悬停,1 = 选中;亮暗同口径(对齐设置页左导航)。
+/// 行类悬停 / 选中底色（唯一标准，见 `component-standards.md` §悬停）：
+/// lit 0 = 透明，0<lit<0.75 = 悬停，≥0.75 = 选中（同时对齐 `row_fills`）。
+/// 亮暗同口径；列表行、导航行、菜单行、弹层行共用这一套，不再按模块另定数值。
 pub(crate) fn nav_fill(theme: &Theme, lit: f32) -> Color {
-    theme.foreground.alpha(0.072 * lit)
+    let (hover, selected) = row_fills(theme);
+    if lit <= 0.0 {
+        theme.foreground.alpha(0.0)
+    } else if lit < 0.75 {
+        hover
+    } else {
+        selected
+    }
 }
 
 /// 导航行图标外框边长 = 字号 + 5(当前 18,随系统字号缩放)。
@@ -90,10 +99,8 @@ pub(crate) fn app_theme(dark: bool, reduce_motion: bool) -> Theme {
     }
 }
 
-/// 自绘列表行(主页最近打开 / 供应商下拉)的悬停与选中底色(原版 `hover_fills` 口径)。
-///
-/// 用前景色低透明度叠加:底板本身是 `muted`,再叠 `secondary` 或 `muted` 与背景同色,
-/// 行高亮会看不见。侧栏导航行改用 [`nav_fill`](与设置页左导航同口径)。
+/// 行类悬停与选中底色的唯一真源（列表/导航/菜单/弹层行/主页行共用）：
+/// 悬停 = 前景低透明、选中 = 再深一档；亮暗各一档。
 pub(crate) fn row_fills(theme: &Theme) -> (Color, Color) {
     let ink = theme.foreground;
     if theme.is_dark() {
@@ -129,6 +136,17 @@ mod tests {
             let theme = app_theme(dark, false);
             assert_eq!(theme.focus_ring_width, 1.0);
             assert_eq!(theme.ring, theme.accent);
+        }
+    }
+
+    #[test]
+    fn row_highlight_fills_share_one_source() {
+        for dark in [false, true] {
+            let theme = app_theme(dark, false);
+            let (hover, selected) = row_fills(&theme);
+            assert_eq!(nav_fill(&theme, 0.5), hover);
+            assert_eq!(nav_fill(&theme, 1.0), selected);
+            assert_eq!(nav_fill(&theme, 0.0).a, 0.0);
         }
     }
 

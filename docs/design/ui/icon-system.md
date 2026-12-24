@@ -2,7 +2,7 @@
 
 - 状态：现行（2026-12-18，Q-161 P3 后菜单自研）
 - 何时读：新增或修改任何 SVG 图标、图标按钮、工具栏、悬停高亮之前；视觉类验收前
-- 关联：[visual-baseline](visual-baseline.md) · [standards/10](../standards/10-ui-delivery.md) · Winc（只参考参数与口径，不搬代码）
+- 关联：[visual-baseline](visual-baseline.md) · [component-standards](component-standards.md) · [layout-standards](layout-standards.md) · [standards/10](../standards/10-ui-delivery.md) · Winc（只参考参数与口径，不搬代码）
 
 ## 1. 尺寸只有三档
 
@@ -83,12 +83,13 @@
 - 同排的纯图标（不是按钮）用 `crate::ui::icons::icon(ui, icon, ICON_*, color)`（自绘）；树 / 导航行图标外框随字号
   （字号 + 5，当前 18），在 canvas 内用 `crate::ui::icons::paint(p, icon, rect, color, scale)`。
 - 代码块标题栏胶囊：`crate::ui::buttons::pill_button`（自绘）；语言胶囊 `language_pill` 仍为 row/text 容器。
-- 菜单面板项：cpui `ui.menu_item(...).icon(...)`（右键菜单与三点菜单共用 `shell/menu` / `sidebar_row`），P3 再迁。
+- 菜单面板项：自研 `ui/menu_system.rs` + `ui/menu_row.rs`（右键菜单、三点菜单、顶栏「更多」、下拉选择），
+  图标走 `icons::paint` 1.25 笔画；不再依赖 cpui 本地 `ui/menu.rs` 补丁（已恢复上游）。
 - 禁止在调用处再写 `.small()` 或自定尺寸来“凑齐”：要新档位先改本表与 `tokens`。
 
 ## 5. 检查清单
 
-- [ ] 内容图标尺寸 ∈ {12, 16}；顶栏 / 侧栏 / 自研菜单面板外框 18、描边 1.25（当前菜单项过渡期官方 1.5），没有手写尺寸
+- [ ] 内容图标尺寸 ∈ {12, 16}；顶栏 / 侧栏 / 自研菜单面板外框 18、描边 1.25，没有手写尺寸
 - [ ] 默认浅灰，悬停 / 选中变前景；没有为图标单独用 accent（勾选标记除外）
 - [ ] 主工具条是 `toolbar_button`（32），行内 / 行尾是 `icon_button`（24）
 - [ ] 分段控件 medium，与相邻按钮等高（32）

@@ -467,7 +467,7 @@ pub(super) fn row_content(
                 theme.muted_foreground,
             );
             ui.text(row.name.clone())
-                .text_size(theme.font_size + 1.)
+                .text_size(theme.font_size)
                 .text_color(theme.foreground)
                 .truncate();
         });

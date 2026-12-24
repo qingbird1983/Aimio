@@ -690,6 +690,76 @@ fn manual_focus_rings_are_forbidden() {
     }
 }
 
+/// Q-204：界面字重统一 400（标题靠字号分层；唯一例外品牌 logo 首字块 `ui/provider_logo.rs`）。
+#[test]
+fn ui_font_weights_are_uniform() {
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        if rel == "ui/provider_logo.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [".font_medium()", ".font_bold()", ".font_semibold()"] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} uses `{needle}`; UI text is 400 only (typography.md, Q-204)"
+            );
+        }
+    }
+}
+
+/// Q-204：动效只经 `ui/motion` 的时长档与预设（展开 fold、面板 panel、游动 glide、平滑滚动）。
+/// 现存滚动/大纲/侧栏树迁移项在白名单，新增模块不得手写 `Motion::new` / `animate_with`。
+#[test]
+fn manual_motion_timings_are_forbidden() {
+    const ALLOWLIST: &[&str] = &[
+        "ui/motion/mod.rs",
+        "workspace/outline.rs",
+        "workspace/sidebar/tree.rs",
+        "workspace/reading_base/shell.rs",
+    ];
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        if ALLOWLIST.contains(&rel.as_str()) {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in ["Motion::new(", ".animate_with("] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} hand-writes `{needle}`; use the ui::motion presets \
+                 (motion-standards.md, Q-204)"
+            );
+        }
+    }
+}
+
 /// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
 /// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
 #[test]

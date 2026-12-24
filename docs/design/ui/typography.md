@@ -1,30 +1,39 @@
 # 界面字体标准
 
-- 状态：现行（2026-12-13）
+- 状态：生效（2026-12-24 归一，Q-204；原 2026-12-13）
 - 何时读：写界面文字、标题、按钮 / 菜单 / 侧栏标签、状态栏之前
-- 关联：[icon-system](icon-system.md) · [visual-baseline](visual-baseline.md)（文档正文另有一套） · 参考 plinth 的 UI 尺度
+- 关联：[icon-system](icon-system.md) · [layout-standards](layout-standards.md) · [component-standards](component-standards.md) · [visual-baseline](visual-baseline.md)（文档正文另有一套） · 参考 plinth 的 UI 尺度
 
-## 1. 字号
+## 1. 字号（唯一四档 + 明示例外）
 
 | 档 | px | 颜色 | 用途 |
 |---|---|---|---|
-| 大标题 | 20 | `foreground` | 设置页 / 页面级标题 |
-| 次标题 | 17（`font_size_heading`） | `foreground` | 空态标题、卡片标题 |
-| 正文 / 小标题 | **13**（`font_size`） | `foreground` | 分组标题、卡片标签、菜单、侧栏、文件树、面包屑、按钮、表头 |
+| 大标题 | 20 | `foreground` | 页面级标题（设置页 / 主页品牌名） |
+| 次标题 | 17（`font_size_heading`） | `foreground` | 对话框标题、空态标题、卡片/分组标题、设置页侧栏「设置」标题 |
+| 正文 / 小标题 | **13**（`font_size`） | `foreground` | 分组标签、卡片正文、菜单、侧栏、文件树、面包屑、按钮、表头、列表行名称 |
 | 说明 | 11（`font_size_sm`） | `muted_foreground` | 描述、状态栏、空态提示、快捷键、占位符、禁用态 |
 
+- **禁止新增字号档**：不得出现 14 / 15 / 16 / 12 等字面值；正文/控件用 `theme.font_size`，说明用
+  `theme.font_size_sm`，标题用 `theme.font_size_heading`，页面大标题固定 20（`font_size_title` 可替代）。
+- **明示例外**（不可扩展）：阅读区状态栏 10px（`visual-baseline` §4.1）；品牌 logo 首字块字号 = logo 尺寸 ×0.5
+  （`ui/provider_logo.rs`，图形标识不是界面文字）；文档正文/标题/代码/表格按 [visual-baseline](visual-baseline.md)。
 - 颜色只有两档：`foreground`（标题与正文同档，靠字号分层）> `muted_foreground`（说明）。
 - 控件默认取「正文 / 小标题」档；只有说明文字显式 `.muted()`（占位符、禁用态由控件负责）。
 - 不要为某个页面单独发明颜色，也不要让标题比正文更深。
 - 界面基准 13：取 plinth 的 UI 尺度（cpui 在 Windows 默认 14）。`tokens::app_theme` 用
   `with_font_size(13.0)` 统一，系统字号缩放仍然保留。
+- 侧栏/导航行高亮文字与图标同用 `foreground`，说明用 `muted_foreground`；导航行图标默认 `muted_foreground`，
+  悬停/当前/选中 `foreground`（见 icon-system §2）。
 - 阅读区正文的字号、行高按 [visual-baseline](visual-baseline.md)，不受这里约束。
+- 多行界面说明文字行高随字体默认（约 1.45），不单独写 `line_height` 裸值；列表/控件行高由 theme 控件高度、
+  `row_height` 与 `layout-standards` 决定。
 
-## 2. 字重
+## 2. 字重（界面只用 400）
 
-- **界面只用 400**。标题靠字号与颜色分层，不用 500 / 600——中文 500 在 Windows 上看起来
-  像刻意加粗。
-- 文档正文 / 标题按 visual-baseline（正文 400、标题 500）。
+- **界面统一只用 400**：标题靠字号与颜色分层，不用 500 / 600——中文 500 在 Windows 上看起来
+  像刻意加粗；禁止 `.font_medium()` / `.font_bold()`（守卫 `structure_guard::ui_font_weights_are_uniform`）。
+- 明示例外：品牌 logo 首字块 500（`ui/provider_logo.rs`，图形标识）；文档正文 / 标题按 visual-baseline
+  （正文 400、标题 500）；代码等宽字体按语法高亮定稿。
 - 宫格卡片内文字（文档卡标题、文件夹卡名、前纸标题）统一用 400：2026-12-16 所有者修订，
   原先 Bold 700 的「文档微缩场景」例外取消（基准见 [gallery-cards](gallery-cards.md) §2.4/§4）。
 
@@ -77,8 +86,8 @@
 
 ## 6. 检查清单
 
-- [ ] 界面字号 ∈ {11, 13, 17, 20}，没有 14 / 15 混入
-- [ ] 没有 `font_medium` / 500 / 600
+- [ ] 界面字号 ∈ {11, 13, 17, 20}，没有 14 / 15 混入（明示例外除外）
+- [ ] 没有 `font_medium` / `font_bold` / 500 / 600（明示例外除外）
 - [ ] 默认浅灰、悬停 / 选中变前景；输入内容与主按钮例外
 - [ ] 列表行高亮只在悬停 / 选中出现，相邻间隔 2px，未交互不带底色
 - [ ] 深色主题下同样成立

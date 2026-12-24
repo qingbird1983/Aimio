@@ -111,11 +111,7 @@ fn activate(app: &mut App, entry: QuickOpenEntry) {
 /// 根层渲染入口（`title_bar::root` 末尾调用；弹层未打开时直接返回）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // 入场淡入走官方 animate_with（key 常驻：关闭时目标 0，打开时从当前值过渡；自动补帧）。
-    let fade = ui.animate_with(
-        "quick-open-fade",
-        if app.quick_open_open { 1. } else { 0. },
-        cpui::Motion::new(crate::ui::motion::quick_seconds(ui.theme().motion)),
-    );
+    let fade = crate::ui::motion::panel(ui, "quick-open-fade", app.quick_open_open);
     if !app.quick_open_open {
         return;
     }

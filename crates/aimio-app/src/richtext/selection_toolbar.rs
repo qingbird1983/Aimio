@@ -250,7 +250,7 @@ pub(crate) fn render(
                 .bg(theme.surface)
                 .border(1, theme.border)
                 .rounded(theme.radius_lg)
-                .shadow(12, 2, theme.shadow),
+                .shadow(16, 4, theme.shadow),
         )
         .children(|ui| {
             for (icon, label, mark, active) in &format_items {

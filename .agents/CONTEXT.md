@@ -1,38 +1,41 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Q-200 编辑闭环 + Q-202 输入框设计标准待所有者验收；编辑功能闭环总表与 Q-201 隐藏面板统一浮层排下一轮** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Q-203 焦点环/组件阶梯 + Q-204 UI 统一标准体系与动效库补齐（标准已落，接线/CLI 列 backlog）；Q-199/Q-200/Q-202/Q-203/Q-204 待所有者实机验收** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-199 / Q-200 基础编辑与编辑会话闭环：代码与文档已提交（`5eb5e91`、`0e26d4e`、`1ccd597`），待所有者实机验收；安装版未重建**：
-  - 编辑态保留行尾空白（光标逐格前进，阅读态仍 trim）；定界符转换后退出新格式、闭字符跳过、转换后紧接 Backspace 还原字面、空配对退格整对删、Tab 跳出配对（代码块除外）。
-  - 编辑→阅读立即同源刷新（`flush_rich_to_reading` + 后台解析经 `ui.waker()` 唤醒），再切编辑保留内存内容。
-  - 新建文档为内存草稿：直接落编辑态并聚焦、不提前写盘/不进侧栏最近，首次保存才写盘并登记；取消未保存清标记；三选确认保留。
-- **Q-202 输入框统一设计标准与原生粗焦点环清零：已提交（`94fc8f1`），待所有者实机验收**：
-  - `crates/aimio-app/src/ui/input.rs` 提供 `TextField`（外框圆角/1px 边框/聚焦 1px accent 发丝线，内层 `unframed()` 无原生 3px 焦点环）与复合输入框 `frame`；全仓 `ui.text_input` 调用清零（设置页、重命名、快捷打开、编辑页链接/图片/公式/callout/语言/查找替换条）。
-  - 从源头堵死：`tests/structure_guard.rs::raw_text_inputs_go_through_design_system` 禁止直接调用 `ui.text_input` / `ui.textarea`；`tests/input_focus_style.rs` 像素断言聚焦后外壳外 2px 无蓝色、边框为 accent 发丝线。
-  - 标准：`docs/design/ui/layout-standards.md` §5 + `crates/aimio-app/AGENTS.md` 视觉纪律；术语「裸态」见 `docs/glossary.md`（出现 3px 粗焦点环 = 裸态）。
-- **编辑功能闭环总表与裸态治理：`docs/design/ui/editing-flow-checklist.md`（活文档）**：
-  - 从简单到复杂 A 基础输入 / B 输入辅助 / C 行内对象 / D 块级编辑 / E 会话持久化 / F 查找替换与隐藏面板 / G 质量边界；每项列闭环链路、现状、缺口去向、证据；规则 5 定义裸态禁令与输入框专项标准。
-  - 已确认裸态集中区：链接、行内图片/引用图、callout 标题、代码语言顶部条占正文流；查找替换（富编辑+源码）共用裸条；行内公式浮层已有弹层样式待补边界。**Q-201（backlog 下一轮首项）**统一浮层宿主后逐个迁移，未闭环不露入口。
-- **统一输入框的已知边界**：仅处理文本框焦点粗环；其他原生控件的键盘焦点环（如 `ui.button` / 自绘 `.focusable()`）未在本轮改动，随 Q-201 裸态走查统一处理。
+- **Q-199 / Q-200 基础编辑与编辑会话闭环：已提交（`5eb5e91`、`0e26d4e`、`1ccd597`），待实机验收**：
+  - 编辑态保留行尾空白（光标逐格前进，阅读态仍 trim）；定界符转换后退出新格式、闭字符跳过、转换后 Backspace 还原字面、空配对退格整对删、Tab 跳出配对（代码块除外）。
+  - 编辑→阅读立即同源刷新；新建文档为内存草稿（直接编辑态聚焦、不写盘/不进最近），首次保存才写盘并登记。
+- **Q-202 输入框统一：已提交（`94fc8f1`），待实机验收**：`ui/input.rs::TextField` + `frame`（聚焦 1px accent 发丝线）；全仓 `ui.text_input` 清零；守卫 `raw_text_inputs_go_through_design_system` + `tests/input_focus_style.rs` 像素断言。
+- **Q-203 焦点环/组件阶梯：已提交（`e90e131`），待实机验收**：AD-0022 + `component-standards.md`；cpui 快照 `focus_ring_width` 默认 3→应用 1、`ring=accent`（6 文件补丁登记 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`）；`manual_focus_rings_are_forbidden` 守卫；原生按钮/自定义导航行 1px accent 环像素断言。
+- **Q-204 UI 统一标准体系与动效库补齐：本轮提交（标准 + 硬编码归一 + 预设/守卫）；待所有者验收**：
+  - 标准体系唯一入口 `docs/design/ui/component-standards.md` §0 地图：组件/状态/**面板五型**/颜色/**悬停**/引用/守卫；新增 `motion-standards.md`（时长档唯一真源：quick 0.12 / fold·panel ≈0.20 / scroll 0.32 / enter 0.36 / exit 0.34 / switch 0.28；效果→预设表）、`action-standards.md`（一个动作一套注册、CLI T0~T3 分层、快捷键口径、现状覆盖矩阵）；`typography.md` 字号四档 {11,13,17,20} + 界面字重仅 400；`layout-standards.md` §6 间距/行距/对齐；`icon-system.md` 对齐。
+  - 动效库：`ui/motion` 新增 `panel` / `slot` / `glide` / `panel_seconds` / `SCROLL_SECONDS`；`quick_open` 入场接 `panel`；`scroll_motion::JUMP_DURATION` 引用 `SCROLL_SECONDS`。
+  - 归一：`tokens::nav_fill` 改为 `row_fills` 同源（**亮暗悬停/选中值有变化，需实机目视确认**）；设置页 3 处 `font_medium` 移除、标题用 `font_size_heading`；侧栏「设置」标题 15→17；文件列表行名 13；选区工具栏阴影统一 16,4。
+  - 守卫：`ui_font_weights_are_uniform`（除品牌 logo 外禁 `font_medium/bold/semibold`）、`manual_motion_timings_are_forbidden`（白名单 `ui/motion`、`workspace/outline.rs`、`workspace/sidebar/tree.rs`、`workspace/reading_base/shell.rs`）。
+- **Q-204 未闭环（已入 roadmap/backlog，不得只做标准不落地）**：面板进入退出接 `panel`（`menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑）；高亮/光标接 `glide`；统一浮层宿主（Q-201，G-01）；**Q-205** 动作注册表统一 id + CLI `edit`/`batch`/`export` + 导出/块删除复制等快捷键可录制；**Q-206** `workspace`/`translate`/`settings` 命令与 T3 GUI-bridge 登记 + 自动检查。
+- **编辑功能闭环总表 `docs/design/ui/editing-flow-checklist.md`**：Q-201（隐藏面板统一浮层：链接/行内图片/callout 头部/代码语言/查找替换）仍为 backlog 首项；裸态审计见 `research/34`。
 
 ## 证据 / 门禁
 
-- Q-200：核心 `tests/editing_trailing_space.rs`、`tests/phase20_input_assist.rs`，app `tests_editing_session.rs`、`tests_trailing_space.rs`、`tests_phase20_m1.rs`、`tests/phase17_home_quick_open.rs`；全仓测试通过，fmt / clippy `-D warnings` / check-size / check-secrets 通过；`selfcheck --perf` 未跑（Q-202 轮只跑 `--shots`）。
-- Q-202：`tests/input_focus_style.rs`、`structure_guard` 新守卫；全仓测试 `cargo test --workspace --locked --offline` 通过；fmt / clippy `-D warnings` 通过；`cargo xtask selfcheck --shots` 全绿（8 张标准页自检图 PASS）；check-size / check-secrets 通过（briefs/tmp 既有提醒）。
+- Q-204：`cargo fmt --all`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败，日志 `%TEMP%\aimio-q204-test.log`）、`bash scripts/check-size`、`bash scripts/check-secrets` 通过；**未跑 `selfcheck --shots`**（本轮无布局改版，阴影/字号变化小，建议实机验收时补看）。
+- Q-203：全仓测试、fmt/clippy、structure_guard/input_focus_style 通过；未单独跑 `selfcheck --shots`。
+- Q-199/Q-200/Q-202：见前轮记录（全仓测试 + fmt/clippy + check-size/secrets + `selfcheck --shots`）。
 
 ## 下一步
 
-1. 所有者实机复验 Q-200/Q-202：新建自动编辑且不落盘、保存才写盘、编辑↔阅读同步、行尾空格光标、输入辅助退出/回退/Tab/空配对退格；设置编辑模型商名称框/链接地址框聚焦只留蓝色发丝线。
-2. 验收通过后重建安装版 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升）并回填 CHANGELOG / roadmap / CONTEXT。
-3. 下一轮 Q-201：统一浮层宿主（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试），依次迁链接、行内图片、callout、代码语言、查找替换（富编辑+源码）；附带按总表复核 A07/A09~A11、D01~D07，未闭环项写明移交；其它界面裸态最后统一走查。
+1. 所有者实机复验（未验收前不重建安装版）：Q-199/Q-200（新建自动编辑不落盘、保存才写盘、编辑↔阅读同步、行尾空格、输入辅助退出/回退/Tab/空配对退格）；Q-202（设置/链接等输入框聚焦仅 1px 蓝色发丝线）；Q-203（Tab 到按钮/导航行/自绘控件均为 1px 蓝色发丝环）；Q-204（设置页侧栏标题 17、对话框标题无加粗、列表行名 13、侧栏/菜单/列表悬停与选中底色亮暗观感、选区工具栏/菜单阴影一致）。
+2. 验收合格后重建安装版 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升），回填 CHANGELOG / roadmap / CONTEXT。
+3. 下一轮优先 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场直接用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换（富编辑+源码）；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 随后。再排 Q-205 动作注册表与 CLI 主命令。
+4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只能取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
 
 ## 风险 / 待留意
 
-- 新建草稿未保存前不落盘、不进侧栏/最近，是现行口径；不要照搬 ArcMD 自动保存/按标题改名。
-- 输入框标准只覆盖文本输入；其它原生/自绘控件的 3px 键盘焦点环仍在，处理前先定发丝线焦点替代方案，勿简单把 `theme.ring` 设透明丢失无障碍焦点指示。
-- Q-200 仍待验收；未验收前不重建安装版、不宣称完成。
-- 本机 plinth 当前仓库 GPL-3.0-or-later，只读思路禁止复制；`bash` 用 Git Bash 路径（`C:\Program Files\Git\bin\bash.exe`）。
-- check-size 的 briefs（82>30）/tmp（224>20）为既有限制提醒（briefs 由所有者自管）。
+- Q-204 改了 `nav_fill` 数值（亮暗导航行 hover/selected 与旧值不同）；如所有者认为暗色选中过重，改 `tokens::row_fills` 一处即可全局生效，但需同步改 `component-standards.md` §7 与 guards 期望。
+- 平移/高亮/光标预设已提供但未接线（`slot`/`glide` 标 `#[allow(dead_code)]`）；迁移时删除标注。
+- 动效守卫白名单里的 4 个文件仍手写 `Motion::new`/`animate_with`（大纲跟随、侧栏树折叠、正文跳转），迁移到 `ui/motion` 出口后收窄白名单。
+- 新建草稿未保存前不落盘/不进最近是现行口径；输入框标准只覆盖文本输入，其它控件焦点环已由 Q-203 统一，但 `ui.button` 以外的自绘控件新增时须守 `manual_focus_rings_are_forbidden`。
+- 本机 plinth GPL-3.0-or-later 只读思路禁复制；`bash` 用 Git Bash 路径（`C:\Program Files\Git\bin\bash.exe`）。
+- check-size 的 briefs（82>30）/tmp 为既有限制提醒（briefs 由所有者自管）；全仓测试并行偶发 flake 见 roadmap 风险簿。
