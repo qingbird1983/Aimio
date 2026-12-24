@@ -1,6 +1,6 @@
 # Phase 20 设计稿 00：编辑器强化（输入手感 + 容器与定义编辑 + 块级重排）
 
-- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已实现待所有者验收（2026-12-24）；M3~M4 待实施
+- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 实施中；M4 拖拽排序待实施
 - 日期：2026-12-24
 - 关联：[Phase-20 方案](../../plans/phase-20-editor-strengthening.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -174,7 +174,8 @@
   `cargo xtask selfcheck --perf` 通过（`wysiwyg_200k` steady p95 2.51ms / scroll 5.77ms /
   type 7.68ms；`wysiwyg_code` type p95 12.04ms；1MB heavy PASS；宫格 p95 1.4ms）。
   已知边界：编辑态窗口化滚动时离屏 Definition 的估算高度仍为 0（`typeset/cache_estimate.rs`），
-  进入视口后按实测源码框高度替换，仅影响视口外滚动条占位。待所有者实机验收。
+  进入视口后按实测源码框高度替换，仅影响视口外滚动条占位。所有者 2026-12-24 实机验收通过，
+  并重建安装版 `dist\aimio-md-0.1.0-setup.exe`（0.1.0 未升）。
 
 ## 5. M3 设计：块手柄、块菜单与上下移动（B1）
 
