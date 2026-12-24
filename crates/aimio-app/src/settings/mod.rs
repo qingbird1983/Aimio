@@ -259,7 +259,8 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                     .into_iter()
                     .map(|choice| (choice, language_label(choice)))
                     .collect();
-                ui.select(&mut choice, &languages).w(160);
+                ui.select(&mut choice, &languages)
+                    .w(crate::ui::components::SELECT_WIDTH);
                 if choice != app.config.language {
                     app.config.language = choice;
                     let locale = crate::i18n::apply(choice);
@@ -289,7 +290,7 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                 let startup = crate::ui::components::icon_select(
                     ui,
                     &mut app.menu,
-                    200.,
+                    "settings-startup",
                     app.config.startup,
                     &options,
                 );

@@ -30,17 +30,18 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-204 UI 统一标准体系与动效库补齐（组件/状态/面板/颜色/悬停/动效/文字/布局/图标 + 动作/CLI/快捷键标准；面板/游动/滚动预设与守卫） | 进行中；标准已落（component-standards / motion-standards / action-standards / typography / layout-standards / icon-system）；面板/高亮/光标接线与 CLI 主命令见 backlog；待所有者验收 |
-| Q-203 全局焦点环统一与组件选型/状态归一标准（1px accent 发丝环、ADR-0022、快照最小补丁、守卫+像素测试） | 进行中；待所有者实机验收；标准见 [component-standards](../ui/component-standards.md) / [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) |
-| Q-202 输入框设计标准与裸焦点环清零（统一 `ui::input::TextField`、全仓迁移、守卫 + 像素测试） | 进行中；待所有者实机验收；标准见 [layout-standards §5](../ui/layout-standards.md) |
-| Q-200 基础编辑与编辑会话闭环（行尾空格光标/转换回退与配对退出/编辑↔阅读同源/新建草稿自动编辑且保存才写盘） | 进行中；交付：核心规则 + 编辑页回归 + 门禁 + 安装版；自验：核心/编辑页测试与门禁（含 Q-199 输入辅助退出，一并复验） |
-| Q-199 输入辅助退出机制（定界符转换后退出格式 + 配对闭字符跳过） | 进行中；一并并入 Q-200 复验 |
+| 细节修订：资料库面包屑字号 + 设置页下拉对齐原生/统一 160（三角/对勾/焦点/展开边框） | 已实现并通过门禁（全仓测试 95 target、selfcheck --shots），待所有者复验；复验后重建安装版 |
 | Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | ✅ 2026-12-24 所有者分四批实机验收通过（M1 输入手感、M2 嵌套容器与 `Definition`、M3 块手柄/块菜单/`Alt+↑/↓`、M4 顶层块拖拽排序，拖拽动效顺延 backlog），安装版已重建（0.1.0 未升）；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-204 UI 统一标准体系与动效库补齐（组件/状态/面板/颜色/悬停/动效/文字/布局/图标 + 动作/CLI/快捷键标准；面板/游动/滚动预设与守卫） | ✅ 2026-12-24 所有者验收通过（安装版待本轮细节复验后重建）；标准见 [component-standards](../ui/component-standards.md) / [motion-standards](../ui/motion-standards.md) / [action-standards](../ui/action-standards.md)；面板/高亮/光标接线与 CLI 主命令仍为 backlog |
+| Q-203 全局焦点环统一与组件选型/状态归一标准（1px accent 发丝环、ADR-0022、快照最小补丁、守卫+像素测试） | ✅ 2026-12-24 所有者验收通过（安装版待本轮细节复验后重建）；[component-standards](../ui/component-standards.md) / [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) |
+| Q-202 输入框设计标准与裸焦点环清零（统一 `ui::input::TextField`、全仓迁移、守卫 + 像素测试） | ✅ 2026-12-24 所有者验收通过（安装版待本轮细节复验后重建）；[layout-standards §5](../ui/layout-standards.md) |
+| Q-200 基础编辑与编辑会话闭环（行尾空格光标/转换回退与配对退出/编辑↔阅读同源/新建草稿自动编辑且保存才写盘） | ✅ 2026-12-24 所有者验收通过（含 Q-199 输入辅助退出；安装版待本轮细节复验后重建） |
+| Q-199 输入辅助退出机制（定界符转换后退出格式 + 配对闭字符跳过） | ✅ 2026-12-24 所有者验收通过（并入 Q-200 验收） |
 | Q-198 修复审计 33 全部编号发现（Must 3 / Should 5 / Nice 2 + 代码卫生批次） | ✅ 2026-12-24 所有者验收通过并重建安装版（0.1.0 未升）；批次 A `4a32afe` 行为修复（工作区前缀误删/注入远程缓存置换与覆盖/复用判定 `stored_width`/错误负缓存/GIF 越界钳制/锚点与跳转钳制等）含 6 条新回归测试，批次 B `f027f6e` 贴顶文件与 450+ 长函数拆分、查表豁免登记（纯重构）；全量测试 998 通过、门禁全绿；[调研 33](../research/33-ponytail-audit-2026-12-24.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-196 图片渲染四项问题修复（扁平无阴影 + SVG 完整解码 + 缩略图性能） | ✅ 2026-12-23 所有者实机验收通过（四项显示正确、宫格缩略图与拖拽改宽恢复流畅）并重建安装版（0.1.0 未升）；[ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](../research/31-svg-rendering-gap.md) / [CHANGELOG](../../../CHANGELOG.md) |
 | Q-195 目录栏内容与交互精修 | ✅ 2026-12-23 所有者实机验收通过并重建安装版（0.1.0 未升）：头部按钮升档、左右留白、取消层级缩进左对齐、文字降淡/当前加深、跟随平滑、字号行距随正文偏好缩放、悬浮面板微影去方角残影；[方案](../plans/q-195-outline-panel-polish.md) / [CHANGELOG](../../../CHANGELOG.md) |

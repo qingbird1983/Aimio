@@ -10,7 +10,8 @@ use super::{GRID_PAD_Y, ROW_PAD, grid_geometry, remember_access, sync_tree};
 
 /// 宫格面包屑(顶栏):「资料库」段(回根视图,Q-187)+ 目录栈链,点某一级回到该目录。
 pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
-    let size = ui.theme().font_size_sm + 1.;
+    // 与顶栏「资料库」根视图标题同字号（font_size 13），面包屑段不另缩小。
+    let size = ui.theme().font_size;
     if app.gallery_stack.is_empty() {
         ui.text(t!("settings-library")).text_size(size);
         return;

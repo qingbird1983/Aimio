@@ -135,7 +135,7 @@ impl Widget for MenuRowWidget {
                         p,
                         cpui::IconName::Check,
                         trailing,
-                        theme.foreground.alpha(dim),
+                        theme.accent.alpha(dim),
                         scale,
                     );
                 }

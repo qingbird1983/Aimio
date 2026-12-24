@@ -1,10 +1,15 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Q-203 焦点环/组件阶梯 + Q-204 UI 统一标准体系与动效库补齐（标准已落，接线/CLI 列 backlog）；Q-199/Q-200/Q-202/Q-203/Q-204 待所有者实机验收** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Q-199~Q-204 已获所有者验收；细节修订（资料库面包屑字号 + 设置页下拉对齐原生/统一 160）待复验；安装版待复验后重建** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
+- **所有者 2026-12-24 已验收通过 Q-199 / Q-200 / Q-202 / Q-203 / Q-204**；安装版尚未重建（本轮细节修订待复验后一起重建；其它视觉微调/组件选用问题所有者明确以后再单独调）。
+- **本轮细节修订（提交待补，待复验）**：
+  - 资料库顶栏进入目录后的面包屑字号 12→13，与根视图标题「资料库」一致（`gallery/breadcrumb.rs`）。
+  - 设置页下拉统一宽 160 `SELECT_WIDTH`（界面语言/模型原生 `ui.select`、启动时打开/免费源/模型商自研下拉）；自研公共外壳 `ui::components::select_trigger` 对齐原生：`surface` 底、Medium 内边距 12/gap 8、悬停 `border_strong`、键盘焦点 1px accent 发丝环、展开态 1px accent 边框（`menu_system::dropdown` 打开补重绘）；三角 `select_chevron`（10×6/1.5 笔画 muted_foreground）与对勾 `select_check`（10×8/1.5 笔画 accent）按原生几何；自研菜单行 `menu_row` 勾选改 accent；选项行 px 8 / radius_sm。
+  - 新增测试：`ui::components::tests::select_marks_use_muted_chevron_and_accent_check`、`input_focus_style::self_built_dropdown_focus_and_open_border_match_native_select`、`gallery::roots_tests::gallery_breadcrumb_keeps_the_library_title_font_size`、`layout` 旧测试加同宽/同高/右缘断言 + `settings_translation_free_source_dropdown_matches_select_width`。
 - **Q-199 / Q-200 基础编辑与编辑会话闭环：已提交（`5eb5e91`、`0e26d4e`、`1ccd597`），待实机验收**：
   - 编辑态保留行尾空白（光标逐格前进，阅读态仍 trim）；定界符转换后退出新格式、闭字符跳过、转换后 Backspace 还原字面、空配对退格整对删、Tab 跳出配对（代码块除外）。
   - 编辑→阅读立即同源刷新；新建文档为内存草稿（直接编辑态聚焦、不写盘/不进最近），首次保存才写盘并登记。
@@ -20,16 +25,17 @@
 
 ## 证据 / 门禁
 
+- 细节修订：`cargo fmt --all`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败，日志 `%TEMP%\aimio-select-polarity-test2.log`；首跑已知偶发 `list_page_snapshots_stay_list_for_workspace_and_roots` 并行失败，单跑通过后全量通过）、`cargo xtask selfcheck --shots`（全 PASS）、`bash scripts/check-size`、`bash scripts/check-secrets` 通过。
 - Q-204：`cargo fmt --all`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败，日志 `%TEMP%\aimio-q204-test.log`）、`bash scripts/check-size`、`bash scripts/check-secrets` 通过；**未跑 `selfcheck --shots`**（本轮无布局改版，阴影/字号变化小，建议实机验收时补看）。
 - Q-203：全仓测试、fmt/clippy、structure_guard/input_focus_style 通过；未单独跑 `selfcheck --shots`。
 - Q-199/Q-200/Q-202：见前轮记录（全仓测试 + fmt/clippy + check-size/secrets + `selfcheck --shots`）。
 
 ## 下一步
 
-1. 所有者实机复验（未验收前不重建安装版）：Q-199/Q-200（新建自动编辑不落盘、保存才写盘、编辑↔阅读同步、行尾空格、输入辅助退出/回退/Tab/空配对退格）；Q-202（设置/链接等输入框聚焦仅 1px 蓝色发丝线）；Q-203（Tab 到按钮/导航行/自绘控件均为 1px 蓝色发丝环）；Q-204（设置页侧栏标题 17、对话框标题无加粗、列表行名 13、侧栏/菜单/列表悬停与选中底色亮暗观感、选区工具栏/菜单阴影一致）。
-2. 验收合格后重建安装版 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升），回填 CHANGELOG / roadmap / CONTEXT。
+1. 所有者复验本轮细节修订：资料库进入目录后面包屑字号与根视图「资料库」一致；设置 › 通用 界面语言（原生）与启动时打开（自研）同宽、焦点/展开蓝色发丝线、三角大小与蓝色对勾与原生一致；翻译 › 免费翻译源/模型商下拉同样对齐、模型下拉同宽。
+2. 复验合格后重建安装版 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升），回填 CHANGELOG / roadmap / CONTEXT。安装版当前仍是旧包（未含 Q-199~Q-204 与本轮修订）。
 3. 下一轮优先 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场直接用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换（富编辑+源码）；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 随后。再排 Q-205 动作注册表与 CLI 主命令。
-4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只能取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
+4. 其它视觉微调与组件选用问题（所有者在 2026-12-24 明确「以后再单独调」）：按组件阶梯逐项评估设置页/编辑页控件（`component-standards.md` §1）；`settings-models.md` 仍为草案，只能取现行 512 单栏对话框决策，勿当绑定合同。
 
 ## 风险 / 待留意
 

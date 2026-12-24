@@ -7,6 +7,10 @@
 
 ### Added
 
+- **设置页下拉与资料库面包屑视觉对齐（2026-12-24，所有者验收后细节修订；待所有者复验，安装版待复验后重建）**：
+  - 资料库顶栏进入目录后的面包屑字号由 12 改为与根视图标题「资料库」一致的 13（`gallery/breadcrumb.rs`）；新增字号回归测试 `gallery::roots_tests::gallery_breadcrumb_keeps_the_library_title_font_size`。
+  - 设置页全部下拉统一宽 160（`ui::components::SELECT_WIDTH`）：界面语言/模型原生 `ui.select` 与启动时打开/免费翻译源/模型商自研下拉同宽同高、右缘对齐（快捷槽位见 `component-standards.md` §2）。自研触发器经公共 `select_trigger` 对齐原生：`surface` 底、Medium 内边距 12/间距 8、悬停 `border_strong`、键盘焦点 1px accent 发丝环、展开态 1px accent 边框（`menu_system::dropdown` 打开时补重绘）；三角改原生同款 10×6 / 1.5 笔画 `muted_foreground`（`select_chevron`），当前项对勾改原生同款 10×8 / 1.5 笔画 `accent`（`select_check`；自研菜单行 `menu_row.rs` 勾选也由黑改 accent）；选项行左右内边距 8、圆角 `radius_sm` 对齐原生。
+  - 测试：`ui::components` 下拉记号像素测试（三角灰/对勾蓝）、`input_focus_style::self_built_dropdown_focus_and_open_border_match_native_select`（原生与自研焦点环/展开边框像素一致）、`layout` 启动时下拉与语言框同宽同右缘及翻译页免费源宽度断言；fmt / clippy `-D warnings` / 全仓测试（95 target，0 失败）/ check-size / check-secrets / `cargo xtask selfcheck --shots`（全 PASS）通过。
 - **Q-204 UI 统一标准体系与动效库补齐（2026-12-24；标准已落、硬编码归一已做，面板/游动接线与 CLI 动作命令列 backlog；待所有者实机验收）**：
   - 标准文档：`docs/design/ui/component-standards.md` 扩为 UI 标准体系唯一入口（§0 地图、§5 面板五型规格：锚定浮层/模态弹窗/侧滑抽屉/内嵌卡/Toast，§6 颜色使用与装饰色例外、§7 悬停/选中唯一真源、§8 引用权威文档、§10 守卫）；新增 `motion-standards.md`（时长档唯一真源 + 效果→预设表 + 禁止清单 + 迁移清单）与 `action-standards.md`（一个动作一套注册、CLI 分层 T0~T3、快捷键口径、现状覆盖矩阵）；`typography.md` 收敛字号四档 {11,13,17,20} 与界面字重仅 400（明示例外品牌首字块/文档正文）；`layout-standards.md` 新增 §6 间距刻度/行距/对齐通则（含截断与可交互最小尺寸）；`icon-system.md` 对齐自研菜单面板 1.25 描边与关联文档。
   - 动效库：`ui/motion` 新增 `panel(ui,key,open)`（下拉/弹窗/侧滑进入退出，≈0.2s，与 cpui/fold 同档）、`slot(progress,distance)`（归一化位移）、`glide(ui,key,target)`（高亮/光标游走，走 `ui.spring`）与 `SCROLL_SECONDS=0.32` / `panel_seconds`；`quick_open` 入场改用 `panel`；`scroll_motion::JUMP_DURATION` 改引用 `SCROLL_SECONDS`（不再各写 0.32）。

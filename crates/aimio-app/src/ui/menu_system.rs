@@ -99,7 +99,7 @@ impl MenuSystem {
         self.is_open(target.id())
     }
 
-    fn is_open(&self, key: Id) -> bool {
+    pub(crate) fn is_open(&self, key: Id) -> bool {
         self.open.as_ref().is_some_and(|open| open.key == key)
     }
 
@@ -271,6 +271,8 @@ pub(crate) fn dropdown<'c, T>(
         }
     } else if menus.open.is_none() && crate::ui::components::activated(ui, trigger) {
         menus.open_dropdown(trigger, align);
+        // 触发器边框在展开态变 accent（对齐原生 select），下一帧才会知道已展开。
+        ui.request_repaint();
     } else {
         return None;
     }

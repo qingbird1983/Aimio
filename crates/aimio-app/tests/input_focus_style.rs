@@ -132,3 +132,58 @@ fn custom_nav_keyboard_focus_uses_blue_hairline() {
     });
     assert_hairline_ring(&harness, width, row.rect());
 }
+
+/// 自研图标/品牌下拉（启动时打开等）与原生 `ui.select` 同款键盘焦点发丝环，
+/// 展开时触发框 1px 边框变 accent（原生 select 的展开态）。
+#[test]
+fn self_built_dropdown_focus_and_open_border_match_native_select() {
+    let fixture = Fixture::new("focus-ring-select");
+    let width = 1200.0;
+    let mut harness = common::open(
+        "settings",
+        None,
+        Some(fixture.root.clone()),
+        false,
+        (width as u32, 800),
+    );
+
+    // 原生下拉：键盘焦点 1px accent 环，展开后边框变为 accent 发丝线。
+    let native = tab_to(&mut harness, |el| el.node.role() == Role::ComboBox);
+    assert_hairline_ring(&harness, width, native.rect());
+    harness.key(Key::Enter);
+    harness.settle();
+    let native_rect = native.rect();
+    let native_edge = common::rgb_at(
+        &harness,
+        width,
+        native_rect.x + 0.5,
+        native_rect.y + native_rect.h / 2.0,
+    );
+    assert!(
+        is_blue(native_edge),
+        "open native select border is accent: rgb={native_edge:?}"
+    );
+    harness.key(Key::Escape);
+    harness.settle();
+
+    // 自研下拉：同样的发丝焦点环与展开边框。
+    let trigger = tab_to(&mut harness, |el| {
+        el.node.role() == Role::Button && el.name() == Some("主页")
+    });
+    assert_hairline_ring(&harness, width, trigger.rect());
+    harness.key(Key::Enter);
+    harness.settle();
+    let trigger_rect = trigger.rect();
+    let trigger_edge = common::rgb_at(
+        &harness,
+        width,
+        trigger_rect.x + 0.5,
+        trigger_rect.y + trigger_rect.h / 2.0,
+    );
+    assert!(
+        is_blue(trigger_edge),
+        "open self-built select border is accent like native: rgb={trigger_edge:?}"
+    );
+    drop(harness);
+    let _ = std::fs::remove_dir_all(&fixture.root);
+}

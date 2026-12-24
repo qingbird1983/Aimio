@@ -50,44 +50,61 @@ pub(crate) fn hover_commit(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) {
     }
 }
 
-/// 带前置图标的设置下拉(如「启动时打开」):触发按钮高 32 与设置页其它控件同行,
-/// 选项行 = 图标 + 文字,当前项行尾打勾。
-pub(crate) fn icon_select<T: Copy + PartialEq>(
+/// 设置页下拉框统一宽度（含原生 `ui.select` 与自研图标/品牌下拉，槽位见 layout-standards §6）。
+pub(crate) const SELECT_WIDTH: f32 = 160.;
+
+/// cpui 原生 `ui.select` 同款下拉三角：10×6 外框、1.5 笔画、`muted_foreground`。
+pub(crate) fn select_chevron(ui: &mut Ui<'_>) {
+    let color = ui.theme().muted_foreground;
+    let (w, h) = (10., 6.);
+    ui.canvas(w, h).paint(move |p| {
+        p.line((1., 1.), (w / 2., h - 1.), 1.5, color);
+        p.line((w / 2., h - 1.), (w - 1., 1.), 1.5, color);
+    });
+}
+
+/// cpui 原生菜单/下拉同款对勾：10×8 外框、1.5 笔画、`accent`。
+pub(crate) fn select_check(ui: &mut Ui<'_>) {
+    let color = ui.theme().accent;
+    let (w, h) = (10., 8.);
+    ui.canvas(w, h).paint(move |p| {
+        p.line((1., 4.), (4., h - 1.), 1.5, color);
+        p.line((4., h - 1.), (w - 1., 1.), 1.5, color);
+    });
+}
+
+/// 自研下拉触发器公共外壳（图标下拉 / 品牌下拉共用），对齐原生 `ui.select`：
+/// 宽 [`SELECT_WIDTH`]、高 `control_height`、水平内边距与间距同原生 Medium、`surface` 底、
+/// 1px 边框（悬停 `border_strong`；展开时变 `accent`、去掉焦点环）、圆角 `theme.radius`；
+/// 内部透明画布聚焦时由 cpui 自动画 1px accent 发丝焦点环。
+pub(crate) fn select_trigger(
     ui: &mut Ui<'_>,
-    menus: &mut crate::ui::menu_system::MenuSystem,
-    width: f32,
-    current: T,
-    options: &[(T, &str, cpui::IconName)],
-) -> Option<T> {
+    menus: &crate::ui::menu_system::MenuSystem,
+    key: &'static str,
+    aria_label: String,
+    content: impl FnOnce(&mut Ui<'_>),
+) -> cpui::Response {
+    let last_id: Option<cpui::Id> = ui.local(("select-trigger", key), || None);
+    let open = last_id.is_some_and(|id| menus.is_open(id));
     let theme = ui.theme();
-    let (border, size) = (theme.border, theme.font_size);
-    let hover = crate::ui::tokens::row_fills(&theme).0;
-    let selected = options.iter().find(|(value, _, _)| *value == current);
-    let trigger_label = selected
-        .map(|(_, label, _)| (*label).to_owned())
-        .unwrap_or_default();
+    let (height, padding) = (theme.control_height, theme.spacing * 1.75 * 12. / 14.);
+    let (surface, radius, strong) = (theme.surface, theme.radius, theme.border_strong);
+    let edge = if open { theme.accent } else { theme.border };
     let trigger = ui
         .row()
-        .w(width)
-        .h(32.)
-        .px(10.)
-        .gap(6.)
+        .w(SELECT_WIDTH)
+        .h(height)
+        .px(padding)
+        .gap(8.)
         .items_center()
-        .rounded(theme.radius)
-        .border(1, border)
+        .rounded(radius)
+        .bg(surface)
+        .border(1, edge)
+        .hover(move |style| if open { style } else { style.border(1, strong) })
         .children_with_response(|ui| {
-            let muted = ui.theme().muted_foreground;
-            if let Some((_, label, icon)) = selected {
-                icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, muted);
-                ui.text(*label).text_size(size).truncate();
-            }
+            content(ui);
             ui.spacer();
-            icons::icon(
-                ui,
-                cpui::IconName::ChevronDown,
-                crate::ui::tokens::ICON_SM,
-                muted,
-            );
+            select_chevron(ui);
             ui.column()
                 .absolute()
                 .left(0.)
@@ -95,19 +112,49 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                 .w_fill()
                 .h_fill()
                 .children_with_response(|ui| {
-                    ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
-                        .rounded(theme.radius)
+                    ui.canvas(Sizing::FILL, Sizing::FILL)
+                        .rounded(radius)
                         .focusable()
                         .keys(&[cpui::Key::Enter, cpui::Key::Space])
                         .aria_role(cpui::accesskit::Role::Button)
-                        .aria_label(trigger_label)
+                        .aria_label(aria_label)
                         .paint(|_| {})
                 })
                 .0
         })
         .0;
+    ui.local_mut(
+        ("select-trigger", key),
+        || None::<cpui::Id>,
+        |slot| *slot = Some(trigger.id()),
+    );
+    trigger
+}
+
+/// 带前置图标的设置下拉(如「启动时打开」):与原生 `ui.select` 同宽同高、同款三角与对勾,
+/// 选项行 = 图标 + 文字,当前项行尾蓝色对勾。
+pub(crate) fn icon_select<T: Copy + PartialEq>(
+    ui: &mut Ui<'_>,
+    menus: &mut crate::ui::menu_system::MenuSystem,
+    key: &'static str,
+    current: T,
+    options: &[(T, &str, cpui::IconName)],
+) -> Option<T> {
+    let theme = ui.theme();
+    let (size, hover) = (theme.font_size, crate::ui::tokens::row_fills(&theme).0);
+    let selected = options.iter().find(|(value, _, _)| *value == current);
+    let trigger_label = selected
+        .map(|(_, label, _)| (*label).to_owned())
+        .unwrap_or_default();
+    let trigger = select_trigger(ui, menus, key, trigger_label, |ui| {
+        let muted = ui.theme().muted_foreground;
+        if let Some((_, label, icon)) = selected {
+            icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, muted);
+            ui.text(*label).text_size(size).truncate();
+        }
+    });
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
-        m.width(width);
+        m.width(SELECT_WIDTH);
         m.custom(move |ui| {
             for (value, label, icon) in options {
                 let is_current = *value == current;
@@ -120,17 +167,17 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                     .row()
                     .w_fill()
                     .min_h(30.)
-                    .px(10.)
+                    .px(8.)
                     .gap(8.)
                     .items_center()
-                    .rounded(crate::ui::tokens::RADIUS_ROW)
+                    .rounded(theme.radius_sm)
                     .hover(|style| style.bg(hover))
                     .children_with_response(|ui| {
                         icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
                         ui.text(*label).text_size(size).truncate();
                         ui.spacer();
                         if is_current {
-                            icons::icon(ui, cpui::IconName::Check, crate::ui::tokens::ICON_SM, ink);
+                            select_check(ui);
                         }
                         ui.column()
                             .absolute()
@@ -139,8 +186,8 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                             .w_fill()
                             .h_fill()
                             .children_with_response(|ui| {
-                                ui.canvas(cpui::Sizing::FILL, cpui::Sizing::FILL)
-                                    .rounded(crate::ui::tokens::RADIUS_ROW)
+                                ui.canvas(Sizing::FILL, Sizing::FILL)
+                                    .rounded(theme.radius_sm)
                                     .focusable()
                                     .keys(&[cpui::Key::Enter, cpui::Key::Space])
                                     .aria_role(cpui::accesskit::Role::ListBoxOption)
@@ -291,4 +338,54 @@ pub(crate) fn setting_row(
             });
             control(ui);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Marks;
+
+    impl cpui::App for Marks {
+        fn ui(&mut self, ui: &mut Ui<'_>) {
+            ui.column().gap(4.).children(|ui| {
+                select_chevron(ui);
+                select_check(ui);
+            });
+        }
+    }
+
+    /// 下拉三角 = 原生同款 muted 灰；当前项对勾 = 原生同款 accent 蓝（不再是黑色图标）。
+    #[test]
+    fn select_marks_use_muted_chevron_and_accent_check() {
+        let mut harness = cpui_test::Harness::with(cpui_test::Setup::new().size(20, 24), Marks);
+        harness.settle();
+        let snap = harness.snapshot();
+        let scale = snap.width as f32 / 20.0;
+        let width = snap.width as usize;
+        let background = snap.pixels[snap.pixels.len() - 1] & 0x00ff_ffff;
+        let split = (8.0 * scale) as usize;
+        let (mut chevron_ink, mut chevron_blue, mut check_blue) = (0, 0, 0);
+        for y in 0..snap.height as usize {
+            for x in 0..width {
+                let pixel = snap.pixels[y * width + x] & 0x00ff_ffff;
+                if pixel == background {
+                    continue;
+                }
+                let (r, b) = ((pixel >> 16) as i32, (pixel & 0xff) as i32);
+                let blue = b - r > 40;
+                if y < split {
+                    chevron_ink += 1;
+                    if blue {
+                        chevron_blue += 1;
+                    }
+                } else if blue {
+                    check_blue += 1;
+                }
+            }
+        }
+        assert!(chevron_ink > 0, "chevron draws ink");
+        assert_eq!(chevron_blue, 0, "chevron stays muted gray, not accent blue");
+        assert!(check_blue > 0, "check mark is accent blue");
+    }
 }

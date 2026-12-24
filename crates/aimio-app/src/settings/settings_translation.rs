@@ -170,7 +170,7 @@ fn free_source_row(app: &mut App, ui: &mut Ui<'_>) {
         if let Some(value) = crate::ui::provider_select::select(
             ui,
             &mut app.menu,
-            200.,
+            "settings-free-source",
             Some(current.as_str()),
             &options,
             "",
@@ -211,9 +211,14 @@ fn provider_row(app: &mut App, ui: &mut Ui<'_>) {
         } else {
             Some(current.as_str())
         };
-        if let Some(value) =
-            crate::ui::provider_select::select(ui, &mut app.menu, 220., selection, &options, "")
-        {
+        if let Some(value) = crate::ui::provider_select::select(
+            ui,
+            &mut app.menu,
+            "settings-provider",
+            selection,
+            &options,
+            "",
+        ) {
             let first = app
                 .config
                 .provider(&value)
@@ -262,7 +267,8 @@ fn model_row(app: &mut App, ui: &mut Ui<'_>) {
     let desc = t!("settings-model-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = current.clone();
-        ui.select(&mut value, &options).w(220);
+        ui.select(&mut value, &options)
+            .w(crate::ui::components::SELECT_WIDTH);
         if value != current
             && let Some(provider) = provider.clone()
         {

@@ -122,3 +122,29 @@ fn list_roots_view_navigates_and_breadcrumb_returns_to_roots() {
     harness.get(Role::ListItem, &root_name);
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// 资料库顶栏进入目录后的面包屑文字必须与根视图标题「资料库」同字号（原 12px 缩小）。
+#[test]
+fn gallery_breadcrumb_keeps_the_library_title_font_size() {
+    let (root, mut harness) = open_gallery("crumb-size");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let heading = |harness: &Harness<_>| {
+        harness
+            .all(Role::Label)
+            .into_iter()
+            .filter(|element| element.name() == Some("资料库") && element.rect().y < 48.)
+            .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+            .expect("library top bar label")
+            .rect()
+    };
+    enter_roots(&mut harness);
+    let roots_title = heading(&harness);
+    harness.click(Role::Button, &root_name);
+    harness.settle();
+    let crumb = heading(&harness);
+    assert_eq!(
+        crumb.h, roots_title.h,
+        "gallery breadcrumb label keeps the same font size as the roots title"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}

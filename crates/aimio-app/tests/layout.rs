@@ -2096,7 +2096,22 @@ fn settings_startup_select_lists_home_and_library() {
     );
     harness.settle();
 
-    // 触发框显示当前值「主页」；展开下拉后能看到「主页」「资料库」两项。
+    // 触发框显示当前值「主页」；与原生界面语言下拉同宽（统一 160）且右缘对齐。
+    let trigger_box = harness.get(Role::Button, "主页").rect();
+    let language = harness.only(Role::ComboBox).rect();
+    assert_eq!(
+        trigger_box.w, language.w,
+        "startup dropdown matches the native language select width"
+    );
+    assert_eq!(
+        trigger_box.x + trigger_box.w,
+        language.x + language.w,
+        "settings dropdowns share the same right edge"
+    );
+    assert_eq!(
+        trigger_box.h, language.h,
+        "startup dropdown matches the native select height"
+    );
     let trigger = harness.get(Role::Label, "主页").rect();
     harness.click_at((trigger.x + 12., trigger.y + trigger.h / 2.));
     harness.settle();
@@ -2123,6 +2138,25 @@ fn settings_startup_select_lists_home_and_library() {
     assert!(
         selected.rect().x > 500.,
         "selected startup value is shown in the settings control"
+    );
+}
+
+/// 翻译页免费源下拉与设置页原生下拉同宽（统一 SELECT_WIDTH = 160）。
+#[test]
+fn settings_translation_free_source_dropdown_matches_select_width() {
+    let mut harness = Harness::with(
+        Setup::new().size(1300, 820),
+        aimio_app::offscreen("settings/translation", None, None, false),
+    );
+    harness.settle();
+    let free = harness.get(Role::Button, "Microsoft").rect();
+    assert_eq!(
+        free.w, 160.,
+        "translation service dropdown uses select width"
+    );
+    assert_eq!(
+        free.h, 32.,
+        "translation service dropdown uses control height"
     );
 }
 
