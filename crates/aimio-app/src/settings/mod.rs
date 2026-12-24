@@ -15,6 +15,7 @@ pub(crate) mod settings_probe;
 pub(crate) mod settings_provider;
 pub(crate) mod settings_proxy;
 pub(crate) mod settings_shortcuts;
+pub(crate) mod settings_storage;
 pub(crate) mod settings_translation;
 
 use aimio_config::Startup;
@@ -219,6 +220,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         Section::General => {
                             render_general(app, ui);
                             crate::settings::settings_proxy::render(app, ui);
+                            crate::settings::settings_storage::render(app, ui);
                         }
                         Section::Appearance => render_appearance(app, ui),
                         Section::Display => crate::settings::settings_display::render(app, ui),

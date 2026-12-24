@@ -13,9 +13,72 @@ pub fn cache_dir_for(document: &Path) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// 载入文档对应的译文缓存与缓存文件路径（目录规则来自 [`cache_dir_for`]）。
-pub fn load_document_cache(document: &Path) -> (TranslationCache, PathBuf) {
-    aimio_translate::load_cache(&cache_dir_for(document), document)
+/// 翻译引擎缓存域：免费源与大模型译文质量不同，物理分域、互不混用。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TranslationDomain {
+    Free,
+    Model,
+}
+
+impl TranslationDomain {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TranslationDomain::Free => aimio_translate::DOMAIN_FREE,
+            TranslationDomain::Model => aimio_translate::DOMAIN_MODEL,
+        }
+    }
+}
+
+/// 当前翻译引擎属于哪个缓存域（mock / 未配置免费源按大模型域处理）。
+pub fn translation_domain(config: &Config, mock: bool) -> TranslationDomain {
+    if !mock
+        && config.features.translation.engine == TranslationEngine::Free
+        && free_source(config).is_some()
+    {
+        TranslationDomain::Free
+    } else {
+        TranslationDomain::Model
+    }
+}
+
+/// 文档所属的缓存桶：最长前缀工作区哈希；不属于任何工作区为 `_loose`。
+pub fn cache_bucket_for(document: &Path, workspaces: &[PathBuf]) -> String {
+    crate::path::workspace_root_for(document, workspaces)
+        .map(|root| aimio_translate::workspace_cache_bucket(&root))
+        .unwrap_or_else(|| aimio_translate::LOOSE_BUCKET.to_owned())
+}
+
+/// 文档在指定缓存根/工作区/引擎域下的译文缓存文件路径。
+pub fn translation_cache_path(
+    cache_root: &Path,
+    document: &Path,
+    workspaces: &[PathBuf],
+    domain: TranslationDomain,
+) -> PathBuf {
+    let bucket = cache_bucket_for(document, workspaces);
+    aimio_translate::cache_path(cache_root, &bucket, domain.as_str(), document)
+}
+
+/// 载入文档对应的译文缓存与缓存文件路径（按工作区桶与当前引擎域定位）。
+pub fn load_document_cache(
+    cache_root: &Path,
+    document: &Path,
+    workspaces: &[PathBuf],
+    domain: TranslationDomain,
+) -> (TranslationCache, PathBuf) {
+    let bucket = cache_bucket_for(document, workspaces);
+    aimio_translate::load_cache(cache_root, &bucket, domain.as_str(), document)
+}
+
+/// 删除某个工作区在译文缓存里的整个桶目录（`cache/translation/ws-<hash>/`）。
+pub fn remove_workspace_cache_bucket(cache_root: &Path, root: &Path) {
+    let bucket = aimio_translate::workspace_cache_bucket(root);
+    let dir = cache_root
+        .join(aimio_translate::TRANSLATION_DIR)
+        .join(bucket);
+    if dir.is_dir() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 /// 载入的文档。
@@ -221,6 +284,18 @@ mod tests {
         let legacy = legacy_cache_scopes(&config, false);
         assert_eq!(legacy.len(), 1);
         assert!(legacy[0].starts_with("free/"), "free legacy: {legacy:?}");
+        assert_eq!(
+            translation_domain(&config, false),
+            TranslationDomain::Free,
+            "免费源引擎落在 free 域"
+        );
+        assert_eq!(
+            translation_domain(&config, true),
+            TranslationDomain::Model,
+            "mock 演示走模型域"
+        );
+        config.features.translation.engine = TranslationEngine::Model;
+        assert_eq!(translation_domain(&config, false), TranslationDomain::Model);
     }
 
     #[test]
@@ -231,6 +306,66 @@ mod tests {
         assert!(env_only.contains("custom-m"), "{env_only}");
         let scope = model_cache_scope(None, None);
         assert!(scope.contains("unconfigured"), "{scope}");
+    }
+
+    #[test]
+    fn translation_cache_is_bucketed_by_workspace_and_separated_by_domain() {
+        let base = std::env::temp_dir().join(format!("aimio-domain-bucket-{}", std::process::id()));
+        let workspace_root = base.join("ws");
+        let inside = workspace_root.join("a.md");
+        let outside = base.join("loose.md");
+        let cache_root = base.join("cache");
+
+        let inside_free = translation_cache_path(
+            &cache_root,
+            &inside,
+            std::slice::from_ref(&workspace_root),
+            TranslationDomain::Free,
+        );
+        let inside_model = translation_cache_path(
+            &cache_root,
+            &inside,
+            std::slice::from_ref(&workspace_root),
+            TranslationDomain::Model,
+        );
+        let outside_model = translation_cache_path(
+            &cache_root,
+            &outside,
+            std::slice::from_ref(&workspace_root),
+            TranslationDomain::Model,
+        );
+        let bucket = aimio_translate::workspace_cache_bucket(&workspace_root);
+        assert_eq!(
+            inside_free.parent(),
+            Some(
+                cache_root
+                    .join("translation")
+                    .join(&bucket)
+                    .join("free")
+                    .as_path()
+            )
+        );
+        assert_eq!(
+            inside_model.parent(),
+            Some(
+                cache_root
+                    .join("translation")
+                    .join(&bucket)
+                    .join("model")
+                    .as_path()
+            )
+        );
+        assert_ne!(inside_free, inside_model, "免费源与大模型不能共用缓存文件");
+        assert_eq!(
+            outside_model.parent(),
+            Some(
+                cache_root
+                    .join("translation")
+                    .join("_loose")
+                    .join("model")
+                    .as_path()
+            )
+        );
     }
 
     #[test]

@@ -28,6 +28,8 @@ pub struct WorkspaceFilter {
     /// 本次会话新建的目录（空目录也保留可见）。
     pub keep_dirs: BTreeSet<PathBuf>,
     key: Option<VisibilityKey>,
+    /// 上次应用过的定位目录（当前宫格目录 / 文档父目录）。
+    locators: Vec<PathBuf>,
     /// 过滤后的工作区树（与扫描结果平行，供侧栏/宫格/快照/预取读取）。
     pub visible: Vec<(PathBuf, ScanOutcome)>,
 }
@@ -37,7 +39,6 @@ struct VisibilityKey {
     epoch: u64,
     formats: Vec<ContentFormat>,
     keep: BTreeSet<PathBuf>,
-    locators: Vec<PathBuf>,
 }
 
 impl WorkspaceFilter {
@@ -47,6 +48,10 @@ impl WorkspaceFilter {
     }
 
     /// 按当前格式 / 例外 / 定位目录 / 扫描代次重算可见树；key 不变直接复用。
+    ///
+    /// 定位目录变化是高频导航（审计/Phase-21 卡顿排查）：只有当旧/新定位目录中
+    /// 存在「原本会被过滤掉的自然空目录」（例如空目录）时才需要整树重过滤；常态
+    /// 非空目录导航直接复用旧可见树，换目录不再深克隆整棵扫描树。
     pub fn sync(
         &mut self,
         epoch: u64,
@@ -58,24 +63,71 @@ impl WorkspaceFilter {
             epoch,
             formats: formats.to_vec(),
             keep: self.keep_dirs.clone(),
-            locators: locators.to_vec(),
         };
         if self.key.as_ref() == Some(&key) {
-            return;
+            if self.locators == locators {
+                return;
+            }
+            let all_natural = self
+                .locators
+                .iter()
+                .chain(locators.iter())
+                .all(|path| naturally_visible(scanned, path, formats));
+            if all_natural {
+                self.locators = locators.to_vec();
+                return;
+            }
         }
-        let keep: Vec<PathBuf> = key
-            .keep
-            .iter()
-            .chain(key.locators.iter())
-            .cloned()
-            .collect();
+        let keep: Vec<PathBuf> = key.keep.iter().chain(locators.iter()).cloned().collect();
         let visible = scanned
             .iter()
             .map(|(root, outcome)| (root.clone(), filter_outcome(outcome, formats, &keep)))
             .collect();
         self.visible = visible;
         self.key = Some(key);
+        self.locators = locators.to_vec();
     }
+}
+
+/// 该目录在不带定位例外时是否自然可见：根恒可见；子目录要求子树里有被选中格式的文档。
+fn naturally_visible(
+    scanned: &[(PathBuf, ScanOutcome)],
+    path: &Path,
+    formats: &[ContentFormat],
+) -> bool {
+    if formats.is_empty() {
+        return false;
+    }
+    scanned.iter().any(|(root, outcome)| {
+        if crate::path::same_path(root, path) {
+            return true;
+        }
+        if crate::path::strip_path_prefix(path, root).is_none() {
+            return false;
+        }
+        find_entry(&outcome.entries, path).is_some_and(|entry| subtree_selected(entry, formats))
+    })
+}
+
+fn find_entry<'a>(entries: &'a [Entry], path: &Path) -> Option<&'a Entry> {
+    for entry in entries {
+        if crate::path::same_path(&entry.path, path) {
+            return Some(entry);
+        }
+        if matches!(entry.kind, Kind::Directory)
+            && let Some(found) = find_entry(&entry.children, path)
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn subtree_selected(entry: &Entry, formats: &[ContentFormat]) -> bool {
+    entry.children.iter().any(|child| match child.kind {
+        Kind::File => is_selected(&child.path, formats),
+        Kind::Directory => subtree_selected(child, formats),
+    })
 }
 
 /// 过滤单个工作区的扫描结果；`keep` 内路径的祖先链保留可见。
@@ -222,6 +274,56 @@ mod tests {
         assert_eq!(a.children[0].name, "b");
         assert_eq!(a.children[0].children[0].name, "new");
         assert!(a.children[0].children[0].children.is_empty());
+    }
+
+    fn tree_with_hidden_empty_dir() -> ScanOutcome {
+        outcome(vec![
+            file("ws/docs/a.md"),
+            dir("ws/docs/deep", vec![file("ws/docs/deep/b.md")]),
+            dir("ws/empty", vec![]),
+        ])
+    }
+
+    #[test]
+    fn natural_locator_switch_reuses_visible_tree_without_refiltering() {
+        let root = PathBuf::from("ws");
+        let scanned = vec![(root.clone(), tree_with_hidden_empty_dir())];
+        let mut filter = WorkspaceFilter::default();
+        let formats = [ContentFormat::Md];
+        filter.sync(1, &formats, std::slice::from_ref(&root), &scanned);
+        let pointer = filter.visible.as_ptr();
+        let len = filter.visible[0].1.entries.len();
+
+        // 进入含文档的普通子目录：不重算/不深克隆整树（指针与长度不变）。
+        filter.sync(1, &formats, &[root.join("docs/deep")], &scanned);
+        assert_eq!(filter.visible.as_ptr(), pointer);
+        assert_eq!(filter.visible[0].1.entries.len(), len);
+
+        // 进入原本被过滤的空目录：必须重算把它作为例外保留可见。
+        filter.sync(1, &formats, &[root.join("empty")], &scanned);
+        let names: Vec<&str> = filter.visible[0]
+            .1
+            .entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert!(
+            names.contains(&"empty"),
+            "locator empty dir visible: {names:?}"
+        );
+
+        // 离开空目录回到自然目录：例外随重算撤销，空目录重新隐藏。
+        filter.sync(1, &formats, &[root.join("docs")], &scanned);
+        let names: Vec<&str> = filter.visible[0]
+            .1
+            .entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert!(
+            !names.contains(&"empty"),
+            "stale exception cleared: {names:?}"
+        );
     }
 
     #[test]

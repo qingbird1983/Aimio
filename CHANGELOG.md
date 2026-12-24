@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Phase-21 数据目录分类与清理、工作区移除级联、目录树持久化、宫格进目录卡顿（2026-12-24，实现完成待所有者实机验收）**：
+  - 译文缓存改为 `cache/translation/{ws-<hash>|_loose}/{free|model}/<文档哈希>.json`：按工作区归属桶，免费源与大模型因译文质量不同物理分域、互不读取/回退/覆盖；旧平铺译文缓存启动一次性清理（可重建）；译文缓存自动回收（90 天未用或总量 200MB LRU）。
+  - 设置页 › 通用 › 存储与清理：分类显示占用（免费源译文缓存 / 大模型译文缓存 / 远程图片缓存 / 目录树快照 / 全部缓存）并分类确认清除；`config.json`、原文、本地图片、`models-dev.json` 不受影响。
+  - 移除工作区级联清理：`config.recent` 文档前缀、`recent_workspaces`、`folder_sorts`、`folder_accessed`、译文缓存 `ws-<hash>` 整桶（两域一起）、目录树快照一并删除；不依赖磁盘上文档是否还存在；兄弟目录前缀不误删。
+  - 目录树快照持久化：每工作区 `data/workspaces/ws-<hash>.json`（版本号 + 根 + 截断 + 名称层级/类型/时间，不存内容与完整路径）；启动先回放快照立即可见，再后台全量重扫对账写回；应用内新建文件夹/复制/重命名/移动/删除/首次保存改为增量更新内存树并写快照，不再全工作区重扫（跨工作区移动与旧根改名回退重扫；外部改动监听顺延 backlog）。
+  - 宫格进目录卡顿（Q-210）：实测日志钩子（`AIMIO_MD_DEBUG_GALLERY`）；可见树过滤对常态非空目录导航复用旧树（不再整树深克隆，仅空目录例外时重算）；资料库/宫格浏览期间离屏转场快照 target 保持热态（离开资料库表面才按空闲超时回收），避免每次点击重建 Offscreen/字体缓存（实测日志：离屏捕获冷建约 20.2ms，连续导航复用约 3.2~5.0ms；卡片重建 <0.1ms）。
+  - 测试/门禁：新增路径分域、按桶定位、域清理隔离、目录树快照往返/损坏降级/增量编辑、存储占用与清理隔离、缓存自动回收、移除工作区 recent 清理、增量树更新、可见树快路径/空目录例外、热 target 保持等测试；`cargo fmt --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败）、`check-size`、`check-secrets`、`cargo xtask selfcheck --shots`（全 PASS）通过；安装版待验收后重建（默认不升版本号）。
 - **设置页下拉与资料库面包屑视觉对齐（2026-12-24，所有者验收通过；已重建安装版 `dist\aimio-md-0.1.0-setup.exe`，8,111,954 B，2026-12-24 17:58，0.1.0 未升）**：
   - 资料库顶栏进入目录后的面包屑字号由 12 改为与根视图标题「资料库」一致的 13（`gallery/breadcrumb.rs`）；新增字号回归测试 `gallery::roots_tests::gallery_breadcrumb_keeps_the_library_title_font_size`。
   - 设置页下拉统一为**同页同组统一宽**（`ui::components::uniform_select_width`，最小 160）：按本页全部选项文本测量（原生 `ui.select` 按自身框架，自研带图标/logo 另加图标与对勾空间），取最大值应用到同页原生与自研下拉——同宽同高同右缘，长选项不截断、对勾不挤边、切换分支不跳宽。通用页界面语言（原生）与启动时打开（自研）同宽；翻译页免费源/模型商/模型三个下拉按最长模型名一起加长（所有者反馈：模型名长时面板被挤/对勾贴边）。自研触发器经公共 `select_trigger` 对齐原生：`surface` 底、Medium 内边距 12/间距 8、悬停 `border_strong`、键盘焦点 1px accent 发丝环、展开态 1px accent 边框（`menu_system::dropdown` 打开时补重绘）；三角改原生同款 10×6 / 1.5 笔画 `muted_foreground`（`select_chevron`），当前项对勾改原生同款 10×8 / 1.5 笔画 `accent`（`select_check`；自研菜单行 `menu_row.rs` 勾选也由黑改 accent）；选项行左右内边距 8、圆角 `radius_sm` 对齐原生。

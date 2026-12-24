@@ -36,6 +36,7 @@ pub(crate) fn allowed(app: &App) -> bool {
         && !app.lightbox.is_open()
         && app.export_overwrite.is_none()
         && !app.clear_cache_confirm
+        && app.storage.pending.is_none()
 }
 
 /// 重置弹层状态（不请求重绘；由调用方决定）。

@@ -1,6 +1,6 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Q-199~Q-204 与细节修订（面包屑字号 + 设置页下拉对齐原生/同页统一宽/菜单面板圆角）全部验收通过，安装版已重建；下一步 Q-201 统一浮层宿主** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-21 已实现完成待所有者实机验收（数据目录分类/存储清理 · 工作区移除级联 · 译文缓存按工作区/免费源与大模型分域 · 目录树快照持久化 · 宫格进目录卡顿修复）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -33,9 +33,10 @@
 
 ## 下一步
 
-1. 所有者使用新安装版验收/反馈（圆角修正已含在包内；高亮平滑游走暂缓）。
-2. 下一轮优先 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场直接用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换（富编辑+源码）；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
-3. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只能取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
+1. **Phase-21 实现完成待所有者实机验收**（[方案](../docs/design/plans/phase-21-cache-layout-and-workspace-tree.md)，未构建安装版）：核对 `%APPDATA%\Aimio-MD` 下 `cache/translation/{ws-*|_loose}/{free|model}`、`data/workspaces/ws-*.json`；设置›通用›存储与清理分类占用/清除；移除工作区后 recent/桶/快照清空；重启秒开目录树；宫格进子目录无卡顿（诊断日志设 `AIMIO_MD_DEBUG_GALLERY=1` 看 `%TEMP%\aimio-md-debug.log`）。验收通过后重建安装版并写阶段报告。
+2. 所有者使用新安装版验收/反馈（圆角修正已含在包内；高亮平滑游走暂缓）。
+3. 下一轮优先 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场直接用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换（富编辑+源码）；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
+4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只能取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
 
 ## 风险 / 待留意
 

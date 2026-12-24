@@ -232,24 +232,46 @@ pub fn export_path(document: &Path) -> PathBuf {
     document.with_file_name(name)
 }
 
-/// 译文缓存路径：用户数据目录 `cache/translation/<文档路径哈希>.json`
-/// （不再写进文档目录；`translation/` 子目录与 thumbs / remote-images / models
-/// 各归其位，Q-076 布局。不做旧布局迁移：项目无发布版本、无中间形态用户数据
-/// （2026-12-13 核实），根下历史散落文件由「清除译文缓存」兼容清理）。
+/// 译文缓存根下子目录名（`cache/translation/`）。
+pub const TRANSLATION_DIR: &str = "translation";
+/// 不属于任何工作区的文档缓存桶（`cache/translation/_loose/`）。
+pub const LOOSE_BUCKET: &str = "_loose";
+/// 免费源译文域（`.../free/<hash>.json`）。
+pub const DOMAIN_FREE: &str = "free";
+/// 大模型译文域（`.../model/<hash>.json`）。
+pub const DOMAIN_MODEL: &str = "model";
+
+/// 工作区缓存桶名：归一化工作区根路径的哈希，`ws-<16 hex>`（与文档哈希同口径，
+/// Windows 下大小写折叠；去 `\\?\` 前缀）。
+pub fn workspace_cache_bucket(root: &Path) -> String {
+    let text = root.to_string_lossy();
+    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+    let normalized = if cfg!(windows) {
+        text.to_ascii_lowercase()
+    } else {
+        text.to_owned()
+    };
+    format!("ws-{}", &content_key(&normalized)[..16])
+}
+
+/// 译文缓存路径：`cache/translation/<桶>/<域>/<文档路径哈希>.json`。
 ///
+/// 桶 = 工作区哈希 `ws-<hash>` 或 `_loose`；域 = 免费源 `free` 或大模型 `model`
+/// （两类译文质量不同，物理分域，互不读取/回退/覆盖，未来迁移也不跨域）。
 /// 文件名取文档绝对路径的 SHA-256 前 16 位，避免同名文档互相覆盖。
 ///
 /// Windows 文件系统大小写不敏感：同一文档从不同入口（命令行 / recent 列表 / 文件对话框）
 /// 拿到的路径大小写可能不同，哈希前先做小写归一，缓存不再按大小写分裂成多份。
-/// 代价：归一改变了哈希输入，既有缓存会失配一次；项目未发布，无迁移成本。
-pub fn cache_path(cache_dir: &Path, document: &Path) -> PathBuf {
+pub fn cache_path(cache_dir: &Path, bucket: &str, domain: &str, document: &Path) -> PathBuf {
     #[cfg(windows)]
     let normalized = document.display().to_string().to_lowercase();
     #[cfg(not(windows))]
     let normalized = document.display().to_string();
     let key = content_key(&normalized);
     cache_dir
-        .join("translation")
+        .join(TRANSLATION_DIR)
+        .join(bucket)
+        .join(domain)
         .join(format!("{}.json", &key[..16]))
 }
 
@@ -279,8 +301,13 @@ fn load_cache_file(path: &Path) -> TranslationCache {
 
 /// 载入文档缓存：优先新位置；新位置没有时读一次旧位置（旧版本留下的文件）。
 /// 返回缓存与**新**缓存文件路径——保存总是写新位置。
-pub fn load_cache(cache_dir: &Path, document: &Path) -> (TranslationCache, PathBuf) {
-    let path = cache_path(cache_dir, document);
+pub fn load_cache(
+    cache_dir: &Path,
+    bucket: &str,
+    domain: &str,
+    document: &Path,
+) -> (TranslationCache, PathBuf) {
+    let path = cache_path(cache_dir, bucket, domain, document);
     let new = load_cache_file(&path);
     if !new.is_empty() {
         return (new, path);
@@ -303,254 +330,5 @@ fn push_quote(out: &mut String, text: &str) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn export_path_replaces_extension() {
-        assert_eq!(
-            export_path(Path::new("docs/readme.md")),
-            PathBuf::from("docs/readme.zh.md")
-        );
-        assert_eq!(
-            export_path(Path::new("readme")),
-            PathBuf::from("readme.zh.md")
-        );
-    }
-
-    #[test]
-    fn cache_path_lives_in_the_translation_cache_directory() {
-        let path = cache_path(Path::new("cache"), Path::new("docs/readme.md"));
-        // Q-076 分类布局：译文缓存落在 `cache/translation/` 子目录。
-        assert_eq!(path.parent(), Some(Path::new("cache/translation")));
-        let name = path.file_name().and_then(|name| name.to_str()).unwrap();
-        assert_eq!(name.len(), 21);
-        assert!(name.ends_with(".json"));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn cache_path_folds_path_case_on_windows() {
-        // Windows 大小写不敏感:同一文档不同入口的大小写差异必须落到同一缓存文件,
-        // 否则缓存按大小写分裂成多份(发现 18b)。
-        let a = cache_path(Path::new("cache"), Path::new("D:\\Docs\\Readme.MD"));
-        let b = cache_path(Path::new("cache"), Path::new("d:\\docs\\readme.md"));
-        assert_eq!(a.file_name(), b.file_name());
-    }
-
-    #[test]
-    fn legacy_cache_path_sits_next_to_document() {
-        assert_eq!(
-            legacy_cache_path(Path::new("docs/readme.md")),
-            PathBuf::from("docs/readme.zh.cache.json")
-        );
-    }
-
-    /// 新测试用的独立临时目录（pid + 纳秒，避免并行冲突）。
-    fn temp_dir(tag: &str) -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("aimio-view-{tag}-{}-{nanos}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    #[test]
-    fn corrupt_cache_file_is_quarantined_as_bad_and_loads_empty() {
-        let dir = temp_dir("corrupt");
-        let document = dir.join("doc.md");
-        let cache_dir = dir.join("cache");
-        let path = cache_path(&cache_dir, &document);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        std::fs::write(&path, "{not json").expect("seed");
-
-        let (cache, returned) = load_cache(&cache_dir, &document);
-        assert!(cache.is_empty());
-        assert_eq!(returned, path);
-        // 坏文件改名留档：损坏可诊断，不会被下次保存静默覆盖。
-        let bad = path.with_extension("json.bad");
-        assert!(bad.exists(), "missing quarantine file {}", bad.display());
-        assert!(
-            !path.exists(),
-            "original corrupt file should be renamed away"
-        );
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn version_mismatched_cache_file_is_quarantined_as_bad() {
-        let dir = temp_dir("version");
-        let document = dir.join("doc.md");
-        let cache_dir = dir.join("cache");
-        let path = cache_path(&cache_dir, &document);
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("dir");
-        std::fs::write(&path, r#"{"version":99,"entries":{"k":"v"}}"#).expect("seed");
-
-        let (cache, _) = load_cache(&cache_dir, &document);
-        assert!(cache.is_empty());
-        assert!(path.with_extension("json.bad").exists());
-        assert!(!path.exists());
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn corrupt_legacy_cache_file_is_quarantined_as_bad() {
-        let dir = temp_dir("legacy");
-        let document = dir.join("doc.md");
-        let cache_dir = dir.join("cache");
-        let legacy = legacy_cache_path(&document);
-        std::fs::write(&legacy, "truncated{").expect("seed");
-
-        let (cache, _) = load_cache(&cache_dir, &document);
-        assert!(cache.is_empty());
-        assert!(legacy.with_extension("json.bad").exists());
-        assert!(!legacy.exists());
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn load_cache_prefers_new_location_and_falls_back_to_legacy() {
-        let dir = std::env::temp_dir().join(format!(
-            "aimio-cache-move-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let document = dir.join("doc.md");
-        let cache_dir = dir.join("cache");
-
-        let mut legacy = TranslationCache::new();
-        legacy.insert("k", "旧译文");
-        legacy
-            .save(&legacy_cache_path(&document))
-            .expect("save legacy");
-
-        let (cache, path) = load_cache(&cache_dir, &document);
-        assert_eq!(cache.get("k"), Some("旧译文"));
-        assert_eq!(path, cache_path(&cache_dir, &document));
-
-        std::fs::create_dir_all(&cache_dir).expect("cache dir");
-        let mut new = TranslationCache::new();
-        new.insert("k", "新译文");
-        new.save(&path).expect("save new");
-
-        let (cache, _) = load_cache(&cache_dir, &document);
-        assert_eq!(cache.get("k"), Some("新译文"));
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn quote_prefixes_every_line() {
-        let mut out = String::new();
-        push_quote(&mut out, "第一行\n第二行");
-        assert_eq!(out, "> 第一行\n> 第二行");
-    }
-
-    #[test]
-    fn table_translation_is_rendered_as_a_table_not_a_quote() {
-        let source = "| Name | Value |\n|---|---|\n| a | 1 |\n";
-        let doc = aimio_markdown::parse::Document::parse(source).expect("parse table");
-        let units = crate::unit::split_units(&doc);
-        let mut cache = TranslationCache::new();
-        for unit in &units {
-            if unit.kind() == UnitKind::Table {
-                cache.insert(unit.key(), "| 名称 | 数值 |\n|---|---|\n| 甲 | 一 |");
-            }
-        }
-
-        let out = render_view(source, &units, &cache, ViewMode::Both);
-        assert!(out.contains("| 名称 | 数值 |"), "{out}");
-        assert!(
-            !out.lines().any(|line| line.starts_with("> |")),
-            "table must not be quoted:\n{out}"
-        );
-    }
-
-    #[test]
-    fn render_blocks_keeps_one_row_per_top_level_block() {
-        let source = "# 标题\n\n第一段。\n\n第二段。\n";
-        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
-        let units = crate::unit::split_units(&doc);
-        let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
-        let rows = render_blocks(
-            source,
-            &units,
-            &blocks,
-            &TranslationCache::new(),
-            ViewMode::Both,
-            None,
-        );
-        assert_eq!(rows.len(), blocks.len());
-        assert!(rows[0].starts_with("# 标题"), "{:?}", rows[0]);
-        assert!(rows[1].starts_with("第一段。"), "{:?}", rows[1]);
-        assert!(rows[2].starts_with("第二段。"), "{:?}", rows[2]);
-    }
-
-    #[test]
-    fn render_blocks_replaces_only_the_streaming_unit() {
-        let source = "第一段。\n\n第二段。\n";
-        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
-        let units = crate::unit::split_units(&doc);
-        let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
-        let mut cache = TranslationCache::new();
-        let first = &units[0];
-        cache.insert(first.key(), "第一段译文。");
-        let streaming = units[1].key();
-
-        let rows = render_blocks(
-            source,
-            &units,
-            &blocks,
-            &cache,
-            ViewMode::TranslationOnly,
-            Some((streaming, "第二段正在")),
-        );
-        assert_eq!(rows[0], "第一段译文。");
-        assert_eq!(rows[1], "第二段正在");
-
-        let partial = render_blocks_for_key(
-            source,
-            &units,
-            &blocks,
-            &cache,
-            ViewMode::TranslationOnly,
-            streaming,
-            Some("第二段正在"),
-        );
-        assert_eq!(partial, vec![(1, "第二段正在".to_owned())]);
-    }
-
-    #[test]
-    fn partial_none_renders_from_the_cache() {
-        let source = "第一段。\n\n第二段。\n";
-        let doc = aimio_markdown::parse::Document::parse(source).expect("parse");
-        let units = crate::unit::split_units(&doc);
-        let blocks: Vec<Range<usize>> = doc.blocks().iter().map(|block| block.range()).collect();
-        let mut cache = TranslationCache::new();
-        cache.insert(units[0].key(), "第一段译文。");
-        let pending = units[1].key();
-
-        // 已入缓存的段:partial=None 显译文;未入缓存的段:回落「未译 · 翻译此段」。
-        let rows = render_blocks_for_key(
-            source,
-            &units,
-            &blocks,
-            &cache,
-            ViewMode::Both,
-            pending,
-            None,
-        );
-        assert_eq!(rows.len(), 1);
-        let (ix, rendered) = &rows[0];
-        assert_eq!(*ix, 1);
-        assert!(rendered.starts_with("第二段。"), "{rendered}");
-        assert!(rendered.contains("aimio://translate/"), "{rendered}");
-    }
-}
+#[path = "view_tests.rs"]
+mod tests;

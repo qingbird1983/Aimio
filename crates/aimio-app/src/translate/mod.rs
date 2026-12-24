@@ -129,8 +129,29 @@ impl App {
         }
         self.engine_fingerprint = Some(fingerprint);
         let old_scope = self.cache.scope().to_owned();
+        let old_domain = if old_scope.starts_with("translation/free/") {
+            aimio_workspace::TranslationDomain::Free
+        } else {
+            aimio_workspace::TranslationDomain::Model
+        };
+        let new_domain = self.translation_domain();
         self.provider =
             crate::boot::build_provider(self.mock, &self.config, self.proxy_ui.detected_url());
+        // 免费源与大模型译文分域存放（质量不同，互不混用）：切换域时先把旧域缓存
+        // 落盘，再换读新域文件；同域内换模型/免费源继续共用文件、由 scope 隔离。
+        if old_domain != new_domain
+            && let Some(document) = self.document_path.clone()
+        {
+            let _ = self.save_cache();
+            let (cache, file) = aimio_workspace::load_document_cache(
+                &crate::workspace::document::cache_dir_for(&document),
+                &document,
+                &self.workspaces,
+                new_domain,
+            );
+            self.cache = cache;
+            self.cache_file = Some(file);
+        }
         self.apply_cache_scope();
         if old_scope == self.cache.scope() {
             return;

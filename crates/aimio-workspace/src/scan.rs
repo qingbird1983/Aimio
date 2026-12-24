@@ -172,7 +172,7 @@ pub fn markdown_stem(name: &str) -> &str {
 }
 
 /// 目录在前、文件在后；同组按名称不区分大小写，再按原名保证确定。
-fn sort(entries: &mut [Entry]) {
+pub(crate) fn sort(entries: &mut [Entry]) {
     entries.sort_by(|a, b| {
         let directory = |kind: Kind| matches!(kind, Kind::Directory);
         directory(b.kind)

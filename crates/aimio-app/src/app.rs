@@ -278,6 +278,8 @@ pub(crate) struct App {
         Option<std::sync::mpsc::Receiver<crate::settings::settings_probe::ProbeEvent>>,
     /// 代理设置的后台状态(自动检测 / 连通测试;见 settings_proxy)。
     pub(crate) proxy_ui: crate::settings::settings_proxy::ProxyUi,
+    /// 设置页「存储与清理」状态（占用缓存 + 待确认清除项）。
+    pub(crate) storage: crate::settings::settings_storage::StorageUi,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。

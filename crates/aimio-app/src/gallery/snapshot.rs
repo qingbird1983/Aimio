@@ -53,15 +53,35 @@ pub(crate) fn can_capture(app: &App) -> bool {
 }
 
 /// 场景的转场视图来源:视图键 + 主区矩形 + 快照渲染函数。
-/// 帧首先回收空闲超时的离屏 target（Q-158）。
+///
+/// 离屏 target 在资料库/宫格浏览期间保持热态（Phase-21）：点击前空闲超过 2s 不再
+/// 释放并重建 Offscreen/字体缓存，避免每次进入子目录的第一帧卡顿；离开资料库表面
+/// 后仍按 Q-158 的空闲超时回收（文档/设置页不保留像素缓冲）。
 pub(crate) fn view_source(app: &App, ui: &mut Ui<'_>) -> ViewSource {
-    release_idle_target();
-    schedule_release_if_retained(ui);
+    let browsing = matches!(
+        app.active_surface(),
+        ActiveSurface::LibraryRoots | ActiveSurface::LibraryContent
+    );
+    if !browsing {
+        release_idle_target();
+        schedule_release_if_retained(ui);
+    } else {
+        touch_retained_target();
+    }
     ViewSource {
         key: view_key(app),
         main: main_rect(app, ui),
         capture,
     }
+}
+
+/// 刷新已驻留离屏 target 的最后使用时刻（浏览期间不触发空闲回收）。
+fn touch_retained_target() {
+    SNAPSHOT_TARGET.with(|slot| {
+        if let Some((_, _, _, _, last)) = slot.borrow_mut().as_mut() {
+            *last = Instant::now();
+        }
+    });
 }
 
 /// 登记一次页面导航的按下意图(侧栏/最近打开/文档面包屑共用)。
@@ -369,6 +389,30 @@ impl cpui::App for SnapshotApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browsing_touch_keeps_target_alive_past_idle_timeout() {
+        let target = Offscreen::new(8., 8., 1.).expect("offscreen");
+        SNAPSHOT_TARGET.with(|slot| {
+            *slot.borrow_mut() = Some((
+                8.,
+                8.,
+                1.,
+                target,
+                Instant::now() - SNAPSHOT_IDLE - Duration::from_millis(100),
+            ));
+        });
+        // 资料库/宫格浏览期间每帧刷新最后使用时刻：空闲超时不再释放热 target。
+        touch_retained_target();
+        release_idle_target();
+        assert!(
+            SNAPSHOT_TARGET.with(|slot| slot.borrow().is_some()),
+            "browsing touch keeps the offscreen target warm"
+        );
+        SNAPSHOT_TARGET.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
+    }
 
     #[test]
     fn idle_snapshot_target_is_released_while_fresh_target_is_kept() {

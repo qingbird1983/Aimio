@@ -68,6 +68,7 @@ impl App {
             self.settings_return = self.main_view;
             self.settings_nav_width = crate::workspace::sidebar::clamp_width(self.sidebar_width);
             self.main_view = MainView::Settings;
+            self.storage.usage = None;
             self.outline_follow = None;
             self.rich_editor.blur();
         }

@@ -51,10 +51,10 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     rescan(app);
 }
 
-/// 移除一个工作区:摘除配置与内存;顺带清掉该工作区下文档的译文缓存
-/// (对照 `perform_delete` 的 `drop_cache_files`;磁盘残留,全清可兜底,审计 16·20)。
+/// 移除一个工作区:摘除配置与内存，并级联清掉该工作区归属的派生数据：
+/// 最近文档 / 最近工作区前缀、目录排序与访问记录、译文缓存桶（免费源+大模型两域）、
+/// 目录树快照。不碰用户源文件与全局远程图片/模型目录缓存。
 pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
-    let docs = crate::files::file_ops_fs::markdown_targets(root);
     app.workspaces.retain(|entry| entry != root);
     app.config
         .workspaces
@@ -83,15 +83,35 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         .gallery
         .folder_accessed
         .retain(|key, _| !hit(key));
-    // 已移除工作区不再出现在最近使用里（含其下嵌套路径）。
+    // 已移除工作区不再出现在最近使用里（含其下嵌套路径）；最近文档同规则清理。
     app.config
         .recent_workspaces
         .retain(|item| crate::workspace::strip_path_prefix(Path::new(&item.path), root).is_none());
-    app.drop_cache_files(&docs);
+    app.config
+        .recent
+        .retain(|item| crate::workspace::strip_path_prefix(Path::new(&item.path), root).is_none());
+    // 译文缓存按工作区桶存放：直接删整桶（不依赖磁盘上文档是否还在）。
+    if app.config_file.is_some()
+        && let Some(cache) = aimio_config::cache_dir()
+    {
+        aimio_workspace::remove_workspace_cache_bucket(&cache, root);
+    }
+    if let Some(dir) = snapshot_dir(app) {
+        aimio_workspace::remove_tree_snapshot(&dir, root);
+    }
     save_config(app);
 }
 
-/// 后台重扫全部工作区(一个工作线程扫全部;完成后一次回传)。
+/// 目录树快照目录：仅在配置文件可写（正常会话）时启用，避免离屏测试写脏用户数据。
+fn snapshot_dir(app: &App) -> Option<PathBuf> {
+    app.config_file.as_ref()?;
+    aimio_config::workspaces_data_dir()
+}
+
+pub(crate) mod tree_change;
+pub(crate) use tree_change::{TreeChange, apply_tree_change};
+
+/// 后台重扫全部工作区(一个工作线程扫全部;完成后一次回传)，并原子写回目录树快照。
 pub(crate) fn rescan(app: &mut App) {
     app.scan_generation += 1;
     // 已有扫描在跑：只登记「落地后再扫一次」，避免连续文件操作叠加全量扫描。
@@ -101,6 +121,7 @@ pub(crate) fn rescan(app: &mut App) {
     }
     let generation = app.scan_generation;
     let roots = app.workspaces.clone();
+    let snapshot = snapshot_dir(app);
     let (tx, rx) = mpsc::channel();
     app.scan_rx = Some(rx);
     std::thread::spawn(move || {
@@ -108,6 +129,9 @@ pub(crate) fn rescan(app: &mut App) {
             .into_iter()
             .map(|root| {
                 let tree = workspace::scan(&root);
+                if let Some(dir) = &snapshot {
+                    let _ = aimio_workspace::save_tree_snapshot(dir, &root, &tree);
+                }
                 (root, tree)
             })
             .collect();
@@ -379,6 +403,106 @@ mod tests {
             "removed root's own keys go"
         );
         assert!(!kept_accessed.contains_key(&data_sub));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn removing_workspace_drops_its_recent_documents_but_keeps_siblings() {
+        let base = std::env::temp_dir().join(format!(
+            "aimio-remove-recent-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let data = base.join("data");
+        let database = base.join("database");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::create_dir_all(&database).unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![data.clone(), database.clone()];
+        app.config.recent = vec![
+            aimio_config::RecentDocument {
+                path: data.join("note.md").display().to_string(),
+                opened_at: 3,
+            },
+            aimio_config::RecentDocument {
+                path: database.join("keep.md").display().to_string(),
+                opened_at: 2,
+            },
+        ];
+        app.config.recent_workspaces = vec![aimio_config::RecentWorkspace {
+            path: data.display().to_string(),
+            opened_at: 1,
+        }];
+        remove_workspace(&mut app, &data);
+        assert_eq!(app.config.recent.len(), 1, "only sibling recent survives");
+        assert_eq!(
+            app.config.recent[0].path,
+            database.join("keep.md").display().to_string()
+        );
+        assert!(app.config.recent_workspaces.is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn incremental_tree_change_updates_scanned_tree_without_rescan() {
+        let base = std::env::temp_dir().join(format!(
+            "aimio-tree-change-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![base.clone()];
+        app.scanned = vec![(base.clone(), workspace::scan(&base))];
+        let epoch = app.scan_epoch;
+        std::fs::write(base.join("new.md"), "# n").unwrap();
+        assert!(apply_tree_change(
+            &mut app,
+            TreeChange::Insert {
+                path: base.join("new.md"),
+                kind: workspace::Kind::File,
+            }
+        ));
+        assert!(
+            app.scan_epoch > epoch,
+            "scan epoch bumps so derived caches invalidate"
+        );
+        assert!(
+            app.scanned[0]
+                .1
+                .entries
+                .iter()
+                .any(|entry| entry.name == "new.md"),
+            "incremental insert lands in scanned tree"
+        );
+        std::fs::remove_file(base.join("new.md")).unwrap();
+        assert!(apply_tree_change(
+            &mut app,
+            TreeChange::Remove {
+                path: base.join("new.md")
+            }
+        ));
+        assert!(app.scanned[0].1.entries.is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

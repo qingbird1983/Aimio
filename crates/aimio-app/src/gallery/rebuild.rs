@@ -31,7 +31,17 @@ pub(crate) fn cards_for(app: &mut App) -> Vec<Card> {
             .map(|(_, _, _, _, cards)| cards)
             .unwrap_or_default();
     }
-    let cards: Vec<Card> = entries_for(app).iter().map(card_data).collect();
+    let (cards, elapsed_ms) = {
+        let started = std::time::Instant::now();
+        let cards: Vec<Card> = entries_for(app).iter().map(card_data).collect();
+        (cards, started.elapsed().as_secs_f64() * 1000.0)
+    };
+    crate::gallery::debug_log(&format!(
+        "cards_for: rebuilt {} cards in {:.2}ms (dir had {} visible root entries)",
+        cards.len(),
+        elapsed_ms,
+        app.visibility.visible.len()
+    ));
     store_cards(app, cards);
     app.gallery_cards
         .take()

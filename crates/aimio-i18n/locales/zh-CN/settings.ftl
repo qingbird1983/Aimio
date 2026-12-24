@@ -251,3 +251,18 @@ settings-show-markup = 显示 Markdown 标记
 settings-show-markup-desc = 在编辑页显示 Markdown 标记（如 #、**、[...](...)）；只改变编辑页外观，不改变文档内容。
 settings-input-assist = 输入辅助
 settings-input-assist-desc = 编辑页键入时自动转换 Markdown 定界符（如 **粗体**、`代码`、~~删除~~、==高亮==）、自动配对括号与引号、转换破折号（--）与省略号（...）。
+
+## Storage and cleanup section (Phase-21).
+
+settings-group-storage = 存储与清理
+settings-storage-free = 免费源译文缓存
+settings-storage-model = 大模型译文缓存
+settings-storage-remote-images = 远程图片缓存
+settings-storage-tree-snapshots = 目录树快照
+settings-storage-all = 全部缓存
+settings-storage-size = 占用 { $size }
+settings-storage-total = 合计 { $size }，清除不影响配置与原文
+settings-storage-clear-button = 清除…
+settings-storage-confirm-title = 清除缓存？
+settings-storage-confirm-desc = 将清除「{ $category }」。可重新生成的派生数据会被删除，配置与原文不受影响。
+settings-storage-cleared = 已清除所选缓存

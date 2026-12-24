@@ -68,6 +68,16 @@ pub fn cache_dir() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("cache"))
 }
 
+/// 应用持久数据目录（配置目录下的 `data/`）：放目录树快照等可重建但需跨启动保留的业务数据。
+pub fn data_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("data"))
+}
+
+/// 工作区目录树快照目录（`data/workspaces/`，Phase-21）。
+pub fn workspaces_data_dir() -> Option<PathBuf> {
+    data_dir().map(|dir| dir.join("workspaces"))
+}
+
 /// recent 去重键（纯函数，便于单测两条平台分支）：Windows 路径大小写与斜杠写法
 /// 不敏感，按「小写 + 正斜杠」归一；其余平台原样比较（发现 18c）。
 pub(crate) fn recent_key(path: &str, windows: bool) -> String {

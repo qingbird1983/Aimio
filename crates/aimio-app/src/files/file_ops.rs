@@ -77,8 +77,14 @@ impl App {
                 self.expanded
                     .insert(path.parent().map(Path::to_path_buf).unwrap_or(dir));
                 // 新建的空目录先保持可见（Q-156 例外），否则会被显示过滤立刻隐藏。
-                self.visibility.keep_new_dir(path);
-                sidebar::rescan(self);
+                self.visibility.keep_new_dir(path.clone());
+                sidebar::apply_tree_change(
+                    self,
+                    sidebar::TreeChange::Insert {
+                        path,
+                        kind: aimio_workspace::Kind::Directory,
+                    },
+                );
             }
             Err(error) => self.warn_new_failed(error),
         }
@@ -88,7 +94,15 @@ impl App {
     pub(crate) fn duplicate(&mut self, path: PathBuf) {
         let suffix = t!("workspace-duplicate-suffix");
         match aimio_workspace::duplicate(&path, suffix) {
-            Ok(_) => sidebar::rescan(self),
+            Ok(target) => {
+                sidebar::apply_tree_change(
+                    self,
+                    sidebar::TreeChange::Insert {
+                        path: target,
+                        kind: aimio_workspace::Kind::File,
+                    },
+                );
+            }
             Err(error) => {
                 self.message =
                     Some(t!("workspace-duplicate-failed", error = error.to_string()).to_string());
@@ -108,7 +122,13 @@ impl App {
             Ok(target) => {
                 self.rewrite_path_prefix(&path, &target);
                 self.migrate_caches(&path, &target);
-                sidebar::rescan(self);
+                sidebar::apply_tree_change(
+                    self,
+                    sidebar::TreeChange::Move {
+                        from: path,
+                        to: target,
+                    },
+                );
             }
             Err(error) => self.warn_rename(error),
         }
@@ -124,7 +144,13 @@ impl App {
             Ok(target) => {
                 self.rewrite_path_prefix(&path, &target);
                 self.migrate_caches(&path, &target);
-                sidebar::rescan(self);
+                sidebar::apply_tree_change(
+                    self,
+                    sidebar::TreeChange::Move {
+                        from: path,
+                        to: target,
+                    },
+                );
             }
             Err(error) => self.warn_move(error),
         }
@@ -154,7 +180,7 @@ impl App {
                 self.drop_path_prefix(&path);
                 self.drop_cache_files(&docs);
                 self.message = Some(t!("workspace-deleted-to-trash").to_string());
-                sidebar::rescan(self);
+                sidebar::apply_tree_change(self, sidebar::TreeChange::Remove { path });
             }
             Err(error) => {
                 self.message =
@@ -196,10 +222,7 @@ impl App {
         // 文档路径,前缀映射对它无效——按新路径重建(与 save_as 同款构造)。
         // 否则兜底落盘写回旧路径,旧文件被幻影复活、新路径停在迁移时刻丢译文。
         if document_moved && let Some(path) = self.document_path.as_ref() {
-            self.cache_file = Some(aimio_translate::cache_path(
-                &crate::workspace::document::cache_dir_for(path),
-                path,
-            ));
+            self.cache_file = Some(self.translation_cache_file(path));
             self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
         }
         // 标题与菜单显示的是 `Document` 里的路径字符串,改名后必须跟着换。
@@ -286,12 +309,12 @@ impl App {
 
     /// 改名 / 移动后迁移文档或目录内全部子文档的译文缓存。
     fn migrate_caches(&self, from: &Path, to: &Path) {
-        migrate_caches_in(None, from, to);
+        migrate_caches_in(None, &self.workspaces, from, to);
     }
 
     /// 删除指定文档列表对应的译文缓存文件(不读取缓存 JSON)。
     pub(crate) fn drop_cache_files(&self, docs: &[PathBuf]) {
-        aimio_workspace::drop_cache_files(docs);
+        aimio_workspace::drop_cache_files(docs, &self.workspaces);
     }
 
     pub(crate) fn warn(&mut self, text: &'static str) {
@@ -359,20 +382,14 @@ mod tests {
         let from = dir.join("a.md");
         let to = dir.join("b.md");
         app.document_path = Some(from.clone());
-        app.cache_file = Some(aimio_translate::cache_path(
-            &crate::workspace::document::cache_dir_for(&from),
-            &from,
-        ));
+        app.cache_file = Some(app.translation_cache_file(&from));
 
         app.rewrite_path_prefix(&from, &to);
 
         assert_eq!(app.document_path, Some(to.clone()));
         assert_eq!(
             app.cache_file,
-            Some(aimio_translate::cache_path(
-                &crate::workspace::document::cache_dir_for(&to),
-                &to,
-            )),
+            Some(app.translation_cache_file(&to)),
             "cache_file must follow the renamed document"
         );
         std::fs::remove_dir_all(&dir).ok();

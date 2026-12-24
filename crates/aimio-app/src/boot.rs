@@ -219,10 +219,39 @@ pub(crate) fn apply_startup(app: &mut App) {
         return;
     }
     app.startup_done = true;
+    // 启动期一次性维护：旧版平铺译文缓存清理 + 译文缓存 TTL/LRU 自动回收。
+    if app.config_file.is_some()
+        && let Some(cache) = aimio_config::cache_dir()
+    {
+        let _ = aimio_workspace::cleanup_legacy_translation_cache(&cache);
+        aimio_workspace::prune_translation_cache(
+            &cache,
+            aimio_workspace::now_epoch_secs(),
+            aimio_workspace::TRANSLATION_MAX_AGE_SECS,
+            aimio_workspace::TRANSLATION_MAX_BYTES,
+        );
+    }
     // 启动期一次性:配置里的路径规范化(workspaces/recent),有变化写回。
     normalize_and_save(app);
-    // 已登记的工作区要扫一遍,否则侧栏只有工作区名、内容树是空的。
+    // 已登记的工作区先回放目录树快照立即可见，再后台全量重扫对账；
+    // 没有快照时首帧为空、等后台扫描首次落地（与旧行为一致）。
     if app.scanned.is_empty() && !app.workspaces.is_empty() {
+        if app.config_file.is_some()
+            && let Some(dir) = aimio_config::workspaces_data_dir()
+        {
+            let loaded: Vec<_> = app
+                .workspaces
+                .iter()
+                .filter_map(|root| {
+                    aimio_workspace::load_tree_snapshot(&dir, root)
+                        .map(|outcome| (root.clone(), outcome))
+                })
+                .collect();
+            if !loaded.is_empty() {
+                app.scanned = loaded;
+                app.scan_epoch += 1;
+            }
+        }
         crate::workspace::sidebar::rescan(app);
     }
     startup_notice(app);

@@ -121,7 +121,12 @@ impl App {
             Document::Failed { .. } | Document::None => String::new(),
         };
 
-        let (cache, cache_file) = aimio_workspace::load_document_cache(&path);
+        let (cache, cache_file) = aimio_workspace::load_document_cache(
+            &cache_dir_for(&path),
+            &path,
+            &self.workspaces,
+            self.translation_domain(),
+        );
         self.cache = cache;
         // 换缓存后按当前默认模型重建作用域:旧文档缓存文件里的键带自己的 scope,互不串扰。
         self.apply_cache_scope();
@@ -331,6 +336,21 @@ impl App {
     pub(crate) fn apply_cache_scope(&mut self) {
         self.cache.set_scope(self.cache_scope());
         self.cache.set_fallback_scopes(self.legacy_cache_scopes());
+    }
+
+    /// 当前翻译引擎的缓存域（免费源 / 大模型）。
+    pub(crate) fn translation_domain(&self) -> aimio_workspace::TranslationDomain {
+        aimio_workspace::translation_domain(&self.config, self.mock)
+    }
+
+    /// 文档在当前工作区与引擎域下的译文缓存文件路径。
+    pub(crate) fn translation_cache_file(&self, path: &Path) -> PathBuf {
+        aimio_workspace::translation_cache_path(
+            &cache_dir_for(path),
+            path,
+            &self.workspaces,
+            self.translation_domain(),
+        )
     }
 }
 

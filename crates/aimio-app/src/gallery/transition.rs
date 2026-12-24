@@ -164,8 +164,13 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
     match intent {
         Some(intent) if armed_empty && still_on_page => {
             let main = view.main;
+            let capture_started = std::time::Instant::now();
             let old = (view.capture)(app, ui, main);
-            crate::gallery::debug_log(&format!("poll: intent captured old={}", old.is_some()));
+            crate::gallery::debug_log(&format!(
+                "poll: intent captured old={} in {:.2}ms",
+                old.is_some(),
+                capture_started.elapsed().as_secs_f64() * 1000.0
+            ));
             // 旧画面捕获失败仍 arm:导航后按目标类型走新画面进场(Snapshot)或实时淡入(Live)。
             app.transition.armed = Some(Transition {
                 dir: intent.dir,

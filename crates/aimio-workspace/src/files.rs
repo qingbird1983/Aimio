@@ -203,11 +203,17 @@ pub fn delete(path: &Path) -> Result<(), FileError> {
     })
 }
 
-/// 删除指定文档列表对应的译文缓存文件(不读取缓存 JSON)。
-pub fn drop_cache_files(docs: &[PathBuf]) {
+/// 删除指定文档列表对应的译文缓存文件（两域都删；不读取缓存 JSON）。
+pub fn drop_cache_files(docs: &[PathBuf], workspaces: &[PathBuf]) {
     for doc in docs {
-        let file = aimio_translate::cache_path(&crate::document::cache_dir_for(doc), doc);
-        let _ = std::fs::remove_file(&file);
+        let root = crate::document::cache_dir_for(doc);
+        for domain in [
+            crate::document::TranslationDomain::Free,
+            crate::document::TranslationDomain::Model,
+        ] {
+            let file = crate::document::translation_cache_path(&root, doc, workspaces, domain);
+            let _ = std::fs::remove_file(&file);
+        }
     }
 }
 
@@ -289,22 +295,30 @@ pub fn markdown_targets(root: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// 迁移单个路径或整个目录下所有 Markdown 文档的译文缓存（纯路径映射，不读 JSON）。
-pub fn migrate_caches_in(cache_dir: Option<&Path>, from: &Path, to: &Path) {
+/// 迁移单个路径或整个目录下所有 Markdown 文档的译文缓存（纯路径映射，不读 JSON；
+/// 免费源与大模型两域分别迁移）。
+pub fn migrate_caches_in(cache_dir: Option<&Path>, workspaces: &[PathBuf], from: &Path, to: &Path) {
     let move_one = |old_doc: &Path, new_doc: &Path| {
-        let old_dir = cache_dir
+        let old_root = cache_dir
             .map(Path::to_path_buf)
             .unwrap_or_else(|| crate::document::cache_dir_for(old_doc));
-        let new_dir = cache_dir
+        let new_root = cache_dir
             .map(Path::to_path_buf)
             .unwrap_or_else(|| crate::document::cache_dir_for(new_doc));
-        let old_file = aimio_translate::cache_path(&old_dir, old_doc);
-        let new_file = aimio_translate::cache_path(&new_dir, new_doc);
-        if old_file != new_file && old_file.exists() {
-            if let Some(parent) = new_file.parent() {
-                let _ = std::fs::create_dir_all(parent);
+        for domain in [
+            crate::document::TranslationDomain::Free,
+            crate::document::TranslationDomain::Model,
+        ] {
+            let old_file =
+                crate::document::translation_cache_path(&old_root, old_doc, workspaces, domain);
+            let new_file =
+                crate::document::translation_cache_path(&new_root, new_doc, workspaces, domain);
+            if old_file != new_file && old_file.exists() {
+                if let Some(parent) = new_file.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::rename(&old_file, &new_file);
             }
-            let _ = std::fs::rename(&old_file, &new_file);
         }
     };
     if to.is_dir() {
@@ -374,16 +388,26 @@ mod tests {
         std::fs::create_dir_all(old_dir.join("sub")).unwrap();
         let old_doc = old_dir.join("sub").join("note.md");
         std::fs::write(&old_doc, "# hi").unwrap();
-        let old_cache = aimio_translate::cache_path(&cache_dir, &old_doc);
-        // 缓存文件用真实写入路径建（write_atomic 自动建父目录，Q-076 起在
-        // translation/ 子目录下）。
+        let old_cache = crate::document::translation_cache_path(
+            &cache_dir,
+            &old_doc,
+            &[],
+            crate::document::TranslationDomain::Model,
+        );
+        // 缓存文件用真实写入路径建（write_atomic 自动建父目录，新布局在
+        // translation/<桶>/<域>/ 子目录下）。
         aimio_config::write_atomic(&old_cache, br#"{"version":1,"entries":{}}"#).unwrap();
 
         std::fs::rename(&old_dir, &new_dir).unwrap();
-        migrate_caches_in(Some(&cache_dir), &old_dir, &new_dir);
+        migrate_caches_in(Some(&cache_dir), &[], &old_dir, &new_dir);
 
         let new_doc = new_dir.join("sub").join("note.md");
-        let new_cache = aimio_translate::cache_path(&cache_dir, &new_doc);
+        let new_cache = crate::document::translation_cache_path(
+            &cache_dir,
+            &new_doc,
+            &[],
+            crate::document::TranslationDomain::Model,
+        );
         assert!(new_cache.exists(), "child cache should migrate to new path");
         assert!(!old_cache.exists());
         std::fs::remove_dir_all(&base).ok();

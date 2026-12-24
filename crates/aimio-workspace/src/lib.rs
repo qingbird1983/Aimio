@@ -13,11 +13,14 @@ mod recent;
 mod save;
 mod scan;
 mod sidebar;
+mod storage;
 mod trail;
+mod tree_store;
 
 pub use document::{
-    Document, cache_dir_for, cache_scope, legacy_cache_scopes, load, load_document_cache,
-    modified_since, remember_document, save_target,
+    Document, TranslationDomain, cache_bucket_for, cache_dir_for, cache_scope, legacy_cache_scopes,
+    load, load_document_cache, modified_since, remember_document, remove_workspace_cache_bucket,
+    save_target, translation_cache_path, translation_domain,
 };
 pub use files::{
     FileError, create_document, create_folder, delete, delete_with, dir_count, drop_cache_files,
@@ -45,4 +48,14 @@ pub use scan::{
     root_label, scan,
 };
 pub use sidebar::{Row, RowKey, RowKind, SectionId, build_rows};
+pub use storage::{
+    StorageUsage, TRANSLATION_MAX_AGE_SECS, TRANSLATION_MAX_BYTES,
+    cleanup_legacy_translation_cache, clear_all_caches, clear_remote_images,
+    clear_translation_domain, clear_tree_snapshots, dir_size, format_bytes, now_epoch_secs,
+    prune_translation_cache, storage_usage,
+};
 pub use trail::{TrailCacheEntry, document_trail};
+pub use tree_store::{
+    insert_tree_entry, load_tree_snapshot, move_tree_entry, remove_tree_entry,
+    remove_tree_snapshot, save_tree_snapshot, tree_snapshot_path,
+};

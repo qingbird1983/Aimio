@@ -22,8 +22,8 @@ pub fn export_is_expected(target: &Path, last_export: Option<&(PathBuf, SystemTi
 }
 
 /// 删除缓存目录里的译文缓存：清散落的历史 `*.json`（Q-076 之前的部分）、
-/// `translation/` 子目录（Q-076 起的实际位置）；`models-dev.json`（目录缓存）
-/// 不归缓存管，保留。
+/// `translation/` 子目录（含工作区桶与免费源/大模型分域）；`models-dev.json`
+/// （目录缓存）与 `remote-images/` 不归本函数管，保留。
 pub fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
@@ -43,9 +43,76 @@ pub fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// 只清某一引擎域的译文缓存（`free` 或 `model`），保留另一域：
+/// 遍历 `translation/<桶>/<domain>/`，删除对应域目录（桶目录空不删，无文件也无妨）。
+pub fn clear_domain_cache(cache_dir: &Path, domain: &str) -> std::io::Result<()> {
+    let translation = cache_dir.join(crate::view::TRANSLATION_DIR);
+    let entries = match std::fs::read_dir(&translation) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let bucket = entry?.path();
+        if !bucket.is_dir() {
+            continue;
+        }
+        let target = bucket.join(domain);
+        if target.is_dir() {
+            std::fs::remove_dir_all(&target)?;
+        }
+    }
+    Ok(())
+}
+
+/// 清旧版平铺译文缓存（一次性）：`cache/translation/*.json` 旧文件与新分域布局不兼容，
+/// 直接删掉（可重建）；新布局只认桶/域子目录，不受影响。
+pub fn clear_legacy_translation_cache(cache_dir: &Path) -> std::io::Result<()> {
+    let translation = cache_dir.join(crate::view::TRANSLATION_DIR);
+    let entries = match std::fs::read_dir(&translation) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.is_file() && path.extension().and_then(|ext| ext.to_str()) == Some("json") {
+            std::fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_domain_removes_only_that_domain_across_buckets() {
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-clear-domain-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        for (bucket, domain) in [("ws-a", "free"), ("ws-a", "model"), ("_loose", "free")] {
+            let bucket_dir = dir.join("translation").join(bucket);
+            std::fs::create_dir_all(bucket_dir.join(domain)).expect("dir");
+            std::fs::write(bucket_dir.join(domain).join("doc.json"), "{}").expect("seed");
+        }
+        std::fs::write(dir.join("models-dev.json"), "{}").expect("catalog");
+        clear_domain_cache(&dir, "free").expect("clear free");
+        assert!(!dir.join("translation/ws-a/free/doc.json").exists());
+        assert!(!dir.join("translation/_loose/free/doc.json").exists());
+        assert!(
+            dir.join("translation/ws-a/model/doc.json").exists(),
+            "model domain must survive free clear"
+        );
+        assert!(dir.join("models-dev.json").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn clear_cache_removes_translation_subdir_and_stray_json() {

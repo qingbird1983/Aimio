@@ -32,7 +32,9 @@ use model::ConfigV1;
 pub use model::{
     Attachments, ModelParams, ModelProfile, ModelRef, Protocol, ProviderProfile, UpdateSettings,
 };
-pub use paths::{cache_dir, config_dir, default_path, ensure_config_dir};
+pub use paths::{
+    cache_dir, config_dir, data_dir, default_path, ensure_config_dir, workspaces_data_dir,
+};
 pub use preset::{ProviderKind, ProviderPreset};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
 pub use reading::{

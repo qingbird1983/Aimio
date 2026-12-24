@@ -313,7 +313,17 @@ mod tests {
         let markdown = "# 标题\n\n第一段正文。\n\n第二段正文。\n";
         std::fs::write(&path, markdown).unwrap();
         if let Some(dir) = aimio_config::cache_dir() {
-            let _ = std::fs::remove_file(aimio_translate::cache_path(&dir, &path));
+            for domain in [
+                aimio_workspace::TranslationDomain::Free,
+                aimio_workspace::TranslationDomain::Model,
+            ] {
+                let _ = std::fs::remove_file(aimio_workspace::translation_cache_path(
+                    &dir,
+                    &path,
+                    &[],
+                    domain,
+                ));
+            }
         }
         let setup = Setup::new()
             .size(1000, 720)

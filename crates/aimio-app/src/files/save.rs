@@ -60,8 +60,14 @@ impl App {
                     .and_then(|meta| meta.modified())
                     .ok();
                 if was_draft {
-                    // 草稿首次保存：进入侧栏与最近打开（此前只在内存里）。
-                    crate::workspace::sidebar::rescan(self);
+                    // 草稿首次保存：增量插入扫描树并写回快照（不进最近前先刷新树）。
+                    crate::workspace::sidebar::apply_tree_change(
+                        self,
+                        crate::workspace::sidebar::TreeChange::Insert {
+                            path: path.clone(),
+                            kind: aimio_workspace::Kind::File,
+                        },
+                    );
                     self.sidebar_selected = Some(path.clone());
                     self.remember_document(&path);
                 }
@@ -89,13 +95,16 @@ impl App {
             }
         };
         let text = self.editor.clone();
-        let was_draft = self.draft_new;
         match write_document(&path, &text) {
             Ok(()) => {
                 self.draft_new = false;
-                if was_draft {
-                    crate::workspace::sidebar::rescan(self);
-                }
+                crate::workspace::sidebar::apply_tree_change(
+                    self,
+                    crate::workspace::sidebar::TreeChange::Insert {
+                        path: path.clone(),
+                        kind: aimio_workspace::Kind::File,
+                    },
+                );
                 self.document = Document::Loaded {
                     name: path.display().to_string(),
                     text: text.clone(),
@@ -109,11 +118,9 @@ impl App {
                     .ok();
                 // 新文档的路径派生状态：缓存、图片基准、最近访问都要跟着走，
                 // 否则后续译文会写进旧文档的缓存。
-                self.cache_file = Some(aimio_translate::cache_path(
-                    &crate::workspace::document::cache_dir_for(&path),
-                    &path,
-                ));
-                self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+                self.cache_file = Some(self.translation_cache_file(&path));
+                let image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+                self.image_base = image_base;
                 if let Some(cache_file) = &self.cache_file {
                     let _ = self.cache.save(cache_file);
                 }

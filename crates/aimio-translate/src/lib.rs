@@ -47,7 +47,10 @@ pub use catalog::{
     vendor_models as catalog_models_for,
 };
 pub use commit::OrderedCommitter;
-pub use export::{clear_cache_directory, export_is_expected, is_source_target};
+pub use export::{
+    clear_cache_directory, clear_domain_cache, clear_legacy_translation_cache, export_is_expected,
+    is_source_target,
+};
 pub use free::{FREE_FORMAT_VERSION, FreeSource, build as build_free};
 pub use key::content_key;
 pub use mock::EchoProvider;
@@ -70,9 +73,10 @@ pub use session::{
 };
 pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{
-    TRANSLATE_LINK_PREFIX, TRANSLATE_THIS_TOKEN, UNTRANSLATED_TOKEN, ViewMode, cache_path,
-    export_path, export_translation, legacy_cache_path, load_cache, render_blocks,
-    render_blocks_for_key, render_view,
+    DOMAIN_FREE, DOMAIN_MODEL, LOOSE_BUCKET, TRANSLATE_LINK_PREFIX, TRANSLATE_THIS_TOKEN,
+    TRANSLATION_DIR, UNTRANSLATED_TOKEN, ViewMode, cache_path, export_path, export_translation,
+    legacy_cache_path, load_cache, render_blocks, render_blocks_for_key, render_view,
+    workspace_cache_bucket,
 };
 pub use window::{
     select_window_targets, should_pump_window, translation_targets, visible_source_blocks,

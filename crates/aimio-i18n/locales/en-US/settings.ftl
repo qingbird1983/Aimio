@@ -251,3 +251,18 @@ settings-show-markup = Show Markdown markup
 settings-show-markup-desc = Show Markdown markup in the editor (such as #, **, or [...](...)). Changes the editor view only; document content is unchanged.
 settings-input-assist = Input assistance
 settings-input-assist-desc = As you type in the editor, convert Markdown delimiters (such as **bold**, `code`, ~~strike~~, ==highlight==), auto-pair brackets and quotes, and convert dashes (--) and ellipses (...).
+
+## Storage and cleanup section (Phase-21).
+
+settings-group-storage = Storage & Cleanup
+settings-storage-free = Free-source translation cache
+settings-storage-model = LLM translation cache
+settings-storage-remote-images = Remote image cache
+settings-storage-tree-snapshots = Folder tree snapshots
+settings-storage-all = All caches
+settings-storage-size = { $size }
+settings-storage-total = { $size } total; config and documents are never touched
+settings-storage-clear-button = Clear…
+settings-storage-confirm-title = Clear cache?
+settings-storage-confirm-desc = This clears "{ $category }". Regenerable derived data is deleted; config and source files are untouched.
+settings-storage-cleared = Selected cache cleared

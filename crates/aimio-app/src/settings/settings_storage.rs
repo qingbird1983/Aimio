@@ -1,0 +1,280 @@
+//! 设置 › 通用 › 存储与清理（Phase-21）：按分类显示缓存占用与分类清除。
+//!
+//! `config.json`、用户原文与本地图片永不清理；`models-dev.json` 保留；远程图片与
+//! 目录树快照清空后按需重建。占用只在需要时统计一次（进入/清完后失效），不逐帧扫盘。
+
+use aimio_i18n::t;
+use cpui::Ui;
+
+use crate::app::App;
+use crate::ui::components::{card, group_label, row_divider, setting_row};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StorageClear {
+    TranslationFree,
+    TranslationModel,
+    RemoteImages,
+    TreeSnapshots,
+    All,
+}
+
+impl StorageClear {
+    fn label(self) -> &'static str {
+        match self {
+            StorageClear::TranslationFree => t!("settings-storage-free"),
+            StorageClear::TranslationModel => t!("settings-storage-model"),
+            StorageClear::RemoteImages => t!("settings-storage-remote-images"),
+            StorageClear::TreeSnapshots => t!("settings-storage-tree-snapshots"),
+            StorageClear::All => t!("settings-storage-all"),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct StorageUi {
+    pub(crate) usage: Option<aimio_workspace::StorageUsage>,
+    pub(crate) pending: Option<StorageClear>,
+}
+
+/// 存储与清理分组（设置 › 通用页底部）。
+pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
+    if app.storage.usage.is_none() {
+        app.storage.usage = match (aimio_config::cache_dir(), aimio_config::data_dir()) {
+            (Some(cache), Some(data)) => Some(aimio_workspace::storage_usage(&cache, &data)),
+            _ => None,
+        };
+    }
+    let usage = app.storage.usage.unwrap_or_default();
+    group_label(ui, t!("settings-group-storage"));
+    card(ui, |ui| {
+        clear_row(
+            ui,
+            t!("settings-storage-free"),
+            &t!(
+                "settings-storage-size",
+                size = aimio_workspace::format_bytes(usage.translation_free)
+            ),
+            usage.translation_free,
+            StorageClear::TranslationFree,
+            &mut app.storage.pending,
+        );
+        row_divider(ui);
+        clear_row(
+            ui,
+            t!("settings-storage-model"),
+            &t!(
+                "settings-storage-size",
+                size = aimio_workspace::format_bytes(usage.translation_model)
+            ),
+            usage.translation_model,
+            StorageClear::TranslationModel,
+            &mut app.storage.pending,
+        );
+        row_divider(ui);
+        clear_row(
+            ui,
+            t!("settings-storage-remote-images"),
+            &t!(
+                "settings-storage-size",
+                size = aimio_workspace::format_bytes(usage.remote_images)
+            ),
+            usage.remote_images,
+            StorageClear::RemoteImages,
+            &mut app.storage.pending,
+        );
+        row_divider(ui);
+        clear_row(
+            ui,
+            t!("settings-storage-tree-snapshots"),
+            &t!(
+                "settings-storage-size",
+                size = aimio_workspace::format_bytes(usage.tree_snapshots)
+            ),
+            usage.tree_snapshots,
+            StorageClear::TreeSnapshots,
+            &mut app.storage.pending,
+        );
+        row_divider(ui);
+        clear_row(
+            ui,
+            t!("settings-storage-all"),
+            &t!(
+                "settings-storage-total",
+                size = aimio_workspace::format_bytes(usage.total())
+            ),
+            usage.total(),
+            StorageClear::All,
+            &mut app.storage.pending,
+        );
+    });
+}
+
+fn clear_row(
+    ui: &mut Ui<'_>,
+    title: &'static str,
+    desc: &str,
+    bytes: u64,
+    action: StorageClear,
+    pending: &mut Option<StorageClear>,
+) {
+    setting_row(ui, title, desc, |ui| {
+        if ui
+            .button(t!("settings-storage-clear-button"))
+            .outline()
+            .disabled(bytes == 0)
+            .clicked()
+        {
+            *pending = Some(action);
+        }
+    });
+}
+
+/// 分类清除确认对话框（根层渲染，与其它未保存/清除确认同款）。
+pub(crate) fn render_dialog(app: &mut App, ui: &mut Ui<'_>) {
+    let Some(action) = app.storage.pending else {
+        return;
+    };
+    let id = "storage-clear";
+    if !ui.is_dialog_open(id) {
+        ui.open_dialog(id);
+    }
+    let confirmed = ui
+        .alert_dialog(id, t!("settings-storage-confirm-title"))
+        .description(t!(
+            "settings-storage-confirm-desc",
+            category = action.label()
+        ))
+        .cancel(t!("common-unsaved-cancel"))
+        .confirm(t!("commands-clear-cache-confirm"))
+        .danger()
+        .confirmed();
+    if ui.dialog_dismissed(id) {
+        app.storage.pending = None;
+        return;
+    }
+    if confirmed {
+        app.storage.pending = None;
+        execute_clear(app, action);
+    }
+}
+
+/// 按分类执行磁盘清理（路径由调用方注入，便于测试隔离）。
+fn clear_paths(
+    action: StorageClear,
+    cache: &std::path::Path,
+    data: &std::path::Path,
+) -> std::io::Result<()> {
+    match action {
+        StorageClear::TranslationFree => {
+            aimio_workspace::clear_translation_domain(cache, aimio_translate::DOMAIN_FREE)
+        }
+        StorageClear::TranslationModel => {
+            aimio_workspace::clear_translation_domain(cache, aimio_translate::DOMAIN_MODEL)
+        }
+        StorageClear::RemoteImages => aimio_workspace::clear_remote_images(cache),
+        StorageClear::TreeSnapshots => aimio_workspace::clear_tree_snapshots(data),
+        StorageClear::All => aimio_workspace::clear_all_caches(cache, data),
+    }
+}
+
+fn execute_clear(app: &mut App, action: StorageClear) {
+    let (Some(cache), Some(data)) = (aimio_config::cache_dir(), aimio_config::data_dir()) else {
+        app.message =
+            Some(t!("commands-clear-cache-failed", error = "dir unavailable").to_string());
+        return;
+    };
+    if matches!(action, StorageClear::RemoteImages | StorageClear::All) {
+        app.remote_images.clear();
+        app.base_reading.clear_remote_images();
+    }
+    if action == StorageClear::All {
+        reset_in_memory_translation(app);
+    }
+    match clear_paths(action, &cache, &data) {
+        Ok(()) => {
+            if matches!(
+                action,
+                StorageClear::TranslationFree | StorageClear::TranslationModel
+            ) {
+                let domain = if action == StorageClear::TranslationFree {
+                    aimio_translate::DOMAIN_FREE
+                } else {
+                    aimio_translate::DOMAIN_MODEL
+                };
+                if app.translation_domain().as_str() == domain {
+                    reset_in_memory_translation(app);
+                }
+            }
+            app.storage.usage = None;
+            app.message = Some(t!("settings-storage-cleared").to_string());
+        }
+        Err(error) => {
+            app.message =
+                Some(t!("commands-clear-cache-failed", error = error.to_string()).to_string());
+        }
+    }
+}
+
+/// 清除当前引擎域后，内存中的译文也回到未译（与设置页「清除译文缓存」同口径）。
+fn reset_in_memory_translation(app: &mut App) {
+    app.cache = aimio_translate::TranslationCache::new();
+    app.apply_cache_scope();
+    app.failures.clear();
+    app.rebuild_translation_rows();
+    crate::workspace::outline::invalidate_titles(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_base(tag: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!(
+            "aimio-settings-storage-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        base
+    }
+
+    fn seed(path: &std::path::Path) {
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
+        std::fs::write(path, b"x").expect("seed");
+    }
+
+    #[test]
+    fn clear_paths_isolates_domains_and_keeps_catalog() {
+        let base = temp_base("clear");
+        let cache = base.join("cache");
+        let data = base.join("data");
+        let free = cache.join("translation/ws-a/free/doc.json");
+        let model = cache.join("translation/ws-a/model/doc.json");
+        let remote = cache.join("remote-images/img.bin");
+        let snap = data.join("workspaces/ws-a.json");
+        let catalog = cache.join("models-dev.json");
+        for path in [&free, &model, &remote, &snap, &catalog] {
+            seed(path);
+        }
+
+        clear_paths(StorageClear::TranslationFree, &cache, &data).expect("clear free");
+        assert!(!free.exists());
+        assert!(model.exists() && remote.exists() && snap.exists() && catalog.exists());
+
+        clear_paths(StorageClear::RemoteImages, &cache, &data).expect("clear remote");
+        assert!(!remote.exists());
+        assert!(model.exists() && snap.exists() && catalog.exists());
+
+        clear_paths(StorageClear::TreeSnapshots, &cache, &data).expect("clear trees");
+        assert!(!snap.exists());
+        assert!(model.exists() && catalog.exists());
+
+        clear_paths(StorageClear::All, &cache, &data).expect("clear all");
+        assert!(!model.exists());
+        assert!(catalog.exists(), "models catalog survives clear all");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

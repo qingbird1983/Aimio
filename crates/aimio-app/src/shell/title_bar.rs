@@ -149,6 +149,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
     crate::workspace::document::render_unsaved(app, ui);
     crate::shell::prompts::render(app, ui);
     crate::workspace::document::render_translate_prompts(app, ui);
+    crate::settings::settings_storage::render_dialog(app, ui);
     crate::shell::notice::render(app, ui);
 }
 
