@@ -32,6 +32,7 @@ impl App {
         if layout != Layout::Preview {
             if !self.page_locked {
                 self.preview_scroll = self.rich_editor.view_offset;
+                self.flush_rich_to_reading();
                 self.preview_scroll_reset = true;
                 self.base_reading
                     .set_pending_anchor(self.rich_editor.anchor);
@@ -41,6 +42,25 @@ impl App {
         self.layout = layout;
     }
 
+    /// 离开编辑页（锁定回阅读 / 切到源码或分栏）前：把当前编辑内容立即投影到原文与
+    /// 阅读模型，阅读页/分栏看到的是当前编辑结果，不等 200ms 防抖或后台解析；
+    /// 后台解析随后补齐大纲/脚注/译文单元（完成后唤醒下一帧收割）。
+    pub(crate) fn flush_rich_to_reading(&mut self) {
+        self.sync_rich_to_app();
+        let Some(editor) = self.rich_editor.editor.as_ref() else {
+            return;
+        };
+        let doc = editor.doc.clone();
+        if self.editor != self.source {
+            self.source = self.editor.clone();
+            self.source_counts = crate::workspace::status_bar::counts(&self.source);
+            self.message = None;
+            self.reparse_units();
+        }
+        self.source_rich = Some(doc);
+        self.base_reading.reset_doc();
+    }
+
     /// 顶栏锁按钮：锁住阅读 ↔ 解锁编辑页；翻译进行中禁止解锁并提示；
     /// 源码/分栏下点击切回预览并锁住。
     pub(crate) fn toggle_lock(&mut self) {
@@ -48,8 +68,9 @@ impl App {
             Layout::Preview if !self.page_locked => {
                 self.page_locked = true;
                 self.rich_editor.clear_pending();
-                // 回阅读页沿用编辑页滚动位置（与阅读→编辑对称）。
+                // 回阅读页沿用编辑页滚动位置（与阅读→编辑对称），并立即同步编辑内容。
                 self.preview_scroll = self.rich_editor.view_offset;
+                self.flush_rich_to_reading();
                 self.preview_scroll_reset = true;
                 self.base_reading
                     .set_pending_anchor(self.rich_editor.anchor);
@@ -78,6 +99,25 @@ impl App {
                 self.page_locked = true;
                 self.rich_editor.clear_pending();
             }
+        }
+    }
+
+    /// 新建文档载入后直接进入所见即所得编辑页并聚焦画布（无需先点锁按钮）。
+    pub(crate) fn enter_new_document_editing(&mut self) {
+        self.layout = Layout::Preview;
+        self.page_locked = false;
+        self.translation_on = false;
+        self.visible_blocks = None;
+        self.scroll_jump = None;
+        self.jump_row = None;
+        self.rich_editor.view_offset = 0.0;
+        self.rich_editor.scroll_to = Some(0.0);
+        self.rich_editor.pending_anchor = None;
+        if let Err(error) = self.ensure_rich_session() {
+            self.page_locked = true;
+            self.message = Some(t!("richtext-parse-failed", error = error).to_string());
+        } else {
+            self.rich_editor.refocus = true;
         }
     }
 

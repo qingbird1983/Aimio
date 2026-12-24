@@ -36,7 +36,7 @@ pub fn normalize_layout(doc: &RichDoc, meta: &DocMeta, dark: bool) -> Vec<Layout
     let mut groups = Vec::with_capacity(doc.blocks.len());
     for block in doc.blocks.iter() {
         let inherited = step_align(block, &mut stack);
-        groups.push(normalize_group(block, meta, inherited, dark));
+        groups.push(normalize_group(block, meta, inherited, dark, false));
     }
     groups
 }
@@ -51,16 +51,18 @@ pub fn step_align(block: &DocBlock, stack: &mut Vec<(String, Option<Align>)>) ->
 }
 
 /// 单个顶层块的布局投影（L3 缓存未命中时调用）。
+/// `editing` 为真时保留段落首尾空白节点（编辑页光标/映射不能丢尾随空格）。
 pub fn normalize_group(
     block: &DocBlock,
     meta: &DocMeta,
     inherited: Option<Align>,
     dark: bool,
+    editing: bool,
 ) -> LayoutGroup {
     let mut blocks = Vec::new();
     let from_html = matches!(block.kind, BlockKind::HtmlBlock { .. });
     let chain: &[u32] = &[];
-    normalize_block_layout(block, meta, inherited, dark, chain, &mut blocks);
+    normalize_block_layout(block, meta, inherited, dark, chain, editing, &mut blocks);
     LayoutGroup {
         id: block.id,
         from_html,
@@ -90,12 +92,21 @@ fn normalize_children(
     inherited: Option<Align>,
     dark: bool,
     chain: &[u32],
+    editing: bool,
 ) -> Vec<LayoutBlock> {
     let mut out = Vec::new();
     for (index, child) in children.iter().enumerate() {
         let mut child_chain = chain.to_vec();
         child_chain.push(index as u32);
-        normalize_block_layout(child, meta, inherited, dark, &child_chain, &mut out);
+        normalize_block_layout(
+            child,
+            meta,
+            inherited,
+            dark,
+            &child_chain,
+            editing,
+            &mut out,
+        );
     }
     out
 }
@@ -106,6 +117,7 @@ fn normalize_block_layout(
     inherited: Option<Align>,
     dark: bool,
     chain: &[u32],
+    editing: bool,
     out: &mut Vec<LayoutBlock>,
 ) {
     let ctx = inline_ctx(meta, ImagePresentation::Inline);
@@ -114,7 +126,9 @@ fn normalize_block_layout(
     match &block.kind {
         BlockKind::Paragraph => {
             let inlines = normalize_inlines_sourced(&block.text, &ctx);
-            out.extend(paragraph_blocks(inlines, inherited, text_path, source));
+            out.extend(paragraph_blocks(
+                inlines, inherited, text_path, source, editing,
+            ));
         }
         BlockKind::Heading { level } => {
             let mut laid = LayoutBlock::empty(
@@ -136,7 +150,8 @@ fn normalize_block_layout(
                 None => LayoutFamily::Blockquote,
             };
             let mut laid = LayoutBlock::empty(text_path, family, inherited, source);
-            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            laid.children =
+                normalize_children(&block.children, meta, inherited, dark, chain, editing);
             out.push(laid);
         }
         BlockKind::List { ordered, start } => {
@@ -149,7 +164,8 @@ fn normalize_block_layout(
                 inherited,
                 source,
             );
-            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            laid.children =
+                normalize_children(&block.children, meta, inherited, dark, chain, editing);
             out.push(laid);
         }
         BlockKind::ListItem { checked } => {
@@ -159,7 +175,8 @@ fn normalize_block_layout(
                 inherited,
                 source,
             );
-            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            laid.children =
+                normalize_children(&block.children, meta, inherited, dark, chain, editing);
             out.push(laid);
         }
         BlockKind::CodeBlock { lang } => {
@@ -234,7 +251,8 @@ fn normalize_block_layout(
                 inherited,
                 source,
             );
-            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
+            laid.children =
+                normalize_children(&block.children, meta, inherited, dark, chain, editing);
             out.push(laid);
         }
         BlockKind::Frontmatter { raw } => {
@@ -269,15 +287,18 @@ pub(super) fn paragraph_blocks(
     align: Option<Align>,
     path: PlacePath,
     source: std::ops::Range<usize>,
+    editing: bool,
 ) -> Vec<LayoutBlock> {
-    while inlines
-        .first()
-        .is_some_and(|node| is_blank_text(&node.node))
-    {
-        inlines.remove(0);
-    }
-    while inlines.last().is_some_and(|node| is_blank_text(&node.node)) {
-        inlines.pop();
+    if !editing {
+        while inlines
+            .first()
+            .is_some_and(|node| is_blank_text(&node.node))
+        {
+            inlines.remove(0);
+        }
+        while inlines.last().is_some_and(|node| is_blank_text(&node.node)) {
+            inlines.pop();
+        }
     }
     if inlines.is_empty() {
         let laid = LayoutBlock::empty(path, LayoutFamily::EmptyParagraph, align, source);

@@ -518,6 +518,10 @@ mod m1a;
 
 #[path = "tests_phase20_m1.rs"]
 mod phase20_m1;
+#[path = "tests_editing_session.rs"]
+mod tests_editing_session;
+#[path = "tests_trailing_space.rs"]
+mod tests_trailing_space;
 
 #[path = "tests_phase20_m2.rs"]
 mod phase20_m2;

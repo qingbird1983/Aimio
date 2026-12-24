@@ -279,7 +279,17 @@ fn append_inline_impl(
         heading_level,
     };
     let laid = inline::layout(
-        &leaf, ctx.style, ctx.engine, font, size, color, line_h, width, strike_all, align,
+        &leaf,
+        ctx.style,
+        ctx.engine,
+        font,
+        size,
+        color,
+        line_h,
+        width,
+        strike_all,
+        align,
+        ctx.options.editing,
     );
     let items = super::inline_query::items(&laid, ctx.engine, origin_x, origin_y);
     out.items.extend(items);

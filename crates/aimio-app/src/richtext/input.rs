@@ -472,7 +472,11 @@ pub(crate) fn handle_input(
                         source_insert(app, "    ", EditKind::Typing)
                     } else if can_edit_selection(app) {
                         with_editor(app, |editor| {
-                            // 表格 Tab/Shift+Tab 切单元格（核心查询）；其余回退普通 Tab 规则。
+                            // Tab 先跳出活动配对（光标在括号/引号内移到闭合符后）；
+                            // 表格 Tab/Shift+Tab 切单元格；其余回退普通 Tab 规则。
+                            if !shift && editor.tab_out_pair() {
+                                return true;
+                            }
                             editor.tab(shift).is_ok() || editor.table_tab(shift)
                         })
                     } else {

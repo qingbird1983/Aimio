@@ -57,9 +57,13 @@ impl App {
         let text = self.source.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         self.parse_rx = Some(rx);
+        let waker = self.ui_waker.clone();
         std::thread::spawn(move || {
             let outcome = parse_units(&text);
             let _ = tx.send((generation, outcome));
+            if let Some(waker) = waker {
+                waker.wake();
+            }
         });
     }
 

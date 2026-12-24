@@ -129,9 +129,16 @@ fn home_new_document_falls_back_to_folder_dialog_and_ctrl_n_shares_it() {
     harness.app.choose_file_dialog(target.root.clone());
     harness.frame();
     harness.settle();
+    let draft = target.root.join("未命名.md");
     assert!(
-        target.root.join("未命名.md").is_file(),
-        "choosing a folder creates Untitled.md inside it"
+        !draft.exists(),
+        "new document is an in-memory draft until saved"
+    );
+    harness.shortcut(Shortcut::command('s'));
+    harness.settle();
+    assert!(
+        draft.is_file(),
+        "saving the draft creates Untitled.md inside the chosen folder"
     );
     assert!(
         harness.app.recent_counts().1 >= 1,
@@ -153,9 +160,16 @@ fn home_new_document_falls_back_to_folder_dialog_and_ctrl_n_shares_it() {
     harness.click(Role::Button, "新建文档");
     harness.settle();
     assert_eq!(harness.app.dialog_request(), None);
+    let draft = ws.root.join("未命名.md");
     assert!(
-        ws.root.join("未命名.md").is_file(),
-        "active workspace receives Untitled.md"
+        !draft.exists(),
+        "active workspace draft stays in memory until saved"
+    );
+    harness.shortcut(Shortcut::command('s'));
+    harness.settle();
+    assert!(
+        draft.is_file(),
+        "saving the draft writes Untitled.md into the active workspace"
     );
 
     let _ = fs::remove_dir_all(&target.root);

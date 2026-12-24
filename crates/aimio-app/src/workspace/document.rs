@@ -88,6 +88,7 @@ impl App {
 
     /// 真正切换:载入新文档并重置全部派生状态。
     pub(crate) fn switch_to(&mut self, path: PathBuf) {
+        let edit_on_load = self.edit_on_load.take().filter(|pending| pending == &path);
         // 上一篇的翻译任务可能还在跑:让它停下,并让它的结果失效——
         // 否则它会把译文写进新文档的缓存文件。
         self.cancel.cancel();
@@ -105,7 +106,16 @@ impl App {
         // 已译段落必须在换缓存之前自己存下来。
         let cache_error = self.save_cache();
 
-        let document = load(Some(&path));
+        let new_draft = edit_on_load.is_some();
+        let document = if new_draft {
+            // 新建草稿只存在于内存：首次保存才写盘（不提前创建空文件）。
+            Document::Loaded {
+                name: path.display().to_string(),
+                text: String::new(),
+            }
+        } else {
+            load(Some(&path))
+        };
         let text = match &document {
             Document::Loaded { text, .. } => text.clone(),
             Document::Failed { .. } | Document::None => String::new(),
@@ -121,9 +131,14 @@ impl App {
         self.document_path = Some(path.clone());
         // 外部修改检测基线（审计 18·3）：载入成功时记下磁盘 mtime，保存前比对——
         // 外部编辑器在同一文件上的改动不再被 Ctrl+S 无警告覆盖。
-        self.loaded_mtime = std::fs::metadata(&path)
-            .and_then(|meta| meta.modified())
-            .ok();
+        self.loaded_mtime = if new_draft {
+            None
+        } else {
+            std::fs::metadata(&path)
+                .and_then(|meta| meta.modified())
+                .ok()
+        };
+        self.draft_new = new_draft;
         // 图片相对路径基准 = 文档所在目录(预览的本地图片解析)。
         self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
         self.source = text.clone();
@@ -206,7 +221,12 @@ impl App {
                 }
             }
         }
-        self.remember_document(&path);
+        if new_draft {
+            // 草稿未落盘：不记最近打开（避免指向不存在文件），保存成功时再登记。
+            self.enter_new_document_editing();
+        } else {
+            self.remember_document(&path);
+        }
     }
 
     /// 外部打开单个文档（双击、文件关联、命令行或已运行实例转交）：
@@ -224,6 +244,8 @@ impl App {
     /// 与 [`Self::switch_to`] 的重置是同一组派生状态;这里没有新文档,
     /// 所以不再 `remember_document`。
     pub(crate) fn clear_document(&mut self) {
+        self.edit_on_load = None;
+        self.draft_new = false;
         self.cancel.cancel();
         self.cancel = aimio_translate::CancelToken::new();
         self.translate_rx = None;
@@ -333,6 +355,7 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
             ui.row().justify_end().gap(8).children(|ui| {
                 if ui.button(t!("common-unsaved-cancel")).ghost().clicked() {
                     ui.close_dialog("unsaved");
+                    app.edit_on_load = None;
                     proceed = None;
                 }
                 if ui.button(t!("common-unsaved-discard")).danger().clicked() {
@@ -346,6 +369,7 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
     // Esc / 点遮罩:取消,挂起动作不执行(必须在 dialog 声明之后问)。
     if ui.dialog_dismissed("unsaved") {
         app.unsaved = None;
+        app.edit_on_load = None;
         return;
     }
     // 「不保存」与「保存成功」两条路径继续落点;「取消」或保存失败留在原文档。

@@ -104,8 +104,124 @@ impl RichEditor {
         Ok(())
     }
 
-    /// 退格：先走结构规则（列表/引用/分隔线），未命中回落既有 `delete_backward`。
+    /// 智能输入转换后紧接 Backspace：还原字面原文（如 `**粗**` / `—` / `…`）。
+    fn rollback_smart_input(&mut self) -> Result<bool, EditError> {
+        let Some((revision, rollback)) = self.smart_rollback.take() else {
+            return Ok(false);
+        };
+        if revision != self.revision || !self.selection.is_empty() {
+            return Ok(false);
+        }
+        let caret = &self.selection.caret;
+        if caret.block != rollback.block
+            || caret.path != rollback.path
+            || caret.offset != rollback.caret_after
+        {
+            return Ok(false);
+        }
+        let Some(text) = self.doc.text_at(caret) else {
+            return Ok(false);
+        };
+        if rollback.range.end > text.text.len()
+            || !text.text.is_char_boundary(rollback.range.start)
+            || !text.text.is_char_boundary(rollback.range.end)
+        {
+            return Ok(false);
+        }
+        let mut work = self.doc.clone();
+        let Some(work_text) = work.text_at_mut(caret) else {
+            return Ok(false);
+        };
+        work_text.replace_range(
+            rollback.range.clone(),
+            &rollback.literal,
+            rollback.marks.clone(),
+        );
+        let new_caret = rollback.range.start + rollback.literal.len();
+        let selection_after = DocSelection::caret(DocPos {
+            offset: new_caret,
+            block: rollback.block,
+            path: rollback.path,
+        });
+        let plan = edit::finish_plan(&self.doc, work, EditKind::Typing, selection_after)?;
+        self.apply(plan);
+        Ok(true)
+    }
+
+    /// 空配对（`()` `[]` `""` `''`）上退格一次删整对。
+    fn delete_empty_pair(&mut self) -> Result<bool, EditError> {
+        if !self.selection.is_empty() {
+            return Ok(false);
+        }
+        let caret = self.selection.caret.clone();
+        let Some(text) = self.doc.text_at(&caret) else {
+            return Ok(false);
+        };
+        let offset = caret.offset;
+        if offset == 0 || offset > text.text.len() || !text.text.is_char_boundary(offset) {
+            return Ok(false);
+        }
+        let Some(open) = text.text[..offset].chars().next_back() else {
+            return Ok(false);
+        };
+        let Some(close) = crate::document::inline_rules::closing_for(open) else {
+            return Ok(false);
+        };
+        if !text.text[offset..].starts_with(close) {
+            return Ok(false);
+        }
+        let selection = DocSelection::new(
+            DocPos {
+                offset: offset - open.len_utf8(),
+                ..caret.clone()
+            },
+            DocPos {
+                offset: offset + close.len_utf8(),
+                ..caret
+            },
+        );
+        let plan = edit::delete_selection(&self.doc, &selection, EditKind::Deleting)?;
+        self.apply(plan);
+        Ok(true)
+    }
+
+    /// Tab：光标被配对包围时跳到闭合符之后（不插入缩进/不占撤销步）。
+    pub fn tab_out_pair(&mut self) -> bool {
+        if !self.selection.is_empty() {
+            return false;
+        }
+        let caret = self.selection.caret.clone();
+        if crate::document::edit::leaf_block_ref(&self.doc, &caret)
+            .is_some_and(|block| matches!(block.kind, BlockKind::CodeBlock { .. }))
+        {
+            return false;
+        }
+        let Some(text) = self.doc.text_at(&caret) else {
+            return false;
+        };
+        let Some(end) = crate::document::inline_rules::enclosing_pair_end(&text.text, caret.offset)
+        else {
+            return false;
+        };
+        if end == caret.offset {
+            return false;
+        }
+        self.set_selection(DocSelection::caret(DocPos {
+            offset: end,
+            ..caret
+        }));
+        true
+    }
+
+    /// 退格：智能输入转化先还原字面原文 / 空配对整对删除，再走结构规则（列表/引用/分隔线），
+    /// 未命中回落既有 `delete_backward`。
     pub fn backspace(&mut self) -> Result<(), EditError> {
+        if self.rollback_smart_input()? {
+            return Ok(());
+        }
+        if self.delete_empty_pair()? {
+            return Ok(());
+        }
         if let Some(plan) = crate::document::flow::backspace(&self.doc, &self.selection)? {
             self.apply(plan);
             return Ok(());

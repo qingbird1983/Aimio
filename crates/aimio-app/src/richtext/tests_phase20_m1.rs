@@ -167,6 +167,31 @@ fn input_assist_exits_format_and_skips_closer() {
 }
 
 #[test]
+fn input_assist_tab_out_and_smart_rollback_with_real_keys() {
+    let (mut harness, root) = open_document("phase20-m1-tab", "ab\n");
+    unlock(&mut harness);
+    click_block_end(&mut harness, "ab");
+    type_chars(&mut harness, "(x");
+    assert_eq!(top_text(&harness, 0), "ab(x)");
+    harness.key(Key::Tab);
+    harness.settle();
+    type_chars(&mut harness, "y");
+    assert_eq!(top_text(&harness, 0), "ab(x)y", "tab exits active pair");
+    harness.key(Key::End);
+    harness.settle();
+    type_chars(&mut harness, " 好**粗**");
+    assert_eq!(top_text(&harness, 0), "ab(x)y 好粗");
+    harness.key(Key::Backspace);
+    harness.settle();
+    assert_eq!(
+        top_text(&harness, 0),
+        "ab(x)y 好**粗**",
+        "backspace rolls converted literal back"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn input_assist_skips_code_blocks_and_source_boxes() {
     // 代码块：不做定界符转换与智能标点，仍保留括号配对。
     let (mut harness, root) = open_document("phase20-code", "```rust\nlet x = 1;\n```\n");

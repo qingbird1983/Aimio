@@ -34,17 +34,15 @@ impl App {
 
     // ── 新建 / 副本 ────────────────────────────────────────────────────────────
 
-    /// 新建文档:`未命名.md`、`未命名 2.md`…,创建后打开并聚焦编辑器。
+    /// 新建文档:`未命名.md`、`未命名 2.md`…,作为内存草稿打开并自动进入编辑页；
+    /// 首次保存才真正写盘并进入侧栏/最近列表（不提前创建空文件）。有未保存改动时先确认。
     pub(crate) fn create_document(&mut self, dir: PathBuf) {
         let base = t!("workspace-untitled-document").to_string();
-        match aimio_workspace::create_document(&dir, &base) {
-            Ok(path) => {
-                sidebar::rescan(self);
-                // open_document 自带未保存确认挂起(对话框落点切换)。
-                self.open_document(path);
-            }
-            Err(error) => self.warn_new_failed(error),
-        }
+        let path = aimio_workspace::next_path(&dir, &base, Some("md"));
+        // 新建文档载入后自动进入编辑页；有未保存确认时由 switch_to 消费该标记。
+        self.edit_on_load = Some(path.clone());
+        // open_document 自带未保存确认挂起(对话框落点切换)。
+        self.open_document(path);
     }
 
     /// 新建文档统一入口（主页动作与 `Ctrl+N` 共用，Phase-17 设计稿 00 §2.3）：

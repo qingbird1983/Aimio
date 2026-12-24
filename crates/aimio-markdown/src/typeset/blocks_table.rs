@@ -185,6 +185,7 @@ pub(super) fn layout_table(
                         inner_w,
                         env.task_done,
                         align,
+                        env.editing,
                     ))
                 };
                 let pieces_h = pieces.as_ref().map_or(0.0, |laid| laid.height);

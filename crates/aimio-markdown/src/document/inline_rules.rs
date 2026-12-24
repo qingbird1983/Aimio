@@ -174,7 +174,7 @@ fn try_delimiter(
     caret: &DocPos,
     ch: char,
     marks: &Marks,
-) -> Result<Option<EditPlan>, EditError> {
+) -> Result<Option<(EditPlan, SmartRollback)>, EditError> {
     if !matches!(ch, '*' | '_' | '~' | '=' | '`') {
         return Ok(None);
     }
@@ -190,6 +190,7 @@ fn try_delimiter(
     };
     let content_len = found.content.len();
     let open_start = found.open.start;
+    let literal = format!("{}{}", &text.text[open_start..offset], ch);
     let mut work = doc.clone();
     let Some(work_text) = work.text_at_mut(caret) else {
         return Ok(None);
@@ -205,12 +206,16 @@ fn try_delimiter(
         offset: new_caret,
         ..caret.clone()
     });
-    Ok(Some(finish_plan(
-        doc,
-        work,
-        EditKind::Typing,
-        selection_after,
-    )?))
+    let plan = finish_plan(doc, work, EditKind::Typing, selection_after)?;
+    let rollback = SmartRollback {
+        block: caret.block,
+        path: caret.path.clone(),
+        range: open_start..open_start + content_len,
+        literal,
+        caret_after: new_caret,
+        marks: marks.clone(),
+    };
+    Ok(Some((plan, rollback)))
 }
 
 fn try_smart_punctuation(
@@ -218,7 +223,7 @@ fn try_smart_punctuation(
     caret: &DocPos,
     ch: char,
     marks: &Marks,
-) -> Result<Option<EditPlan>, EditError> {
+) -> Result<Option<(EditPlan, SmartRollback)>, EditError> {
     if !matches!(ch, '-' | '.') {
         return Ok(None);
     }
@@ -230,7 +235,7 @@ fn try_smart_punctuation(
         return Ok(None);
     }
     let before = &text.text[..offset];
-    let (range, replacement) = match ch {
+    let (range, replacement, literal) = match ch {
         '-' => {
             if !before.ends_with('-') {
                 return Ok(None);
@@ -241,7 +246,7 @@ fn try_smart_punctuation(
             if matches!(prev, None | Some('-')) || prev.is_some_and(char::is_whitespace) {
                 return Ok(None);
             }
-            (dash_start..offset, "—")
+            (dash_start..offset, "—", "--")
         }
         '.' => {
             if !before.ends_with("..") {
@@ -251,7 +256,7 @@ fn try_smart_punctuation(
             if before[..start].ends_with('.') {
                 return Ok(None);
             }
-            (start..offset, "…")
+            (start..offset, "…", "...")
         }
         _ => return Ok(None),
     };
@@ -265,12 +270,16 @@ fn try_smart_punctuation(
         offset: new_caret,
         ..caret.clone()
     });
-    Ok(Some(finish_plan(
-        doc,
-        work,
-        EditKind::Typing,
-        selection_after,
-    )?))
+    let plan = finish_plan(doc, work, EditKind::Typing, selection_after)?;
+    let rollback = SmartRollback {
+        block: caret.block,
+        path: caret.path.clone(),
+        range: range.start..new_caret,
+        literal: literal.to_owned(),
+        caret_after: new_caret,
+        marks: marks.clone(),
+    };
+    Ok(Some((plan, rollback)))
 }
 
 fn is_closer(ch: char) -> bool {
@@ -309,7 +318,7 @@ fn try_skip_closer(
     )?))
 }
 
-fn closing_for(ch: char) -> Option<char> {
+pub(crate) fn closing_for(ch: char) -> Option<char> {
     match ch {
         '(' => Some(')'),
         '[' => Some(']'),
@@ -317,6 +326,88 @@ fn closing_for(ch: char) -> Option<char> {
         '\'' => Some('\''),
         _ => None,
     }
+}
+
+fn bracket_pair_end(text: &str, offset: usize, open: char, close: char) -> Option<(usize, usize)> {
+    let mut depth = 0usize;
+    let mut open_idx = None;
+    for (index, ch) in text[..offset].char_indices().rev() {
+        if ch == close {
+            depth += 1;
+        } else if ch == open {
+            if depth == 0 {
+                open_idx = Some(index);
+                break;
+            }
+            depth -= 1;
+        }
+    }
+    let start = open_idx?;
+    let mut depth = 0usize;
+    for (rel, ch) in text[start..].char_indices() {
+        let index = start + rel;
+        if ch == open {
+            depth += 1;
+        } else if ch == close {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return (index >= offset).then_some((start, index + ch.len_utf8()));
+            }
+        }
+    }
+    None
+}
+
+fn escaped_at(text: &str, index: usize) -> bool {
+    let before = &text[..index];
+    before.chars().rev().take_while(|&ch| ch == '\\').count() % 2 == 1
+}
+
+fn quote_pair_end(text: &str, offset: usize, quote: char) -> Option<(usize, usize)> {
+    let mut open_idx = None;
+    let mut depth = 0usize;
+    for (index, ch) in text[..offset].char_indices() {
+        if ch == quote && !escaped_at(text, index) {
+            if depth == 0 {
+                open_idx = Some(index);
+                depth = 1;
+            } else {
+                open_idx = None;
+                depth = 0;
+            }
+        }
+    }
+    let start = open_idx?;
+    for (rel, ch) in text[offset..].char_indices() {
+        let index = offset + rel;
+        if ch == quote && !escaped_at(text, index) {
+            return Some((start, index + ch.len_utf8()));
+        }
+    }
+    None
+}
+
+/// 光标被配对包围时返回跳出配对后的偏移（Tab 跳出配对）。
+pub(crate) fn enclosing_pair_end(text: &str, offset: usize) -> Option<usize> {
+    if offset > text.len() || !text.is_char_boundary(offset) {
+        return None;
+    }
+    let mut best: Option<(usize, usize)> = None;
+    for (open, close) in [('(', ')'), ('[', ']')] {
+        if let Some((start, end)) = bracket_pair_end(text, offset, open, close)
+            && best.is_none_or(|(best_start, _)| start > best_start)
+        {
+            best = Some((start, end));
+        }
+    }
+    for quote in ['"', '\''] {
+        if let Some((start, end)) = quote_pair_end(text, offset, quote)
+            && best.is_none_or(|(best_start, _)| start > best_start)
+        {
+            best = Some((start, end));
+        }
+    }
+    best.map(|(_, end)| end)
 }
 
 fn try_auto_pair(
@@ -398,11 +489,26 @@ fn try_auto_pair(
     )?))
 }
 
+/// 智能输入回退记录：转换后紧接着一次 Backspace 还原为字面原文。
+#[derive(Clone, Debug)]
+pub struct SmartRollback {
+    pub block: BlockId,
+    pub path: PlacePath,
+    /// 转换后落在文档里的替换区间。
+    pub range: Range<usize>,
+    pub literal: String,
+    /// 转换后的光标位置（回退要求光标仍在此处）。
+    pub caret_after: usize,
+    pub marks: Marks,
+}
+
 /// 输入辅助命中结果：单事务计划 + 定界符转换后的退出样式。
 pub struct InputAssistHit {
     pub plan: EditPlan,
     /// 定界符转换后退出新格式：后续键入按转换前的有效样式（`None` 表示沿用继承）。
     pub exit_marks: Option<Marks>,
+    /// 定界符转换/智能标点命中后的字面回退记录（紧接 Backspace 还原）。
+    pub rollback: Option<SmartRollback>,
 }
 
 impl InputAssistHit {
@@ -410,6 +516,7 @@ impl InputAssistHit {
         Self {
             plan,
             exit_marks: None,
+            rollback: None,
         }
     }
 }
@@ -430,14 +537,19 @@ pub fn apply_input_assist(
     let (start, end) = doc.ordered_selection(selection);
     let code = is_code_leaf(doc, &start);
     if selection.is_empty() && !code {
-        if let Some(plan) = try_delimiter(doc, &start, ch, marks)? {
+        if let Some((plan, rollback)) = try_delimiter(doc, &start, ch, marks)? {
             return Ok(Some(InputAssistHit {
                 plan,
                 exit_marks: Some(marks.clone()),
+                rollback: Some(rollback),
             }));
         }
-        if let Some(plan) = try_smart_punctuation(doc, &start, ch, marks)? {
-            return Ok(Some(InputAssistHit::plain(plan)));
+        if let Some((plan, rollback)) = try_smart_punctuation(doc, &start, ch, marks)? {
+            return Ok(Some(InputAssistHit {
+                plan,
+                exit_marks: None,
+                rollback: Some(rollback),
+            }));
         }
     }
     if let Some(plan) = try_skip_closer(doc, selection, &start, ch)? {

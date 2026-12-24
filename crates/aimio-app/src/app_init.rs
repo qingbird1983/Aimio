@@ -112,6 +112,9 @@ impl App {
             source_doc: None,
             source_rich: None,
             base_reading: Default::default(),
+            ui_waker: None,
+            edit_on_load: None,
+            draft_new: false,
             footnote_index: std::rc::Rc::new(
                 aimio_markdown::semantic::footnote::FootnoteIndex::default(),
             ),

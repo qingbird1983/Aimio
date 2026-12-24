@@ -235,6 +235,7 @@ pub(super) fn layout_mermaid_code(
                 card_w,
                 false,
                 Align::Left,
+                ctx.options.editing,
             );
             out.items.extend(inline_query::items(
                 &laid,

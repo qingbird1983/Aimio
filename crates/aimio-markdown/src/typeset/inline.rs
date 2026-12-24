@@ -197,6 +197,7 @@ pub(crate) fn layout(
     width: f32,
     strike_all: bool,
     align: Align,
+    keep_trailing: bool,
 ) -> InlineLayout {
     if has_inline_math(leaf.atoms) {
         return super::math_inline::layout(
@@ -204,7 +205,16 @@ pub(crate) fn layout(
         );
     }
     let (text, spans) = build_spans(leaf, base_font, size, base_color, style, engine, strike_all);
-    layout_built(text, spans, engine, base_font, line_h, width, align)
+    layout_built(
+        text,
+        spans,
+        engine,
+        base_font,
+        line_h,
+        width,
+        align,
+        keep_trailing,
+    )
 }
 
 pub(crate) fn has_inline_math(atoms: &[FlatInline]) -> bool {
@@ -224,6 +234,7 @@ pub(crate) fn layout_code_line(
     size: f32,
     line_h: f32,
     width: f32,
+    keep_trailing: bool,
 ) -> (InlineLayout, Vec<f32>) {
     let base_font = Font::mono(size);
     let metrics = engine.font_metrics(base_font);
@@ -266,7 +277,11 @@ pub(crate) fn layout_code_line(
     if widths.iter().sum::<f32>() <= width {
         // 单行快路径（未超宽）：直接用已测分片宽度成行，免通用折行再测；分片宽度回传供绘制项复用。
         let glyph_h = (metrics.ascent + metrics.descent).ceil();
-        let end = text.trim_end_matches([' ', '\t']).len();
+        let end = if keep_trailing {
+            text.len()
+        } else {
+            text.trim_end_matches([' ', '\t']).len()
+        };
         return (
             InlineLayout {
                 text,
@@ -285,7 +300,16 @@ pub(crate) fn layout_code_line(
             widths,
         );
     }
-    let laid = layout_built(text, spans, engine, base_font, line_h, width, Align::Left);
+    let laid = layout_built(
+        text,
+        spans,
+        engine,
+        base_font,
+        line_h,
+        width,
+        Align::Left,
+        keep_trailing,
+    );
     (laid, Vec::new())
 }
 
@@ -298,6 +322,7 @@ fn layout_built(
     line_h: f32,
     width: f32,
     align: Align,
+    keep_trailing: bool,
 ) -> InlineLayout {
     let measure = |font: Font, s: &str| engine.width(font, s);
     let width = width.max(1.0);
@@ -311,7 +336,7 @@ fn layout_built(
             let hi = base + b.min(slice.len());
             measure_range(&measure, &spans, &text, lo.min(hi)..hi)
         };
-        wrap_styled(slice, width, &width_of, |range| {
+        wrap_styled(slice, width, &width_of, keep_trailing, |range| {
             lines.push(InlineLine {
                 range: base + range.start..base + range.end,
                 x: 0.0,

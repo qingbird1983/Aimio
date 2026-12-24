@@ -49,14 +49,22 @@ impl App {
         }
         // 编辑器值即当前值(cpui textarea 直接绑定;M2 落位防抖镜像时保持同一口径)。
         let text = self.editor.clone();
+        let was_draft = self.draft_new;
         match write_document(&path, &text) {
             Ok(()) => {
                 self.saved_text = text;
                 self.dirty = false;
+                self.draft_new = false;
                 // 写盘后的 mtime 成为新基线（原子写 rename 后取，同一时刻读）。
                 self.loaded_mtime = std::fs::metadata(&path)
                     .and_then(|meta| meta.modified())
                     .ok();
+                if was_draft {
+                    // 草稿首次保存：进入侧栏与最近打开（此前只在内存里）。
+                    crate::workspace::sidebar::rescan(self);
+                    self.sidebar_selected = Some(path.clone());
+                    self.remember_document(&path);
+                }
                 self.message = Some(t!("common-saved").to_string());
                 true
             }
@@ -81,8 +89,13 @@ impl App {
             }
         };
         let text = self.editor.clone();
+        let was_draft = self.draft_new;
         match write_document(&path, &text) {
             Ok(()) => {
+                self.draft_new = false;
+                if was_draft {
+                    crate::workspace::sidebar::rescan(self);
+                }
                 self.document = Document::Loaded {
                     name: path.display().to_string(),
                     text: text.clone(),
@@ -125,6 +138,7 @@ pub(crate) fn handle_close_request(app: &mut App) -> bool {
     if app.dirty {
         // 点窗控 X 就是关窗：若已有切换文档的确认框，把落点改成关窗，
         // 复用同一个保存 / 不保存 / 取消三选，而不是让 X 静默失效。
+        app.edit_on_load = None;
         app.unsaved = Some(crate::workspace::document::UnsavedProceed::CloseWindow);
         return false;
     }

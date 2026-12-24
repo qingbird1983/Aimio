@@ -26,7 +26,13 @@ pub(super) fn html_blocks_to_layout(
             HtmlBlock::Rich { pieces, align } => {
                 let inlines = pieces_to_sourced(&pieces);
                 let align = align.or(inherited);
-                out.extend(paragraph_blocks(inlines, align, PlacePath::Text, 0..0));
+                out.extend(paragraph_blocks(
+                    inlines,
+                    align,
+                    PlacePath::Text,
+                    0..0,
+                    false,
+                ));
             }
             HtmlBlock::Heading {
                 level,

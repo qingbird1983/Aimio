@@ -266,6 +266,72 @@ fn closer_typing_skips_existing_pair_closer() {
 }
 
 #[test]
+fn smart_input_rolls_back_and_empty_pairs_delete_together() {
+    // 定界符转换后紧接 Backspace：还原字面原文，而不是删一个内容字符。
+    let mut editor = RichEditor::from_source("中文\n").expect("parse");
+    set_caret(&mut editor, 0, "中文".len());
+    type_chars(&mut editor, "**粗**");
+    assert_eq!(top_text(&editor, 0), "中文粗");
+    editor.backspace().expect("rollback delimiter");
+    assert_eq!(top_text(&editor, 0), "中文**粗**");
+    assert!(!editor.doc.blocks[0].text.marks_at("中文".len()).bold);
+    assert_eq!(editor.selection.caret.offset, "中文**粗**".len());
+    editor.backspace().expect("delete literal char");
+    assert_eq!(top_text(&editor, 0), "中文**粗*");
+
+    // 智能标点同样回退字面序列。
+    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    set_caret(&mut editor, 0, 1);
+    type_chars(&mut editor, "--");
+    assert_eq!(top_text(&editor, 0), "a—b");
+    editor.backspace().expect("rollback dash");
+    assert_eq!(top_text(&editor, 0), "a--b");
+    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    set_caret(&mut editor, 0, 1);
+    type_chars(&mut editor, "...");
+    assert_eq!(top_text(&editor, 0), "a…b");
+    editor.backspace().expect("rollback ellipsis");
+    assert_eq!(top_text(&editor, 0), "a...b");
+
+    // 空配对退格一次删整对。
+    for (open, close) in [('(', ')'), ('[', ']'), ('"', '"'), ('\'', '\'')] {
+        let mut editor = RichEditor::from_source("ab\n").expect("parse");
+        set_caret(&mut editor, 0, 2);
+        editor.type_text_assisted(&open.to_string()).expect("pair");
+        assert_eq!(top_text(&editor, 0), format!("ab{open}{close}"));
+        editor.backspace().expect("delete empty pair");
+        assert_eq!(
+            top_text(&editor, 0),
+            "ab",
+            "empty pair {open}{close} removed together"
+        );
+    }
+}
+
+#[test]
+fn tab_exits_active_pair_to_closer_end() {
+    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    set_caret(&mut editor, 0, 2);
+    type_chars(&mut editor, "(x");
+    assert_eq!(top_text(&editor, 0), "ab(x)");
+    assert!(editor.tab_out_pair(), "caret inside pair tabs out");
+    assert_eq!(editor.selection.caret.offset, "ab(x)".len());
+    type_chars(&mut editor, "y");
+    assert_eq!(top_text(&editor, 0), "ab(x)y");
+
+    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    set_caret(&mut editor, 0, 2);
+    type_chars(&mut editor, "\"x");
+    assert_eq!(top_text(&editor, 0), "ab\"x\"");
+    assert!(editor.tab_out_pair(), "quote pair tabs out");
+    assert_eq!(editor.selection.caret.offset, "ab\"x\"".len());
+
+    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    set_caret(&mut editor, 0, 1);
+    assert!(!editor.tab_out_pair(), "plain text does not consume tab");
+}
+
+#[test]
 fn plain_type_text_does_not_apply_assist() {
     // `type_text` 保持原语义（辅助只在显式 `type_text_assisted` / 编辑页开关路径启用）。
     let mut editor = RichEditor::from_source("ab\n").expect("parse");

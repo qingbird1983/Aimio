@@ -18,7 +18,7 @@ pub(super) fn layout_code(
     origin_x: f32,
     origin_y: f32,
     width: f32,
-    _env: BlockEnv,
+    env: BlockEnv,
     lang: Option<&str>,
 ) -> f32 {
     use crate::render::highlight::{Token, TokenKind, language_label, resolve_fence};
@@ -95,6 +95,7 @@ pub(super) fn layout_code(
             spec.size,
             spec.line_height,
             line_w,
+            env.editing,
         );
         if show_numbers {
             let label = (index + 1).to_string();

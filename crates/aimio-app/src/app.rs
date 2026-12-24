@@ -127,6 +127,12 @@ pub(crate) struct App {
     pub(crate) source_doc: Option<aimio_markdown::parse::Document>,
     pub(crate) source_rich: Option<aimio_markdown::document::RichDoc>,
     pub(crate) base_reading: crate::workspace::reading_base::ReadingBase,
+    /// 最近一帧的 UI 唤醒器：后台解析完成后唤醒下一帧收割（静止阅读页也能刷新）。
+    pub(crate) ui_waker: Option<cpui::Waker>,
+    /// 新建文档载入后要自动进入编辑态的路径（`create_document` 设置，`switch_to` 消费）。
+    pub(crate) edit_on_load: Option<PathBuf>,
+    /// 当前文档是尚未落盘的新建草稿（仅内存；首次保存才创建文件/进侧栏/最近）。
+    pub(crate) draft_new: bool,
     /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是审计 13·21 的 CPU 空烧源)。
     pub(crate) footnote_index: std::rc::Rc<aimio_markdown::semantic::footnote::FootnoteIndex>,
     /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
@@ -410,6 +416,7 @@ impl cpui::App for App {
     }
 
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        self.ui_waker = Some(ui.waker());
         self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。

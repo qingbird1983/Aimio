@@ -198,6 +198,8 @@ pub struct RichEditor {
     /// 当前 `doc` 的语义哈希：apply 用它 O(1) 判定 plan 是否改变文档（审计 27·11）。
     doc_hash: u64,
     revision: u64,
+    /// 最近一次智能输入转换的回退记录（转换后紧接 Backspace 还原字面原文）。
+    smart_rollback: Option<(u64, crate::document::inline_rules::SmartRollback)>,
 }
 
 impl RichEditor {
@@ -211,6 +213,7 @@ impl RichEditor {
             pending_marks: None,
             doc_hash,
             revision: 0,
+            smart_rollback: None,
         }
     }
 
@@ -226,6 +229,7 @@ impl RichEditor {
         self.doc = doc;
         self.history.clear();
         self.pending_marks = None;
+        self.smart_rollback = None;
         self.revision = self.revision.wrapping_add(1);
         Ok(())
     }
@@ -237,6 +241,7 @@ impl RichEditor {
 
     /// 统一 apply：记录历史并切换到规划结果。
     pub fn apply(&mut self, plan: EditPlan) {
+        self.smart_rollback = None;
         self.revision = self.revision.wrapping_add(1);
         // 哈希不同必变化（常态路径 O(1)）；哈希相同再深比较兜哈希冲突
         // （审计 27·11：此前每次按键全文档深比较）。
@@ -380,9 +385,17 @@ impl RichEditor {
                 ch,
                 &marks,
             )? {
-                self.apply(hit.plan);
-                if let Some(exit) = hit.exit_marks {
+                let crate::document::inline_rules::InputAssistHit {
+                    plan,
+                    exit_marks,
+                    rollback,
+                } = hit;
+                self.apply(plan);
+                if let Some(exit) = exit_marks {
                     self.pending_marks = Some(exit);
+                }
+                if let Some(rollback) = rollback {
+                    self.smart_rollback = Some((self.revision, rollback));
                 }
                 return Ok(());
             }
@@ -526,6 +539,7 @@ impl RichEditor {
     }
 
     pub fn undo(&mut self) -> bool {
+        self.smart_rollback = None;
         let changed = self.history.undo(&mut self.doc, &mut self.selection);
         if changed {
             self.pending_marks = None;
@@ -536,6 +550,7 @@ impl RichEditor {
     }
 
     pub fn redo(&mut self) -> bool {
+        self.smart_rollback = None;
         let changed = self.history.redo(&mut self.doc, &mut self.selection);
         if changed {
             self.pending_marks = None;
@@ -549,6 +564,7 @@ impl RichEditor {
         self.history.break_group();
         self.selection = selection;
         self.pending_marks = None;
+        self.smart_rollback = None;
     }
 
     pub fn select_caret(&mut self, pos: DocPos) {

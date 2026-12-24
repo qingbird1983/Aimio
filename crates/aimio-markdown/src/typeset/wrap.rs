@@ -24,6 +24,15 @@ pub fn trim_end(text: &str, range: Range<usize>) -> Range<usize> {
     range.start..range.start + text[range].trim_end_matches(BLANK).len()
 }
 
+/// 编辑态保留行尾空白（光标随空格移动）；阅读态照旧去尾随空白。
+fn trim(text: &str, range: Range<usize>, keep_trailing: bool) -> Range<usize> {
+    if keep_trailing {
+        range
+    } else {
+        trim_end(text, range)
+    }
+}
+
 /// 禁则字符：不得出现在行首。
 fn no_break_before(c: char) -> bool {
     matches!(c,
@@ -76,12 +85,13 @@ fn units(text: &str, base: usize) -> impl Iterator<Item = Range<usize>> + '_ {
         })
 }
 
-/// 折行：每行 byte 范围（去尾随空白）经 `emit` 回传。
+/// 折行：每行 byte 范围（去尾随空白；`keep_trailing` 时保留）经 `emit` 回传。
 /// `width_of(a,b)` 给 `text[a..b]` 的视觉宽度（含 run 首尾 padding 等）。
 pub fn wrap_styled(
     text: &str,
     width: f32,
     width_of: &dyn Fn(usize, usize) -> f32,
+    keep_trailing: bool,
     mut emit: impl FnMut(Range<usize>),
 ) {
     let m_width = |a: usize, b: usize| width_of(a, b);
@@ -89,7 +99,7 @@ pub fn wrap_styled(
     for paragraph in text.split('\n') {
         let end = base + paragraph.len();
         if width_of(base, end) <= width {
-            emit(trim_end(text, base..end));
+            emit(trim(text, base..end, keep_trailing));
             base = end + 1;
             continue;
         }
@@ -98,14 +108,14 @@ pub fn wrap_styled(
         let mut ink = false;
         let mut prev: Option<Range<usize>> = None;
         for unit in units(paragraph, base) {
-            let trimmed = trim_end(text, unit.clone());
+            let trimmed = trim(text, unit.clone(), keep_trailing);
             let alone = m_width(trimmed.start, trimmed.end);
             let mut visible = alone;
             let mut seam = prev
                 .replace(unit.clone())
                 .map_or(0.0, |prev| joint_styled(text, prev, unit.clone(), width_of));
             if ink && !trimmed.is_empty() && used + seam + visible > width {
-                emit(trim_end(text, start..unit.start));
+                emit(trim(text, start..unit.start, keep_trailing));
                 (start, used, ink, seam, visible) = (unit.start, 0.0, false, 0.0, alone);
             }
             if !ink && visible > 0.0 && used + visible > width {
@@ -117,7 +127,7 @@ pub fn wrap_styled(
                     if ink && visible && used + w > width {
                         let least = first_ink(text, start..at).unwrap_or(at);
                         let cut = break_before_marks(text, least, at);
-                        emit(trim_end(text, start..cut));
+                        emit(trim(text, start..cut, keep_trailing));
                         let moved = cut..at;
                         (start, used) = (cut, m_width(moved.start, moved.end));
                         ink = first_ink(text, moved).is_some();
@@ -135,7 +145,7 @@ pub fn wrap_styled(
             used += full + seam;
             ink |= visible > 0.0;
         }
-        emit(trim_end(text, start..end));
+        emit(trim(text, start..end, keep_trailing));
         base = end + 1;
     }
 }
