@@ -158,6 +158,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             ui.request_repaint_after(delay);
         }
         let has_folders = cards.iter().any(|card| card.dir);
+        // 缩略远程徽标/图片：与阅读/编辑页共享同一 `RemoteImages` 会话与磁盘缓存（按当前代理配置）；
+        // 卡片渲染结束即放回，不常驻独立会话。
+        let mut remote_images = std::mem::take(&mut app.remote_images);
+        remote_images.configure(
+            crate::settings::settings_proxy::effective_proxy(app),
+            aimio_config::cache_dir(),
+        );
         // 只维护可见行附近(上一帧滚动偏移 + 上下各一行余量)的槽位;内容高由动画卡宽算出。
         let offset = if reset_scroll { 0. } else { app.gallery_scroll };
         // 布局的目录键:根视图没有目录栈,用空路径(与任何工作区目录互斥)。
@@ -228,6 +235,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     now: elapsed,
                                     animate: !reduced,
                                     defer: app.transition.running.is_some(),
+                                    remote: Some(&mut remote_images),
                                 };
                                 let hit = card_view(
                                     ui,
@@ -305,6 +313,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 });
         });
         drop(thumb_state);
+        app.remote_images = remote_images;
         if reset_scroll {
             ui.set_scroll_offset(&scroll_area, 0.);
             app.gallery_scroll = 0.;

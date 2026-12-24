@@ -32,4 +32,7 @@ pub(crate) struct ThumbLayer<'a> {
     pub(crate) animate: bool,
     /// 转场播放期间延迟缩略内容（只画骨架）：避免动画每帧重绘整页矢量缩略图掉帧。
     pub(crate) defer: bool,
+    /// 共享远程图片会话（与阅读页/编辑页同一份 `App.remote_images`）：缩略首页远程徽标
+    /// 读磁盘缓存/后台下载后注入本缩略文档缓存；转场快照不传（不发起远程加载）。
+    pub(crate) remote: Option<&'a mut crate::md_base::remote::RemoteImages>,
 }

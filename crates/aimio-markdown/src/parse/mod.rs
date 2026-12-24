@@ -106,10 +106,12 @@ pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
     }
 }
 
-/// 缩略图首页截取长度：按行/块边界累计预计排版行数，达到 `target_rows` 即停。
+/// 缩略图首页截取长度：按行/块边界累计预计视觉行数（空行不计行数，保留块余量），
+/// 达到 `target_rows` 后停在**完整块边界**（空行或受保护块闭合行）。
 ///
 /// 不会切开 frontmatter、围栏代码或块级公式（进入这些受保护结构后等到闭合行再停）；
-/// 返回的字节下标一定落在完整行尾。用于缩略缓存只保留填满缩略视口所需的首页内容。
+/// 达到目标时若落在段落/图片组/列表/表格中间，会继续读完该块到空行再停，避免
+/// 切在块/图片一半导致解析丢块或缩略图下半段空白。返回的下标一定落在完整行尾。
 pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
     if target_rows == 0 || source.is_empty() {
         return 0;
@@ -125,11 +127,13 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
         let body = trimmed.trim_start_matches(' ');
         let indent = trimmed.len() - body.len();
         let mut cost = 1usize;
+        let mut block_closed = false;
         if offset == 0 && trimmed.trim() == "---" {
             in_frontmatter = true;
         } else if in_frontmatter {
             if trimmed.trim() == "---" || trimmed.trim() == "..." {
                 in_frontmatter = false;
+                block_closed = true;
             }
         } else if let Some((ch, count)) = fence {
             let is_close = indent <= 3
@@ -137,10 +141,12 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
                 && body.trim_start_matches(ch as char).trim().is_empty();
             if is_close {
                 fence = None;
+                block_closed = true;
             }
         } else if in_math {
             if trimmed.contains("$$") {
                 in_math = false;
+                block_closed = true;
             }
         } else if indent <= 3
             && let Some((ch, count)) = fence_open(body)
@@ -149,12 +155,13 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
         } else if indent <= 3 && body.starts_with("$$") {
             let rest = &body[2..];
             if rest.contains("$$") {
-                cost = 1;
+                block_closed = true;
             } else {
                 in_math = true;
             }
         } else if trimmed.trim().is_empty() {
-            cost = 1;
+            // 空行只作块边界，不占视觉行数（否则 48 行估算实际内容不够填满缩略视口）。
+            cost = 0;
         } else {
             // 估算视觉行数：宽字符按两列计，80 列折一行（缩略显示比例与正文行宽同比缩放，
             // 行宽大致保持同口径；仅用于决定读到哪里停，不参与排版）。
@@ -168,7 +175,8 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
         }
         rows = rows.saturating_add(cost);
         offset = end;
-        if rows >= target_rows && !in_frontmatter && fence.is_none() && !in_math {
+        let free = !in_frontmatter && fence.is_none() && !in_math;
+        if free && rows >= target_rows && (block_closed || trimmed.trim().is_empty()) {
             return end;
         }
     }
@@ -343,6 +351,34 @@ mod tests {
         assert!(fenced[..cut].ends_with("```\n"), "closed fence: {cut}");
         assert_eq!(&fenced[cut..], "\nafter\n");
         assert_eq!(super::preview_prefix_len("short\n", 40), 6);
+    }
+
+    #[test]
+    fn preview_prefix_len_extends_to_block_boundary_without_splitting_image_paragraph() {
+        // 连续图片行属于同一段落（块）：达到行数目标时落在中间，必须读完整个段落。
+        let source = "# T\n\n![a](a.svg)\n![b](b.svg)\n![c](c.svg)\n![d](d.svg)\n\n![e](e.svg)\n\n";
+        let cut = super::preview_prefix_len(source, 3);
+        let kept = &source[..cut];
+        assert!(
+            kept.contains("![d](d.svg)"),
+            "whole image paragraph stays in the preview: {kept:?}"
+        );
+        assert!(
+            kept.ends_with("\n\n"),
+            "stops at the block blank line: {kept:?}"
+        );
+        assert!(
+            !kept.contains("![e]"),
+            "next block is not pulled in past the boundary"
+        );
+    }
+
+    #[test]
+    fn preview_prefix_len_does_not_count_blank_lines_toward_the_margin() {
+        let source = "para one\n\npara two\n\npara three\n\n";
+        // 目标 2 行：前两段正文即达到，停在第二段后的空行（不因空行提前在首段停）。
+        let cut = super::preview_prefix_len(source, 2);
+        assert_eq!(&source[..cut], "para one\n\npara two\n\n");
     }
 
     #[test]

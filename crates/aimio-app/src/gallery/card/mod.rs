@@ -211,13 +211,31 @@ pub(super) fn card_view(
             if card.dir {
                 if let Some(front) = card.front.as_ref()
                     && let Some(area) = folder_thumb_area(width, height, &pose)
-                    && !state.render(ui, &front.path, area, params, now, animate, defer)
+                    && !state.render(
+                        ui,
+                        &front.path,
+                        area,
+                        params,
+                        now,
+                        animate,
+                        defer,
+                        layer.remote.as_deref_mut(),
+                    )
                 {
                     gallery_thumb::render_placeholder(ui, area);
                 }
             } else {
                 let area = document_thumb_area(width, height, pose.flap);
-                if !state.render(ui, &card.path, area, params, now, animate, defer) {
+                if !state.render(
+                    ui,
+                    &card.path,
+                    area,
+                    params,
+                    now,
+                    animate,
+                    defer,
+                    layer.remote.as_deref_mut(),
+                ) {
                     gallery_thumb::render_placeholder(ui, area);
                 }
             }

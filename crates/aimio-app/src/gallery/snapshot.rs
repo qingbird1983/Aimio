@@ -355,6 +355,7 @@ impl cpui::App for SnapshotApp {
                                             now: state.now,
                                             animate: state.animate,
                                             defer: false,
+                                            remote: None,
                                         };
                                         crate::gallery::render_grid(
                                             ui,

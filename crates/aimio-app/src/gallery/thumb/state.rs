@@ -144,6 +144,7 @@ impl ThumbStore {
         now: Duration,
         animate: bool,
         defer: bool,
+        remote: Option<&mut crate::md_base::remote::RemoteImages>,
     ) -> bool {
         if area.w < 8. || area.h < 8. {
             return false;
@@ -253,7 +254,7 @@ impl ThumbStore {
                 return;
             };
             if let Some(rich) = thumb.rich.as_ref() {
-                super::base_render::render_base(ui, &thumb.cache, rich, &scale);
+                super::base_render::render_base(ui, &thumb.cache, rich, &scale, remote);
             }
         });
         if visible && progress < 1. && animate {
@@ -449,9 +450,10 @@ pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
         });
 }
 
-/// 缩略预览目标行数（约占 140–260px 高缩略卡片的首页视口 + 少量余量）；
-/// 按行/块边界自适应截取到该行数即停，只保留首页片段而不是整段前缀。
-const THUMB_PREVIEW_ROWS: usize = 48;
+/// 缩略预览目标视觉行数（不含空行）：卡片缩略视口约 25–43 视觉行（含排版/绘制余量），
+/// 64 行留出约 1.5–2× 向下余量；达到后仍会读完当前块到空行/受保护块闭合边界，
+/// 避免切在段落/图片组一半导致丢块与下半段空白。
+const THUMB_PREVIEW_ROWS: usize = 64;
 
 /// 读文档前缀并解析 Markdown（去掉 UTF-8 BOM）；失败返回 None。
 ///
@@ -471,9 +473,10 @@ pub(crate) fn parse_document(path: &Path) -> Option<(aimio_markdown::parse::Docu
 /// `PREFIX_BYTES` 只作超大单块的读取安全阀。截断可能切在 UTF-8 多字节字符中，
 /// 只接受「末尾不完整字符」并丢弃之；正文中的非法 UTF-8 仍按不可读文档处理。
 fn read_preview_source(path: &Path) -> Option<String> {
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Read};
     let file = std::fs::File::open(path).ok()?;
-    let mut reader = BufReader::new(file);
+    // Take 把单行无换行超大文件也限制在安全阀内，不会把整行/整篇读进内存。
+    let mut reader = BufReader::new(file).take(PREFIX_BYTES as u64 + 1);
     let mut bytes = Vec::new();
     let mut line = Vec::new();
     let mut truncated = false;

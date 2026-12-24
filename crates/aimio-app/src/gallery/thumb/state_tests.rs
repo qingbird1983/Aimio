@@ -109,6 +109,16 @@ fn long_document_thumbnail_keeps_only_first_screen_prefix() {
     );
     assert!(doc.source().starts_with("# 首页标题"));
     assert!(
+        doc.source().contains("第 50 段"),
+        "first-screen slice keeps downward margin, got {} bytes",
+        doc.source().len()
+    );
+    assert!(
+        !doc.source().contains("第 100 段"),
+        "slice still stops near the first screen, got {} bytes",
+        doc.source().len()
+    );
+    assert!(
         !doc.source().contains("第 1999 段"),
         "far tail of long document is not retained in thumbnail cache"
     );
@@ -267,9 +277,16 @@ impl cpui::App for FadeProbe {
         };
         let now = ui.elapsed();
         let area = Rect::new(10., 10., 200., 240.);
-        let _ = self
-            .store
-            .render(ui, &self.path, area, &params, now, self.animate, false);
+        let _ = self.store.render(
+            ui,
+            &self.path,
+            area,
+            &params,
+            now,
+            self.animate,
+            false,
+            None,
+        );
     }
 }
 
@@ -440,4 +457,99 @@ fn thumbnail_content_is_static_and_clicks_open_the_document() {
         crate::app::MainView::Document
     ));
     std::fs::remove_dir_all(&root).ok();
+}
+
+struct RemoteThumbProbe {
+    store: ThumbStore,
+    remote: crate::md_base::remote::RemoteImages,
+    path: PathBuf,
+}
+
+impl cpui::App for RemoteThumbProbe {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        let params = ThumbParams {
+            style: crate::preview::document_theme::ReadingStyle::new(false, 16, 1.625),
+            column: 820.,
+        };
+        let now = ui.elapsed();
+        let area = Rect::new(10., 10., 220., 260.);
+        let mut remote = std::mem::take(&mut self.remote);
+        let _ = self.store.render(
+            ui,
+            &self.path,
+            area,
+            &params,
+            now,
+            false,
+            false,
+            Some(&mut remote),
+        );
+        self.remote = remote;
+    }
+}
+
+/// 缩略图首页的远程徽标：从本地 `cache/remote-images` 磁盘缓存读入、按缩略显示尺寸解码并
+/// 注入本缩略文档缓存，重排后绘制出来（之前缩略排版不消费 `remote_wanted`，徽标永远不显示）。
+#[test]
+fn remote_badge_loads_from_disk_cache_and_paints_in_thumbnail() {
+    let root = temp_root("remote-badge");
+    let url = "https://img.example.test/badge.svg";
+    let cache_root = root.join("cache_root");
+    let cache_file = aimio_update::remote_image_cache_path(&cache_root, url);
+    std::fs::create_dir_all(cache_file.parent().expect("cache dir")).expect("cache dir");
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="480" height="28"><rect width="480" height="28" fill="#ff0000"/></svg>"##;
+    std::fs::write(&cache_file, svg).expect("cache image");
+    let path = root.join("doc.md");
+    std::fs::write(
+        &path,
+        format!(
+            "# Repo\n\n<img src=\"{url}\" width=\"480\" height=\"28\" alt=\"Badge\">\n\n正文段落\n"
+        ),
+    )
+    .expect("doc");
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let mut store = ThumbStore::default();
+    store.insert_prefetched(
+        path.clone(),
+        modified,
+        parse_document(&path),
+        Duration::ZERO,
+    );
+    let mut remote = crate::md_base::remote::RemoteImages::default();
+    remote.configure(None, Some(cache_root.clone()));
+    let setup = cpui_test::Setup::new()
+        .size(320, 320)
+        .fonts(crate::preview::fonts::document_fonts());
+    let mut harness = cpui_test::Harness::with(
+        setup,
+        RemoteThumbProbe {
+            store,
+            remote,
+            path: path.clone(),
+        },
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut red_pixels = 0usize;
+    while Instant::now() < deadline {
+        harness.frame();
+        let snapshot = harness.snapshot();
+        red_pixels = snapshot
+            .pixels
+            .iter()
+            .filter(|&&pixel| {
+                let pixel = pixel & 0x00ff_ffff;
+                let (r, g, b) = ((pixel >> 16) & 0xff, (pixel >> 8) & 0xff, pixel & 0xff);
+                r > 150 && r > g + 40 && r > b + 40
+            })
+            .count();
+        if red_pixels > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        red_pixels > 0,
+        "cached remote badge must paint in the thumbnail after injection"
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }

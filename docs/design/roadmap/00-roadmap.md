@@ -30,6 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-214 缩略图首页余量/块边界与远程徽标加载（Q-211 缩略链路缺陷修复） | 🟡 2026-12-25 实现完成、全门禁通过，待所有者实机验收：首页截取空行不计行、目标 48→64 视觉行并停在完整块边界（不切图片组）；缩略渲染消费 `remote_wanted`，从 `cache/remote-images` 磁盘缓存读/后台下载远程徽标并按缩略宽度解码注入；[方案](../plans/q-214-thumb-preview-margin-and-remote-badges.md) |
 | Q-213 列表/侧栏缓存映射与文件属性图标（按层目录节点映射、不触内容/缩略/全树扫描、按属性图标） | 🟡 2026-12-25 实现完成、全门禁通过，待所有者实机验收：列表直接由当前目录缓存映射（时间/最近访问/空目录口径）+ 文件属性图标分类与列表/侧栏接入（Markdown `FileMarkdown` 等）；[方案](../plans/q-213-cache-mapped-list-and-tree.md) / [规范 12](../standards/12-interaction-first.md) |
 | Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | ✅ 2026-12-24 所有者分四批实机验收通过（M1 输入手感、M2 嵌套容器与 `Definition`、M3 块手柄/块菜单/`Alt+↑/↓`、M4 顶层块拖拽排序，拖拽动效顺延 backlog），安装版已重建（0.1.0 未升）；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
 

@@ -81,6 +81,11 @@ impl RemoteImages {
         self.cache_root = cache_root;
     }
 
+    #[cfg(test)]
+    pub(crate) fn configured_cache_root(&self) -> Option<&std::path::Path> {
+        self.cache_root.as_deref()
+    }
+
     /// 丢弃会话内全部条目（切文档 / 清文档时调用；磁盘缓存 LRU 保留）。
     pub(crate) fn clear(&mut self) {
         self.service.clear();

@@ -9,6 +9,7 @@ use aimio_markdown::scene::{A11yNode, A11yRole, Rect as CoreRect};
 use cpui::Ui;
 
 use super::scale::ThumbScale;
+use crate::md_base::remote::{RemoteImages, RemoteState};
 use crate::md_base::{self, LayoutCache, UiState};
 
 /// 与旧缩略渲染同口径的首屏行数预算（审计 16·8）。
@@ -20,6 +21,7 @@ pub(crate) fn render_base(
     cache: &RefCell<LayoutCache>,
     rich: &RichDoc,
     scale: &ThumbScale,
+    remote: Option<&mut RemoteImages>,
 ) {
     if rich.blocks.is_empty() {
         return;
@@ -46,6 +48,24 @@ pub(crate) fn render_base(
             &ui_state,
         )
     };
+    // 远程图片（徽标等）：缩略排版只登记缩略视口内块的需求；与阅读页共用远程会话/磁盘缓存，
+    // 后台读缓存或下载后按缩略显示宽度解码，注入本缩略文档缓存并由下一帧重排显示。
+    if let Some(remote_images) = remote {
+        let wanted = cache.borrow().remote_wanted();
+        for (url, px) in wanted {
+            match crate::md_base::remote::poll(ui, &url, px, false, remote_images) {
+                RemoteState::Ready(content) => {
+                    if cache
+                        .borrow_mut()
+                        .set_remote_image(url, std::rc::Rc::new(content))
+                    {
+                        ui.request_repaint();
+                    }
+                }
+                RemoteState::Failed | RemoteState::Pending => {}
+            }
+        }
+    }
     let scene = md_base::scene(&laid, viewport, &ui_state);
     ui.column()
         .w_fill()

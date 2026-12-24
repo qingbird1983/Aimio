@@ -120,6 +120,32 @@ fn clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree() {
 }
 
 #[test]
+fn gallery_render_configures_and_keeps_the_shared_remote_session() {
+    let root = temp_root("remote-session");
+    std::fs::write(root.join("a.md"), "# A\n").expect("write");
+    let mut harness = Harness::with(
+        Setup::new()
+            .size(1000, 720)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    assert_eq!(
+        harness.app.remote_images.configured_cache_root(),
+        aimio_config::cache_dir().as_deref(),
+        "grid thumbnails share and configure App.remote_images"
+    );
+    harness.app.config.gallery.view = GalleryView::List;
+    harness.settle();
+    assert_eq!(
+        harness.app.remote_images.configured_cache_root(),
+        aimio_config::cache_dir().as_deref(),
+        "switching to list must not lose the shared remote session"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn list_view_maps_cached_directory_tree_without_summaries_or_thumbnails() {
     let root = temp_root("cache-map");
     std::fs::create_dir_all(root.join("sub/deep")).expect("mkdir");
