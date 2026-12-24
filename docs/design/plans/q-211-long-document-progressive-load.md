@@ -48,6 +48,9 @@
 
 - 帧首顺序：`transition::poll` → `poll_document_load` → `poll_parse` → `richtext::poll_session` → `md_base::local::poll` → 既有轮询。
 - 解析线程阶段间检查 `parse_token`，切文档/重解析立即作废旧结果。
+- 改宽冻结期（`ThumbStore::is_resizing`）：暂停缩略任务窗口更新、缓存淘汰与后台新预取，
+  冻结缩放用的旧基准/旧缓存保持不动；停止约 120ms 解冻后再按最终视口更新任务并补缺失。
+  滚动/窗口任务微调只更新任务列表与保留缓存，不取消在途预取线程；仅目录/扫描代次变化才作废。
 - 图片解码跨线程只传 `DecodedImage`（`ImageContent` 含 `Rc` GIF 不跨线程），UI 线程只注入结果与失效缓存。
 - 本地/data 图片延迟模式首帧不调用解码器，后台结果就绪前保留占位；远程 `still` 语义区分“读缓存解码”与“下载升级”。
 
@@ -58,7 +61,7 @@
 - `md_base::tests::deferred_local_images_collect_demand_and_apply_background_outcome`（延迟本地图片需求与后台结果注入）
 - `media::image::cache::tests::deferred_local_decode_waits_for_background_outcome`（延迟模式不首帧解码）
 - `gallery::memory::tests::leaving_document_view_releases_editing_session_and_source_layout`（离开文档页释放编辑会话与源码排版）
-- `gallery::thumb::prefetch::tests` 视口缩略任务/滚动跟随/大目录窗口；`aimio-gallery::thumb` 行窗口纯逻辑
+- `gallery::thumb::prefetch::tests` 视口缩略任务/滚动跟随/大目录窗口/拖宽冻结期任务与缓存不动；`aimio-gallery::thumb` 行窗口纯逻辑
 - `workspace::sidebar::gate_tests::collapsed_library_or_hidden_sidebar_does_not_load_tree_dirs`、`dir_cache` 上限测试、`dir_view` 延迟读/持久化测试
 - `parse` 安全前缀边界测试；`w4_content`/`w5_table_lightbox`/`readme_badges`/`diagrams_images` 等待后台本地图片解码后再断言
 

@@ -122,9 +122,9 @@ impl ThumbStore {
         None
     }
 
-    /// 剩余未完成的稳定重排是否还要请求下一帧（供渲染层判断）。
-    #[cfg(test)]
-    pub(crate) fn is_resizing(&self) -> bool {
+    /// 当前是否处于改宽冻结期（Q-212）：期间缩略图只整体缩放、不重排；
+    /// 预取据此暂停任务窗口更新与后台加载，让位用户拖动（规范 12）。
+    pub(super) fn is_resizing(&self) -> bool {
         self.resizing
     }
 

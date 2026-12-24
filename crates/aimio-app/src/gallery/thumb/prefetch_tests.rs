@@ -217,6 +217,72 @@ fn resizing_window_freezes_thumbnail_scale_until_settled() {
 }
 
 #[test]
+fn dragging_window_width_keeps_prefetch_tasks_and_cache_frozen() {
+    let root = temp_root("resize-freeze");
+    for index in 0..36 {
+        std::fs::write(root.join(format!("note-{index:02}.md")), "# note\n").expect("write");
+    }
+    let mut harness: Harness<_> = Harness::with(
+        Setup::new().size(1000, 760),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let tasks_before = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+    assert!(
+        tasks_before.len() < 36,
+        "viewport tasks must stay bounded, got {}",
+        tasks_before.len()
+    );
+    assert!(spin(&mut harness, 3000, |h| {
+        let store = h.app.gallery_thumbs.borrow();
+        tasks_before.iter().all(|path| store.has_doc(path))
+    }));
+    let cached_before = harness.app.gallery_thumbs.borrow().cached_paths();
+    let generation_before = harness
+        .app
+        .gallery_thumbs
+        .borrow()
+        .prefetch
+        .generation
+        .load(Ordering::Relaxed);
+
+    // 连续拉宽/拉窄：冻结期不更新视口任务、不淘汰仍在显示的缩略缓存、
+    // 不重启后台预取线程（否则每帧重启解析与重排旧基准，拖动掉帧）。
+    for (width, height) in [(820, 700), (640, 680), (1100, 760)] {
+        harness.resize(width, height);
+        harness.frame();
+        let store = harness.app.gallery_thumbs.borrow();
+        assert!(store.is_resizing(), "drag keeps freeze active");
+        assert_eq!(
+            store.prefetch.tasks, tasks_before,
+            "task window stays frozen while dragging"
+        );
+        assert_eq!(
+            store.prefetch.generation.load(Ordering::Relaxed),
+            generation_before,
+            "dragging must not respawn the prefetch worker"
+        );
+        let cached = store.cached_paths();
+        assert!(
+            cached_before.is_subset(&cached),
+            "frozen thumbnails are not evicted while dragging"
+        );
+    }
+
+    // 停止后解除冻结：按最终视口更新任务并保留仍可见的缓存。
+    harness.advance(Duration::from_millis(200));
+    harness.frame();
+    let store = harness.app.gallery_thumbs.borrow();
+    assert!(!store.is_resizing(), "freeze settles after drag stops");
+    assert_eq!(
+        store.prefetch.key.as_ref().map(|(_, epoch)| *epoch),
+        Some(harness.app.scan_epoch),
+        "settled poll rebinds the task key"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn running_transition_pauses_thumbnail_prefetch_until_it_finishes() {
     let root = temp_root("transition");
     std::fs::create_dir_all(root.join("sub")).expect("tree");

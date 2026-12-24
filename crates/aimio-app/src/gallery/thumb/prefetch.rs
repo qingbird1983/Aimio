@@ -77,13 +77,6 @@ impl PrefetchState {
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     let now = ui.elapsed();
     let active = active_gallery_dir(app);
-    // 布局目录键必须与当前激活目录一致：切目录首帧布局尚未更新时任务为空，
-    // 等本帧 `gallery::render` 重置布局后再从下一帧按新窗口启动（避免旧目录任务残留）。
-    let layout_tasks: Vec<PathBuf> = if app.gallery_layout.dir() == active.as_deref() {
-        app.gallery_layout.thumb_tasks().to_vec()
-    } else {
-        Vec::new()
-    };
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     let mut store = thumbs.borrow_mut();
 
@@ -94,19 +87,30 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         store.dir = active.clone();
     }
 
+    // 拉宽/拉窄窗口期间保持任务窗口与缩略缓存不动：冻结缩放靠旧基准，逐帧重排任务
+    // 会删掉仍在显示的缩略图并反复重启后台线程，导致拖动掉帧（Q-211 回归修复）。
+    let resizing = store.is_resizing();
+    // 布局目录键必须与当前激活目录一致：切目录首帧布局尚未更新时任务为空，
+    // 等本帧 `gallery::render` 重置布局后再从下一帧按新窗口启动（避免旧目录任务残留）。
+    let layout_tasks: Vec<PathBuf> = if resizing {
+        Vec::new()
+    } else if app.gallery_layout.dir() == active.as_deref() {
+        app.gallery_layout.thumb_tasks().to_vec()
+    } else {
+        Vec::new()
+    };
+
     // 2) 期望任务列表 = 视口窗口（可见 + 下一行）；窗口/目录/扫描代次变化即更新，
     //    并同步 retain 释放滚出窗口的缩略缓存（最小内存）。
     let key = (active.clone(), app.scan_epoch);
-    let tasks_changed =
-        store.prefetch.key.as_ref() != Some(&key) || store.prefetch.tasks != layout_tasks;
+    let epoch_changed = store.prefetch.key.as_ref() != Some(&key);
+    let tasks_changed = !resizing && (epoch_changed || store.prefetch.tasks != layout_tasks);
     let tasks: Vec<PathBuf> = if tasks_changed {
         let tasks = layout_tasks;
         store.retain_docs(&tasks);
-        let restart = store.prefetch.rx.is_some()
-            && tasks
-                .iter()
-                .any(|path| !store.has_doc(path) && !store.prefetch.inflight.contains(path));
-        if restart {
+        // 只有目录/扫描代次变化才作废在途线程；滚动/窗口微调让当前线程自然收尾，
+        // 避免每帧取消重启后台解析（下一帧起只收割仍属当前窗口的结果）。
+        if epoch_changed && store.prefetch.rx.is_some() {
             store.prefetch.cancel();
         }
         store.prefetch.key = Some(key);
@@ -148,10 +152,12 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
 
     // 4) 后台节流校验已缓存文档 mtime；变化/消失的移除后由缺失检查重新排队（审计 20·5）。
     harvest_stat_checks(&mut store);
-    schedule_stat_check(&mut store, &tasks, ui.waker());
+    if !resizing {
+        schedule_stat_check(&mut store, &tasks, ui.waker());
+    }
 
-    // 5) 启动缺失任务（同一时刻只有一个后台线程；切目录/任务变更已由 generation 取消旧线程）。
-    if store.prefetch.rx.is_none() {
+    // 5) 启动缺失任务（同一时刻只有一个后台线程；目录/扫描代次变更已由 generation 取消旧线程）。
+    if !resizing && store.prefetch.rx.is_none() {
         let missing: Vec<PathBuf> = tasks
             .iter()
             .filter(|path| {
