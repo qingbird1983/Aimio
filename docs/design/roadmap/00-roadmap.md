@@ -153,6 +153,7 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | `thumbnail_image_area_still_clicks_open_the_document` / `list_page_snapshots_stay_list_for_workspace_and_roots` 并行偶发失败 | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（前者 2026-12-18 记录；后者 2026-12-23 Phase-18 selfcheck 首跑记录，diff=6000px）；查并行共享状态/竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 两批（-476/-238）+ Q-198 批次 B（`f027f6e`）已收 450+ 长函数三个与全部贴 600 顶文件（`lookup` 查表豁免登记；`layout_table` 原 ~460 记录作废，实为 265）；**剩余：** 非测试 200~450 行函数约 22 个（Top：`richtext/context_menu.rs render` 416、`reading_base/overlay.rs layers` 374、`richtext/input.rs handle_input` 365 等，[调研 33](../research/33-ponytail-audit-2026-12-24.md) 发现 8 清单）按「一个函数一提」分批；宫格快照滚动偏移已随 Q-197 修复销项 |
+| 编辑器 | **编辑功能闭环总表 + 隐藏面板统一浮层化（Q-201）**：按 [编辑功能闭环总表](../ui/editing-flow-checklist.md) 从简单到复杂逐条收闭环；首要项把链接/行内图片/callout 头部/代码语言/查找替换（富编辑+源码）由占正文流的顶部条改为锚定浮层/弹层（遮罩/外点/Esc/回焦/亮暗/无障碍/几何断言/一步撤销） | 下一轮首项；未闭环面板不保留入口；功能面未闭环项按表移交下一轮 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 口径已纠正（2026-12-23）：基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
 
