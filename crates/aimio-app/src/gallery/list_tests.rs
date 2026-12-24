@@ -120,6 +120,96 @@ fn clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree() {
 }
 
 #[test]
+fn list_view_maps_cached_directory_tree_without_summaries_or_thumbnails() {
+    let root = temp_root("cache-map");
+    std::fs::create_dir_all(root.join("sub/deep")).expect("mkdir");
+    std::fs::create_dir_all(root.join("empty")).expect("mkdir");
+    std::fs::write(root.join("a.md"), "# A\n").expect("write");
+    std::fs::write(root.join("sub/inner.md"), "# Inner\n").expect("write");
+    let mut harness = Harness::with(
+        Setup::new()
+            .size(1100, 760)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.app.config.gallery.view = GalleryView::List;
+    harness.settle();
+    // 模拟直接进入列表：清空工作集，列表只从当前层目录缓存重建。
+    harness.app.dir_cache.clear();
+    harness.app.dir_cache_used.clear();
+    harness.app.sidebar_loaded.clear();
+    harness.app.scanned.clear();
+    harness.app.library_expanded = false;
+    harness.app.expanded.clear();
+    harness.app.gallery_rows = None;
+    harness.app.gallery_cards = None;
+    harness.frame();
+    harness.settle();
+
+    assert_eq!(
+        harness.app.dir_cache.len(),
+        1,
+        "only current dir layer read"
+    );
+    let listing = harness.app.dir_cache.get(&root).expect("root layer cached");
+    assert!(
+        listing.folders.iter().all(|folder| !folder.summary_loaded),
+        "list view must not load folder summaries"
+    );
+    assert!(harness.app.sidebar_loaded.is_empty());
+    assert!(harness.app.scanned.is_empty());
+    assert_eq!(harness.app.gallery_thumbs.borrow().cached_docs(), 0);
+    assert_eq!(harness.app.gallery_thumbs.borrow().task_count(), 0);
+
+    // 行直接映射缓存：空目录保留、时间列来自节点、文件属性类别就绪。
+    let rows = &harness.app.gallery_rows.as_ref().expect("rows cache").4;
+    let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["empty", "sub", "a"]);
+    assert_eq!(rows[0].file_kind, aimio_workspace::FileKind::Folder);
+    assert_eq!(rows[1].file_kind, aimio_workspace::FileKind::Folder);
+    assert_eq!(rows[2].file_kind, aimio_workspace::FileKind::Markdown);
+    assert_eq!(rows[2].path, root.join("a.md"));
+    assert!(
+        rows[2].modified.is_some(),
+        "modified time comes from cached dir node"
+    );
+
+    // 最近访问由应用内访问记录计算。
+    harness
+        .app
+        .config
+        .gallery
+        .set_accessed_at(&root.join("sub"), 1234);
+    harness.app.gallery_rows = None;
+    harness.frame();
+    harness.settle();
+    let rows = &harness.app.gallery_rows.as_ref().expect("rows cache").4;
+    let sub = rows.iter().find(|row| row.name == "sub").expect("sub row");
+    assert_eq!(sub.accessed, Some(1234));
+
+    // 进入 sub：只读 sub 一层；不加载孙层 deep，不补父层文件夹摘要，不启动缩略。
+    harness.app.gallery_stack.push(root.join("sub"));
+    harness.app.gallery_rows = None;
+    harness.app.gallery_scroll_reset = true;
+    harness.settle();
+    assert!(harness.app.dir_cache.contains_key(&root.join("sub")));
+    assert!(!harness.app.dir_cache.contains_key(&root.join("sub/deep")));
+    assert_eq!(harness.app.dir_cache.len(), 2);
+    assert!(
+        harness.app.dir_cache[&root]
+            .folders
+            .iter()
+            .all(|folder| !folder.summary_loaded)
+    );
+    assert_eq!(harness.app.gallery_thumbs.borrow().cached_docs(), 0);
+    assert_eq!(harness.app.gallery_thumbs.borrow().task_count(), 0);
+    assert!(harness.app.sidebar_loaded.is_empty());
+    assert!(harness.app.scanned.is_empty());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn a_due_snapshot_transition_is_cleared_before_real_content_renders() {
     let root = temp_root("due");
     std::fs::write(root.join("a.md"), "# A\n").expect("write");

@@ -339,21 +339,79 @@ pub struct ListRow {
     pub modified: Option<u64>,
     pub created: Option<u64>,
     pub accessed: Option<u64>,
+    /// 文件属性类别（按原始文件名扩展名归类；目录为 `Folder`，供图标映射）。
+    pub file_kind: aimio_workspace::FileKind,
 }
 
 /// 已排序条目 → 列表行。
 pub fn list_rows(entries: &[GalleryEntry]) -> Vec<ListRow> {
     entries
         .iter()
-        .map(|entry| ListRow {
-            path: entry.path.clone(),
-            dir: matches!(entry.kind, Kind::Directory),
-            name: display_name(entry),
-            modified: entry.modified,
-            created: entry.created,
-            accessed: entry.accessed,
+        .map(|entry| {
+            let dir = matches!(entry.kind, Kind::Directory);
+            ListRow {
+                path: entry.path.clone(),
+                dir,
+                name: display_name(entry),
+                modified: entry.modified,
+                created: entry.created,
+                accessed: entry.accessed,
+                file_kind: if dir {
+                    aimio_workspace::FileKind::Folder
+                } else {
+                    aimio_workspace::file_kind(&entry.name)
+                },
+            }
         })
         .collect()
+}
+
+/// 列表视图直接映射当前目录缓存（`DirListing`）：只产出标题/时间/最近访问/文件属性类别，
+/// 不构造宫格前纸与摘要占位，不加载文件夹摘要、文档内容或缩略图。
+///
+/// 目录全部保留（含空目录，与侧栏文件树/目录缓存一致）；文件按选中内容格式过滤；
+/// 按当前生效排序（与宫格共用同一比较规则）。时间来自目录节点缓存；最近访问由调用方
+/// 从应用内访问记录提供。
+pub fn list_rows_from_listing(
+    listing: &DirListing,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+    formats: &[aimio_config::ContentFormat],
+) -> Vec<ListRow> {
+    if formats.is_empty() {
+        return Vec::new();
+    }
+    let mut rows = Vec::with_capacity(listing.folders.len() + listing.files.len());
+    for folder in &listing.folders {
+        let path = listing.dir.join(&folder.name);
+        rows.push(ListRow {
+            path: path.clone(),
+            dir: true,
+            name: folder.name.clone(),
+            modified: folder.modified,
+            created: folder.created,
+            accessed: recent(&path),
+            file_kind: aimio_workspace::FileKind::Folder,
+        });
+    }
+    for file in &listing.files {
+        let path = listing.dir.join(&file.name);
+        if !aimio_workspace::is_selected(&path, formats) {
+            continue;
+        }
+        let accessed = recent(&path);
+        rows.push(ListRow {
+            path,
+            dir: false,
+            name: markdown_stem(&file.name).to_owned(),
+            modified: file.modified,
+            created: file.created,
+            accessed,
+            file_kind: aimio_workspace::file_kind(&file.name),
+        });
+    }
+    crate::sort::sort_list_rows(&mut rows, sort);
+    rows
 }
 
 /// 路径同一性:先比精确写法,再比归一写法(去 `\\?\` 前缀 + ASCII 大小写折叠),

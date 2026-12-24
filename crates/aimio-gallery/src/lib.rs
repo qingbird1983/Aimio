@@ -12,7 +12,8 @@ mod workspace_view;
 pub use index::{
     Card, FolderDoc, GalleryEntry, ListRow, card_data, display_name, entries_from,
     entries_from_listing, entries_from_sorted, entries_under, entries_under_sorted, list_rows,
-    same_path, subtree_for, workspace_entry_from_listing, workspace_entry_from_root_summary,
+    list_rows_from_listing, same_path, subtree_for, workspace_entry_from_listing,
+    workspace_entry_from_root_summary,
 };
 pub use scale::{thumb_content_width, thumb_ratio};
 pub use sort::{

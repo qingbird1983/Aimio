@@ -139,6 +139,79 @@ fn collapsed_library_or_hidden_sidebar_does_not_load_tree_dirs() {
 }
 
 #[test]
+fn sidebar_expanding_folder_reads_only_that_layer() {
+    let root = temp_root("tree-layer");
+    std::fs::create_dir_all(root.join("sub/deep")).expect("mkdir");
+    std::fs::write(root.join("sub/one.md"), "# One\n").expect("write");
+    std::fs::write(root.join("sub/deep/two.md"), "# Two\n").expect("write");
+    let mut harness = Harness::with(
+        Setup::new()
+            .size(1200, 800)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.app.config.gallery.view = GalleryView::List;
+    harness.settle();
+    harness.app.library_expanded = true;
+    harness.app.sidebar_open = true;
+    harness.app.dir_cache.clear();
+    harness.app.dir_cache_used.clear();
+    harness.app.sidebar_loaded.clear();
+    harness.app.scanned.clear();
+    harness.app.expanded.clear();
+    harness.app.expanded.insert(root.clone());
+    harness.frame();
+    harness.settle();
+
+    // 展开根：只加载根层；子目录 sub 是 unloaded 占位，不读 sub/deep。
+    assert!(harness.app.sidebar_loaded.contains(&root));
+    assert!(harness.app.dir_cache.contains_key(&root));
+    assert!(!harness.app.dir_cache.contains_key(&root.join("sub")));
+    let root_outcome = &harness
+        .app
+        .scanned
+        .iter()
+        .find(|(dir, _)| dir == &root)
+        .expect("root scanned placeholders")
+        .1;
+    let sub_entry = root_outcome
+        .entries
+        .iter()
+        .find(|entry| entry.name == "sub")
+        .expect("sub placeholder row");
+    assert!(sub_entry.unloaded && sub_entry.children.is_empty());
+
+    // 展开 sub：只映射 sub 一层，孙层 deep 仍是 unloaded 占位，不读孙层节点。
+    harness.app.expanded.insert(root.join("sub"));
+    harness.settle();
+    assert!(harness.app.sidebar_loaded.contains(&root.join("sub")));
+    assert!(harness.app.dir_cache.contains_key(&root.join("sub")));
+    assert!(!harness.app.dir_cache.contains_key(&root.join("sub/deep")));
+    assert!(!harness.app.sidebar_loaded.contains(&root.join("sub/deep")));
+    assert_eq!(harness.app.dir_cache.len(), 2);
+    let root_outcome = &harness
+        .app
+        .scanned
+        .iter()
+        .find(|(dir, _)| dir == &root)
+        .expect("root scanned placeholders")
+        .1;
+    let sub_entry = root_outcome
+        .entries
+        .iter()
+        .find(|entry| entry.name == "sub")
+        .expect("sub loaded row");
+    assert!(!sub_entry.unloaded);
+    let deep_entry = sub_entry
+        .children
+        .iter()
+        .find(|entry| entry.name == "deep")
+        .expect("deep placeholder row");
+    assert!(deep_entry.unloaded && deep_entry.children.is_empty());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn sidebar_expansion_loads_a_directory_once() {
     let (root, mut harness) = open_gallery_list("expand-once");
     let sub = root.join("sub");

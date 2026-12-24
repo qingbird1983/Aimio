@@ -417,6 +417,11 @@ impl ThumbStore {
     }
 
     #[cfg(test)]
+    pub(crate) fn task_count(&self) -> usize {
+        self.prefetch.tasks.len()
+    }
+
+    #[cfg(test)]
     pub(crate) fn cached_paths(&self) -> HashSet<PathBuf> {
         self.docs.keys().cloned().collect()
     }

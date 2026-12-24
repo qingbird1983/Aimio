@@ -458,11 +458,7 @@ pub(super) fn row_content(
         .children(|ui| {
             passive_icon(
                 ui,
-                if row.dir {
-                    IconName::Folder
-                } else {
-                    IconName::FileText
-                },
+                crate::ui::icons::file_kind_icon(row.file_kind),
                 18.,
                 theme.muted_foreground,
             );

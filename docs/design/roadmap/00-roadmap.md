@@ -30,6 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-213 列表/侧栏缓存映射与文件属性图标（按层目录节点映射、不触内容/缩略/全树扫描、按属性图标） | 🟡 2026-12-25 实现完成、全门禁通过，待所有者实机验收：列表直接由当前目录缓存映射（时间/最近访问/空目录口径）+ 文件属性图标分类与列表/侧栏接入（Markdown `FileMarkdown` 等）；[方案](../plans/q-213-cache-mapped-list-and-tree.md) / [规范 12](../standards/12-interaction-first.md) |
 | Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | ✅ 2026-12-24 所有者分四批实机验收通过（M1 输入手感、M2 嵌套容器与 `Definition`、M3 块手柄/块菜单/`Alt+↑/↓`、M4 顶层块拖拽排序，拖拽动效顺延 backlog），安装版已重建（0.1.0 未升）；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）

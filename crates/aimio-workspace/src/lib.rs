@@ -4,6 +4,7 @@
 
 mod dir_view;
 mod document;
+mod file_kind;
 mod files;
 mod filter;
 mod links;
@@ -28,6 +29,7 @@ pub use document::{
     load_document_cache, modified_since, read_text, remember_document,
     remove_workspace_cache_bucket, save_target, translation_cache_path, translation_domain,
 };
+pub use file_kind::{FileKind, file_kind};
 pub use files::{
     FileError, create_document, create_folder, delete, delete_with, dir_count, drop_cache_files,
     duplicate, is_cross_device, markdown_targets, migrate_caches_in, move_targets, move_to,

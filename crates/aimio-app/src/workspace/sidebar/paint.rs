@@ -199,7 +199,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
                     IconName::Folder
                 }
             } else {
-                IconName::FileText
+                crate::ui::icons::file_icon(name)
             }),
             depth: row.depth,
             merge_turn: (*kind == Kind::Directory).then(|| turn_of(ctx.shown, path, *expanded)),

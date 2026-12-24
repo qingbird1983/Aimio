@@ -10,7 +10,7 @@ use aimio_config::{GallerySettings, GallerySort};
 use aimio_i18n::Locale;
 use aimio_workspace::Kind;
 
-use crate::index::GalleryEntry;
+use crate::index::{GalleryEntry, ListRow};
 
 /// 配置排序 → 共用排序规则（Phase-18 从 app `gallery/data.rs` 迁入）。
 pub fn to_sort_spec(sort: GallerySort) -> SortSpec {
@@ -97,16 +97,47 @@ pub(crate) fn compare_two(a: &GalleryEntry, b: &GalleryEntry, sort: SortSpec) ->
 }
 
 fn compare(a: &GalleryEntry, ka: &str, b: &GalleryEntry, kb: &str, sort: SortSpec) -> Ordering {
+    compare_fields(
+        SortFields {
+            name: &a.name,
+            lower: ka,
+            dir: is_dir(a),
+            created: a.created,
+            modified: a.modified,
+            accessed: a.accessed,
+        },
+        SortFields {
+            name: &b.name,
+            lower: kb,
+            dir: is_dir(b),
+            created: b.created,
+            modified: b.modified,
+            accessed: b.accessed,
+        },
+        sort,
+    )
+}
+
+struct SortFields<'a> {
+    name: &'a str,
+    lower: &'a str,
+    dir: bool,
+    created: Option<u64>,
+    modified: Option<u64>,
+    accessed: Option<u64>,
+}
+
+fn compare_fields(a: SortFields<'_>, b: SortFields<'_>, sort: SortSpec) -> Ordering {
     if sort.folders_first {
-        let dirs = is_dir(b).cmp(&is_dir(a));
+        let dirs = b.dir.cmp(&a.dir);
         if dirs != Ordering::Equal {
             return dirs;
         }
     }
     let primary = match sort.field {
         SortField::Title => match sort.order {
-            SortOrder::Asc => ka.cmp(kb),
-            SortOrder::Desc => kb.cmp(ka),
+            SortOrder::Asc => a.lower.cmp(b.lower),
+            SortOrder::Desc => b.lower.cmp(a.lower),
         },
         SortField::Created => time_cmp(a.created, b.created, sort.order),
         SortField::Modified => time_cmp(a.modified, b.modified, sort.order),
@@ -114,12 +145,44 @@ fn compare(a: &GalleryEntry, ka: &str, b: &GalleryEntry, kb: &str, sort: SortSpe
     };
     // 名称 tiebreak 保证确定性（与方向无关）。
     primary
-        .then_with(|| ka.cmp(kb))
-        .then_with(|| a.name.cmp(&b.name))
+        .then_with(|| a.lower.cmp(b.lower))
+        .then_with(|| a.name.cmp(b.name))
 }
 
 fn is_dir(entry: &GalleryEntry) -> bool {
     matches!(entry.kind, Kind::Directory)
+}
+
+/// 列表行排序（与宫格条目同一比较规则：文件夹优先、空时间恒末尾、名称 tiebreak）。
+pub(crate) fn sort_list_rows(rows: &mut [ListRow], sort: SortSpec) {
+    let mut keyed: Vec<(String, ListRow)> = rows
+        .iter()
+        .map(|row| (row.name.to_lowercase(), row.clone()))
+        .collect();
+    keyed.sort_by(|(ka, a), (kb, b)| {
+        compare_fields(
+            SortFields {
+                name: &a.name,
+                lower: ka,
+                dir: a.dir,
+                created: a.created,
+                modified: a.modified,
+                accessed: a.accessed,
+            },
+            SortFields {
+                name: &b.name,
+                lower: kb,
+                dir: b.dir,
+                created: b.created,
+                modified: b.modified,
+                accessed: b.accessed,
+            },
+            sort,
+        )
+    });
+    for (slot, (_, row)) in rows.iter_mut().zip(keyed) {
+        *slot = row;
+    }
 }
 
 /// 时间比较：空值恒在组内末尾，不随方向翻转。

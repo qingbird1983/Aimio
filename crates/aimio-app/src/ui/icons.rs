@@ -1,7 +1,33 @@
 //! 应用层图标封装（Q-197 A1）：统一委托官方 `ui.icon` / `Painter::icon`，
 //! 不再维护自研笔画封顶与路径构造。
 
+use aimio_workspace::{FileKind, file_kind};
 use cpui::{Color, IconName, Painter, Rect, Response, Ui};
+
+/// 文件属性类别 → cpui 现成文件图标（默认浅灰由调用点决定；目录展开态由调用点处理）。
+pub(crate) fn file_kind_icon(kind: FileKind) -> IconName {
+    match kind {
+        FileKind::Folder => IconName::Folder,
+        FileKind::Markdown => IconName::FileMarkdown,
+        FileKind::Image => IconName::FileImage,
+        FileKind::Code => IconName::FileCode,
+        FileKind::Shell => IconName::FileShell,
+        FileKind::Config => IconName::FileConfig,
+        FileKind::Json => IconName::FileJson,
+        FileKind::Data => IconName::FileData,
+        FileKind::Text => IconName::FileText,
+        FileKind::Archive => IconName::FileArchive,
+        FileKind::Audio => IconName::FileAudio,
+        FileKind::Video => IconName::FileVideo,
+        FileKind::Font => IconName::FileFont,
+        FileKind::Other => IconName::File,
+    }
+}
+
+/// 按原始文件名属性取文件图标（侧栏等有扩展名的场景）。
+pub(crate) fn file_icon(name: &str) -> IconName {
+    file_kind_icon(file_kind(name))
+}
 
 /// 在 `p` 上绘制 `name`（官方 `Painter::icon`；`_scale` 仅为兼容既有调用点保留）。
 pub(crate) fn paint(p: &mut Painter<'_>, name: IconName, rect: Rect, color: Color, _scale: f32) {
@@ -51,6 +77,21 @@ mod tests {
             .filter(|&&pixel| (pixel & 0x00ff_ffff) != background)
             .count();
         assert!(ink > 0, "icons leave ink on the canvas");
+    }
+
+    #[test]
+    fn file_icons_map_markdown_and_other_types() {
+        assert_eq!(file_kind_icon(FileKind::Folder), IconName::Folder);
+        assert_eq!(file_kind_icon(FileKind::Markdown), IconName::FileMarkdown);
+        assert_ne!(
+            file_kind_icon(FileKind::Markdown),
+            file_kind_icon(FileKind::Other),
+            "markdown gets its own file icon"
+        );
+        assert_eq!(file_icon("notes.md"), IconName::FileMarkdown);
+        assert_eq!(file_icon("cover.png"), IconName::FileImage);
+        assert_eq!(file_icon("main.rs"), IconName::FileCode);
+        assert_eq!(file_icon("LICENSE"), IconName::File);
     }
 
     #[test]

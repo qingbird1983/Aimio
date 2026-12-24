@@ -176,3 +176,177 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     assert_eq!(front.title, "one");
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn list_rows_from_listing_maps_cache_without_summaries_and_keeps_empty_dirs() {
+    use aimio_workspace::{FileKind, ShallowFile, ShallowFolder};
+
+    let dir = PathBuf::from(r"F:\docs");
+    let loaded_folder = |name: &str, modified: u64, created: u64| ShallowFolder {
+        name: name.into(),
+        modified: Some(modified),
+        created: Some(created),
+        folder_count: 1,
+        file_count: 1,
+        first_doc: None,
+        summary_loaded: true,
+    };
+    let listing = DirListing {
+        dir: dir.clone(),
+        folders: vec![
+            // 空目录占位（摘要尚未加载）在列表里仍按目录缓存映射出来。
+            ShallowFolder {
+                name: "empty".into(),
+                modified: Some(5),
+                created: Some(4),
+                folder_count: 0,
+                file_count: 0,
+                first_doc: None,
+                summary_loaded: false,
+            },
+            loaded_folder("zeta", 10, 1),
+            loaded_folder("Alpha", 20, 2),
+        ],
+        files: vec![
+            ShallowFile {
+                name: "b.md".into(),
+                modified: Some(30),
+                created: Some(12),
+            },
+            ShallowFile {
+                name: "A.md".into(),
+                modified: Some(40),
+                created: Some(11),
+            },
+        ],
+        truncated: false,
+    };
+    let accessed = |path: &Path| {
+        if path.ends_with("Alpha") {
+            Some(70)
+        } else if path.ends_with("A.md") {
+            Some(90)
+        } else {
+            None
+        }
+    };
+    let rows = list_rows_from_listing(
+        &listing,
+        SortSpec::default(),
+        &accessed,
+        &[aimio_config::ContentFormat::Md],
+    );
+    let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Alpha", "empty", "zeta", "A", "b"],
+        "folders first by title; empty directory stays; file display name drops .md"
+    );
+    let alpha = &rows[0];
+    assert!(alpha.dir);
+    assert_eq!(alpha.file_kind, FileKind::Folder);
+    assert_eq!(alpha.modified, Some(20));
+    assert_eq!(alpha.created, Some(2));
+    assert_eq!(alpha.accessed, Some(70));
+    let empty = &rows[1];
+    assert!(empty.dir && empty.file_kind == FileKind::Folder);
+    assert_eq!(empty.modified, Some(5));
+    assert_eq!(empty.created, Some(4));
+    assert_eq!(empty.accessed, None);
+    let a = &rows[3];
+    assert!(!a.dir);
+    assert_eq!(a.file_kind, FileKind::Markdown);
+    assert_eq!(a.modified, Some(40));
+    assert_eq!(a.created, Some(11));
+    assert_eq!(a.accessed, Some(90));
+    assert_eq!(a.path, dir.join("A.md"));
+    assert_eq!(rows[4].accessed, None);
+    assert_eq!(rows[4].file_kind, FileKind::Markdown);
+
+    assert!(
+        list_rows_from_listing(&listing, SortSpec::default(), &accessed, &[]).is_empty(),
+        "no selected format means the list is empty"
+    );
+}
+
+#[test]
+fn list_rows_from_listing_matches_gallery_sort_order() {
+    use crate::sort::{SortField, SortOrder};
+    use aimio_workspace::{ShallowFile, ShallowFolder};
+
+    let dir = PathBuf::from(r"F:\docs");
+    let folder = |name: &str, modified: u64, created: u64| ShallowFolder {
+        name: name.into(),
+        modified: Some(modified),
+        created: Some(created),
+        folder_count: 1,
+        file_count: 1,
+        first_doc: None,
+        summary_loaded: true,
+    };
+    let listing = DirListing {
+        dir: dir.clone(),
+        folders: vec![folder("b-dir", 10, 30), folder("A-dir", 20, 10)],
+        files: vec![
+            ShallowFile {
+                name: "c.md".into(),
+                modified: Some(5),
+                created: Some(40),
+            },
+            ShallowFile {
+                name: "B.md".into(),
+                modified: Some(20),
+                created: Some(10),
+            },
+        ],
+        truncated: false,
+    };
+    let accessed = |path: &Path| (path.ends_with("A-dir") || path.ends_with("B.md")).then_some(9);
+    let sorts = [
+        SortSpec::default(),
+        SortSpec {
+            field: SortField::Title,
+            order: SortOrder::Desc,
+            folders_first: true,
+        },
+        SortSpec {
+            field: SortField::Modified,
+            order: SortOrder::Asc,
+            folders_first: false,
+        },
+        SortSpec {
+            field: SortField::Created,
+            order: SortOrder::Desc,
+            folders_first: true,
+        },
+        SortSpec {
+            field: SortField::Accessed,
+            order: SortOrder::Asc,
+            folders_first: false,
+        },
+    ];
+    let key = |rows: &[ListRow]| {
+        rows.iter()
+            .map(|row| {
+                (
+                    row.name.clone(),
+                    row.dir,
+                    row.created,
+                    row.modified,
+                    row.accessed,
+                    row.file_kind,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    for sort in sorts {
+        let expected = list_rows(&entries_from_listing(&dir, &listing, sort, &accessed));
+        let actual = list_rows_from_listing(
+            &listing,
+            sort,
+            &accessed,
+            &[aimio_config::ContentFormat::Md],
+        );
+        assert_eq!(key(&actual), key(&expected), "{sort:?}");
+    }
+}

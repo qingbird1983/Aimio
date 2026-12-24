@@ -75,7 +75,7 @@ pub(crate) fn rows_for(app: &mut App) -> Vec<aimio_gallery::ListRow> {
             .map(|(_, _, _, _, rows)| rows)
             .unwrap_or_default();
     }
-    let rows = aimio_gallery::list_rows(&entries_for(app));
+    let rows = crate::gallery::data::rows_for_listing(app).unwrap_or_default();
     store_rows(app, rows);
     app.gallery_rows
         .take()

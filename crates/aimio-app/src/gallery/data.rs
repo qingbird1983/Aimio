@@ -274,6 +274,30 @@ pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
     }
 }
 
+/// 列表视图当前目录行：直接映射当前目录缓存 `DirListing`（不构造宫格前纸/摘要占位，
+/// 不加载文件夹摘要、文档内容或缩略图）。
+pub(crate) fn rows_for_listing(app: &App) -> Option<Vec<aimio_gallery::ListRow>> {
+    let dir = current_dir(app)?;
+    let listing = app.dir_cache.get(&dir).or_else(|| {
+        let plain = crate::workspace::plain(&dir);
+        app.dir_cache.get(&plain)
+    })?;
+    let recent = recent_map(app);
+    let folder_accessed = &app.config.gallery.folder_accessed;
+    let lookup = |path: &Path| {
+        let key = aimio_config::folder_key(path);
+        recent
+            .get(&key)
+            .or_else(|| folder_accessed.get(&key))
+            .copied()
+    };
+    let formats = &app.config.display.library.formats;
+    let sort = sort_spec(app);
+    Some(aimio_gallery::list_rows_from_listing(
+        listing, sort, &lookup, formats,
+    ))
+}
+
 /// 指定目录的直接子项（按当前生效排序）。返回 `None` = 该目录两层视图尚未加载
 /// （面包屑返回转场的锚点定位用，定位不出就回退主区中心）。
 pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> {

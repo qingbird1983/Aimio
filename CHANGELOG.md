@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Q-213 列表/侧栏缓存映射与文件属性图标（2026-12-25；实现完成、门禁通过，待所有者实机验收）**：
+  - 列表视图直接映射当前目录缓存 `DirListing`：新增 `aimio-gallery::list_rows_from_listing`（不构造宫格前纸/摘要占位，不加载文件夹摘要、文档内容或缩略图；目录全部保留含空目录，与侧栏文件树/缓存一致；文件按选中格式过滤；复用统一排序规则 `compare_fields`/`sort_list_rows` 覆盖标题/创建/修改/最近/文件夹优先/空时间末尾）；App `gallery/data.rs::rows_for_listing` 提供应用内最近访问记录与时间字段；`rebuild::rows_for` 改走直接映射，不再经 `entries_for` 宫格条目。
+  - 文件属性图标：新增 `aimio-workspace::file_kind`（按扩展名不区分大小写分类 Markdown/图片/代码/脚本/配置/JSON/数据/文本/归档/音视频/字体/其它）；`ui/icons.rs` 映射到 cpui 现成图标（Markdown → `FileMarkdown`、图片 → `FileImage`、代码 → `FileCode`、脚本 → `FileShell`、配置/JSON/文本/归档/音视频/字体/其它分别对应）；列表行 `ListRow.file_kind` 与侧栏文件行接入（目录保持 `Folder`/`FolderOpen` 展开态，尺寸颜色沿用图标规范）。列表显示名去掉 `.md`，故按原始文件名计算属性。
+  - 保持既有的按层目录节点缓存口径（添加工作区仅建根层节点；子层首次进入/展开才读该层并写节点；应用内文件动作增量刷新；无变化不重建；Quick Open 首次/手动重扫才全量扫描）与切列表清缩略/不补摘要行为；补齐回归：`list_rows_from_listing_maps_cache_without_summaries_and_keeps_empty_dirs`、`list_rows_from_listing_matches_gallery_sort_order`、`file_kind_maps_extensions_case_insensitively`、`file_icons_map_markdown_and_other_types`、`list_view_maps_cached_directory_tree_without_summaries_or_thumbnails`、`sidebar_expanding_folder_reads_only_that_layer`；侧栏树测试图标断言更新为 `FileMarkdown`。
+  - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败）、`cargo xtask selfcheck --shots`（全 PASS）、`check-size`、`check-secrets` 通过。
 - **Q-211 全链路加载与内存工作集收口（2026-12-25，按确认稿补齐；所有者实机验收通过“流畅，内存占用比之前低”；安装版已重建，0.1.0 未升）**：
   - 资料库根视图轻摘要：`aimio-workspace::read_root_summary` 只读工作区根直接层（直接项计数 + 直接 markdown 文档元数据），不进入子目录、不算子目录摘要；`aimio-gallery::workspace_entries_from_root_summaries` 装配根卡片；`gallery::data::roots_entries` 先查 `gallery_roots` 缓存（键 `scan_epoch/locale/sort`），miss 才读轻量根摘要，`breadcrumb::roots_exit_anchor` 复用同一排序入口；根视图不加载目录节点/子目录摘要/侧栏树。
   - 目录宫格文件夹卡摘要懒加载：目录节点升级 v3（只存本层直接项，不预存子目录摘要，旧 v2 自动重读）；进入目录只同步读当前层轻列表，文件夹卡先占位（不显示假“0 项”/空白纸）；`gallery::folder_summary` 仅为可见卡 + 向下预加载一行的文件夹后台读单目录摘要（`load_folder_summary`：直接子目录数/文档数/首篇文档名，不读内容不进入孙层），回填后失效卡片缓存并触发首文档缩略任务；屏外卡滚近再补，切目录/离开宫格丢弃旧通道，拖宽冻结期暂停发起；空/不支持目录在摘要到达后隐藏。

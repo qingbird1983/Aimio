@@ -60,5 +60,5 @@ fn folder_icons_switch_to_open_when_expanded() {
         scale: 1.,
         guides: Vec::new(),
     };
-    assert_eq!(paint_row(&file, &ctx).icon, Some(IconName::FileText));
+    assert_eq!(paint_row(&file, &ctx).icon, Some(IconName::FileMarkdown));
 }
