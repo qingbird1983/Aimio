@@ -1,6 +1,6 @@
 # Phase 20 设计稿 00：编辑器强化（输入手感 + 容器与定义编辑 + 块级重排）
 
-- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 已验收通过（2026-12-24，含悬停保持修复复验，安装版已重建）；M4 拖拽排序已实现待所有者验收（2026-12-24）
+- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 已验收通过（2026-12-24，含悬停保持修复复验，安装版已重建）；M4 顶层块拖拽排序已验收通过（2026-12-24，拖拽动效顺延 backlog）· **Phase-20 收尾完成**
 - 日期：2026-12-24
 - 关联：[Phase-20 方案](../../plans/phase-20-editor-strengthening.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -282,7 +282,9 @@
 - 证据（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿：fmt / clippy `-D warnings` /
   全仓测试全过 / check-size / check-secrets 通过；`wysiwyg_200k` steady p95 2.68ms、scroll 7.71ms、
   type 8.97ms；`wysiwyg_code` type p95 13.29ms；`wysiwyg_1m` heavy open 2213ms、scroll p95 48.91ms
-  PASS；宫格 p95 1.2ms；10 张标准页自检图 PASS。待所有者实机验收。
+  PASS；宫格 p95 1.2ms；10 张标准页自检图 PASS。所有者 2026-12-24 实机验收通过（「算通过」，拖拽
+  动效「后期再加」顺延 backlog），并重建安装版 `dist\aimio-md-0.1.0-setup.exe`（8,098,441 B，
+  2026-12-24 12:52，0.1.0 未升）；Phase-20 收尾完成。
 
 ## 7. 文档/文案/守卫
 

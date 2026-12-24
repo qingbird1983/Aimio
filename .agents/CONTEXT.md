@@ -1,6 +1,6 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Phase-20 编辑器强化：M1~M3 已验收并重建安装版，M4 顶层块拖拽排序实施中** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-20 编辑器强化已完成：M1~M4 全部所有者验收通过并重建安装版，拖拽动效顺延 backlog** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -59,7 +59,9 @@
     Named 编辑键在画布聚焦时被 cpui `.ime()` 占用，由 `richtext/input.rs` 按生效键位消费执行，
     其余键型走全局 `ui.action`。
   - 测试：核心 `tests/phase20_m3.rs` 5 条；app `richtext/tests_phase20_m3.rs` 4 条；结构守卫扩展。
-- **M4 顶层块拖拽排序 + 收尾报告：已实现（2026-12-24，待所有者实机验收与安装版重建）**：
+- **M4 顶层块拖拽排序 + 收尾报告：已实现（`cb607b0`）→ 所有者 2026-12-24 实机验收通过（「算通过」，
+  拖拽动效「后期再加」顺延 backlog）→ 已重建安装版 `dist\aimio-md-0.1.0-setup.exe`（8,098,441 B，
+  2026-12-24 12:52，0.1.0 未升；验收条见 `CHANGELOG.md`）**：
   - app 新增 `richtext/block_drag.rs`：手柄按下事件帧（`input.pressed && handle.pressed()`）+
     `ui.grab` 进入候选、位移 ≥5px 进入拖动（未过阈值松开仍点开菜单）；落点按可见顶层块中点得
     插槽，原位不显示指示线/无操作；指示线正文列宽 ×2px `theme.accent`（固定 widget id + 不可拦
@@ -69,26 +71,28 @@
   - 测试：app `richtext/tests_phase20_m4.rs` 3 条（阈值/指示线/原位/拖到末尾一步撤销；未过阈值
     松开弹菜单/Esc/右键取消无变更不弹右键菜单；长文档底边自动滚动/暗色主题指示线）；结构守卫扩展；
     设计稿 §6.1 实施记录；阶段报告 `docs/design/specs/phase-20/report.md`；pitfalls P-059/P-060。
+  - 拖拽动效（被拖块跟随浮卡/落位让位动画）按所有者决定顺延 backlog（roadmap §3 编辑器行）。
 
 ## 证据 / 门禁
 
-- 规划轮、M1/M2 实现与验收记录见 git 历史、`CHANGELOG.md` 与设计稿 §3/§4；M1/M2 安装版均已重建。
-- M3 门禁（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿（fmt / clippy / 全仓测试 /
-  check-size / check-secrets；`wysiwyg_200k` steady p95 2.81 / scroll 10.06 / type 9.68ms；
-  `wysiwyg_code` type p95 13.57ms；`wysiwyg_1m` heavy open 2260ms、scroll p95 47.93ms PASS；
-  宫格 p95 1.5ms；10 张标准页自检图 PASS）；pitfalls 新增 P-059（覆盖层按钮 widget id 须固定，
-  否则大文档滚动帧耗翻倍）。CHANGELOG 条目待所有者验收后补。
+- 规划轮、M1~M4 实现与验收记录见 git 历史、`CHANGELOG.md` 与设计稿 §3.4/§4.3/§5.1/§6.1；
+  M1~M4 安装版均已重建（最终 `dist\aimio-md-0.1.0-setup.exe` 8,098,441 B，2026-12-24 12:52）。
+- M4 门禁（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿（fmt / clippy / 全仓测试 /
+  check-size / check-secrets；`wysiwyg_200k` steady p95 2.68 / scroll 7.71 / type 8.97ms；
+  `wysiwyg_code` type p95 13.29ms；`wysiwyg_1m` heavy open 2213ms、scroll p95 48.91ms PASS；
+  宫格 p95 1.2ms；10 张标准页自检图 PASS）；Phase-20 阶段报告 `docs/design/specs/phase-20/report.md`。
 
 ## 下一步
 
-- 请所有者实机验收 Phase-20 M4（按住手柄拖动重排/块间指示线/长文档拖到边缘自动滚动/原位无操作/
-  Esc 与右键取消不改文档/一步撤销/拖拽中不选字不弹菜单）；通过后补 CHANGELOG M4 验收条目、
-  更新 roadmap/方案/设计稿/report 状态、重建安装版（0.1.0 不升），Phase-20 收尾。
-- 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）；多选块/属性面板、图片类
-  编辑另开版等顺延项见 roadmap §3。
+- Phase-20 已全部收尾（无进行中阶段）。按所有者指示起下一轮：候选 backlog 见 roadmap §3
+  （块拖拽动效顺延、多选块/属性面板、图片类编辑另开版、源码编辑器增强、表格增强、1MB 编辑页性能
+  专项等）；§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）。
+- 新建阶段仍需按治理流程：先方案/设计稿（grilling）→ 里程碑 → 验收 → 重建安装版。
 
 ## 风险 / 待留意
 
+- **覆盖层大文档滚动余量**：`wysiwyg_1m` heavy 滚动 p95 约 48~49ms（阈值 50ms）；覆盖层按钮/指示线
+  必须固定 widget id（P-059），拖拽手势用按下事件帧（P-060）；做拖拽动效浮卡前先复核 1MB 基准。
 - M2 已知边界：编辑态窗口化滚动时，离屏 Definition 的估算高度仍为 0（`typeset/cache_estimate.rs`），
   进入视口后按实测源码框高度替换；仅影响视口外滚动条占位，不影响编辑与阅读。
 - 图片不要再加 cpui 元素 `shadow`；缩略图路径不要在 UI 线程跑重 SVG 光栅（Q-196 既有口径不变）。
