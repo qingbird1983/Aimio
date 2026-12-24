@@ -12,12 +12,13 @@ use crate::semantic::normalize_group;
 use crate::typeset::types::{BlockUiState, DisplayKey, LaidDoc, UiState};
 
 use super::{
-    BlockCacheKey, BlockEnv, CachedBlock, Ctx, LayoutCache, LayoutEnv, WINDOW_OVERSCAN,
-    layout_group_top,
+    BlockCacheKey, BlockEnv, CACHE_LIMIT, CachedBlock, Ctx, LayoutCache, LayoutEnv,
+    WINDOW_OVERSCAN, layout_group_top,
 };
 
-/// 窗口化排版输入签名：同一文档/风格/交互/视口未变时整篇复用上一帧结果，
-/// 长文档静止帧不再每帧遍历全篇块（Q-211）。
+/// 窗口化排版输入签名：同一文档/风格/交互/视口未变时整篇复用上一帧结果。
+/// 签名本身每帧仍对块表 O(块数) 哈希一次（3000 块约 0.1-0.3ms，可接受；审计 35·18），
+/// 省掉的是每帧的全文文本归一化与全篇重排。
 #[derive(PartialEq, Clone)]
 pub(super) struct WindowKey {
     pub(super) display: DisplayKey,
@@ -231,6 +232,15 @@ impl LayoutCache {
             }
         }
         self.reclaim_far_blocks(&mut laid, (v0, v1));
+        // 与整篇路径同款的块缓存上限保护（审计 35·11）：排版键含 `BlockUiState`，
+        // 选中/焦点变化会产生新键变体；滚动路径没有 `used` 集合，超限时按当前
+        // 骨架键集合 retain，否则旧键变体无任何回收路径（长文档依次点选几百块
+        // 伴随滚动 → 排版数据 ×2-3）。
+        if self.entries.len() > CACHE_LIMIT {
+            let live: std::collections::HashSet<&BlockCacheKey> =
+                self.skeleton_rows.iter().map(|row| &row.key).collect();
+            self.entries.retain(|key, _| live.contains(key));
+        }
         laid.key = request_key.display.clone();
         self.last_misses = misses;
         self.last_estimated = laid.estimated.iter().filter(|&&value| value).count();

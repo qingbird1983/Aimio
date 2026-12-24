@@ -13,7 +13,9 @@ use super::data::Card;
 pub(crate) struct Slot {
     pub(crate) col: usize,
     pub(crate) row: usize,
-    pub(crate) card: Card,
+    /// 卡片在当前输入 `cards` 里的下标（不在布局状态里持有卡片副本：消费方按
+    /// 下标取卡，每帧每卡只 clone 一次；审计 35 Nice——此前 update 与渲染各 clone 一遍）。
+    pub(crate) index: usize,
 }
 
 /// 本帧布局几何：由 [`State::update`] 返回，`gallery::render` 按它绝对定位槽位。
@@ -90,11 +92,7 @@ impl State {
             for col in 0..grid.cols {
                 let index = row * grid.cols + col;
                 if index < cards.len() {
-                    self.slots.push(Slot {
-                        col,
-                        row,
-                        card: cards[index].clone(),
-                    });
+                    self.slots.push(Slot { col, row, index });
                 }
             }
         }
@@ -225,14 +223,14 @@ mod tests {
             .iter()
             .find(|slot| slot.col == 2 && slot.row == 0)
             .expect("third column slot reflows in place");
-        assert!(third.card == cards[2]);
+        assert_eq!(third.index, 2);
         // 槽位 (0,1) 在新列数下即时换成第 4 张卡（文件夹区切到文档区）。
         let below = state
             .slots
             .iter()
             .find(|slot| slot.col == 0 && slot.row == 1)
             .expect("second row slot exists");
-        assert!(below.card == cards[3]);
+        assert_eq!(below.index, 3);
     }
 
     #[test]
@@ -268,7 +266,7 @@ mod tests {
             .iter()
             .find(|slot| slot.col == 1 && slot.row == 1)
             .unwrap();
-        assert!(slot.card == reordered[3]);
+        assert_eq!(slot.index, 3);
     }
 
     #[test]
@@ -333,7 +331,7 @@ mod tests {
         let other = vec![card(99, false)];
         let frame = state.update(Some(Path::new("other-dir")), 472., &other, false, 0., 2000.);
         assert_eq!(state.slots.len(), 1);
-        assert!(state.slots[0].card == other[0]);
+        assert_eq!(state.slots[0].index, 0);
         assert_eq!(frame.gap, super::super::DOCUMENT_GAP);
     }
 }

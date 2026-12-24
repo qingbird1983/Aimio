@@ -59,10 +59,13 @@ pub fn move_block_to(
             "move target index is out of bounds".into(),
         ));
     }
-    if from == target_index {
-        return Err(EditError::Unsupported(
-            "block is already at the target position".into(),
-        ));
+    // 原位放回（from == target）是拖拽的正常结束而非错误（Nice 项，审计 35）：
+    // 返回文档未变的 Structure 计划（patches 空），调用方按常规事务应用，不再吞假错误。
+    validate_selection(doc, selection)?;
+    let mut work = doc.clone();
+    if from != target_index {
+        let moved = work.blocks.remove(from);
+        work.blocks.insert(target_index, moved);
     }
     validate_selection(doc, selection)?;
     let mut work = doc.clone();

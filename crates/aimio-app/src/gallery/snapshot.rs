@@ -327,12 +327,14 @@ impl cpui::App for SnapshotApp {
                             crate::workspace::home::snapshot(&state, ui);
                         }
                         SnapshotView::Gallery(state) => {
-                            crate::gallery::debug_log(&format!(
-                                "snapshot: cards={} rows={} body={:.0}",
-                                state.cards.len(),
-                                state.rows.len(),
-                                state.body
-                            ));
+                            crate::gallery::debug_log(|| {
+                                format!(
+                                    "snapshot: cards={} rows={} body={:.0}",
+                                    state.cards.len(),
+                                    state.rows.len(),
+                                    state.body
+                                )
+                            });
                             if state.list {
                                 crate::gallery::list_snapshot::render_snapshot(
                                     ui,
@@ -382,7 +384,7 @@ impl cpui::App for SnapshotApp {
                         }
                     }
                 } else {
-                    crate::gallery::debug_log("snapshot: EMPTY STATE");
+                    crate::gallery::debug_log(|| "snapshot: EMPTY STATE".to_owned());
                 }
             });
     }

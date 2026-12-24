@@ -385,17 +385,25 @@ impl RichEditor {
                 ch,
                 &marks,
             )? {
-                let crate::document::inline_rules::InputAssistHit {
-                    plan,
-                    exit_marks,
-                    rollback,
-                } = hit;
-                self.apply(plan);
-                if let Some(exit) = exit_marks {
-                    self.pending_marks = Some(exit);
-                }
-                if let Some(rollback) = rollback {
-                    self.smart_rollback = Some((self.revision, rollback));
+                match hit {
+                    crate::document::inline_rules::InputAssistHit::Plan {
+                        plan,
+                        exit_marks,
+                        rollback,
+                    } => {
+                        self.apply(*plan);
+                        if let Some(exit) = exit_marks {
+                            self.pending_marks = Some(exit);
+                        }
+                        if let Some(rollback) = rollback {
+                            self.smart_rollback = Some((self.revision, *rollback));
+                        }
+                    }
+                    // 文档未变（type-over 闭字符跳过）：只移动光标，不占撤销步、
+                    // 不打断键入分组（审计 35·19）。
+                    crate::document::inline_rules::InputAssistHit::Selection(selection_after) => {
+                        self.selection = selection_after;
+                    }
                 }
                 return Ok(());
             }

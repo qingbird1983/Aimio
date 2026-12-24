@@ -8,6 +8,7 @@ errors-config-read-failed = Config read failed (using built-in defaults): { $err
     The broken file was kept as config.json.bad in the config directory; restore it manually after fixing.
 errors-config-write-failed = Config write failed: { $error }
 errors-cancelled = Cancelled
+errors-load-interrupted = Document loading was interrupted (the background reader exited unexpectedly); please reopen the document.
 errors-not-configured = Provider not configured: { $detail }
 errors-http = Network error: { $detail }
 errors-protocol = Malformed response: { $detail }

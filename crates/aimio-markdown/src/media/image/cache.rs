@@ -14,6 +14,8 @@ use super::remote::RemoteImageService;
 use super::{ImageContent, ImageError};
 
 /// 本地/data 图片后台解码结果（可跨线程送回 UI 线程后再 `into_content`）。
+/// Clone 廉价（位图缓冲 `Arc` 共享；阅读/富编辑双宿主注入同一结果时用，审计 35·20）。
+#[derive(Clone)]
 pub enum LocalDecodeOutcome {
     Content(DecodedImage),
     Unresolved,
@@ -136,11 +138,13 @@ impl ImageCache {
     }
 
     /// 清空注入的远程图片（切文档/清文档时调用；磁盘缓存 LRU 保留）。
-    /// 与 [`RemoteImageService::clear`] 同口径：会话内条目丢弃，同 URL 再次出现
-    /// 时从磁盘缓存或重新下载恢复。
+    /// 与 [`RemoteImageService::clear`] 同口径：会话内条目与远程状态机
+    /// （退避计数、`Failed` 终态）一并丢弃，同 URL 在新文档里重新走完整
+    /// 加载流程（审计 35·7：此前 Failed 跨文档滞留，同 URL 本会话永不再重试）。
     pub fn clear_remote(&mut self) {
         self.remote.clear();
         self.remote_used.clear();
+        self.remote_service.clear();
     }
 
     /// 清空全部缓存（含远程会话）。
@@ -417,176 +421,6 @@ impl ImageCache {
         self.images.get(&local_image_key(url, max_px)).cloned()
     }
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn svg_url(width: u32, height: u32) -> String {
-        format!(
-            "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22{width}%22%20height%3D%22{height}%22%3E%3Crect%20width%3D%22{width}%22%20height%3D%22{height}%22%20fill%3D%22red%22%2F%3E%3C%2Fsvg%3E"
-        )
-    }
-
-    fn stored_of(content: Option<Rc<ImageContent>>) -> f32 {
-        content.expect("content").stored_width()
-    }
-
-    fn request<'a>(url: &'a str, max_px: u32) -> ImageRequest<'a> {
-        ImageRequest {
-            url,
-            max_px,
-            base_path: None,
-        }
-    }
-
-    #[test]
-    fn trim_below_reclaims_least_recently_used_remote_first() {
-        let content = || {
-            Rc::new(ImageContent::Bitmap(
-                crate::media::image::RasterImage::from_rgba(
-                    10,
-                    1,
-                    std::sync::Arc::<[u8]>::from(vec![255u8; 40]),
-                )
-                .expect("raster"),
-            ))
-        };
-        let mut cache = ImageCache::default();
-        for url in ["a", "b", "c"] {
-            cache.remote.insert(url.to_owned(), content());
-            cache.touch_remote(url);
-        }
-        // 最近又访问了 a（当前页）；回收 40 字节时最久未用的 b 先出。
-        cache.touch_remote("a");
-        cache.trim_below(80);
-        assert!(cache.remote.contains_key("a"), "recent page image kept");
-        assert!(cache.remote.contains_key("c"));
-        assert!(!cache.remote.contains_key("b"), "farthest image reclaimed");
-    }
-
-    #[test]
-    fn deferred_local_decode_waits_for_background_outcome() {
-        let mut cache = ImageCache::default();
-        cache.set_deferred(true);
-        let codec = crate::media::image::decode::tests::NoCodec;
-        let url = svg_url(40, 20);
-        assert!(
-            cache.load_image(&request(&url, 40), &codec).is_none(),
-            "deferred mode never decodes on the calling frame"
-        );
-        assert!(!cache.local_settled(&url, 40));
-        let outcome = decode_local_outcome(&url, 40, None, &codec);
-        assert!(cache.insert_local_outcome(&url, 40, outcome));
-        assert!(cache.local_settled(&url, 40));
-        let content = cache
-            .load_image(&request(&url, 40), &codec)
-            .expect("background outcome is served from cache");
-        assert_eq!(stored_of(Some(content)), 40.0);
-    }
-
-    /// 审计 33·3：上一代复用判定必须比较**存储位图宽**。逻辑宽 200 的 SVG 先按
-    /// 50px 解码，拉宽到 150px 请求时不得复用 50px 旧位图（逻辑宽恒 ≥ 请求宽，
-    /// 旧判定 `content.size()` 会永远误判「已满足」）。
-    #[test]
-    fn width_reset_redecodes_when_previous_bitmap_is_smaller_than_new_request() {
-        let mut cache = ImageCache::default();
-        let url = svg_url(200, 100);
-        let codec = crate::media::image::decode::tests::NoCodec;
-
-        let first = cache.load_image(&request(&url, 50), &codec);
-        assert_eq!(stored_of(first), 50.0, "decodes at the requested width");
-        cache.reset_for_width();
-        assert_eq!(cache.previous_len(), 1, "first decode moved to previous");
-
-        let second = cache.load_image(&request(&url, 150), &codec);
-        assert_eq!(
-            stored_of(second),
-            150.0,
-            "smaller previous bitmap must not satisfy a wider request"
-        );
-
-        // 反向（拉窄）：大位图满足小请求，直接复用不重解码。
-        cache.reset_for_width();
-        let third = cache.load_image(&request(&url, 100), &codec);
-        assert_eq!(
-            stored_of(third),
-            150.0,
-            "wider bitmap is reused for a narrower request"
-        );
-    }
-
-    /// 审计 33·4：解码失败的错误进负缓存，`image_error` 不再重复读盘解码。
-    #[test]
-    fn image_error_is_served_from_the_negative_cache() {
-        let mut cache = ImageCache::default();
-        let codec = crate::media::image::decode::tests::NoCodec;
-        let url = "data:image/png;base64,notValidBase64!";
-
-        assert!(
-            cache.load_image(&request(url, 16), &codec).is_none(),
-            "broken data url fails to load"
-        );
-        let first = cache.image_error(&request(url, 16), &codec);
-        assert!(first.is_some(), "failure reason is reported");
-        // 文件不存在/内容变化都无法再影响已负缓存的错误：这里换一个必然成功
-        // 解码的同键场景不可构造（键含 max_px），改为直接验证负缓存命中路径
-        // ——errors 里有条目时即使 codec 全部失败也返回同一错误。
-        let second = cache.image_error(&request(url, 16), &codec);
-        let text = |error: Option<ImageError>| match error {
-            Some(ImageError::Decode(text)) | Some(ImageError::SvgUnsupported(text)) => text,
-            None => String::new(),
-        };
-        assert_eq!(
-            text(first),
-            text(second),
-            "same cached failure reason on repeat"
-        );
-    }
-
-    /// 审计 33·2：注入条目按存储位图宽判可用；升级覆盖返回 true；清空后回到
-    /// 未就绪（让调用方登记 media_request 走下载/升级链路）。
-    #[test]
-    fn injected_remote_images_cover_upgrades_and_clear() {
-        let mut cache = ImageCache::default();
-        let codec = crate::media::image::decode::tests::NoCodec;
-        let url = "https://example.com/pic.svg";
-
-        let small = Rc::new(
-            decode::decode_data_url_scaled(&svg_url(200, 100), Some(ScaleTo::Width(50)), &codec)
-                .unwrap(),
-        );
-        let large = Rc::new(
-            decode::decode_data_url_scaled(&svg_url(200, 100), Some(ScaleTo::Width(150)), &codec)
-                .unwrap(),
-        );
-
-        assert!(cache.set_remote_image(url.to_owned(), small.clone()));
-        assert!(
-            cache.load_image(&request(url, 30), &codec).is_some(),
-            "small request is covered by the injected bitmap"
-        );
-        assert!(
-            cache.load_image(&request(url, 150), &codec).is_none(),
-            "wider request is not covered: upgrade path must be triggered"
-        );
-        assert!(
-            !cache.set_remote_image(url.to_owned(), small),
-            "same-size re-injection is not an upgrade"
-        );
-        assert!(
-            cache.set_remote_image(url.to_owned(), large.clone()),
-            "larger injection counts as an upgrade"
-        );
-        assert!(
-            cache.load_image(&request(url, 150), &codec).is_some(),
-            "upgraded injection satisfies the wider request"
-        );
-
-        cache.clear_remote();
-        assert!(
-            cache.load_image(&request(url, 30), &codec).is_none(),
-            "cleared injections fall back to the session (empty) service"
-        );
-    }
-}
+#[path = "cache_tests.rs"]
+mod tests;

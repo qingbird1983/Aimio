@@ -27,6 +27,16 @@ struct DecodeJob {
     rx: Receiver<Result<DecodedImage, ()>>,
 }
 
+/// 同时在飞的下载/解码任务上限（审计 35·12）：一屏几十张远程图同时起飞会互相
+/// 挤占（每任务一线程，弱网下首屏互相拖慢）；超出的 URL 让位保持待加载，
+/// 收割腾出名额后下帧按布局顺序补发。
+const REMOTE_INFLIGHT_LIMIT: usize = 8;
+
+/// 在飞名额是否已满（含变宽升级任务）。
+fn inflight_full(remote: &RemoteImages) -> bool {
+    remote.decodes.len() >= REMOTE_INFLIGHT_LIMIT
+}
+
 /// 初始下载失败后的退避状态（Q-211 修复）：等待期内保持 Pending 以保留上层观察清单。
 struct RetryState {
     attempts: u32,
@@ -202,6 +212,7 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
     if remote.service.needs_upgrade(url, max_px) {
         if !remote.decodes.contains_key(url)
             && !remote.upgrade_failed.contains(url)
+            && !inflight_full(remote)
             && let Some(root) = remote.cache_root.clone()
         {
             spawn_decode(remote, ui, url, max_px, true, false, root);
@@ -220,8 +231,12 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
         remote.service.mark_failed(url);
         return;
     };
-    // 当前视口所有远程图直接发起（无并发数量门槛）：首屏图片与文字一起尽快回填；
+    // 在飞已满：让位保持待加载，收割腾出名额后下帧补发（观察表按布局顺序，
+    // 每帧先到的 URL 优先启动；审计 35·12）。首屏图片与文字一起尽快回填；
     // 视口外图片由排版懒登记，滚动接近再发起（Q-211）。
+    if inflight_full(remote) {
+        return;
+    }
     remote.service.mark_pending(url);
     spawn_decode(remote, ui, url, max_px, false, !still, cache_root);
 }
@@ -376,5 +391,27 @@ mod tests {
         assert!(remote.schedule_retry("badge", now).is_some());
         remote.retries.remove("badge");
         assert!(!remote.retry_waiting("badge", now));
+    }
+
+    #[test]
+    fn inflight_limit_blocks_overflow_and_recovers_after_harvest() {
+        // 审计 35·12:在飞名额满时新 URL 让位(不 spawn);收割腾出名额后可再启动。
+        let mut remote = RemoteImages::default();
+        for index in 0..REMOTE_INFLIGHT_LIMIT {
+            let url = format!("busy{index}");
+            let (_, rx) = mpsc::channel();
+            remote.decodes.insert(
+                url,
+                DecodeJob {
+                    max_px: 40,
+                    upgrade: false,
+                    allow_download: false,
+                    rx,
+                },
+            );
+        }
+        assert!(inflight_full(&remote), "limit reached exactly at the cap");
+        remote.decodes.remove("busy0");
+        assert!(!inflight_full(&remote), "harvest frees a slot");
     }
 }

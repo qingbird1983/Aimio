@@ -211,6 +211,66 @@ fn large_directory_prefetches_visible_window_only_and_follows_scroll() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// 审计 35·13:加载窗口整体移走(新旧无交集)时作废在途线程——新可见行立即启动,
+/// 不等旧窗口 10-20 个无关文档解析完(「可见优先」不被慢盘/大目录上的旧窗口拖死)。
+#[test]
+fn disjoint_window_cancels_the_stale_prefetch_thread() {
+    let root = temp_root("window-moved");
+    // 大文档让在途线程足够慢:scroll 发生时旧线程仍在处理旧窗口。
+    let body = format!("{}\n", "# note\n\nparagraph\n".repeat(800));
+    for index in 0..40 {
+        std::fs::write(root.join(format!("note-{index:02}.md")), &body).expect("write");
+    }
+    let mut harness: Harness<_> = Harness::with(
+        Setup::new().size(1200, 820),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    let initial = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+    assert!(!initial.is_empty(), "first window has tasks");
+    // 线程刚启动、还在解析大文档时立刻大幅滚动(窗口整体移出旧窗口)。
+    let before = harness
+        .app
+        .gallery_thumbs
+        .borrow()
+        .prefetch
+        .generation
+        .load(Ordering::Relaxed);
+    for _ in 0..4 {
+        harness.scroll_at((700., 420.), 0., 1200.);
+        harness.frame();
+    }
+    let after = harness
+        .app
+        .gallery_thumbs
+        .borrow()
+        .prefetch
+        .generation
+        .load(Ordering::Relaxed);
+    let scrolled = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+    assert!(
+        scrolled.iter().all(|path| !initial.contains(path)),
+        "the scroll must move the window off the old one"
+    );
+    assert!(
+        after > before,
+        "a disjoint window cancels the in-flight thread instead of waiting it out"
+    );
+    // 新窗口照常完成加载。
+    assert!(
+        spin(&mut harness, 5000, |h| {
+            let store = h.app.gallery_thumbs.borrow();
+            store
+                .prefetch
+                .tasks
+                .first()
+                .is_some_and(|first| store.has_doc(first.as_path()))
+        }),
+        "new window tasks complete after the cancel"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
 #[test]
 fn resizing_window_freezes_thumbnail_scale_until_settled() {
     let root = temp_root("resize");

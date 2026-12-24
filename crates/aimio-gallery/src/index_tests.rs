@@ -143,7 +143,7 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     let mut listing = aimio_workspace::load_dir_listing(None, &root, &root);
     let none = |_: &Path| None;
     // 未补摘要时文件夹卡先占位：全部目录都出现、项数标签为空、无前纸。
-    let pending_entries = entries_from_listing(&root, &listing, SortSpec::default(), &none);
+    let pending_entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[]);
     let pending_names: Vec<&str> = pending_entries
         .iter()
         .map(|entry| entry.name.as_str())
@@ -164,7 +164,7 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
         folder.first_doc = summary.first_doc;
         folder.summary_loaded = true;
     }
-    let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none);
+    let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[]);
     let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     assert_eq!(names, ["sub", "a.md"], "empty/support-less dirs are hidden");
 
@@ -174,6 +174,22 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     let front = sub.front.as_ref().expect("first doc from summary");
     assert!(front.path.ends_with("sub/one.md"));
     assert_eq!(front.title, "one");
+
+    // 审计 35·5:本会话新建目录例外(keep)——摘要回填判空后卡片不能消失,
+    // 否则新建空文件夹"出现几秒后消失",回归 Q-052。
+    let kept = vec![root.join("empty")];
+    let kept_entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &kept);
+    let kept_names: Vec<&str> = kept_entries
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!(kept_names, ["empty", "sub", "a.md"], "kept empty dir stays");
+    let empty = kept_entries
+        .iter()
+        .find(|entry| entry.name == "empty")
+        .unwrap();
+    assert!(empty.summary_loaded, "summary confirmed it is empty");
+    assert_eq!(empty.child_count, 0);
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -340,7 +356,7 @@ fn list_rows_from_listing_matches_gallery_sort_order() {
             .collect::<Vec<_>>()
     };
     for sort in sorts {
-        let expected = list_rows(&entries_from_listing(&dir, &listing, sort, &accessed));
+        let expected = list_rows(&entries_from_listing(&dir, &listing, sort, &accessed, &[]));
         let actual = list_rows_from_listing(
             &listing,
             sort,

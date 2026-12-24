@@ -29,12 +29,13 @@ impl TranslationDomain {
     }
 }
 
-/// 当前翻译引擎属于哪个缓存域（mock / 未配置免费源按大模型域处理）。
+/// 当前翻译引擎属于哪个缓存域（mock 按大模型域处理）。
+///
+/// 与 provider 构建（`boot::build_provider`）同口径：免费引擎但未配置具体源时
+/// provider 回退到 `FreeSource::ALL[0]` 开箱即用，域判定/scope 也必须按同一个
+/// 默认源算（审计 35·2），否则开箱免费源译文会落进 model 域、选源后集体重翻。
 pub fn translation_domain(config: &Config, mock: bool) -> TranslationDomain {
-    if !mock
-        && config.features.translation.engine == TranslationEngine::Free
-        && free_source(config).is_some()
-    {
+    if !mock && config.features.translation.engine == TranslationEngine::Free {
         TranslationDomain::Free
     } else {
         TranslationDomain::Model
@@ -71,13 +72,20 @@ pub fn load_document_cache(
 }
 
 /// 删除某个工作区在译文缓存里的整个桶目录（`cache/translation/ws-<hash>/`）。
+///
+/// 写入侧按 canonicalize 后的根算桶（`workspace_root_for`），映射盘 / subst 双入口的
+/// 原样路径与 canonical 路径桶名不同；删除侧两个候选桶都删（审计 35·15①），
+/// canonicalize 失败（离线网络盘）时与原样同一个桶，删两次无害。
 pub fn remove_workspace_cache_bucket(cache_root: &Path, root: &Path) {
-    let bucket = aimio_translate::workspace_cache_bucket(root);
-    let dir = cache_root
-        .join(aimio_translate::TRANSLATION_DIR)
-        .join(bucket);
-    if dir.is_dir() {
-        let _ = std::fs::remove_dir_all(dir);
+    let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    for candidate in [root, canonical.as_path()] {
+        let bucket = aimio_translate::workspace_cache_bucket(candidate);
+        let dir = cache_root
+            .join(aimio_translate::TRANSLATION_DIR)
+            .join(bucket);
+        if dir.is_dir() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }
 
@@ -122,17 +130,24 @@ pub fn modified_since(path: &Path, baseline: Option<SystemTime>) -> bool {
         .is_some_and(|current| current != baseline)
 }
 
-/// 当前选择的免费源(配置;M5 设置页可改)。
+/// 当前生效的免费源(配置;M5 设置页可改)。
+///
+/// 与 `boot::build_provider` 同口径:免费引擎下配置未选源时回退 `FreeSource::ALL[0]`
+/// (provider 侧开箱即用的默认源),保证域判定与 scope 拼接跟实际 provider 一致
+/// (审计 35·2)。非免费引擎返回 `None`。
 fn free_source(config: &Config) -> Option<aimio_translate::FreeSource> {
     if config.features.translation.engine != TranslationEngine::Free {
         return None;
     }
-    config
-        .features
-        .translation
-        .free_source
-        .as_deref()
-        .and_then(aimio_translate::FreeSource::from_id)
+    Some(
+        config
+            .features
+            .translation
+            .free_source
+            .as_deref()
+            .and_then(aimio_translate::FreeSource::from_id)
+            .unwrap_or(aimio_translate::FreeSource::ALL[0]),
+    )
 }
 
 /// 缓存作用域:免费源 `free/{id}/fmt-v{N}`;模型 `{provider_id}/{model_id}/prompt-v{N}`。
@@ -271,6 +286,17 @@ mod tests {
             cache_scope(&config, true, None),
             format!("mock/prompt-v{PROMPT_VERSION}")
         );
+        // 默认 engine=Free + 未选源:按默认免费源(ALL[0])进 free 域,与 provider
+        // 构建同口径(审计 35·2;旧行为落 unconfigured/model 域已被判定为缺陷)。
+        assert_eq!(
+            cache_scope(&config, false, None),
+            format!(
+                "translation/free/{}/fmt-v{FREE_FORMAT_VERSION}",
+                aimio_translate::FreeSource::ALL[0].id()
+            )
+        );
+        // engine=Model 且完全未配置模型 → unconfigured 隔离段。
+        config.features.translation.engine = TranslationEngine::Model;
         assert_eq!(
             cache_scope(&config, false, None),
             format!("translation/unconfigured/prompt-v{PROMPT_VERSION}")
@@ -383,5 +409,57 @@ mod tests {
         assert_eq!(config.recent.len(), 2);
         assert_eq!(config.recent[0].path, "b.md");
         assert!(config.recent[0].opened_at > 0);
+    }
+
+    #[test]
+    fn unconfigured_free_source_falls_back_to_the_default_source_domain() {
+        // 审计 35·2:开箱(engine=Free + 未选源)与 provider 构建同口径——
+        // provider 回退 ALL[0] 构建,域/scope 必须按它判,否则开箱免费源译文
+        // 落进 model 域、用户首次选源后整篇重翻。
+        let mut config = Config::default();
+        assert_eq!(config.features.translation.engine, TranslationEngine::Free);
+        assert!(config.features.translation.free_source.is_none());
+
+        assert_eq!(translation_domain(&config, false), TranslationDomain::Free);
+        assert_eq!(
+            cache_scope(&config, false, None),
+            format!(
+                "translation/free/{}/fmt-v{FREE_FORMAT_VERSION}",
+                aimio_translate::FreeSource::ALL[0].id()
+            )
+        );
+
+        // 选了源按所选;mock 仍按大模型域。
+        config.features.translation.free_source = Some("google".into());
+        assert_eq!(
+            cache_scope(&config, false, None),
+            format!("translation/free/google/fmt-v{FREE_FORMAT_VERSION}")
+        );
+        assert_eq!(translation_domain(&config, true), TranslationDomain::Model);
+    }
+
+    #[test]
+    fn remove_workspace_cache_bucket_covers_the_canonicalized_bucket() {
+        // 审计 35·15①:写入侧按 canonicalize 后的根算桶;删除侧原样 + canonical
+        // 两个候选都删(subst / 映射盘双入口场景无法在单测模拟,这里锁定
+        // canonical 候选路径本身被清理且不误报)。
+        let base = std::env::temp_dir().join(format!("aimio-bucket-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let root = base.join("ws");
+        std::fs::create_dir_all(&root).unwrap();
+        let cache = base.join("cache");
+        let canonical = root.canonicalize().unwrap();
+        let bucket = aimio_translate::workspace_cache_bucket(&canonical);
+        let bucket_dir = cache.join(aimio_translate::TRANSLATION_DIR).join(&bucket);
+        std::fs::create_dir_all(&bucket_dir).unwrap();
+        std::fs::write(bucket_dir.join("doc.json"), "{}").unwrap();
+
+        remove_workspace_cache_bucket(&cache, &root);
+        assert!(
+            !bucket_dir.exists(),
+            "canonical bucket must be removed alongside the raw-path bucket"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

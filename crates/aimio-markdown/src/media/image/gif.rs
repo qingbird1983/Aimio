@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::RasterImage;
 
 /// 解码后的 GIF 动画（逻辑画布尺寸 + 逐帧位图与延迟毫秒）。
+#[derive(Clone)]
 pub struct GifAnimation {
     pub width: u32,
     pub height: u32,
@@ -15,6 +16,7 @@ pub struct GifAnimation {
     pub total_bytes: usize,
 }
 
+#[derive(Clone)]
 pub struct GifFrame {
     pub pixels: RasterImage,
     pub delay_ms: u16,

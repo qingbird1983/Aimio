@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::scan::{Entry, Kind, is_markdown};
 
-const NODE_VERSION: u32 = 3;
+const NODE_VERSION: u32 = 4;
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
 const NODE_MAX_ENTRIES: usize = 50_000;
 
@@ -37,6 +37,10 @@ pub struct DirNode {
     pub dir: String,
     pub generated_at: u64,
     pub truncated: bool,
+    /// 目录自身的 mtime 基线（Unix 秒）：外部增删子项会更新目录 mtime，
+    /// 命中校验比对不一致时走 live 重读（审计 35·4，无 watcher 的最小自愈）。
+    #[serde(default)]
+    pub dir_mtime: Option<u64>,
     pub folders: Vec<NodeFolder>,
     pub files: Vec<NodeEntry>,
 }
@@ -137,13 +141,7 @@ fn name_before(candidate: &str, current: &str) -> bool {
 }
 
 fn normalized_text(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    if cfg!(windows) {
-        text.to_ascii_lowercase()
-    } else {
-        text.to_owned()
-    }
+    aimio_translate::normalized_path_text(path)
 }
 
 /// 按需读一个子目录的直接项统计：子目录数、支持格式文档数、名称最小的第一份文档名。
@@ -259,14 +257,19 @@ pub fn read_root_summary(workspace_root: &Path) -> RootSummary {
 }
 
 /// 直接读文件系统生成一个目录节点：只列本层直接项，不读子目录摘要、不递归
-/// （子目录摘要由页面可见文件夹卡按需读取）。
+/// （子目录摘要由页面可见文件夹卡按需读取）；记录目录自身 mtime 基线（审计 35·4）。
 pub fn read_node(workspace_root: &Path, dir: &Path) -> DirNode {
+    let dir_mtime = unix_secs(
+        std::fs::symlink_metadata(dir)
+            .ok()
+            .and_then(|meta| meta.modified().ok()),
+    );
     let mut folders = Vec::new();
     let mut files = Vec::new();
     let mut truncated = false;
     let mut budget = NODE_MAX_ENTRIES;
     let Ok(reader) = std::fs::read_dir(dir) else {
-        return empty_node(workspace_root, dir, false);
+        return empty_node(workspace_root, dir, dir_mtime, false);
     };
     for item in reader.flatten() {
         let path = item.path();
@@ -321,18 +324,25 @@ pub fn read_node(workspace_root: &Path, dir: &Path) -> DirNode {
         dir: dir.display().to_string(),
         generated_at: unix_secs(Some(SystemTime::now())).unwrap_or(0),
         truncated,
+        dir_mtime,
         folders,
         files,
     }
 }
 
-fn empty_node(workspace_root: &Path, dir: &Path, truncated: bool) -> DirNode {
+fn empty_node(
+    workspace_root: &Path,
+    dir: &Path,
+    dir_mtime: Option<u64>,
+    truncated: bool,
+) -> DirNode {
     DirNode {
         version: NODE_VERSION,
         workspace: workspace_root.display().to_string(),
         dir: dir.display().to_string(),
         generated_at: unix_secs(Some(SystemTime::now())).unwrap_or(0),
         truncated,
+        dir_mtime,
         folders: Vec::new(),
         files: Vec::new(),
     }
@@ -348,7 +358,23 @@ pub fn node_path(node_root: &Path, workspace_root: &Path, dir: &Path) -> PathBuf
         ))
 }
 
+/// 节点文件 mtime 基线是否仍然有效：目录子项增删会更新目录自身 mtime（Windows），
+/// 不一致说明节点过时；无基线（旧版本节点）或读不到当前状态一律视为过时。
+fn node_matches_dir_mtime(node: &DirNode, dir: &Path) -> bool {
+    let Some(recorded) = node.dir_mtime else {
+        return false;
+    };
+    let current = std::fs::symlink_metadata(dir)
+        .ok()
+        .and_then(|meta| meta.modified().ok());
+    unix_secs(current) == Some(recorded)
+}
+
 /// 读节点文件命中，或 live 读当前层；返回 `(节点, 是否需要持久化)`。
+///
+/// 命中除 version/工作区/路径校验外还比对目录自身 mtime（审计 35·4）：外部编辑器
+/// 在已浏览目录增删文件后，节点不再永远 stale；删除/重建同名目录也会因 mtime 变化
+/// 走 live 重读，不再命中"幽灵"内容（审计 35·3 的自愈兜底）。
 fn read_node_or_live(
     node_root: Option<&Path>,
     workspace_root: &Path,
@@ -361,6 +387,7 @@ fn read_node_or_live(
         && node.version == NODE_VERSION
         && normalized_text(Path::new(&node.workspace)) == normalized_text(workspace_root)
         && normalized_text(Path::new(&node.dir)) == normalized_text(dir)
+        && node_matches_dir_mtime(&node, dir)
     {
         return (node, false);
     }
@@ -433,13 +460,54 @@ pub fn persist_dir_node(node_root: &Path, workspace_root: &Path, dir: &Path, nod
     }
 }
 
-/// 从文件系统重读一个目录的直接项与子目录摘要，并写入其节点文件。
-pub fn write_dir_node(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) {
+/// 从文件系统重读一个目录的直接项并写入其节点文件，返回写入的节点。
+pub fn write_dir_node(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) -> DirNode {
     let node = read_node(workspace_root, dir);
     if let Some(root) = node_root
         && let Ok(bytes) = serde_json::to_vec(&node)
     {
         let _ = aimio_config::write_atomic(&node_path(root, workspace_root, dir), &bytes);
+    }
+    node
+}
+
+/// 只读已落盘的节点文件（不 live 兜底）；缺失 / 损坏返回 `None`。
+pub fn read_saved_node(node_root: &Path, workspace_root: &Path, dir: &Path) -> Option<DirNode> {
+    let bytes = std::fs::read(node_path(node_root, workspace_root, dir)).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// 删除单个目录的节点文件（应用内删除 / 移动目录后调用）。
+pub fn remove_dir_node(node_root: &Path, workspace_root: &Path, dir: &Path) {
+    let _ = std::fs::remove_file(node_path(node_root, workspace_root, dir));
+}
+
+/// 应用内文件操作后重写目录节点，并剪除已从本层消失的子目录节点文件（一层；审计 35·3）。
+///
+/// 只重写父目录节点、不删被移除目录自己的节点文件时，删除 → 重建同名目录会命中
+/// 三项校验全过的"幽灵"内容且永不修正。
+pub fn write_dir_node_pruning_gone_children(
+    node_root: Option<&Path>,
+    workspace_root: &Path,
+    dir: &Path,
+) {
+    let Some(root) = node_root else {
+        return;
+    };
+    let old = read_saved_node(root, workspace_root, dir);
+    let node = write_dir_node(Some(root), workspace_root, dir);
+    let Some(old) = old else {
+        return;
+    };
+    let alive: std::collections::HashSet<String> = node
+        .folders
+        .iter()
+        .map(|folder| normalized_text(Path::new(&folder.name)))
+        .collect();
+    for folder in old.folders {
+        if !alive.contains(&normalized_text(Path::new(&folder.name))) {
+            remove_dir_node(root, workspace_root, &dir.join(&folder.name));
+        }
     }
 }
 

@@ -40,6 +40,14 @@ impl App {
         let Some(path) = self.save_target() else {
             return false;
         };
+        let was_draft = self.draft_new;
+        // 草稿没有载入基线（`loaded_mtime = None`，`modified_since` 恒放行）：
+        // 落点在草稿窗口期被外部（另一程序/同步盘）创建同名文件时，直接覆盖
+        // 是无警告的数据损失——提示改走另存为（审计 35·10）。
+        if was_draft && path.exists() {
+            self.message = Some(t!("common-save-draft-exists").to_string());
+            return false;
+        }
         // 外部修改检测（审计 18·3）：磁盘 mtime 与载入基线不一致时拒绝覆盖——
         // 外部编辑器在同一文件上的改动被无警告覆盖是数据损失；用户可另存为
         // 或关闭后重开。保存成功 / 另存成功都会刷新基线。
@@ -49,7 +57,6 @@ impl App {
         }
         // 编辑器值即当前值(cpui textarea 直接绑定;M2 落位防抖镜像时保持同一口径)。
         let text = self.editor.clone();
-        let was_draft = self.draft_new;
         match write_document(&path, &text) {
             Ok(()) => {
                 self.saved_text = text;
@@ -300,6 +307,48 @@ mod tests {
             "second save right after a successful one must not be blocked"
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "v1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 草稿落点已存在外部同名文件时拒绝覆盖（审计 35·10）：草稿无载入基线，
+    /// `modified_since` 恒放行，无这条守卫首次保存会无警告覆盖外部文件。
+    #[test]
+    fn draft_save_refuses_to_overwrite_a_preexisting_target() {
+        let dir = std::env::temp_dir().join(format!("aimio-save-draft-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("未命名.md");
+        std::fs::write(&file, "external sync content").unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.document_path = Some(file.clone());
+        app.document = Document::Loaded {
+            name: file.display().to_string(),
+        };
+        app.editor = "my draft".to_owned();
+        app.saved_text = String::new();
+        app.dirty = true;
+        app.draft_new = true;
+        app.loaded_mtime = None; // 草稿无基线
+
+        assert!(!app.save(), "draft save over an existing file must block");
+        assert!(app.dirty, "dirty must survive the blocked save");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "external sync content",
+            "the external file must stay untouched"
+        );
+
+        // 目标不存在（草稿常态）时正常保存。
+        std::fs::remove_file(&file).unwrap();
+        assert!(app.save());
+        assert!(!app.draft_new, "successful save clears the draft flag");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

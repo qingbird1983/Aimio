@@ -241,20 +241,31 @@ pub const DOMAIN_FREE: &str = "free";
 /// 大模型译文域（`.../model/<hash>.json`）。
 pub const DOMAIN_MODEL: &str = "model";
 
-/// 路径的稳定哈希键（16 hex；Windows 下大小写折叠；去 `\\?\` 前缀）。
-fn path_hash(path: &Path) -> String {
+/// 路径归一化文本（比较 / 哈希共用口径，全仓收敛到这一处）：
+/// 剥 `\\?\` 前缀；`\\?\UNC\` 还原为 `\\` UNC 形式——canonicalize 会把 UNC 路径写成
+/// `\\?\UNC\server\share`，只剥 `\\?\` 会得到 `UNC\...`，与手写 `\\server\share`
+/// 不再相等（审计 35·15③）；Windows 下 Unicode 大小写折叠（与 `cache_path` 同口径，
+/// ASCII 折叠会漏掉非 ASCII 字母的大小写差异），非 Windows 原样。
+pub fn normalized_path_text(path: &Path) -> String {
     let text = path.to_string_lossy();
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    let normalized = if cfg!(windows) {
-        text.to_ascii_lowercase()
-    } else {
-        text.to_owned()
+    let text = match text.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
     };
-    content_key(&normalized)[..16].to_owned()
+    if cfg!(windows) {
+        text.to_lowercase()
+    } else {
+        text
+    }
+}
+
+/// 路径的稳定哈希键（16 hex；归一口径见 [`normalized_path_text`]）。
+fn path_hash(path: &Path) -> String {
+    content_key(&normalized_path_text(path))[..16].to_owned()
 }
 
 /// 工作区缓存桶名：归一化工作区根路径的哈希，`ws-<16 hex>`（与文档哈希同口径，
-/// Windows 下大小写折叠；去 `\\?\` 前缀）。
+/// Windows 下 Unicode 大小写折叠；去 `\\?\` 前缀）。
 pub fn workspace_cache_bucket(root: &Path) -> String {
     format!("ws-{}", path_hash(root))
 }
@@ -270,14 +281,11 @@ pub fn directory_cache_bucket(dir: &Path) -> String {
 /// （两类译文质量不同，物理分域，互不读取/回退/覆盖，未来迁移也不跨域）。
 /// 文件名取文档绝对路径的 SHA-256 前 16 位，避免同名文档互相覆盖。
 ///
-/// Windows 文件系统大小写不敏感：同一文档从不同入口（命令行 / recent 列表 / 文件对话框）
-/// 拿到的路径大小写可能不同，哈希前先做小写归一，缓存不再按大小写分裂成多份。
+/// 文件名归一与桶同口径（[`normalized_path_text`]）：同一文档从不同入口
+/// （命令行 / recent 列表 / 文件对话框 / canonicalize）拿到的路径大小写与前缀
+/// 写法可能不同，哈希前先归一，缓存不再按写法分裂成多份。
 pub fn cache_path(cache_dir: &Path, bucket: &str, domain: &str, document: &Path) -> PathBuf {
-    #[cfg(windows)]
-    let normalized = document.display().to_string().to_lowercase();
-    #[cfg(not(windows))]
-    let normalized = document.display().to_string();
-    let key = content_key(&normalized);
+    let key = content_key(&normalized_path_text(document));
     cache_dir
         .join(TRANSLATION_DIR)
         .join(bucket)

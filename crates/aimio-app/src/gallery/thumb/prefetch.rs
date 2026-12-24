@@ -126,9 +126,14 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
             layout_keep
         };
         store.retain_docs(&keep);
-        // 只有目录/扫描代次变化才作废在途线程；滚动/窗口微调让当前线程自然收尾，
-        // 避免每帧取消重启后台解析（下一帧起只收割仍属当前窗口的结果）。
-        if epoch_changed && store.prefetch.rx.is_some() {
+        // 目录/扫描代次变化，或滚动让加载窗口整体移走（新旧窗口无交集；审计 35·13）：
+        // 作废在途线程让新窗口立即启动——旧窗口 10-20 个无关文档跑完才轮到新可见行，
+        // 「可见优先」失效；连续微滚动（窗口仍有交集）仍让线程自然收尾，避免每帧
+        // 取消重启后台解析（下一帧起只收割仍属当前窗口的结果）。
+        let window_moved = store.prefetch.rx.is_some()
+            && !tasks.is_empty()
+            && (epoch_changed || store.prefetch.tasks.iter().all(|old| !tasks.contains(old)));
+        if window_moved {
             store.prefetch.cancel();
         }
         store.prefetch.key = Some(key);

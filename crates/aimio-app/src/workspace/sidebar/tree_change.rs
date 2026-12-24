@@ -51,17 +51,20 @@ pub(crate) fn apply_tree_change(app: &mut App, change: TreeChange) -> bool {
     }
     let nodes = node_root(app);
     // 目录 → 所属工作区根；同时把父目录加入刷新集合（其列表摘要含子目录计数）。
+    // 「在侧栏扫描树但 dir_cache 已被水位淘汰」的目录同样要刷新（审计 35 顺手项）：
+    // 收起分组后目录失去 trim 保护被淘汰，仍留在扫描树里，删其中文件侧栏不更新。
     let mut refresh: BTreeMap<PathBuf, (PathBuf, bool)> = BTreeMap::new();
     for dir in changed_dirs(&change) {
         let Some(root) = workspace_root_for_plain(app, &dir) else {
             continue;
         };
-        let was_cached = app.dir_cache.contains_key(&dir);
+        let was_cached = app.dir_cache.contains_key(&dir) || app.sidebar_loaded.contains(&dir);
         refresh.insert(dir.clone(), (root.clone(), was_cached));
         if let Some(parent) = dir.parent()
             && workspace::strip_path_prefix(parent, &root).is_some()
         {
-            let parent_cached = app.dir_cache.contains_key(parent);
+            let parent_cached =
+                app.dir_cache.contains_key(parent) || app.sidebar_loaded.contains(parent);
             refresh
                 .entry(parent.to_path_buf())
                 .or_insert((root, parent_cached));
@@ -71,9 +74,11 @@ pub(crate) fn apply_tree_change(app: &mut App, change: TreeChange) -> bool {
         // 外部另存等不在工作区内的路径：无需更新目录缓存。
         return false;
     }
-    // 先写全部节点（避免父目录重读时读到尚未更新的子目录节点），再重读已缓存视图。
+    // 先写全部节点（避免父目录重读时读到尚未更新的子目录节点），再重读已缓存视图；
+    // 写节点时剪除已消失子目录的节点文件（审计 35·3）：删除/移动目录后旧节点文件
+    // 若残留，重建同名目录会命中三项校验全过的"幽灵"内容。
     for (dir, (root, _)) in &refresh {
-        aimio_workspace::write_dir_node(nodes.as_deref(), root, dir);
+        aimio_workspace::write_dir_node_pruning_gone_children(nodes.as_deref(), root, dir);
     }
     for (dir, (root, was_cached)) in &refresh {
         if *was_cached {

@@ -52,10 +52,16 @@ fn domain_size(translation_root: &Path, domain: &str) -> u64 {
 }
 
 /// 递归统计目录内普通文件字节数；目录不存在为 0。
+///
+/// 不跟随符号链接（`symlink_metadata`；审计 35 Nice）：链接到目录的自指环此前
+/// 会无限递归栈溢出，链接条目一律不计入占用。
 pub fn dir_size(path: &Path) -> u64 {
-    let Ok(metadata) = std::fs::metadata(path) else {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return 0;
     };
+    if metadata.is_symlink() {
+        return 0;
+    }
     if metadata.is_file() {
         return metadata.len();
     }
@@ -177,9 +183,12 @@ fn collect_files(dir: &Path, out: &mut Vec<(PathBuf, u64, u64)>) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        let Ok(metadata) = std::fs::metadata(&path) else {
+        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
             continue;
         };
+        if metadata.is_symlink() {
+            continue;
+        }
         if metadata.is_dir() {
             collect_files(&path, out);
         } else if metadata.is_file() {

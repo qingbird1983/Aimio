@@ -219,20 +219,26 @@ pub(crate) fn apply_startup(app: &mut App) {
         return;
     }
     app.startup_done = true;
-    // 启动期一次性维护：旧版平铺译文缓存清理 + 旧版整树快照文件清理 + 译文缓存 TTL/LRU 回收。
+    // 启动期一次性维护移后台（审计 35 Nice）：旧版平铺译文缓存清理 + 旧版整树快照
+    // 文件清理 + 译文缓存 TTL/LRU 回收。写盘类维护无 UI 依赖，缓存巨大时不再拖慢首帧；
+    // 只删过期/旧布局条目，与主线程写新缓存不冲突。
     if app.config_file.is_some() {
-        if let Some(cache) = aimio_config::cache_dir() {
-            let _ = aimio_workspace::cleanup_legacy_translation_cache(&cache);
-            aimio_workspace::prune_translation_cache(
-                &cache,
-                aimio_workspace::now_epoch_secs(),
-                aimio_workspace::TRANSLATION_MAX_AGE_SECS,
-                aimio_workspace::TRANSLATION_MAX_BYTES,
-            );
-        }
-        if let Some(nodes) = aimio_config::workspaces_data_dir() {
-            let _ = aimio_workspace::cleanup_legacy_workspace_snapshots(&nodes);
-        }
+        let cache = aimio_config::cache_dir();
+        let nodes = aimio_config::workspaces_data_dir();
+        std::thread::spawn(move || {
+            if let Some(cache) = cache {
+                let _ = aimio_workspace::cleanup_legacy_translation_cache(&cache);
+                aimio_workspace::prune_translation_cache(
+                    &cache,
+                    aimio_workspace::now_epoch_secs(),
+                    aimio_workspace::TRANSLATION_MAX_AGE_SECS,
+                    aimio_workspace::TRANSLATION_MAX_BYTES,
+                );
+            }
+            if let Some(nodes) = nodes {
+                let _ = aimio_workspace::cleanup_legacy_workspace_snapshots(&nodes);
+            }
+        });
     }
     // 启动期一次性:配置里的路径规范化(workspaces/recent),有变化写回。
     normalize_and_save(app);

@@ -35,9 +35,16 @@ pub fn absolute(path: &Path) -> PathBuf {
 
 /// 去掉 Windows `canonicalize` 的 `\\?\` 扩展前缀（不做 IO），
 /// 让宫格栈、侧栏树与工作区配置用同一种写法比较。
+///
+/// `\\?\UNC\server\share` 还原为 `\\server\share`（审计 35·15③）：只剥 `\\?\`
+/// 会得到 `UNC\...`，与手写 UNC 不再相等，前缀匹配/去重全部失配。
 pub fn plain(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
-    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
+    let text = match text.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
+    };
+    PathBuf::from(text)
 }
 
 /// 路径前缀剥离：Windows 上按分量做 ASCII 大小写不敏感比较（盘符/目录写法不同
@@ -192,6 +199,19 @@ pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn plain_restores_unc_form_after_canonicalize_prefix() {
+        // 审计 35·15③:canonicalize 把 UNC 写成 `\\?\UNC\server\share`,只剥 `\\?\`
+        // 会得到 `UNC\...`,与手写 UNC 不再相等,前缀匹配/去重全部失配。
+        assert_eq!(
+            plain(Path::new(r"\\?\UNC\server\share\docs")),
+            PathBuf::from(r"\\server\share\docs")
+        );
+        assert_eq!(plain(Path::new(r"\\?\C:\Docs")), PathBuf::from(r"C:\Docs"));
+        assert_eq!(plain(Path::new(r"C:\Docs")), PathBuf::from(r"C:\Docs"));
+    }
 
     #[cfg(windows)]
     #[test]

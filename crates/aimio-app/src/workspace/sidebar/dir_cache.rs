@@ -178,9 +178,110 @@ fn trim_dir_cache(app: &mut App) {
     }
 }
 
+/// 首帧后台加载的短暂等待上限：本地盘一层 `read_dir` 通常 <5ms，等效同步；
+/// 映射盘/SMB 断连最多阻塞这么久后放手骨架先行，后续帧收割回填（审计 35·14）。
+const DIR_LOAD_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// 目录视图后台加载的在途通道与登记（审计 35·14）。
+pub(crate) struct DirLoadInflight {
+    pub(crate) tx: std::sync::mpsc::Sender<(PathBuf, PathBuf, aimio_workspace::DirListing)>,
+    pub(crate) rx: std::sync::mpsc::Receiver<(PathBuf, PathBuf, aimio_workspace::DirListing)>,
+    /// 已 spawn 后台读盘的目录（结果未回填前不重复发起）。
+    pub(crate) pending: std::collections::HashSet<PathBuf>,
+}
+
+/// 收割后台目录读盘结果并回填（任何目录；不阻塞）。
+fn harvest_dir_load(app: &mut App) {
+    let mut done = false;
+    loop {
+        let next = app.dir_load.as_ref().map(|inflight| inflight.rx.try_recv());
+        match next {
+            None => break,
+            Some(Ok((root, dir, listing))) => {
+                apply_dir_load(app, root, dir, listing);
+                done = true;
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Empty)) => break,
+            Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                app.dir_load = None;
+                break;
+            }
+        }
+    }
+    if done
+        && app
+            .dir_load
+            .as_ref()
+            .is_none_or(|inflight| inflight.pending.is_empty())
+    {
+        app.dir_load = None;
+    }
+}
+
+/// 回填一个目录视图；侧栏等待/已加载的目录同步侧栏树。
+fn apply_dir_load(
+    app: &mut App,
+    root: PathBuf,
+    dir: PathBuf,
+    listing: aimio_workspace::DirListing,
+) {
+    if let Some(inflight) = app.dir_load.as_mut() {
+        inflight.pending.remove(&dir);
+    }
+    // 工作区已移除：在途结果作废（与 poll_scan 过滤同口径）。
+    if !app.workspaces.contains(&root) {
+        return;
+    }
+    app.dir_cache.insert(dir.clone(), listing.clone());
+    touch_dir_cache(app, &dir);
+    trim_dir_cache(app);
+    // 后台落地时侧栏正等待/已加载该目录：同步侧栏树（ensure_sidebar_dir_loaded
+    // 在在途时登记过 wants；审计 35·14）。
+    if app.sidebar_wants.contains(&dir) || app.sidebar_loaded.contains(&dir) {
+        apply_listing_to_scanned(app, &root, &listing);
+        app.sidebar_loaded.insert(dir.clone());
+        app.sidebar_wants.remove(&dir);
+        app.scan_epoch += 1;
+    }
+    // 卡片/行缓存键不含目录内容：数据从骨架变实必须失效重建。
+    app.gallery_cards = None;
+    app.gallery_rows = None;
+    if let Some(waker) = app.ui_waker.clone() {
+        waker.wake();
+    }
+}
+
+/// 首帧短暂等待本目录的后台结果（本地盘等效同步；超时骨架先行）。
+fn wait_for_dir_load(app: &mut App, dir: &Path) {
+    let deadline = std::time::Instant::now() + DIR_LOAD_SYNC_WAIT;
+    while std::time::Instant::now() < deadline {
+        let Some(inflight) = app.dir_load.as_ref() else {
+            return;
+        };
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        match inflight
+            .rx
+            .recv_timeout(remaining.max(std::time::Duration::from_millis(1)))
+        {
+            Ok((root, got, listing)) => {
+                apply_dir_load(app, root, got, listing);
+                if app.dir_cache.contains_key(dir) {
+                    return;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                app.dir_load = None;
+                return;
+            }
+        }
+    }
+}
+
 /// 加载某目录的两层渲染视图（本目录节点 + 直接子目录节点，绝不读第 3 层）。
 /// 已有内存缓存直接命中（返回原页/回退无读盘）。仅更新目录缓存，不改侧栏树/不刷侧栏；
-/// 动作帧只读不写盘（缺失节点的持久化交给后台线程）。
+/// 节点持久化与节点缺失时的 live 读盘都交给后台线程（审计 35·14：映射盘/SMB 断连时
+/// 一次 `read_dir` 可阻塞数秒；本地盘首帧短暂等待结果，行为与同步一致）。
 pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
     let dir = crate::workspace::plain(dir);
     if app.dir_cache.contains_key(&dir) {
@@ -190,23 +291,64 @@ pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
     let Some(root) = workspace_root_for_plain(app, &dir) else {
         return false;
     };
-    let nodes = node_root(app);
-    let (listing, pending) =
-        aimio_workspace::load_dir_listing_deferred(nodes.as_deref(), &root, &dir);
-    if let (Some(nodes), Some(node)) = (nodes, pending) {
-        let root = root.clone();
-        let dir = dir.clone();
+    // 收割既有后台结果（可能是其它目录的，一并回填）。
+    harvest_dir_load(app);
+    if app.dir_cache.contains_key(&dir) {
+        touch_dir_cache(app, &dir);
+        return true;
+    }
+    let not_inflight = !app
+        .dir_load
+        .as_ref()
+        .is_some_and(|inflight| inflight.pending.contains(&dir));
+    if not_inflight {
+        ensure_dir_load_channel(app);
+        let tx = {
+            let Some(inflight) = app.dir_load.as_mut() else {
+                return false;
+            };
+            inflight.pending.insert(dir.clone());
+            inflight.tx.clone()
+        };
+        let nodes = node_root(app);
+        let waker = app.ui_waker.clone();
+        let (t_root, t_dir) = (root.clone(), dir.clone());
         std::thread::spawn(move || {
-            aimio_workspace::persist_dir_node(&nodes, &root, &dir, &node);
+            let (listing, pending) =
+                aimio_workspace::load_dir_listing_deferred(nodes.as_deref(), &t_root, &t_dir);
+            if let (Some(nodes), Some(node)) = (nodes, pending) {
+                aimio_workspace::persist_dir_node(&nodes, &t_root, &t_dir, &node);
+            }
+            let _ = tx.send((t_root, t_dir, listing));
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+        });
+        // 首次发起的这一帧短暂等待（本地盘等效同步）。
+        wait_for_dir_load(app, &dir);
+        if app.dir_cache.contains_key(&dir) {
+            touch_dir_cache(app, &dir);
+            return true;
+        }
+    }
+    false
+}
+
+fn ensure_dir_load_channel(app: &mut App) {
+    if app.dir_load.is_none() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.dir_load = Some(DirLoadInflight {
+            tx,
+            rx,
+            pending: std::collections::HashSet::new(),
         });
     }
-    app.dir_cache.insert(dir.clone(), listing);
-    touch_dir_cache(app, &dir);
-    trim_dir_cache(app);
-    true
 }
 
 /// 侧栏展开某目录时加载（同时写入侧栏扫描占位树并推进代次）。
+///
+/// 数据在途未就绪时登记 [`App::sidebar_wants`]，后台落地时同步侧栏树
+/// （`apply_dir_load`）；断连盘上展开不再永远卡住或假空。
 pub(crate) fn ensure_sidebar_dir_loaded(app: &mut App, dir: &Path) {
     let dir = crate::workspace::plain(dir);
     if app.sidebar_loaded.contains(&dir) {
@@ -216,18 +358,40 @@ pub(crate) fn ensure_sidebar_dir_loaded(app: &mut App, dir: &Path) {
     let Some(root) = workspace_root_for_plain(app, &dir) else {
         return;
     };
-    let Some(listing) = app.dir_cache.get(&dir).cloned() else {
-        return;
-    };
-    apply_listing_to_scanned(app, &root, &listing);
-    app.sidebar_loaded.insert(dir);
-    app.scan_epoch += 1;
+    if let Some(listing) = app.dir_cache.get(&dir).cloned() {
+        apply_listing_to_scanned(app, &root, &listing);
+        app.sidebar_wants.remove(&dir);
+        app.sidebar_loaded.insert(dir);
+        app.scan_epoch += 1;
+    } else {
+        app.sidebar_wants.insert(dir);
+    }
 }
 
 /// 从磁盘重读某目录节点并刷新两层视图（文件操作后刷新用）；侧栏已加载时同步侧栏树。
 pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
     let nodes = node_root(app);
-    let listing = aimio_workspace::refresh_dir_listing(nodes.as_deref(), root, dir);
+    let mut listing = aimio_workspace::refresh_dir_listing(nodes.as_deref(), root, dir);
+    // 文件操作只改变本层条目；仍在场的兄弟文件夹自身没变，沿用已读摘要（审计 35·17）：
+    // live 重读的节点不携带子目录摘要，整份替换会让全部文件夹卡退回占位、
+    // 逐个后台重读（千级文件夹目录里每次文件操作都明显闪一下）。
+    {
+        let previous = app.dir_cache.get(dir);
+        if let Some(previous) = previous {
+            for folder in &mut listing.folders {
+                if let Some(old) = previous
+                    .folders
+                    .iter()
+                    .find(|old| old.name == folder.name && old.summary_loaded)
+                {
+                    folder.folder_count = old.folder_count;
+                    folder.file_count = old.file_count;
+                    folder.first_doc = old.first_doc.clone();
+                    folder.summary_loaded = true;
+                }
+            }
+        }
+    }
     let dir = dir.to_path_buf();
     app.dir_cache.insert(dir.clone(), listing.clone());
     touch_dir_cache(app, &dir);
@@ -237,12 +401,20 @@ pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
     }
 }
 
-/// 忘掉某路径子树的内存目录缓存（删除/移动后防止旧节点映射残留）。
+/// 忘掉某路径子树的内存目录缓存（删除/移动后防止旧节点映射残留）；
+/// 同前缀清理侧栏等待登记与在途后台读盘（审计 35·3）。
 pub(crate) fn forget_dir_cache_under(app: &mut App, path: &Path) {
     app.dir_cache
         .retain(|entry, _| crate::workspace::strip_path_prefix(entry, path).is_none());
     app.dir_cache_used
         .retain(|entry, _| crate::workspace::strip_path_prefix(entry, path).is_none());
+    app.sidebar_wants
+        .retain(|entry| crate::workspace::strip_path_prefix(entry, path).is_none());
+    if let Some(inflight) = app.dir_load.as_mut() {
+        inflight
+            .pending
+            .retain(|entry| crate::workspace::strip_path_prefix(entry, path).is_none());
+    }
 }
 
 /// 侧栏展开的目录按需加载（点击展开/联动定位时才读该目录下面两层）。
@@ -261,159 +433,6 @@ pub(crate) fn ensure_expanded_loaded(app: &mut App) {
         }
     }
 }
-
 #[cfg(test)]
-mod tests {
-    use super::{ensure_dir_loaded, ensure_sidebar_dir_loaded};
-    use crate::app::App;
-    use crate::workspace::sidebar::{TreeChange, apply_tree_change};
-
-    #[test]
-    fn incremental_tree_change_updates_scanned_tree_without_rescan() {
-        let base = std::env::temp_dir().join(format!(
-            "aimio-tree-change-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&base).unwrap();
-        let mut app = App::new(
-            None,
-            true,
-            aimio_config::Config::default(),
-            None,
-            None,
-            None,
-        );
-        app.workspaces = vec![base.clone()];
-        // 模拟侧栏已展开工作区根（侧栏树占位已写入）；宫格单独加载不改侧栏。
-        ensure_sidebar_dir_loaded(&mut app, &base);
-        assert!(app.sidebar_loaded.contains(&base));
-        let epoch = app.scan_epoch;
-        std::fs::write(base.join("new.md"), "# n").unwrap();
-        assert!(apply_tree_change(
-            &mut app,
-            TreeChange::Insert {
-                path: base.join("new.md")
-            }
-        ));
-        assert!(
-            app.scan_epoch > epoch,
-            "scan epoch bumps so derived caches invalidate"
-        );
-        assert!(
-            app.scanned[0]
-                .1
-                .entries
-                .iter()
-                .any(|entry| entry.name == "new.md"),
-            "incremental insert lands in scanned tree"
-        );
-        assert!(
-            app.dir_cache[&base]
-                .files
-                .iter()
-                .any(|file| file.name == "new.md"),
-            "incremental insert refreshes cached dir listing"
-        );
-        std::fs::remove_file(base.join("new.md")).unwrap();
-        assert!(apply_tree_change(
-            &mut app,
-            TreeChange::Remove {
-                path: base.join("new.md")
-            }
-        ));
-        assert!(app.scanned[0].1.entries.is_empty());
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn dir_cache_memory_is_bounded_and_keeps_workspace_roots() {
-        let base = std::env::temp_dir().join(format!(
-            "aimio-dir-cache-limit-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&base).expect("temp dir");
-        let mut app = App::new(
-            None,
-            true,
-            aimio_config::Config::default(),
-            None,
-            None,
-            None,
-        );
-        app.workspaces = vec![base.clone()];
-        assert!(ensure_dir_loaded(&mut app, &base));
-        for index in 0..40 {
-            let sub = base.join(format!("d{index:02}"));
-            std::fs::create_dir_all(&sub).expect("mkdir");
-            assert!(ensure_dir_loaded(&mut app, &sub));
-        }
-        assert!(
-            app.dir_cache.len() <= super::DIR_CACHE_LIMIT,
-            "dir cache stays bounded, got {}",
-            app.dir_cache.len()
-        );
-        assert!(
-            app.dir_cache.contains_key(&crate::workspace::plain(&base)),
-            "protected workspace root is kept"
-        );
-        assert!(
-            app.dir_cache.contains_key(&base.join("d39")),
-            "recent directory stays cached"
-        );
-        assert!(
-            !app.dir_cache.contains_key(&base.join("d00")),
-            "farthest/least-recent directory is reclaimed first"
-        );
-        assert!(
-            app.dir_cache.len() <= super::DIR_CACHE_LIMIT,
-            "trim keeps the cache bounded, got {}",
-            app.dir_cache.len()
-        );
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn gallery_loading_a_directory_does_not_touch_sidebar_tree_or_epoch() {
-        let base = std::env::temp_dir().join(format!(
-            "aimio-gallery-no-sidebar-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(base.join("sub")).unwrap();
-        std::fs::write(base.join("a.md"), "# a").unwrap();
-        std::fs::write(base.join("sub/b.md"), "# b").unwrap();
-        let mut app = App::new(
-            None,
-            true,
-            aimio_config::Config::default(),
-            None,
-            None,
-            None,
-        );
-        app.workspaces = vec![base.clone()];
-        let epoch = app.scan_epoch;
-        assert!(ensure_dir_loaded(&mut app, &base.join("sub")));
-        assert!(app.dir_cache.contains_key(&base.join("sub")));
-        assert!(
-            app.scanned.is_empty(),
-            "gallery load must not write sidebar tree"
-        );
-        assert_eq!(
-            app.scan_epoch, epoch,
-            "gallery load must not bump sidebar epoch"
-        );
-        assert!(app.sidebar_loaded.is_empty());
-        let _ = std::fs::remove_dir_all(&base);
-    }
-}
+#[path = "dir_cache_tests.rs"]
+mod tests;

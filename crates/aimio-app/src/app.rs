@@ -71,6 +71,14 @@ type GalleryCache<T> = Option<(
     Vec<T>,
 )>;
 
+/// 根视图摘要后台加载的回传通道（审计 35·14）：(扫描代次, 语言, 排序, 已排序条目)。
+pub(crate) type RootsLoadRx = std::sync::mpsc::Receiver<(
+    u64,
+    aimio_i18n::Locale,
+    aimio_gallery::SortSpec,
+    Vec<aimio_gallery::GalleryEntry>,
+)>;
+
 /// 应用主状态。单窗口单实例;字段按里程碑逐步加入,保持「声明即全部状态」。
 pub(crate) struct App {
     // ===== 启动(boot) =====
@@ -337,6 +345,13 @@ pub(crate) struct App {
     pub(crate) dir_cache_clock: u64,
     /// 已写入侧栏扫描占位树的目录（侧栏按需加载；宫格导航不写它，侧栏保持静止）。
     pub(crate) sidebar_loaded: std::collections::HashSet<PathBuf>,
+    /// 侧栏展开等待目录数据落地的目录（后台读盘在途时登记，落地时同步侧栏树；审计 35·14）。
+    pub(crate) sidebar_wants: std::collections::BTreeSet<PathBuf>,
+    /// 目录视图在途后台加载（审计 35·14：动作帧 live 读目录一层在映射盘/SMB 断连时
+    /// 可能阻塞数秒，后台线程读取 + 帧内收割回填，首帧短暂等待本地盘结果等效同步）。
+    pub(crate) dir_load: Option<crate::workspace::sidebar::DirLoadInflight>,
+    /// 根视图摘要在途后台加载（审计 35·14：根摘要帧内同步读每工作区根一层，同款后台化）。
+    pub(crate) roots_load: Option<RootsLoadRx>,
     /// 是否已发起/完成一次全量扫描（仅快速打开 / 手动重扫使用，不在启动/进入目录时全扫）。
     pub(crate) full_scan_done: bool,
     /// 内容显示过滤缓存（Q-156）：key 变时由 `workspace::filter::ensure_visible` 重算。

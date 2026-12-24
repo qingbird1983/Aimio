@@ -74,7 +74,9 @@ pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
                     last_safe = end;
                 }
             } else if in_math {
-                if trimmed.contains("$$") {
+                // 闭合与开启同口径（审计 35 Nice）：行首（≤3 缩进）的 `$$` 行才算闭合；
+                // 此前行文/行内代码里含 `$$` 就误判闭合，切点可能落进真实公式内部。
+                if indent <= 3 && body.starts_with("$$") && body[2..].trim().is_empty() {
                     in_math = false;
                     last_safe = end;
                 }
@@ -144,7 +146,8 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
                 block_closed = true;
             }
         } else if in_math {
-            if trimmed.contains("$$") {
+            // 与 safe_prefix_len 同口径：行首 `$$` 行才闭合（审计 35 Nice）。
+            if indent <= 3 && body.starts_with("$$") && body[2..].trim().is_empty() {
                 in_math = false;
                 block_closed = true;
             }
@@ -176,11 +179,45 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
         rows = rows.saturating_add(cost);
         offset = end;
         let free = !in_frontmatter && fence.is_none() && !in_math;
-        if free && rows >= target_rows && (block_closed || trimmed.trim().is_empty()) {
-            return end;
+        if free && rows >= target_rows {
+            // 空行停止前向后探一行（审计 35 Nice）：松散列表项之间的空行不是块边界
+            // （列表在空行后继续），切进去会让缩略图编号跳变（全量解析才纠正）。
+            let stops_here = block_closed
+                || (trimmed.trim().is_empty() && !continues_loose_list(&source[end..]));
+            if stops_here {
+                return end;
+            }
         }
     }
     source.len()
+}
+
+/// 空行后的第一行是否仍是列表延续（缩进内容或列表标记）：是则该空行不算块边界。
+fn continues_loose_list(rest: &str) -> bool {
+    let Some(line) = rest.split(['\n', '\r']).next() else {
+        return false;
+    };
+    let trimmed = line.trim_end_matches(['\r', '\n']);
+    if trimmed.trim().is_empty() {
+        return false;
+    }
+    let body = trimmed.trim_start_matches(' ');
+    let indent = trimmed.len() - body.len();
+    indent >= 1 || is_list_item(body)
+}
+
+/// 列表项标记开头（`- `/`* `/`+ `/`1. `/`1) `；CommonMark 口径的常用子集）。
+fn is_list_item(body: &str) -> bool {
+    body.starts_with("- ")
+        || body.starts_with("* ")
+        || body.starts_with("+ ")
+        || body.starts_with("-\t")
+        || {
+            let digits = body.chars().take_while(|c| c.is_ascii_digit()).count();
+            digits > 0
+                && matches!(body[digits..].chars().next(), Some('.') | Some(')'))
+                && body[digits + 1..].starts_with([' ', '\t'])
+        }
 }
 
 fn fence_open(body: &str) -> Option<(u8, usize)> {

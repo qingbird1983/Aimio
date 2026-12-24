@@ -39,12 +39,14 @@ pub(crate) fn cards_for(app: &mut App) -> Vec<Card> {
         (cards, started.elapsed().as_secs_f64() * 1000.0)
     };
     let card_count = cards.len();
-    crate::gallery::debug_log(&format!(
-        "cards_for: rebuilt {} cards in {:.2}ms (dir cache entries {})",
-        card_count,
-        elapsed_ms,
-        app.dir_cache.len()
-    ));
+    crate::gallery::debug_log(|| {
+        format!(
+            "cards_for: rebuilt {} cards in {:.2}ms (dir cache entries {})",
+            card_count,
+            elapsed_ms,
+            app.dir_cache.len()
+        )
+    });
     store_cards(app, cards);
     app.gallery_cards
         .take()

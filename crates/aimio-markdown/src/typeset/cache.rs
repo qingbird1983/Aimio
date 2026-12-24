@@ -216,8 +216,9 @@ impl LayoutCache {
     /// 延迟本地/data 图片解码（UI 帧只画占位并登记需求，后台线程解码后注入）。
     pub fn set_deferred_local_images(&mut self, defer: bool) {
         self.images.borrow_mut().set_deferred(defer);
-        self.window_key = None;
-        self.window_laid = None;
+        // 失效口径与 [`Self::apply_local_outcome`] 一致（审计 35 Nice）：保留离屏
+        // 估算表，只失效已排块与窗口缓存；此前只清窗口键会让部分缓存带旧图片状态。
+        self.invalidate_blocks_keep_estimates();
     }
 
     /// 注入后台解码好的本地/data 图片；只失效已排块与窗口缓存，保留离屏估算表。

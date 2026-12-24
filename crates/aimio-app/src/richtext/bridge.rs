@@ -3,6 +3,7 @@
 use aimio_i18n::t;
 
 use crate::app::{ActiveSurface, App, Layout, MainView};
+use crate::workspace::document::Document;
 
 /// 超过此字节数的文档解锁编辑页时，后台导入 `RichEditor`（短文档仍同步，保持即时可编辑）。
 const ASYNC_SESSION_MIN_BYTES: usize = 32 * 1024;
@@ -119,6 +120,12 @@ impl App {
             Layout::Preview => {
                 if self.running {
                     self.message = Some(t!("richtext-lock-blocked-running").to_string());
+                    return;
+                }
+                // 慢盘长文档骨架期不解锁（审计 35·8）：骨架页本就无可编辑内容，
+                // 此时建会话得到空文档会话，落地帧会把用户打字内容静默覆盖成
+                // 磁盘全文，且 rich_editor 与 editor 从此不同步。
+                if matches!(self.document, Document::Loading { .. }) {
                     return;
                 }
                 self.translation_on = false;

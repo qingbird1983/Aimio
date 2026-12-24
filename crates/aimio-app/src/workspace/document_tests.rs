@@ -71,6 +71,31 @@ fn long_document_loads_async_and_shows_prefix_before_full_parse() {
 }
 
 #[test]
+fn dead_load_thread_lands_in_failed_instead_of_a_stuck_skeleton() {
+    // 审计 35·9:读盘线程意外死亡(通道断开)时页面不能永久骨架、同路径重载入口
+    // 也不该被 Loading 短路拦住——转读失败态兜底(与正常 IO 错误同口径)。
+    let mut app = crate::boot::offscreen("empty", None, None, false);
+    let path = std::env::temp_dir().join(format!("aimio-dead-thread-{}.md", std::process::id()));
+    app.document_path = Some(path.clone());
+    app.document = Document::Loading {
+        name: path.display().to_string(),
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<DocumentLoad>();
+    app.load_rx = Some(rx);
+    drop(tx); // 线程体 panic 的等价形态:所有 sender 消失
+
+    app.poll_document_load();
+
+    assert!(app.load_rx.is_none(), "the dead channel is released");
+    assert!(
+        matches!(app.document, Document::Failed { .. }),
+        "the skeleton page falls through to the read-failed state"
+    );
+    assert!(app.units_ready, "the loading indicator must not stay on");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn external_open_hides_sidebar_but_in_app_open_keeps_it() {
     let dir = std::env::temp_dir().join(format!(
         "aimio-external-open-{}-{}",

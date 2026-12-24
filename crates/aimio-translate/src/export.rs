@@ -22,14 +22,15 @@ pub fn export_is_expected(target: &Path, last_export: Option<&(PathBuf, SystemTi
 }
 
 /// 删除缓存目录里的译文缓存：清散落的历史 `*.json`（Q-076 之前的部分）、
-/// `translation/` 子目录（含工作区桶与免费源/大模型分域）；`models-dev.json`
-/// （目录缓存）与 `remote-images/` 不归本函数管，保留。
+/// 整个 `translation/` 子目录（含工作区桶与免费源/大模型分域；分域布局后
+/// 桶/域下全是嵌套目录，逐层递归会漏删，整目录删除与 `clear_all_caches` 同口径）；
+/// `models-dev.json`（目录缓存）与 `remote-images/` 不归本函数管，保留。
 pub fn clear_cache_directory(dir: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
             if path.file_name() == Some(std::ffi::OsStr::new("translation")) {
-                clear_cache_directory(&path)?;
+                std::fs::remove_dir_all(path)?;
             }
             continue;
         }
@@ -136,6 +137,35 @@ mod tests {
             "real cache (translation/) must go"
         );
         assert!(!dir.join("doc-hash.json").exists(), "stray cache must go");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn clear_cache_removes_workspace_bucket_and_domain_layout() {
+        // 分域布局:`translation/<桶>/<free|model>/<hash>.json` 全部要删掉(审计 35·1)。
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-clear-cache-buckets-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        for (bucket, domain) in [
+            ("ws-aabbccdd", "free"),
+            ("ws-aabbccdd", "model"),
+            ("_loose", "free"),
+        ] {
+            let domain_dir = dir.join("translation").join(bucket).join(domain);
+            std::fs::create_dir_all(&domain_dir).expect("bucket layout");
+            std::fs::write(domain_dir.join("doc-hash.json"), "{}").expect("cache file");
+        }
+        clear_cache_directory(&dir).expect("clear");
+
+        assert!(
+            !dir.join("translation").exists(),
+            "bucket/domain layout must be removed entirely"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

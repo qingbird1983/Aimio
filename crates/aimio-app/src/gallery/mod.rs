@@ -26,7 +26,10 @@ const GRID_PAD_Y: f32 = 24.;
 
 /// 实机诊断日志(设置了 `AIMIO_MD_DEBUG_GALLERY` 才写;追加到 `%TEMP%\aimio-md-debug.log`)。
 /// 悬停/按下/转场链路的逐帧事实,用于定位 harness 复现不了、只在实机出现的断点。
-pub(crate) fn debug_log(msg: &str) {
+/// 调试日志（`AIMIO_MD_DEBUG_GALLERY` 开启才生效）。`msg` 由调用方传**惰性闭包**：
+/// 门控关闭时不再为每次调用求值 `format!`（审计 35 Nice；此前 14 个调用点每帧
+/// 无谓构造日志字符串）。
+pub(crate) fn debug_log(msg: impl FnOnce() -> String) {
     use std::sync::OnceLock;
     static ENABLED: OnceLock<bool> = OnceLock::new();
     let enabled = ENABLED.get_or_init(|| std::env::var_os("AIMIO_MD_DEBUG_GALLERY").is_some());
@@ -42,7 +45,7 @@ pub(crate) fn debug_log(msg: &str) {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis())
             .unwrap_or(0);
-        let _ = writeln!(file, "[{at}] {msg}");
+        let _ = writeln!(file, "[{at}] {}", msg());
     }
 }
 
@@ -188,7 +191,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .map(|slot| SlotView {
                 col: slot.col,
                 row: slot.row,
-                card: slot.card.clone(),
+                card: cards[slot.index].clone(),
             })
             .collect();
         let gap = frame.gap;
@@ -252,11 +255,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 if hit.pressed {
                                     let rect = hit.hit.rect();
                                     let target = crate::gallery::transition::Target::Live;
-                                    debug_log(&format!(
-                                        "press intent ({} {})",
-                                        if slot.card.dir { "dir" } else { "doc" },
-                                        slot.card.name
-                                    ));
+                                    debug_log(|| {
+                                        format!(
+                                            "press intent ({} {})",
+                                            if slot.card.dir { "dir" } else { "doc" },
+                                            slot.card.name
+                                        )
+                                    });
                                     let view_key = crate::gallery::snapshot::view_key(app);
                                     crate::gallery::transition::press(
                                         app,
@@ -267,11 +272,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     );
                                 }
                                 if hit.clicked {
-                                    debug_log(&format!(
-                                        "clicked {} {}",
-                                        if slot.card.dir { "dir" } else { "doc" },
-                                        slot.card.name
-                                    ));
+                                    debug_log(|| {
+                                        format!(
+                                            "clicked {} {}",
+                                            if slot.card.dir { "dir" } else { "doc" },
+                                            slot.card.name
+                                        )
+                                    });
                                     clicked = Some((slot.card.dir, slot.card.path.clone()));
                                 }
                                 // 悬停按钮（§6）：「+」= 新建文档；「⋯」= 同右键菜单。
@@ -358,7 +365,7 @@ pub(crate) fn render_roots_empty(app: &mut App, ui: &mut Ui<'_>) {
 /// 点击条目动作（宫格与列表共用）：文件夹逐级进入，文档打开。
 pub(crate) fn activate_item(app: &mut App, dir: bool, path: PathBuf) {
     if dir {
-        debug_log("nav: enter dir + transition::start");
+        debug_log(|| "nav: enter dir + transition::start".to_owned());
         remember_access(app, &path);
         app.gallery_stack.push(path);
         app.gallery_scroll_reset = true;

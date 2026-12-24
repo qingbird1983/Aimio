@@ -132,7 +132,7 @@ pub(super) fn card_view(
         let (moving, pose_now) = ui.local_mut(
             ("gallery-spring", &card.path),
             || {
-                super::debug_log(&format!("{}: spring REINIT (hovered={hovered})", card.name));
+                super::debug_log(|| format!("{}: spring REINIT (hovered={hovered})", card.name));
                 CardSpring::new(card.dir, hovered)
             },
             |state| {
@@ -150,7 +150,7 @@ pub(super) fn card_view(
                 state.last = Some(now);
                 let target = if hovered { 1. } else { 0. };
                 if state.flap.to != target {
-                    super::debug_log(&format!("{}: hover target -> {target}", card.name));
+                    super::debug_log(|| format!("{}: hover target -> {target}", card.name));
                 }
                 state.flap.retarget(target);
                 let mut moving = state.flap.step(dt);

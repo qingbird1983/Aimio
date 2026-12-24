@@ -75,8 +75,8 @@ pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{
     DOMAIN_FREE, DOMAIN_MODEL, LOOSE_BUCKET, TRANSLATE_LINK_PREFIX, TRANSLATE_THIS_TOKEN,
     TRANSLATION_DIR, UNTRANSLATED_TOKEN, ViewMode, cache_path, directory_cache_bucket, export_path,
-    export_translation, legacy_cache_path, load_cache, render_blocks, render_blocks_for_key,
-    render_view, workspace_cache_bucket,
+    export_translation, legacy_cache_path, load_cache, normalized_path_text, render_blocks,
+    render_blocks_for_key, render_view, workspace_cache_bucket,
 };
 pub use window::{
     select_window_targets, should_pump_window, translation_targets, visible_source_blocks,

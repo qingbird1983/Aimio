@@ -3,13 +3,15 @@
 //! 每个已添加工作区 = 一条 `GalleryEntry`（kind = 目录），**完整复用现有管线**：
 //! 前纸与纸叠层数与目录卡同一算法（`front_paper`），排序走共用 [`sort_entries`]，
 //! 卡片经 [`card_data`]、列表行经 [`list_rows`] 派生——不另写一套视觉/排序/转换。
-//! 「N 项」计数 = 子树文档数；修改/创建时间取根目录元数据（装配期 IO，与
-//! `aimio-workspace::scan` 同性质；调用方挂扫描代次缓存避免每帧读盘）。
+//! 「N 项」计数统一为**根目录直接项数**（目录 + 支持格式文档；与懒加载缓存版
+//! `workspace_entry_from_listing`/`workspace_entry_from_root_summary` 同口径，
+//! 审计 35 Nice：此前本模块旧入口用子树文档数，根视图数字随加载阶段跳变）；
+//! 修改/创建时间取根目录元数据（装配期 IO，与 `aimio-workspace::scan` 同性质）。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use aimio_workspace::{DirListing, Entry, Kind, RootSummary, ScanOutcome, root_label};
+use aimio_workspace::{DirListing, Kind, RootSummary, ScanOutcome, root_label};
 
 use crate::index::{
     GalleryEntry, front_paper, workspace_entry_from_listing, workspace_entry_from_root_summary,
@@ -54,23 +56,12 @@ pub fn workspace_entries_from_root_summaries(
     entries
 }
 
-/// 子树内文档数（递归；扫描树的文件条目只含开放格式的文档）。
-fn count_docs(entries: &[Entry]) -> usize {
-    entries
-        .iter()
-        .map(|entry| match entry.kind {
-            Kind::File => 1,
-            Kind::Directory => count_docs(&entry.children),
-        })
-        .sum()
-}
-
 /// 路径同一性（复用 [`crate::index::same_path`] 语义）。
 use crate::index::same_path;
 
-/// 每个工作区一条已排序条目（`kind = Directory`；`child_count` = 子树文档数，
-/// 供卡片计数标签；`front`/`layers` = 直接子项前纸与纸叠 ≤3 档；时间 = 根目录
-/// 元数据，读不到时留空）。排序与工作区宫格同一真源（调用方传生效 `SortSpec`）。
+/// 每个工作区一条已排序条目（`kind = Directory`；`child_count` = 根目录**直接项数**，
+/// 与懒加载缓存版同口径（审计 35 Nice）；`front`/`layers` = 直接子项前纸与纸叠 ≤3 档；
+/// 时间 = 根目录元数据，读不到时留空）。排序与工作区宫格同一真源（调用方传生效 `SortSpec`）。
 pub fn workspace_entries(
     workspaces: &[PathBuf],
     scanned: &[(PathBuf, ScanOutcome)],
@@ -98,7 +89,7 @@ pub fn workspace_entries(
                 path: root.clone(),
                 name: root_label(root),
                 kind: Kind::Directory,
-                child_count: count_docs(children),
+                child_count: children.len(),
                 front,
                 layers,
                 modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
@@ -170,7 +161,10 @@ mod tests {
             beta_entry.layers, 2,
             "two direct .md files = two paper layers"
         );
-        assert_eq!(beta_entry.child_count, 3, "subtree doc count");
+        assert_eq!(
+            beta_entry.child_count, 3,
+            "direct item count (2 docs + 1 dir)"
+        );
         let alpha_entry = &entries[0];
         assert_eq!(alpha_entry.layers, 1, "one direct .md = one paper layer");
         assert!(

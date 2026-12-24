@@ -34,15 +34,56 @@ impl StorageClear {
 pub(crate) struct StorageUi {
     pub(crate) usage: Option<aimio_workspace::StorageUsage>,
     pub(crate) pending: Option<StorageClear>,
+    /// 占用统计的在途通道（审计 35·14：递归扫整个缓存目录不能卡设置页首帧）。
+    pub(crate) inflight: Option<std::sync::mpsc::Receiver<aimio_workspace::StorageUsage>>,
 }
+
+/// 发起后首帧的短暂等待上限：本地盘统计通常 <50ms，等效同步；慢盘/断连盘超时后
+/// 显示 0 并后台回填（线程完成后 wake 重绘，下一帧收割）。
+const STORAGE_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// 存储与清理分组（设置 › 通用页底部）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if app.storage.usage.is_none() {
-        app.storage.usage = match (aimio_config::cache_dir(), aimio_config::data_dir()) {
-            (Some(cache), Some(data)) => Some(aimio_workspace::storage_usage(&cache, &data)),
-            _ => None,
-        };
+        match app.storage.inflight.as_ref() {
+            None => {
+                if let (Some(cache), Some(data)) =
+                    (aimio_config::cache_dir(), aimio_config::data_dir())
+                {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    app.storage.inflight = Some(rx);
+                    let waker = ui.waker();
+                    std::thread::spawn(move || {
+                        let usage = aimio_workspace::storage_usage(&cache, &data);
+                        let _ = tx.send(usage);
+                        waker.wake();
+                    });
+                    // 发起后的首帧短暂等待：本地盘等效同步；慢盘超时骨架先行。
+                    let waited = app
+                        .storage
+                        .inflight
+                        .as_ref()
+                        .and_then(|rx| rx.recv_timeout(STORAGE_SYNC_WAIT).ok());
+                    if let Some(usage) = waited {
+                        app.storage.usage = Some(usage);
+                        app.storage.inflight = None;
+                    }
+                }
+            }
+            Some(rx) => {
+                // 在途：不阻塞，只收割（下一帧重绘由线程 wake 保证）。
+                match rx.try_recv() {
+                    Ok(usage) => {
+                        app.storage.usage = Some(usage);
+                        app.storage.inflight = None;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        app.storage.inflight = None;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                }
+            }
+        }
     }
     let usage = app.storage.usage.unwrap_or_default();
     group_label(ui, t!("settings-group-storage"));
@@ -212,6 +253,8 @@ fn execute_clear(app: &mut App, action: StorageClear) {
                 }
             }
             app.storage.usage = None;
+            // 在途通道一并作废：清完后强制按新磁盘状态重新统计（审计 35·14）。
+            app.storage.inflight = None;
             app.message = Some(t!("settings-storage-cleared").to_string());
         }
         Err(error) => {

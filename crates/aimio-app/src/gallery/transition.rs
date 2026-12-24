@@ -166,11 +166,13 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
             let main = view.main;
             let capture_started = std::time::Instant::now();
             let old = (view.capture)(app, ui, main);
-            crate::gallery::debug_log(&format!(
-                "poll: intent captured old={} in {:.2}ms",
-                old.is_some(),
-                capture_started.elapsed().as_secs_f64() * 1000.0
-            ));
+            crate::gallery::debug_log(|| {
+                format!(
+                    "poll: intent captured old={} in {:.2}ms",
+                    old.is_some(),
+                    capture_started.elapsed().as_secs_f64() * 1000.0
+                )
+            });
             // 旧画面捕获失败仍 arm:导航后按目标类型走新画面进场(Snapshot)或实时淡入(Live)。
             app.transition.armed = Some(Transition {
                 dir: intent.dir,
@@ -195,7 +197,9 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
             // 意图断流（移开 / 释放）：槽里此前存下的接棒意图一并作废。
             app.transition.pending_handoff = None;
             if app.transition.running.is_none() && app.transition.armed.is_some() {
-                crate::gallery::debug_log("poll: armed dropped (intent stream broke)");
+                crate::gallery::debug_log(|| {
+                    "poll: armed dropped (intent stream broke)".to_owned()
+                });
                 app.transition.armed = None;
                 app.transition.armed_identity = None;
             }
@@ -206,7 +210,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
         t.target == Target::Snapshot && t.new_key.as_ref().is_some_and(|key| *key != view.key)
     });
     if snapshot_stale {
-        crate::gallery::debug_log("poll: snapshot target view changed, cancel");
+        crate::gallery::debug_log(|| "poll: snapshot target view changed, cancel".to_owned());
         cancel_snapshot(app);
     }
     // 3) 运行中的双位图转场补捕获新画面(导航已发生,当前视图就是新画面)。
@@ -225,7 +229,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>, view: &ViewSource) {
         let main = app.transition.running.as_ref().map(|t| t.main).unwrap();
         let key = view.key.clone();
         let new = (view.capture)(app, ui, main);
-        crate::gallery::debug_log(&format!("poll: captured new={}", new.is_some()));
+        crate::gallery::debug_log(|| format!("poll: captured new={}", new.is_some()));
         let now = ui.elapsed();
         if let Some(t) = &mut app.transition.running {
             if new.is_some() {
@@ -346,7 +350,7 @@ pub(crate) fn start(app: &mut App) {
     if app.transition.running.is_none()
         && let Some(armed) = app.transition.armed.take()
     {
-        crate::gallery::debug_log("start: armed -> running");
+        crate::gallery::debug_log(|| "start: armed -> running".to_owned());
         app.transition.armed_identity = None;
         app.transition.running = Some(armed);
         return;
@@ -354,7 +358,7 @@ pub(crate) fn start(app: &mut App) {
     if let Some(running) = app.transition.running.as_mut()
         && let Some(new) = running.new.take()
     {
-        crate::gallery::debug_log("start: rapid click, new becomes old");
+        crate::gallery::debug_log(|| "start: rapid click, new becomes old".to_owned());
         // 接棒规格取**最新意图**（§7.1：新导航替换旧位图、从头起算）：第二次导航的方向 /
         // 锚点 / 目标随新导航，不能沿用首次转场的（否则返回会以「进入」的视觉播放，
         // 锚点指向已不存在的卡——审计 13·27）。规格优先取接棒槽（真实鼠标下帧首

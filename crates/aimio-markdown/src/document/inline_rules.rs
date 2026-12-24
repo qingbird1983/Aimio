@@ -287,12 +287,16 @@ fn is_closer(ch: char) -> bool {
 }
 
 /// 光标紧贴同类闭字符时键入它：只移过已有闭字符，不插入新字符（不占撤销步）。
+///
+/// 文档未变，返回目标选区而不是事务计划：此前 `finish_plan(doc, doc.clone(), …)`
+/// 每次键入深克隆整篇 `RichDoc`（100k 文档几百 KB/次键入），代价与效果不成比例
+/// （审计 35·19）。
 fn try_skip_closer(
     doc: &RichDoc,
     selection: &DocSelection,
     start: &DocPos,
     ch: char,
-) -> Result<Option<EditPlan>, EditError> {
+) -> Result<Option<DocSelection>, EditError> {
     if !selection.is_empty() || !is_closer(ch) {
         return Ok(None);
     }
@@ -306,16 +310,10 @@ fn try_skip_closer(
     {
         return Ok(None);
     }
-    let selection_after = DocSelection::caret(DocPos {
+    Ok(Some(DocSelection::caret(DocPos {
         offset: offset + ch.len_utf8(),
         ..start.clone()
-    });
-    Ok(Some(finish_plan(
-        doc,
-        doc.clone(),
-        EditKind::Typing,
-        selection_after,
-    )?))
+    })))
 }
 
 pub(crate) fn closing_for(ch: char) -> Option<char> {
@@ -502,19 +500,24 @@ pub struct SmartRollback {
     pub marks: Marks,
 }
 
-/// 输入辅助命中结果：单事务计划 + 定界符转换后的退出样式。
-pub struct InputAssistHit {
-    pub plan: EditPlan,
-    /// 定界符转换后退出新格式：后续键入按转换前的有效样式（`None` 表示沿用继承）。
-    pub exit_marks: Option<Marks>,
-    /// 定界符转换/智能标点命中后的字面回退记录（紧接 Backspace 还原）。
-    pub rollback: Option<SmartRollback>,
+/// 输入辅助命中结果：要么应用单事务计划，要么只移动选区（文档未变）。
+pub enum InputAssistHit {
+    /// 单事务计划 + 定界符转换后的退出样式与字面回退记录（`EditPlan` 含整篇文档，装箱）。
+    Plan {
+        plan: Box<EditPlan>,
+        /// 定界符转换后退出新格式：后续键入按转换前的有效样式（`None` 表示沿用继承）。
+        exit_marks: Option<Marks>,
+        /// 定界符转换/智能标点命中后的字面回退记录（紧接 Backspace 还原；装箱）。
+        rollback: Option<Box<SmartRollback>>,
+    },
+    /// 文档未变、只移动选区（type-over 闭字符跳过；不产生撤销步、不克隆整篇）。
+    Selection(DocSelection),
 }
 
 impl InputAssistHit {
     fn plain(plan: EditPlan) -> Self {
-        Self {
-            plan,
+        Self::Plan {
+            plan: Box::new(plan),
             exit_marks: None,
             rollback: None,
         }
@@ -538,22 +541,22 @@ pub fn apply_input_assist(
     let code = is_code_leaf(doc, &start);
     if selection.is_empty() && !code {
         if let Some((plan, rollback)) = try_delimiter(doc, &start, ch, marks)? {
-            return Ok(Some(InputAssistHit {
-                plan,
+            return Ok(Some(InputAssistHit::Plan {
+                plan: Box::new(plan),
                 exit_marks: Some(marks.clone()),
-                rollback: Some(rollback),
+                rollback: Some(Box::new(rollback)),
             }));
         }
         if let Some((plan, rollback)) = try_smart_punctuation(doc, &start, ch, marks)? {
-            return Ok(Some(InputAssistHit {
-                plan,
+            return Ok(Some(InputAssistHit::Plan {
+                plan: Box::new(plan),
                 exit_marks: None,
-                rollback: Some(rollback),
+                rollback: Some(Box::new(rollback)),
             }));
         }
     }
-    if let Some(plan) = try_skip_closer(doc, selection, &start, ch)? {
-        return Ok(Some(InputAssistHit::plain(plan)));
+    if let Some(selection_after) = try_skip_closer(doc, selection, &start, ch)? {
+        return Ok(Some(InputAssistHit::Selection(selection_after)));
     }
     Ok(try_auto_pair(doc, selection, &start, &end, ch, marks)?.map(InputAssistHit::plain))
 }

@@ -176,3 +176,71 @@ fn deep_tree_reads_only_entered_layer() {
     }
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn pruning_gone_children_removes_ghost_node_files() {
+    // 审计 35·3:删除目录后只重写父节点会让子目录节点文件残留;重建同名目录
+    // 命中三项校验全过的旧节点(幽灵内容)且永不修正。剪除后重建读到新内容。
+    let base = scratch("prune");
+    let root = base.join("ws");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub/old.md"), "# old").unwrap();
+    let nodes = base.join("nodes");
+    let _ = load_dir_listing(Some(&nodes), &root, &root);
+    let _ = load_dir_listing(Some(&nodes), &root, &root.join("sub"));
+    assert!(node_path(&nodes, &root, &root.join("sub")).exists());
+
+    std::fs::remove_dir_all(root.join("sub")).unwrap();
+    write_dir_node_pruning_gone_children(Some(&nodes), &root, &root);
+    assert!(
+        !node_path(&nodes, &root, &root.join("sub")).exists(),
+        "removed child's node file must be pruned"
+    );
+
+    // 同名重建(不同内容):不再命中幽灵节点。
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub/new.md"), "# new").unwrap();
+    let listing = load_dir_listing(Some(&nodes), &root, &root.join("sub"));
+    assert_eq!(listing.files.len(), 1);
+    assert_eq!(listing.files[0].name, "new.md");
+    assert!(listing.folders.is_empty());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn stale_node_rereads_when_directory_mtime_changes() {
+    // 审计 35·4:外部编辑器增删文件会更新目录自身 mtime;节点命中校验比对
+    // mtime 不一致时走 live 重读,外部修改不再永久不可见。
+    let base = scratch("mtime");
+    let root = base.join("ws");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a.md"), "# a").unwrap();
+    let nodes = base.join("nodes");
+    let _ = load_dir_listing(Some(&nodes), &root, &root);
+    assert!(node_path(&nodes, &root, &root).exists());
+
+    // mtime 是秒级精度:连续操作可能同秒,这里换一个能改变目录 mtime 的强信号——
+    // 外部新建文件 + 轮询等待 mtime 前进。
+    let mut attempts = 0;
+    loop {
+        std::fs::write(root.join("external.md"), "# ext").unwrap();
+        let (listing, pending) = load_dir_listing_deferred(Some(&nodes), &root, &root);
+        let names: Vec<&str> = listing.files.iter().map(|f| f.name.as_str()).collect();
+        if names.contains(&"external.md") {
+            assert!(
+                pending.is_some(),
+                "mtime mismatch must fall back to live read (which persists)"
+            );
+            break;
+        }
+        attempts += 1;
+        assert!(
+            attempts < 40,
+            "directory mtime should eventually differ after external add"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = std::fs::remove_file(root.join("external.md"));
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let _ = std::fs::remove_dir_all(&base);
+}

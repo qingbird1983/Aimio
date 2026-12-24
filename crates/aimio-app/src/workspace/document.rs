@@ -27,6 +27,10 @@ pub(crate) struct LoadedDocument {
     pub(crate) modified: Option<std::time::SystemTime>,
     pub(crate) cache: aimio_translate::TranslationCache,
     pub(crate) cache_file: PathBuf,
+    /// 读盘时捕获的引擎域与工作区列表：落地时比对，在途期间切过引擎/工作区
+    /// 则按当前值重读缓存（审计 35·6：否则旧域缓存按新 scope 全 miss 且跨域混写）。
+    pub(crate) domain: aimio_workspace::TranslationDomain,
+    pub(crate) workspaces: Vec<PathBuf>,
 }
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
@@ -266,6 +270,8 @@ impl App {
                     modified,
                     cache,
                     cache_file,
+                    domain,
+                    workspaces: workspaces.clone(),
                 }
             });
             let _ = tx.send(DocumentLoad {
@@ -289,6 +295,23 @@ impl App {
             Err(mpsc::TryRecvError::Empty) => return,
             Err(mpsc::TryRecvError::Disconnected) => {
                 self.load_rx = None;
+                // 读盘线程意外死亡（线程体 panic）：页面永久骨架，且同路径重载
+                // 入口被 `open_document` 的 Loading 短路拦住，只有打开别的文档才能
+                // 逃出。转成读失败态兜底（审计 35·9：正常 IO 错误都有 Failed 兜底，
+                // 唯独此分支没有）；用户已切走（代次/路径变化）时不打断新文档。
+                if matches!(self.document, Document::Loading { .. }) {
+                    let name = self
+                        .document_path
+                        .as_ref()
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_default();
+                    self.document = Document::Failed {
+                        name,
+                        error: t!("errors-load-interrupted").to_string(),
+                    };
+                    // 没有后续解析任务：结束“解析中”态，避免加载指示常驻。
+                    self.units_ready = true;
+                }
                 return;
             }
         };
@@ -302,10 +325,24 @@ impl App {
         match loaded.outcome {
             Ok(document) => {
                 let text = document.text;
+                // 读盘在途期间切过引擎域或工作区列表：按当前值重读缓存（一次本地读），
+                // 否则旧域/旧桶缓存按当前 scope 全 miss（重翻）且新条目写进旧域文件（审计 35·6）。
+                let (cache, cache_file) = if document.domain == self.translation_domain()
+                    && document.workspaces == self.workspaces
+                {
+                    (document.cache, document.cache_file)
+                } else {
+                    aimio_workspace::load_document_cache(
+                        &cache_dir_for(&loaded.path),
+                        &loaded.path,
+                        &self.workspaces,
+                        self.translation_domain(),
+                    )
+                };
                 self.document = Document::Loaded { name };
                 self.loaded_mtime = document.modified;
-                self.cache = document.cache;
-                self.cache_file = Some(document.cache_file);
+                self.cache = cache;
+                self.cache_file = Some(cache_file);
                 // 换缓存后按当前默认模型重建作用域:旧文档缓存文件里的键带自己的 scope,互不串扰。
                 self.apply_cache_scope();
                 // 状态栏字数/行数随内容变更点更新(状态栏每帧只读缓存)。
@@ -456,61 +493,6 @@ impl App {
             &self.workspaces,
             self.translation_domain(),
         )
-    }
-}
-
-/// 未保存确认的三选对话框(保存 / 不保存 / 取消;与原版同语义,通用 dialog 自绘三按钮)。
-///
-/// 确认后按 `unsaved` 落点走:切换 → 载入另一篇;关闭 → 放行关窗。
-/// Esc / 点遮罩 = 取消:清掉挂起动作,留在原文档(仍脏)。
-pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if app.unsaved.is_none() {
-        return;
-    }
-    if !ui.is_dialog_open("unsaved") {
-        ui.open_dialog("unsaved");
-    }
-    let name = app.document_name();
-    let mut proceed: Option<UnsavedProceed> = app.unsaved.take();
-    ui.dialog("unsaved")
-        .title(t!("common-unsaved-title"))
-        .children(|ui| {
-            ui.text(t!("common-unsaved-description", name = name).to_string())
-                .muted();
-            ui.row().justify_end().gap(8).children(|ui| {
-                if ui.button(t!("common-unsaved-cancel")).ghost().clicked() {
-                    ui.close_dialog("unsaved");
-                    app.edit_on_load = None;
-                    proceed = None;
-                }
-                if ui.button(t!("common-unsaved-discard")).danger().clicked() {
-                    ui.close_dialog("unsaved");
-                }
-                if ui.button(t!("menu-save")).primary().clicked() && app.save() {
-                    ui.close_dialog("unsaved");
-                }
-            });
-        });
-    // Esc / 点遮罩:取消,挂起动作不执行(必须在 dialog 声明之后问)。
-    if ui.dialog_dismissed("unsaved") {
-        app.unsaved = None;
-        app.edit_on_load = None;
-        return;
-    }
-    // 「不保存」与「保存成功」两条路径继续落点;「取消」或保存失败留在原文档。
-    if ui.is_dialog_open("unsaved") {
-        app.unsaved = proceed;
-        return;
-    }
-    match proceed {
-        Some(UnsavedProceed::Switch(path)) => app.switch_to(path),
-        Some(UnsavedProceed::CloseWindow) => {
-            // 放行关窗:先清脏标记(基线对齐编辑器值),`close_requested` 直接放行。
-            app.dirty = false;
-            app.saved_text = app.editor.clone();
-            ui.request_close();
-        }
-        None => {}
     }
 }
 

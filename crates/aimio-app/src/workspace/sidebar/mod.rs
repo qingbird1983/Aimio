@@ -105,12 +105,18 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         .retain(|entry, _| crate::workspace::strip_path_prefix(entry, root).is_none());
     app.sidebar_loaded
         .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
+    app.sidebar_wants
+        .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
+    // 展开状态同规则清理（审计 35·16）：残留的话重新添加同目录时旧展开状态自动复活，
+    // 与「新工作区默认展开到根」不符，还会配合幽灵节点触发「展开后不加载」。
+    app.expanded
+        .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
     save_config(app);
 }
 
 mod dir_cache;
 pub(crate) use dir_cache::{
-    ensure_dir_loaded, ensure_expanded_loaded, forget_dir_cache_under, node_root,
+    DirLoadInflight, ensure_dir_loaded, ensure_expanded_loaded, forget_dir_cache_under, node_root,
     refresh_dir_loaded, workspace_root_for_plain,
 };
 
@@ -415,6 +421,48 @@ mod tests {
             "removed root's own keys go"
         );
         assert!(!kept_accessed.contains_key(&data_sub));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 审计 35·16:移除工作区后展开状态残留——重新添加同目录时旧展开状态自动复活,
+    /// 与「新工作区默认展开到根」不符。
+    #[test]
+    fn removing_workspace_clears_its_expanded_paths() {
+        let base = std::env::temp_dir().join(format!(
+            "aimio-remove-expanded-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let root = base.join("ws");
+        let other = base.join("other");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![root.clone(), other.clone()];
+        app.expanded.insert(root.clone());
+        app.expanded.insert(root.join("sub"));
+        app.expanded.insert(other.clone());
+
+        remove_workspace(&mut app, &root);
+
+        assert!(
+            !app.expanded.contains(&root) && !app.expanded.contains(&root.join("sub")),
+            "removed workspace's expanded paths go"
+        );
+        assert!(
+            app.expanded.contains(&other),
+            "sibling workspace expansion stays"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

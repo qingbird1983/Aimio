@@ -72,6 +72,29 @@ fn cache_path_folds_path_case_on_windows() {
     assert_eq!(a.file_name(), b.file_name());
 }
 
+#[cfg(windows)]
+#[test]
+fn bucket_and_cache_path_fold_non_ascii_case_consistently() {
+    // 审计 35·15②:重音字母等非 ASCII 的大小写差异也要折叠——path_hash(桶名)
+    // 与 cache_path(文件名)必须同口径,否则同一工作区/文档按入口分裂缓存。
+    let upper = workspace_cache_bucket(Path::new("E:\\Docs\\ÉÀ"));
+    let lower = workspace_cache_bucket(Path::new("e:\\docs\\éà"));
+    assert_eq!(upper, lower, "workspace bucket must fold non-ascii case");
+    let a = cache_path(
+        Path::new("cache"),
+        "ws-1",
+        DOMAIN_MODEL,
+        Path::new("D:\\Docs\\É.MD"),
+    );
+    let b = cache_path(
+        Path::new("cache"),
+        "ws-1",
+        DOMAIN_MODEL,
+        Path::new("d:\\docs\\é.md"),
+    );
+    assert_eq!(a.file_name(), b.file_name());
+}
+
 #[test]
 fn legacy_cache_path_sits_next_to_document() {
     assert_eq!(

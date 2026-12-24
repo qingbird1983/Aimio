@@ -60,6 +60,13 @@ fn resync(
         return Ok(Vec::new());
     }
     let sep = format!("{}{}", old.eol.as_str(), old.eol.as_str());
+    // 重用查找的索引（审计 35 Nice）：按 BlockId 建 id → 下标映射，重用查找从
+    // O(区间 × 全旧块) 降到 O(1)/块；5000 块跨全篇拖拽此前 10-30ms 单次。
+    let mut by_id: std::collections::HashMap<BlockId, usize> =
+        std::collections::HashMap::with_capacity(old.blocks.len());
+    for (index, block) in old.blocks.iter().enumerate() {
+        by_id.entry(block.id).or_insert(index);
+    }
     let mut pieces = Vec::with_capacity(new_range.len());
     for block in &work.blocks[new_range.clone()] {
         if block.is_blank_paragraph() {
@@ -67,10 +74,12 @@ fn resync(
         } else {
             // 未修改而仅重排/挪位的块（整块相等：含 id、内容与旧投影）复用旧原文切片，
             // 避免重排把非规范书写（如 `__粗__`）改成规范形式（Phase-20 M3 字节保真）。
-            let reused = old
-                .blocks
-                .iter()
-                .find(|old_block| *old_block == block)
+            let reused = by_id
+                .get(&block.id)
+                .and_then(|index| {
+                    let old_block = &old.blocks[*index];
+                    (old_block == block).then_some(old_block)
+                })
                 .and_then(|old_block| old.source.get(old_block.source.clone()))
                 .map(|raw| raw.trim_end_matches(['\r', '\n']))
                 .filter(|raw| !raw.is_empty())

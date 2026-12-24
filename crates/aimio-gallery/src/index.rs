@@ -150,21 +150,30 @@ pub fn entries_under(visible: &[(PathBuf, ScanOutcome)], dir: &Path) -> Option<V
 }
 
 /// 某目录的两层目录视图 → 宫格/列表条目（按当前排序；免费手指/文件夹前纸与层数）。
+///
+/// `keep` = 仍要保留的目录例外（本会话新建目录 + 定位链；审计 35·5）：摘要回填
+/// 把它们判成空目录跳过的话，卡片会"出现几秒后消失"，回归 Q-052
+/// 「新建文件夹要立刻可见」（与列表视图/侧栏同口径）。
 pub fn entries_from_listing(
     dir: &Path,
     listing: &DirListing,
     sort: SortSpec,
     recent: RecentLookup<'_>,
+    keep: &[PathBuf],
 ) -> Vec<GalleryEntry> {
     let mut items: Vec<GalleryEntry> =
         Vec::with_capacity(listing.folders.len() + listing.files.len());
     for folder in &listing.folders {
         let loaded = folder.summary_loaded;
-        // 摘要已就绪的空文件夹/只含非支持格式文件的目录不生成卡片；未就绪先给占位卡。
-        if loaded && folder.child_count() == 0 {
+        let folder_path = dir.join(&folder.name);
+        // 摘要已就绪的空文件夹/只含非支持格式文件的目录不生成卡片；未就绪先给占位卡；
+        // keep 例外命中时仍生成占位卡。
+        if loaded
+            && folder.child_count() == 0
+            && !keep.iter().any(|path| same_path(path, &folder_path))
+        {
             continue;
         }
-        let folder_path = dir.join(&folder.name);
         let front = loaded.then(|| {
             folder.first_doc.as_ref().map(|doc| FolderDoc {
                 path: folder_path.join(&doc.name),

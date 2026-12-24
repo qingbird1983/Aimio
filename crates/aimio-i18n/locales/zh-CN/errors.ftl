@@ -8,6 +8,7 @@ errors-config-read-failed = 配置读取失败（已用内置默认值）：{ $e
     坏文件已原样备份为配置目录下的 config.json.bad，排查或手工恢复后可改回 config.json。
 errors-config-write-failed = 配置写入失败：{ $error }
 errors-cancelled = 已中断
+errors-load-interrupted = 文档加载中断（后台读取线程意外退出）；请重新打开该文档。
 errors-not-configured = 未配置 provider：{ $detail }
 errors-http = 网络错误：{ $detail }
 errors-protocol = 响应格式错误：{ $detail }

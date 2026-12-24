@@ -16,6 +16,7 @@ pub(crate) mod scroll_sync;
 pub(crate) mod section;
 pub(crate) mod sidebar;
 pub(crate) mod status_bar;
+pub(crate) mod unsaved_dialog;
 
 pub(crate) use aimio_workspace::{
     Entry, Kind, ScanOutcome, TrailCacheEntry, absolute, document_trail, native,

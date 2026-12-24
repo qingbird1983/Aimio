@@ -84,29 +84,35 @@ pub(crate) fn roots_sort(app: &App) -> SortSpec {
     to_sort_spec(app.config.gallery.sort)
 }
 
+/// 首帧后台摘要的短暂等待上限：本地盘每工作区根一层 `read_dir` 通常 <5ms，等效同步；
+/// 映射盘/SMB 断连最多阻塞这么久后放手骨架先行，后台完成回填（审计 35·14）。
+const ROOTS_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// 资料库根视图的工作区条目（Q-187；已按全局排序排好）。
 ///
 /// 只读每个工作区根的直接层轻摘要（直接项数 + 直接文档前纸），不进入子目录、不加载
-/// 子目录摘要；缓存键 = (扫描代次, 语言, 排序)。
+/// 子目录摘要；缓存键 = (扫描代次, 语言, 排序)。摘要读盘后台化（审计 35·14）：
+/// 每工作区根一层 `read_dir`，映射盘/SMB 断连时可能阻塞数秒；本地盘首帧短暂等待
+/// 结果等效同步，慢盘超时后先渲染骨架、后台完成回填并唤醒重绘。
 pub(crate) fn roots_entries(app: &mut App) -> Vec<GalleryEntry> {
     let epoch = app.scan_epoch;
     let locale = aimio_i18n::locale();
     let sort = roots_sort(app);
-    if let Some((_, _, _, entries)) =
-        app.gallery_roots
-            .as_ref()
-            .filter(|(cached_epoch, cached_locale, cached_sort, _)| {
-                *cached_epoch == epoch && *cached_locale == locale && *cached_sort == sort
-            })
-    {
-        return entries.clone();
+    if let Some(entries) = cached_roots_entries(app, epoch, locale, sort) {
+        return entries;
     }
-    let entries = build_roots_entries(app, sort);
-    app.gallery_roots = Some((epoch, locale, sort, entries.clone()));
-    entries
+    if app.roots_load.is_none() {
+        spawn_roots_load(app, epoch, locale, sort);
+        // 发起后首帧短暂等待：本地盘等效同步；慢盘超时后骨架先行。
+        wait_roots_load(app, epoch, locale, sort);
+    } else {
+        // 在途：不阻塞，只收割。
+        harvest_roots_load(app, epoch, locale, sort);
+    }
+    cached_roots_entries(app, epoch, locale, sort).unwrap_or_default()
 }
 
-/// 根视图卡片排序顺序（不触发写缓存；面包屑退场锚点等只读场景用）。
+/// 根视图卡片排序顺序（只读缓存；面包屑退场锚点等只读场景用，定位不出回退主区中心）。
 pub(crate) fn roots_order_entries(app: &App) -> Vec<GalleryEntry> {
     let sort = roots_sort(app);
     if let Some((epoch, locale, cached_sort, entries)) = app.gallery_roots.as_ref()
@@ -116,28 +122,120 @@ pub(crate) fn roots_order_entries(app: &App) -> Vec<GalleryEntry> {
     {
         return entries.clone();
     }
-    build_roots_entries(app, sort)
+    Vec::new()
 }
 
-fn build_roots_entries(app: &App, sort: SortSpec) -> Vec<GalleryEntry> {
-    if app.config.display.library.formats.is_empty() {
-        return Vec::new();
+fn cached_roots_entries(
+    app: &App,
+    epoch: u64,
+    locale: aimio_i18n::Locale,
+    sort: SortSpec,
+) -> Option<Vec<GalleryEntry>> {
+    app.gallery_roots
+        .as_ref()
+        .filter(|(cached_epoch, cached_locale, cached_sort, _)| {
+            *cached_epoch == epoch && *cached_locale == locale && *cached_sort == sort
+        })
+        .map(|(_, _, _, entries)| entries.clone())
+}
+
+/// 后台读每工作区根摘要并装配成排序条目（纯计算；读盘全在线程内）。
+fn spawn_roots_load(app: &mut App, epoch: u64, locale: aimio_i18n::Locale, sort: SortSpec) {
+    if app.config.display.library.formats.is_empty() || app.workspaces.is_empty() {
+        // 无格式选中/无工作区：结果恒空，缓存住避免每帧重算。
+        app.gallery_roots = Some((epoch, locale, sort, Vec::new()));
+        return;
     }
+    let workspaces = app.workspaces.clone();
     let recent = recent_map(app);
-    let folder_accessed = &app.config.gallery.folder_accessed;
-    let lookup = |path: &Path| {
-        let key = aimio_config::folder_key(path);
-        recent
-            .get(&key)
-            .or_else(|| folder_accessed.get(&key))
-            .copied()
+    let folder_accessed: std::collections::BTreeMap<String, u64> =
+        app.config.gallery.folder_accessed.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.roots_load = Some(rx);
+    let waker = app.ui_waker.clone();
+    std::thread::spawn(move || {
+        let summaries: std::collections::HashMap<PathBuf, aimio_workspace::RootSummary> =
+            workspaces
+                .iter()
+                .map(|root| (root.clone(), aimio_workspace::read_root_summary(root)))
+                .collect();
+        let lookup = |path: &Path| {
+            let key = aimio_config::folder_key(path);
+            recent
+                .get(&key)
+                .or_else(|| folder_accessed.get(&key))
+                .copied()
+        };
+        let entries = aimio_gallery::workspace_entries_from_root_summaries(
+            &workspaces,
+            &summaries,
+            sort,
+            &lookup,
+        );
+        let _ = tx.send((epoch, locale, sort, entries));
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    });
+}
+
+/// 后台结果落地成缓存（键与当前代次匹配才生效）。
+fn land_roots_load(
+    app: &mut App,
+    epoch: u64,
+    locale: aimio_i18n::Locale,
+    sort: SortSpec,
+    entries: Vec<GalleryEntry>,
+) {
+    app.roots_load = None;
+    if app.scan_epoch == epoch {
+        app.gallery_roots = Some((epoch, locale, sort, entries));
+    }
+}
+
+/// 发起后的首帧短暂等待（本地盘等效同步；慢盘超时骨架先行）。
+fn wait_roots_load(app: &mut App, epoch: u64, locale: aimio_i18n::Locale, sort: SortSpec) {
+    if cached_roots_entries(app, epoch, locale, sort).is_some() {
+        return;
+    }
+    let Some(rx) = app.roots_load.as_ref() else {
+        return;
     };
-    let summaries: std::collections::HashMap<PathBuf, aimio_workspace::RootSummary> = app
-        .workspaces
-        .iter()
-        .map(|root| (root.clone(), aimio_workspace::read_root_summary(root)))
-        .collect();
-    aimio_gallery::workspace_entries_from_root_summaries(&app.workspaces, &summaries, sort, &lookup)
+    let deadline = std::time::Instant::now() + ROOTS_SYNC_WAIT;
+    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+    match rx.recv_timeout(remaining) {
+        Ok((loaded_epoch, loaded_locale, loaded_sort, entries)) => {
+            if loaded_epoch == epoch && loaded_locale == locale && loaded_sort == sort {
+                land_roots_load(app, epoch, locale, sort, entries);
+            } else {
+                app.roots_load = None;
+            }
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            app.roots_load = None;
+        }
+    }
+}
+
+/// 在途结果的每帧收割（不阻塞；下一帧重绘由线程 wake 保证）。
+fn harvest_roots_load(app: &mut App, epoch: u64, locale: aimio_i18n::Locale, sort: SortSpec) {
+    let Some(rx) = app.roots_load.as_ref() else {
+        return;
+    };
+    match rx.try_recv() {
+        Ok((loaded_epoch, loaded_locale, loaded_sort, entries)) => {
+            if loaded_epoch == epoch && loaded_locale == locale && loaded_sort == sort {
+                land_roots_load(app, epoch, locale, sort, entries);
+            } else {
+                app.roots_load = None;
+            }
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            app.roots_load = None;
+        }
+    }
 }
 
 /// 资料库根视图的工作区文件夹卡片（现有 `card_data` 从已排序条目派生）。
@@ -319,8 +417,15 @@ pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> 
         return Some(Vec::new());
     }
     let (sort, _) = app.config.gallery.sort_for(dir);
-    let mut entries =
-        aimio_gallery::entries_from_listing(&listing.dir, listing, to_sort_spec(sort), &lookup);
+    // 本会话新建目录例外：摘要回填把它们判成空目录跳过的话，卡片"出现几秒后消失"（审计 35·5）。
+    let keep: Vec<PathBuf> = app.visibility.keep_dirs.iter().cloned().collect();
+    let mut entries = aimio_gallery::entries_from_listing(
+        &listing.dir,
+        listing,
+        to_sort_spec(sort),
+        &lookup,
+        &keep,
+    );
     entries.retain(|entry| {
         !matches!(entry.kind, Kind::File) || aimio_workspace::is_selected(&entry.path, formats)
     });

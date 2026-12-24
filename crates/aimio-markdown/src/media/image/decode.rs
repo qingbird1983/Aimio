@@ -74,6 +74,8 @@ pub enum ScaleTo {
 }
 
 /// 解码线程回传的中间结果：不含 `Rc`（`Send`），UI 线程经 [`Self::into_content`] 包装。
+/// Clone 廉价（位图缓冲为 `Arc` 共享；双宿主注入同一结果时用，审计 35·20）。
+#[derive(Clone)]
 pub enum DecodedImage {
     Bitmap(RasterImage),
     Gif {
