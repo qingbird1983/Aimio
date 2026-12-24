@@ -1,6 +1,6 @@
 # 方案：Q-211 页面加载链路与内存工作集设计（确认稿）
 
-- 状态：**已确认并完成实现（2026-12-25），全门禁通过，待所有者实机验收**（实施记录见 §5、§7）
+- 状态：**已验收（2026-12-25 所有者实机验收通过：“流畅，内存占用比之前低”；安装版已重建，0.1.0 未升）**（实施记录见 §5、§7）
 - 日期：2026-12-25
 - 关联：[规范 12 交互优先与渐进加载](../standards/12-interaction-first.md) ·
   [Phase-21 目录缓存与宫格卡顿](phase-21-cache-layout-and-workspace-tree.md) ·
@@ -168,9 +168,9 @@ flowchart LR
    - `preview_prefix_len_keeps_first_screen_and_waits_for_fence_close`：首页截取落在行/块边界且等围栏闭合；
    - `dir_view_tests` / `index_tests`：根摘要只读直接层、节点不预存子目录摘要、摘要占位卡与空目录延迟隐藏；
    - `translate_base::tests::clear_releases_rendered_rows`：离开文档页释放译文行缓存。
-   - 真实工作区（ArcMD / cc-haha / LoomMD验收 / PI-Desktop）目测走查待所有者实机验收（见 §6.5）。
+   - 所有者 2026-12-25 实机验收通过（“流畅，内存占用比之前低”）；安装版 `cargo build --release -p aimio --locked`（3m52s）→ `ISCC.exe installer\aimio-md.iss`（4.63s）→ `dist\aimio-md-0.1.0-setup.exe` **8,242,486 B**（2026-12-25 01:18:40，0.1.0 未升）。
 
-## 6. 实施阶段（全部完成，待实机走查）
+## 6. 实施阶段（全部完成，已验收）
 
 1. **阶段 A 计量**：以缩略 `cached_docs/cached_bytes/cached_paths`、`dir_cache`/`dir_cache_used`、`sidebar_loaded`、
    `prefetch.tasks` 与 Harness 断言作为工作集计数，纳入 §5 第 5 项回归测试；真实工作区基线由所有者验收时目测。
@@ -178,7 +178,7 @@ flowchart LR
 3. **阶段 C 缩略图首屏截取**：✅ 自适应首页截取、丢弃多余源/AST、显示尺寸图片解码；视口窗口/保留缓冲保持。
 4. **阶段 D 文档/媒体/页面切换收口**：✅ 按 §3.4、§4 核对四类文档页与图片缓存/离开页面回收，补译文缓存释放。
 5. **阶段 E 回归/验收**：✅ 单测/守卫/全门禁通过（`fmt` / `clippy -D warnings` / `test` 95 targets 0 失败 /
-   `xtask selfcheck --shots` 全 PASS / `check-size` / `check-secrets`）；实机走查待所有者验收。
+   `xtask selfcheck --shots` 全 PASS / `check-size` / `check-secrets`）；所有者 2026-12-25 实机验收通过。
 
 ## 7. 待所有者确认（确认后再动代码）
 

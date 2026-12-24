@@ -7,14 +7,15 @@
 
 ### Added
 
-- **Q-211 全链路加载与内存工作集收口（2026-12-25，按确认稿补齐；待所有者实机验收，安装版待验收后重建）**：
+- **Q-211 全链路加载与内存工作集收口（2026-12-25，按确认稿补齐；所有者实机验收通过“流畅，内存占用比之前低”；安装版已重建，0.1.0 未升）**：
   - 资料库根视图轻摘要：`aimio-workspace::read_root_summary` 只读工作区根直接层（直接项计数 + 直接 markdown 文档元数据），不进入子目录、不算子目录摘要；`aimio-gallery::workspace_entries_from_root_summaries` 装配根卡片；`gallery::data::roots_entries` 先查 `gallery_roots` 缓存（键 `scan_epoch/locale/sort`），miss 才读轻量根摘要，`breadcrumb::roots_exit_anchor` 复用同一排序入口；根视图不加载目录节点/子目录摘要/侧栏树。
   - 目录宫格文件夹卡摘要懒加载：目录节点升级 v3（只存本层直接项，不预存子目录摘要，旧 v2 自动重读）；进入目录只同步读当前层轻列表，文件夹卡先占位（不显示假“0 项”/空白纸）；`gallery::folder_summary` 仅为可见卡 + 向下预加载一行的文件夹后台读单目录摘要（`load_folder_summary`：直接子目录数/文档数/首篇文档名，不读内容不进入孙层），回填后失效卡片缓存并触发首文档缩略任务；屏外卡滚近再补，切目录/离开宫格丢弃旧通道，拖宽冻结期暂停发起；空/不支持目录在摘要到达后隐藏。
   - 缩略图首页流式截取：`aimio-markdown::parse::preview_prefix_len` 按行/块边界估算首页行数，达到目标即停（不切开 frontmatter/围栏代码/块级公式，受保护结构等闭合）；缩略 `parse_document` 改为 `read_preview_source` 逐行流式读取、达到首页即停不读整篇（64KiB 仅作超大单块安全阀），只把首页片段交给解析并常驻 `RichDoc`；保留缩略视口窗口/上方一行保留缓冲/预算/淡入与按缩略显示宽度解码。
   - 文档页离开回收补齐：`translate_base.clear()` 释放译文逐行 `RichDoc`/排版/图片缓存，在离开文档正文页及切/清文档时调用；其余四类文档页工作集回收沿用现有（编辑会话、源码行布局/高亮、本地图片、远程会话、阅读排版/图片缓存、保留文档模型懒回填）。
   - 测试与体量：新增 `roots_view_loads_only_workspace_root_summaries_and_front_thumbs`、`gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll`、`long_document_thumbnail_keeps_only_first_screen_prefix`、`preview_prefix_len_keeps_first_screen_and_waits_for_fence_close`、`clear_releases_rendered_rows`、`root_summary_reads_only_root_direct_layer` 等回归；`dir_view`/`index` 测试拆出 `dir_view_tests.rs`/`index_tests.rs` 守 600 行门禁。
   - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败）、`cargo xtask selfcheck --shots`（fmt/clippy/check/test/check-size/check-secrets/10 shots 全 PASS）、`check-size`、`check-secrets` 通过。
-- **Q-211 长文档打开的交互优先与渐进加载（2026-12-24；实现完成、待所有者实机验收，安装版待验收后重建）**：
+  - 验收与安装版：所有者 2026-12-25 实测通过；`cargo build --release -p aimio --locked`（3m52s）→ `ISCC.exe installer\aimio-md.iss`（4.63s）→ `dist\aimio-md-0.1.0-setup.exe` **8,242,486 B**（2026-12-25 01:18:40，版本 0.1.0 未升）。
+- **Q-211 长文档打开的交互优先与渐进加载（2026-12-24；所有者 2026-12-25 实机验收通过，与全链路收口一并验收）**：
   - 四类文档页面统一口径：打开动作帧只重置状态并显示 `Loading` 骨架；后台线程读盘/读译文缓存，落地后启动渐进解析。长文档先以 `safe_prefix_len(32KB)` 安全前缀 parse/import 出首屏，再后台整篇解析替换并重建大纲/脚注/翻译行；解析线程按文档代次可取消；AST 仅在解析落地时用于索引，不常驻 App（`Document::Loaded` 不再携带第四份全文，文本由 `source` 持有）。
   - 排版按视口懒加载与增量更新：`LayoutCache` 窗口键复用稳态帧；`origin_hash` 取代全篇每帧哈希；滚动复用块级骨架（`SkeletonKey`/`SkeletonRow`），只实排新进入视口附近的估算块并回算后续 tops，回写估算高度稳定定位；占位复用 `Rc<LaidBlock>`；媒体注入仅清块/窗口缓存并保留估算表。1MB 合成文档（约 13k 块，debug 离屏）实测滚动换视口 37–40ms→0.74–1.91ms，稳态阅读帧 47→9–10ms。
   - 编辑页长文档会话后台化：≥32KB 时后台构建 `RichEditor`，就绪前画文档骨架；短文档保持同步即时编辑。进编辑首帧锁切从约 1.2s 降到 0.46ms（编辑稳态约 9–11ms）。

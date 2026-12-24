@@ -1,11 +1,11 @@
 # 会话交接接口
 
-- 更新：2026-12-25 · 会话主题：**Q-211 全链路加载与内存工作集收口完成（根视图轻摘要 + 文件夹卡摘要懒加载 + 缩略首页流式截取 + 译文页离开释放），门禁全绿，待所有者实机验收** · 分支 `main`
+- 更新：2026-12-25 · 会话主题：**Q-211 全链路加载与内存工作集收口已验收（安装版已重建 8,242,486 B）；下一项按所有者反馈做列表/侧栏缓存映射与文件属性图标** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-211（本轮，全链路确认稿已补齐全部门禁通过、待所有者实机验收；安装版待验收后重建）**：按 [规范 12 交互优先与渐进加载](../docs/design/standards/12-interaction-first.md) 与 [方案](../docs/design/plans/q-211-long-document-progressive-load.md) 落地：
+- **Q-211（2026-12-25 所有者实机验收通过“流畅，内存占用比之前低”；安装版已重建至 `dist\aimio-md-0.1.0-setup.exe` 8,242,486 B，0.1.0 未升）**：按 [规范 12 交互优先与渐进加载](../docs/design/standards/12-interaction-first.md) 与 [方案](../docs/design/plans/q-211-long-document-progressive-load.md) 落地：
   - 2026-12-25 全链路收口：① 根视图轻摘要（`read_root_summary` 只读工作区根直接层；`roots_entries` 先查 `gallery_roots` 缓存，miss 才读；不加载目录节点/子目录摘要/侧栏树）；② 目录节点升级 v3 只存本层直接项，文件夹卡摘要按可见卡 + 下一行后台懒补（`gallery/folder_summary.rs`，屏外占位不显示假 0 项，摘要到达后空目录隐藏并触发首文档缩略）；③ 缩略图首页流式截取（`preview_prefix_len` 行/块边界到行数即停，`read_preview_source` 逐行读到达即停不读整篇，只常驻首页片段）；④ `translate_base.clear()` 在离开文档页及切/清文档时释放译文行缓存；⑤ 回归断言锁定工作集（根视图 2 根摘要+2 缩略且 `dir_cache`/`sidebar_loaded` 为空、40 文件夹仅可见窗口补摘要、长文档缩略 <4KB 首页片段）；测试拆出 `dir_view_tests.rs`/`index_tests.rs` 守 600 行。
   - 四类文档页（预览/双栏/源码/编辑）动作帧只出骨架；后台读盘/读缓存，32KB 安全前缀先出首屏，再后台整篇替换解析；`Document::Loaded` 不再保存全文（由 `source` 持有），AST 不常驻；解析线程代次可取消。
   - 排版窗口键复用 + 块级骨架按视口增量实排（滚出视口估算占位、进入视口才真排）；编辑页 ≥32KB 会话后台构建；进编辑首帧 0.46ms。
@@ -18,16 +18,16 @@
 
 ## 证据 / 门禁
 
-- **Q-211 本轮（2026-12-25 全链路收口）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败；日志 `%TEMP%\aimio-full-test.log`）、`cargo xtask selfcheck --shots`（fmt/clippy/check/test/check-size/check-secrets/10 shots 全 PASS；日志 `%TEMP%\aimio-selfcheck2.log`）、`check-size`、`check-secrets` 通过。新增/更新回归：`roots_view_loads_only_workspace_root_summaries_and_front_thumbs`、`gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll`、`long_document_thumbnail_keeps_only_first_screen_prefix`、`preview_prefix_len_keeps_first_screen_and_waits_for_fence_close`、`clear_releases_rendered_rows`、`root_summary_reads_only_root_direct_layer`、`entries_from_listing_uses_folder_summary_counts_and_first_doc`（占位→摘要回填）、`entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave`（可见摘要懒补后任务就绪）。
+- **Q-211 本轮（2026-12-25 全链路收口，所有者实机验收通过“流畅，内存占用比之前低”；安装版 `dist\aimio-md-0.1.0-setup.exe` 8,242,486 B / 2026-12-25 01:18:40）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败；日志 `%TEMP%\aimio-full-test.log`）、`cargo xtask selfcheck --shots`（fmt/clippy/check/test/check-size/check-secrets/10 shots 全 PASS；日志 `%TEMP%\aimio-selfcheck2.log`）、`check-size`、`check-secrets` 通过。新增/更新回归：`roots_view_loads_only_workspace_root_summaries_and_front_thumbs`、`gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll`、`long_document_thumbnail_keeps_only_first_screen_prefix`、`preview_prefix_len_keeps_first_screen_and_waits_for_fence_close`、`clear_releases_rendered_rows`、`root_summary_reads_only_root_direct_layer`、`entries_from_listing_uses_folder_summary_counts_and_first_doc`（占位→摘要回填）、`entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave`（可见摘要懒补后任务就绪）。
 - **Q-211 前序（2026-12-24）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败；日志 `%TEMP%\aimio-q211-full-test3.log`）、`cargo xtask selfcheck --shots`（fmt/clippy/check/test/check-size/check-secrets/10 shots 全 PASS；日志 `%TEMP%\aimio-q211-selfcheck.log`）、`check-size`、`check-secrets` 通过。
   - 独立复跑曾见 `layout::gallery_breadcrumb_back_plays_exit_transition` 在并行全量时差分 1254px（阈值 1200px），单跑与 `--no-fail-fast` 复跑通过，已记风险。
   - 新增回归：`document_tests::long_document_loads_async_and_shows_prefix_before_full_parse`、`md_base::tests::windowed_layout_scrolls_incrementally_with_consistent_heights`、`md_base::tests::deferred_local_images_collect_demand_and_apply_background_outcome`、`media::image::cache::tests::deferred_local_decode_waits_for_background_outcome`、`gallery::memory::tests::leaving_document_view_releases_editing_session_and_source_layout`、`gallery::thumb::prefetch::tests` 视口窗口/滚动跟随、`sidebar::gate_tests::collapsed_library_or_hidden_sidebar_does_not_load_tree_dirs`、`dir_cache` 上限、`dir_view` 延迟读、`parse::safe_prefix_len` 边界。
   - 文件体量：`typeset/cache.rs` 拆出 `cache_window.rs`，`workspace/document.rs` 测试拆至 `document_tests.rs`。
-- 上一轮（Q-212 验收后安装版）：`dist\aimio-md-0.1.0-setup.exe` **8,170,228 B**（2026-12-24 21:48:20，0.1.0 未升）；Q-211 尚未重建安装版。
+- **Q-211 验收后安装版（2026-12-25 01:18:40）**：`cargo build --release -p aimio --locked`（3m52s）→ `ISCC.exe installer\aimio-md.iss`（4.63s）→ `dist\aimio-md-0.1.0-setup.exe` **8,242,486 B**（版本 0.1.0 未升）；上一版 8,170,228 B（2026-12-24 21:48:20）。
 
 ## 下一步
 
-1. **等待所有者实机验收 Q-211**（四类文档页打开/滚动/切换，资料库根视图 4 工作区卡、cc-haha 大目录文件夹卡占位/懒补摘要、长文档缩略首页截取、译文/阅读切换释放、侧栏与宫格懒加载、后台内存）；验收通过后主动重建安装版：`cargo build --release -p aimio --locked` → `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升），记录体积/时间到 CHANGELOG 与 CONTEXT。
+1. **Q-213 列表/侧栏缓存映射与文件属性图标**（所有者 2026-12-25 验收 Q-211 后反馈）：列表视图/侧栏只读每层目录缓存节点映射（不扫描全部子目录、不触文档内容/缩略图/摘要懒加载）；时间列用缓存 created/modified，最近打开按访问记录计算；文件图标按属性映射（Markdown 用 `FileMarkdown` 等）。现状核对与实现见方案 `q-213-cache-mapped-list-and-tree.md`；完成后跑全门禁、提交、待所有者实机验收后重建安装版。
 2. Q-211 后续可选性能项（方案 §5）：整篇落地首帧按段落分片建立骨架、源码页视口折行、编辑防抖复用渐进解析。
 3. 随后 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
 4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
