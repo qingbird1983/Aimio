@@ -70,7 +70,50 @@ pub(super) struct SkeletonRow {
     pub(super) after: f32,
 }
 
+/// 实排块保留缓冲（Q-211 内存回收）：视口外多保留约两倍排版余量，超出后从最远块
+/// 开始回收实排内容与块缓存，只留轻量估算占位；滚动回到附近时再按需重排。
+const WINDOW_RECLAIM_MARGIN: f32 = WINDOW_OVERSCAN * 2.0;
+
 impl LayoutCache {
+    /// 按距离当前视口从远到近回收实排块：超出预留缓冲区的块换回估算占位并移除块缓存，
+    /// 保留块高/`tops`（无定位漂移），当前页及其上下缓冲区不动。
+    pub(super) fn reclaim_far_blocks(&mut self, laid: &mut LaidDoc, viewport: (f32, f32)) {
+        if laid.blocks.len() != self.skeleton_rows.len()
+            || laid.tops.len() != laid.blocks.len()
+            || laid.estimated.len() != laid.blocks.len()
+        {
+            return;
+        }
+        let (v0, v1) = viewport;
+        let keep_top = v0 - WINDOW_RECLAIM_MARGIN;
+        let keep_bottom = v1 + WINDOW_RECLAIM_MARGIN;
+        let mut far: Vec<(usize, f32)> = Vec::new();
+        for (idx, block) in laid.blocks.iter().enumerate() {
+            if laid.estimated[idx] {
+                continue;
+            }
+            let top = laid.tops[idx];
+            let bottom = top + block.height;
+            if bottom < keep_top {
+                far.push((idx, keep_top - bottom));
+            } else if top > keep_bottom {
+                far.push((idx, top - keep_bottom));
+            }
+        }
+        if far.is_empty() {
+            return;
+        }
+        far.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (idx, _) in far {
+            let key = self.skeleton_rows[idx].key.clone();
+            let id = laid.blocks[idx].id;
+            let height = laid.blocks[idx].height;
+            laid.blocks[idx] = super::placeholder_for(&mut self.estimates, &key, id, height);
+            laid.estimated[idx] = true;
+            self.entries.remove(&key);
+        }
+    }
+
     /// 视口滚动增量排版：骨架（文档/风格/交互/媒体代次）未变时复用每块排版键，
     /// 只对进入视口附近的估算占位块做真实排版并重算后续 tops（Q-211）。
     pub(super) fn try_scroll_layout(
@@ -187,6 +230,7 @@ impl LayoutCache {
                 }
             }
         }
+        self.reclaim_far_blocks(&mut laid, (v0, v1));
         laid.key = request_key.display.clone();
         self.last_misses = misses;
         self.last_estimated = laid.estimated.iter().filter(|&&value| value).count();

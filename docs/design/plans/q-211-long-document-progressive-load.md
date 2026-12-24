@@ -36,12 +36,12 @@
 | `translate/mod.rs` | `ParseUpdate::{Prefix, Full}`；后台解析线程先发前缀再发整篇；`parse_token` 代次取消；前缀回填 `source_rich`/脚注索引，整篇替换并重建 units/outline；翻译行仅 `translation_on` 时重建；AST 建完脚注索引即释放不常驻。 |
 | `typeset/cache.rs` + `cache_window.rs` | `LayoutCache` 窗口键复用（同文档/风格/UI/视口/媒体代次直接返回 `LaidDoc` 克隆）；`origin_hash` 取代每帧 `semantic_hash`；`SkeletonKey`/`SkeletonRow` 滚动增量排版（只实排新进入视口附近估算块并回写估算高度，重算后续 `tops`）；占位 `Rc<LaidBlock>` 复用；媒体注入失效块/窗口缓存但保留估算表。 |
 | `aimio-markdown/src/media/image/cache.rs` | 延迟本地/data 图片模式（`defer_local`）、`decode_local_outcome` 后台解码结果注入；总预算 64MB（`trim_budget` 按代淘汰）。 |
-| `md_base/local.rs`（新） | 后台本地/data 图片解码线程（最多 4 并发 `CpuiCodec`），UI 帧首 `poll` 注入结果并触发重排。 |
-| `md_base/remote.rs` | 远程磁盘缓存读取/解码、下载+解码全部移入后台线程（`DecodeJob`/`decodes`）；升级失败记 `upgrade_failed` 防重复起线程；`still` 模式允许读缓存但不下载。 |
+| `md_base/local.rs`（新） | 后台本地/data 图片解码线程：只对当前视口排版登记的需求并发解码（不设小并发上限把首屏图片串行排队），已结算/在途不重复发起；UI 帧首 `poll` 注入结果并触发重排。 |
+| `md_base/remote.rs` | 远程磁盘缓存读取/解码、下载+解码全部移入后台线程（`DecodeJob`/`decodes`）；同屏远程图按布局从上到下顺序全部发起（取消固定并发门槛，不限制首屏图片数量）；初始下载失败 0.5s/1.5s/4s 退避重试（最多 4 次尝试）；升级失败记 `upgrade_failed` 防重复起线程；`still` 模式允许读缓存但不下载。 |
 | `richtext/bridge.rs` + `mod.rs` | 编辑页长文档（≥32KB）后台 `RichEditor::from_source`，就绪前画文档骨架；短文档保持同步即时编辑；`poll_session` 帧首收割。 |
-| `aimio-gallery/src/thumb.rs` + `gallery/layout.rs` + `thumb/prefetch.rs` | 缩略任务按当前视口（可见行 + 下一行）产出 `thumb_tasks_in_rows`；滚动时重启/保留任务；滚出窗口释放。 |
-| `workspace/sidebar/tree.rs` + `dir_cache.rs` + `aimio-workspace/src/dir_view.rs` | 侧栏树仅在 `library_expanded` 且侧栏可见时加载；目录节点缓存上限 32（保护工作区根/展开目录/导航栈）；动作帧 `load_dir_listing_deferred` 只读不写，持久化在后台线程 `persist_dir_node`。 |
-| `gallery/memory.rs` + `reading_base/mod.rs` | 离开文档正文页（宫格/主页/设置）释放 `rich_editor` 会话、源码 `layout`/`highlights`、本地图片缓存与阅读视图几何（保留文档模型与阅读缓存快速返回）；切文档/清文档释放上一文档 `LayoutCache` 块/图片缓存。 |
+| `aimio-gallery/src/thumb.rs` + `gallery/layout.rs` + `thumb/prefetch.rs` | 缩略加载任务只在当前视口（可见行 + 下一行预加载）内产生；缓存保留缓冲额外含上方一行已加载行，滚动后只回收缓冲外最远旧行；滚出保留缓冲释放；改宽冻结期间任务/缓存/预取保持不动。 |
+| `workspace/sidebar/tree.rs` + `dir_cache.rs` + `aimio-workspace/src/dir_view.rs` | 侧栏树仅在 `library_expanded` 且侧栏可见时加载；目录节点缓存高水位 32 / 低水位 24，按最近访问从最远先回收到低水位，保护工作区根/展开目录/导航栈/当前文档目录；动作帧 `load_dir_listing_deferred` 只读不写，持久化在后台线程 `persist_dir_node`。 |
+| `gallery/memory.rs` + `reading_base/mod.rs` | 离开文档正文页（宫格/主页/设置）释放 `rich_editor` 会话、源码 `layout`/`highlights`、本地图片、远程会话（`app.remote_images`）与阅读排版/图片缓存（`release_view_cache`→`release_offscreen`），保留文档模型与富文档以便返回时按当前视口懒回填；切文档/清文档释放上一文档全部缓存。 |
 | `aimio-workspace/src/outline.rs` | `plain_titles` 改 HashMap 索引、空缓存快速返回。 |
 
 ## 3. 后台与让位口径
@@ -52,9 +52,16 @@
   冻结缩放用的旧基准/旧缓存保持不动；停止约 120ms 解冻后再按最终视口更新任务并补缺失。
   滚动/窗口任务微调只更新任务列表与保留缓存，不取消在途预取线程；仅目录/扫描代次变化才作废。
 - 图片解码跨线程只传 `DecodedImage`（`ImageContent` 含 `Rc` GIF 不跨线程），UI 线程只注入结果与失效缓存。
-- 远程图并发上限（4）：超额 URL 让位不下发 Pending，等现有线程完成 waker 唤醒下一帧继续启动；只有 Ready/Failed 短路，
-  避免无任务 Pending 永久卡住（>4 张远程图必现已修复）。初始下载失败按 0.5s / 1.5s / 4s 退避重试（最多 4 次尝试），
-  等待期内保持 Pending 保留上层观察并由 `request_repaint_after` 唤醒重试；`still` 禁下载与变宽升级失败不重试，最终失败转 Failed。
+- 页面当前显示第一：本地/远程图片需求只登记当前视口内块（`md_base/cache.rs::run` 按 `laid.tops`/块高与 viewport 相交过滤），
+  先出首屏文字（延迟图片占位），首屏图片全部并发后台解码/下载，不设小并发上限串行排队；排版余量内但视口外的块只预算排版
+  不提前下载/解码，滚动接近（进入视口）再按需登记；越远的内容越晚加载。
+- 内存回收（从最远向当前页、预留缓冲界限）：排版实排块超出视口 ±2×排版余量（`WINDOW_RECLAIM_MARGIN`）后按距离最远先
+  换回估算占位并移除块缓存（保留高度/tops 不漂移）；缩略缓存保留缓冲为加载窗口 + 上方一行、只回收缓冲外旧行；图片缓存
+  高水位 64MB / 低水位 48MB（上一代→当前代最久未访问→注入远程最久未访问）；目录缓存高水位 32 / 低水位 24（最久未访问先
+  回收，保护当前页相关目录）；离开文档页释放不在屏的全部排版/图片/远程会话缓存。
+- 远程图并发与重试：同屏远程图按布局顺序全部直接发起（无固定并发门槛）；初始下载失败按 0.5s / 1.5s / 4s 退避重试
+  （最多 4 次尝试），等待期内保持 Pending 保留上层观察并由 `request_repaint_after` 唤醒重试；`still` 禁下载与变宽升级失败不重试，
+  最终失败转 Failed；无在途任务的 Pending 继续走启动路径避免永久卡住。
 - 本地/data 图片延迟模式首帧不调用解码器，后台结果就绪前保留占位；远程 `still` 语义区分“读缓存解码”与“下载升级”。
 
 ## 4. 回归测试
@@ -67,6 +74,11 @@
 - `gallery::thumb::prefetch::tests` 视口缩略任务/滚动跟随/大目录窗口/拖宽冻结期任务与缓存不动；`aimio-gallery::thumb` 行窗口纯逻辑
 - `workspace::sidebar::gate_tests::collapsed_library_or_hidden_sidebar_does_not_load_tree_dirs`、`dir_cache` 上限测试、`dir_view` 延迟读/持久化测试
 - `media::image::remote::tests::retry_delay_backs_off_then_stops_at_attempt_limit`、`md_base::remote::tests`（失败退避重试/上限转 Failed、无在途任务 Pending 不短路）
+- `md_base::tests_remote_images::windowed_layout_requests_all_visible_badges_and_defers_below_fold_images`（首屏图片全量登记、下方延后）
+- `md_base::tests::windowed_layout_defers_offscreen_blocks_until_they_enter_viewport` / `windowed_layout_scrolls_incrementally_with_consistent_heights`（滚动增量与远块回收为占位）
+- `media::image::cache::tests::trim_below_reclaims_least_recently_used_remote_first`（图片缓存预留缓冲 + 最远 LRU 先回收）
+- `aimio-gallery::thumb::tests::keep_tasks_add_one_loaded_row_above_the_load_window`（缩略保留缓冲不扩加载窗口）
+- `workspace::sidebar::dir_cache::tests::dir_cache_memory_is_bounded_and_keeps_workspace_roots`（最久未访问先回收保护根）
 - `parse` 安全前缀边界测试；`w4_content`/`w5_table_lightbox`/`readme_badges`/`diagrams_images` 等待后台本地图片解码后再断言
 
 ## 5. 残余与后续

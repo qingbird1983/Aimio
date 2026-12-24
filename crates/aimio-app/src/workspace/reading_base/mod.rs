@@ -44,8 +44,8 @@ pub(crate) struct ReadingBase {
     /// 上一帧排版与内容原点（窗口坐标），供悬停命中。
     last_layout: Option<LaidDoc>,
     last_origin: Option<(f32, f32)>,
-    /// 远程图片在途需求（url → 解码像素宽）；就绪/失败后移除。
-    remote_watch: HashMap<String, u32>,
+    /// 远程图片在途需求（按布局从上到下顺序；url + 解码像素宽）；就绪/失败后移除。
+    remote_watch: Vec<(String, u32)>,
     /// 横向滚动区偏移（块 → 逻辑像素）；下一帧作为基座排版输入并裁剪切项。
     scroll_x: HashMap<BlockId, i32>,
     /// 上一帧悬停的胶囊按钮（逐按钮底色进入基座缓存键）。
@@ -71,11 +71,13 @@ impl ReadingBase {
         self.reset_doc();
     }
 
-    /// 离开文档页：释放上一帧排版几何与观察表（文档模型/缓存保留以便快速返回）。
+    /// 离开文档页：释放上一帧排版几何、观察表与不在屏的排版/图片缓存（文档模型保留，
+    /// 返回时按当前视口懒回填；Q-211 内存回收）。
     pub(crate) fn release_view_cache(&mut self) {
         self.last_layout = None;
         self.last_origin = None;
         self.remote_watch.clear();
+        self.cache.release_offscreen();
     }
 
     /// 开启延迟本地/data 图片解码（后台解码回填；Q-211）。
@@ -89,6 +91,10 @@ impl ReadingBase {
 
     pub(crate) fn local_wants(&self, url: &str, max_px: u32) -> bool {
         self.cache.wants_local(url, max_px)
+    }
+
+    pub(crate) fn local_settled(&self, url: &str, max_px: u32) -> bool {
+        self.cache.local_settled(url, max_px)
     }
 
     pub(crate) fn apply_local_outcome(
@@ -248,19 +254,10 @@ pub(crate) fn render_document(
         viewport,
         &ui_state,
     );
-    // 远程图片：登记本轮排版需求并轮询在途下载；就绪后注入缓存由下一帧按真实尺寸重排。
-    for (url, px) in state.cache.remote_wanted() {
-        state
-            .remote_watch
-            .entry(url)
-            .and_modify(|current| *current = (*current).max(px))
-            .or_insert(px);
-    }
-    let watch: Vec<(String, u32)> = state
-        .remote_watch
-        .iter()
-        .map(|(url, px)| (url.clone(), *px))
-        .collect();
+    // 远程图片：登记本轮排版需求（保持从上到下顺序）并轮询在途下载；就绪后注入缓存由下一帧按真实尺寸重排。
+    let wanted = state.cache.remote_wanted();
+    crate::md_base::remote::observe(&mut state.remote_watch, wanted);
+    let watch = state.remote_watch.clone();
     for (url, px) in watch {
         match crate::md_base::remote::poll(ui, &url, px, style.still, remote) {
             crate::md_base::remote::RemoteState::Ready(content) => {
@@ -270,10 +267,10 @@ pub(crate) fn render_document(
                 {
                     ui.request_repaint();
                 }
-                state.remote_watch.remove(&url);
+                crate::md_base::remote::forget(&mut state.remote_watch, &url);
             }
             crate::md_base::remote::RemoteState::Failed => {
-                state.remote_watch.remove(&url);
+                crate::md_base::remote::forget(&mut state.remote_watch, &url);
             }
             crate::md_base::remote::RemoteState::Pending => {}
         }

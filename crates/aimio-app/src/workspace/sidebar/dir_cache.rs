@@ -126,30 +126,55 @@ fn apply_listing_to_scanned(app: &mut App, root: &Path, listing: &aimio_workspac
     }
 }
 
-/// 目录视图内存条数上限：保留工作区根、展开目录与当前导航栈，其余按需淘汰
-/// （跨目录浏览不再让 `dir_cache` 无界增长；Q-211 最小内存）。
+/// 目录视图内存条数上限：超过高水位后逐步回收到低水位（保留 8 条缓冲，避免每次插入都淘汰），
+/// 回收顺序从最久未访问（离当前浏览最远）的目录开始；工作区根、展开目录、当前导航栈与当前
+/// 文档所在目录受保护（Q-211 最小内存）。
 const DIR_CACHE_LIMIT: usize = 32;
+const DIR_CACHE_LOW: usize = 24;
+
+fn touch_dir_cache(app: &mut App, dir: &Path) {
+    app.dir_cache_clock = app.dir_cache_clock.wrapping_add(1);
+    let tick = app.dir_cache_clock;
+    app.dir_cache_used.insert(dir.to_path_buf(), tick);
+}
 
 fn trim_dir_cache(app: &mut App) {
     if app.dir_cache.len() <= DIR_CACHE_LIMIT {
         return;
     }
+    let doc_dir = app.document_path.as_deref().and_then(Path::parent);
     let protected: std::collections::HashSet<&PathBuf> = app
         .workspaces
         .iter()
         .chain(app.expanded.iter())
         .chain(app.gallery_stack.iter())
         .collect();
-    let excess = app.dir_cache.len() - DIR_CACHE_LIMIT;
-    let mut removable: Vec<PathBuf> = app
+    // 回收目标：降到低水位；超出部分从最久未访问的开始先回收（最远→最近）。
+    let target = DIR_CACHE_LOW.min(app.dir_cache.len());
+    let mut excess = app.dir_cache.len().saturating_sub(target);
+    if excess == 0 {
+        return;
+    }
+    let mut removable: Vec<(u64, PathBuf)> = app
         .dir_cache
         .keys()
-        .filter(|dir| !protected.contains(dir))
-        .cloned()
+        .filter(|dir| !protected.contains(dir) && !doc_dir.is_some_and(|doc| *dir == doc))
+        .map(|dir| {
+            (
+                app.dir_cache_used.get(dir).copied().unwrap_or(0),
+                dir.clone(),
+            )
+        })
         .collect();
-    removable.sort();
-    for dir in removable.into_iter().take(excess) {
-        app.dir_cache.remove(&dir);
+    removable.sort_by_key(|(tick, _)| *tick);
+    for (_, dir) in removable {
+        if excess == 0 {
+            break;
+        }
+        if app.dir_cache.remove(&dir).is_some() {
+            app.dir_cache_used.remove(&dir);
+            excess -= 1;
+        }
     }
 }
 
@@ -159,6 +184,7 @@ fn trim_dir_cache(app: &mut App) {
 pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
     let dir = crate::workspace::plain(dir);
     if app.dir_cache.contains_key(&dir) {
+        touch_dir_cache(app, &dir);
         return true;
     }
     let Some(root) = workspace_root_for_plain(app, &dir) else {
@@ -174,7 +200,8 @@ pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
             aimio_workspace::persist_dir_node(&nodes, &root, &dir, &node);
         });
     }
-    app.dir_cache.insert(dir, listing);
+    app.dir_cache.insert(dir.clone(), listing);
+    touch_dir_cache(app, &dir);
     trim_dir_cache(app);
     true
 }
@@ -203,6 +230,7 @@ pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
     let listing = aimio_workspace::refresh_dir_listing(nodes.as_deref(), root, dir);
     let dir = dir.to_path_buf();
     app.dir_cache.insert(dir.clone(), listing.clone());
+    touch_dir_cache(app, &dir);
     trim_dir_cache(app);
     if app.sidebar_loaded.contains(&dir) {
         apply_listing_to_scanned(app, root, &listing);
@@ -212,6 +240,8 @@ pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
 /// 忘掉某路径子树的内存目录缓存（删除/移动后防止旧节点映射残留）。
 pub(crate) fn forget_dir_cache_under(app: &mut App, path: &Path) {
     app.dir_cache
+        .retain(|entry, _| crate::workspace::strip_path_prefix(entry, path).is_none());
+    app.dir_cache_used
         .retain(|entry, _| crate::workspace::strip_path_prefix(entry, path).is_none());
 }
 
@@ -333,6 +363,19 @@ mod tests {
         assert!(
             app.dir_cache.contains_key(&crate::workspace::plain(&base)),
             "protected workspace root is kept"
+        );
+        assert!(
+            app.dir_cache.contains_key(&base.join("d39")),
+            "recent directory stays cached"
+        );
+        assert!(
+            !app.dir_cache.contains_key(&base.join("d00")),
+            "farthest/least-recent directory is reclaimed first"
+        );
+        assert!(
+            app.dir_cache.len() <= super::DIR_CACHE_LIMIT,
+            "trim keeps the cache bounded, got {}",
+            app.dir_cache.len()
         );
         let _ = std::fs::remove_dir_all(&base);
     }

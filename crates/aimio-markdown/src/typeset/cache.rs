@@ -523,7 +523,7 @@ impl LayoutCache {
         if self.estimates.len() > CACHE_LIMIT * 2 {
             self.estimates.clear();
         }
-        let laid = LaidDoc {
+        let mut laid = LaidDoc {
             blocks,
             tops,
             sources,
@@ -532,8 +532,6 @@ impl LayoutCache {
             key: display_key.clone(),
         };
         if let Some(key) = window_key {
-            self.window_laid = Some(laid.clone());
-            self.window_key = Some(key);
             self.skeleton_key = Some(SkeletonKey {
                 display: display_key,
                 doc: doc_sig,
@@ -544,6 +542,11 @@ impl LayoutCache {
             });
             self.skeleton_rows = rows;
             self.window_meta = Some(meta);
+            if let Some((v0, v1)) = viewport {
+                self.reclaim_far_blocks(&mut laid, (v0, v1));
+            }
+            self.window_laid = Some(laid.clone());
+            self.window_key = Some(key);
         }
         laid
     }

@@ -17,9 +17,8 @@ pub const REMOTE_IMAGE_CACHE_BYTES: usize = 16 * 1024 * 1024;
 /// 超预算条目的总字节预算：至少容纳两张单张上限（8M px = 32 MiB）的大图，
 /// 避免同屏两张超预算图互相覆盖、每帧在 UI 线程同步重解码。
 pub const REMOTE_OVERSIZED_CACHE_BYTES: usize = 64 * 1024 * 1024;
-/// 同时在飞的下载线程上限（审计 16·13）。
-pub const REMOTE_IMAGE_MAX_INFLIGHT: usize = 4;
-/// 初始下载失败后的总尝试次数上限（含首次尝试；Q-211 修复）。
+/// 同时启动的远程图安全说明：已取消固定并发上限——远程图只在进入当前视口时由排版登记，
+/// 首屏可见图片全部直接发起（不限制首页图片数量），离屏内容不提前下载（Q-211）。
 pub const REMOTE_IMAGE_MAX_ATTEMPTS: u32 = 4;
 
 /// 第 `attempt` 次失败后的重试等待（`attempt` 从 1 起）；返回 `None` 表示已达上限，

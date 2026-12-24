@@ -52,24 +52,15 @@ pub fn plan_tasks(
     tasks
 }
 
-/// 视口窗口内的缩略任务：可见行（`first_row` 起 `visible_rows` 行）+ 向下预加载一行；
-/// 只取窗口内卡片（文件夹卡取前纸、文档卡取自身），行内按列序，去重并与 `plan_tasks`
-/// 共用同一预算（超出停在骨架）。窗口外卡片不加载/不计算（[规范 12]）。
-pub fn thumb_tasks_in_rows(
-    cards: &[Card],
-    cols: usize,
-    first_row: usize,
-    visible_rows: usize,
-) -> Vec<PathBuf> {
-    if cols == 0 || visible_rows == 0 || cards.is_empty() {
+/// 返回 `[first_row, end_row)` 行内卡片对应的缩略路径（文件夹卡取前纸、文档卡取自身），
+/// 行内按列序，去重并共用预算（超出停在骨架）。
+fn row_tasks(cards: &[Card], cols: usize, first_row: usize, end_row: usize) -> Vec<PathBuf> {
+    if cols == 0 || cards.is_empty() || end_row <= first_row {
         return Vec::new();
     }
     let estimate = estimate_doc_bytes(PREFIX_BYTES);
     let start = first_row.saturating_mul(cols).min(cards.len());
-    let end = first_row
-        .saturating_add(visible_rows.saturating_add(1))
-        .saturating_mul(cols)
-        .min(cards.len());
+    let end = end_row.saturating_mul(cols).min(cards.len());
     let mut tasks: Vec<PathBuf> = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut bytes = 0usize;
@@ -95,6 +86,38 @@ pub fn thumb_tasks_in_rows(
         tasks.push(path);
     }
     tasks
+}
+
+/// 视口窗口内的缩略加载任务：可见行（`first_row` 起 `visible_rows` 行）+ 向下预加载一行；
+/// 只加载窗口内卡片，窗口外不加载/不计算（[规范 12]）。
+pub fn thumb_tasks_in_rows(
+    cards: &[Card],
+    cols: usize,
+    first_row: usize,
+    visible_rows: usize,
+) -> Vec<PathBuf> {
+    if visible_rows == 0 {
+        return Vec::new();
+    }
+    let end_row = first_row.saturating_add(visible_rows).saturating_add(1);
+    row_tasks(cards, cols, first_row, end_row)
+}
+
+/// 缩略缓存保留缓冲（Q-211 内存回收）：加载窗口 + 上方一行已加载缓冲；
+/// 滚动后只回收缓冲外的旧行（离当前页最远先回收），避免页面附近缩略抖动。
+/// 注意：这里只用来说明“哪些已加载缓存可保留”，不用于新增加载（加载仍以
+/// [`thumb_tasks_in_rows`] 为界）。
+pub fn thumb_keep_tasks_in_rows(
+    cards: &[Card],
+    cols: usize,
+    first_row: usize,
+    visible_rows: usize,
+) -> Vec<PathBuf> {
+    if visible_rows == 0 {
+        return Vec::new();
+    }
+    let end_row = first_row.saturating_add(visible_rows).saturating_add(1);
+    row_tasks(cards, cols, first_row.saturating_sub(1), end_row)
 }
 
 #[cfg(test)]
@@ -177,6 +200,37 @@ mod tests {
                 PathBuf::from("i.md"),
                 PathBuf::from("j.md"),
             ]
+        );
+    }
+
+    #[test]
+    fn keep_tasks_add_one_loaded_row_above_the_load_window() {
+        let cards: Vec<Card> = (0..18)
+            .map(|index| doc_card(&format!("c{index}")))
+            .collect();
+        // 可见第 3 行 1 行：加载第 3、4 行（含向下预加载）；保留第 2、3、4 行（上方一行缓冲）。
+        let load = thumb_tasks_in_rows(&cards, 3, 3, 1);
+        let keep = thumb_keep_tasks_in_rows(&cards, 3, 3, 1);
+        assert_eq!(
+            load,
+            vec![
+                PathBuf::from("c9.md"),
+                PathBuf::from("c10.md"),
+                PathBuf::from("c11.md"),
+                PathBuf::from("c12.md"),
+                PathBuf::from("c13.md"),
+                PathBuf::from("c14.md"),
+            ]
+        );
+        assert!(keep.contains(&PathBuf::from("c6.md")));
+        assert!(keep.contains(&PathBuf::from("c8.md")));
+        assert!(
+            !keep.contains(&PathBuf::from("c5.md")),
+            "rows beyond the one-row buffer are reclaimable"
+        );
+        assert!(
+            !load.contains(&PathBuf::from("c6.md")),
+            "keep buffer must not widen the load window"
         );
     }
 

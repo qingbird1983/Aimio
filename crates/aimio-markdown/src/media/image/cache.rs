@@ -43,8 +43,10 @@ pub fn decode_local_outcome(
     }
 }
 
-/// 图片缓存（当前代 + 上一代 + 注入远程）总内存预算：超限淘汰解码位图控制常驻内存（Q-211）。
-const MAX_CACHED_BYTES: usize = 64 * 1024 * 1024;
+/// 图片缓存（当前代 + 上一代 + 注入远程）内存上限：超过高水位后回收到低水位，
+/// 预留 16MB 缓冲避免每插入一张图就触发淘汰（Q-211 内存回收）。
+const CACHE_HIGH_BYTES: usize = 64 * 1024 * 1024;
+const CACHE_LOW_BYTES: usize = 48 * 1024 * 1024;
 
 /// 本地图片缓存的 url 键哈希（审计 27·19）：data URL 可达数 MB base64，整串
 /// 作键会与位图并存常驻内存；哈希后键宽固定，64 位碰撞概率可忽略。
@@ -71,6 +73,10 @@ pub struct ImageCache {
     remote_service: RemoteImageService,
     /// UI 线程延迟本地/data 解码：只查缓存并登记需求，读盘/解码交给后台线程（Q-211）。
     defer_local: bool,
+    /// 最近访问序（Q-211 内存回收）：回收时从最久未使用（离当前页最远）先淘汰。
+    clock: u64,
+    used: HashMap<(u64, u32), u64>,
+    remote_used: HashMap<String, u64>,
 }
 
 impl ImageCache {
@@ -106,6 +112,7 @@ impl ImageCache {
                 self.errors.remove(&key);
                 self.images
                     .insert(key, Some(Rc::new(decoded.into_content())));
+                self.touch_local(key);
                 self.trim_budget();
             }
         }
@@ -116,6 +123,7 @@ impl ImageCache {
         self.images.clear();
         self.previous.clear();
         self.errors.clear();
+        self.used.clear();
     }
 
     /// 宽度/缩放变化：当前代移入上一代供按需复用，清空当前代。
@@ -123,6 +131,8 @@ impl ImageCache {
         let current = std::mem::take(&mut self.images);
         self.previous = current;
         self.errors.clear();
+        let previous = &self.previous;
+        self.used.retain(|key, _| previous.contains_key(key));
     }
 
     /// 清空注入的远程图片（切文档/清文档时调用；磁盘缓存 LRU 保留）。
@@ -130,6 +140,7 @@ impl ImageCache {
     /// 时从磁盘缓存或重新下载恢复。
     pub fn clear_remote(&mut self) {
         self.remote.clear();
+        self.remote_used.clear();
     }
 
     /// 清空全部缓存（含远程会话）。
@@ -138,6 +149,8 @@ impl ImageCache {
         self.previous.clear();
         self.errors.clear();
         self.remote.clear();
+        self.used.clear();
+        self.remote_used.clear();
         self.remote_service.clear();
     }
 
@@ -149,9 +162,20 @@ impl ImageCache {
             .remote
             .get(&url)
             .is_none_or(|existing| existing.stored_width() < content.stored_width());
-        self.remote.insert(url, content);
+        self.remote.insert(url.clone(), content);
+        self.touch_remote(&url);
         self.trim_budget();
         upgraded
+    }
+
+    fn touch_local(&mut self, key: (u64, u32)) {
+        self.clock = self.clock.wrapping_add(1);
+        self.used.insert(key, self.clock);
+    }
+
+    fn touch_remote(&mut self, url: &str) {
+        self.clock = self.clock.wrapping_add(1);
+        self.remote_used.insert(url.to_owned(), self.clock);
     }
 
     fn cached_bytes(&self) -> usize {
@@ -173,38 +197,64 @@ impl ImageCache {
                 .sum::<usize>()
     }
 
-    /// 预算兜底：先从上一代、再当前代、最后注入远程条目淘汰位图（服务端 LRU 源保留）。
+    /// 内存回收：超过高水位才触发，回收到低水位并预留缓冲；从最远的先回收——
+    /// 上一代旧图 → 当前代最久未访问 → 注入远程最久未访问（服务端 LRU 源保留）。
     fn trim_budget(&mut self) {
-        let mut total = self.cached_bytes();
-        if total <= MAX_CACHED_BYTES {
+        if self.cached_bytes() <= CACHE_HIGH_BYTES {
             return;
         }
-        let previous_keys: Vec<_> = self.previous.keys().copied().collect();
-        for key in previous_keys {
-            if total <= MAX_CACHED_BYTES {
+        self.trim_below(CACHE_LOW_BYTES);
+    }
+
+    fn trim_below(&mut self, target: usize) {
+        let mut total = self.cached_bytes();
+        if total <= target {
+            return;
+        }
+        let mut previous: Vec<((u64, u32), u64)> = self
+            .previous
+            .keys()
+            .map(|key| (*key, self.used.get(key).copied().unwrap_or(0)))
+            .collect();
+        previous.sort_by_key(|(_, tick)| *tick);
+        for (key, _) in previous {
+            if total <= target {
                 break;
             }
             if let Some(content) = self.previous.remove(&key).flatten() {
                 total = total.saturating_sub(content.bytes());
             }
+            self.used.remove(&key);
         }
-        let current_keys: Vec<_> = self.images.keys().copied().collect();
-        for key in current_keys {
-            if total <= MAX_CACHED_BYTES {
+        let mut current: Vec<((u64, u32), u64)> = self
+            .images
+            .keys()
+            .map(|key| (*key, self.used.get(key).copied().unwrap_or(0)))
+            .collect();
+        current.sort_by_key(|(_, tick)| *tick);
+        for (key, _) in current {
+            if total <= target {
                 break;
             }
             if let Some(content) = self.images.remove(&key).flatten() {
                 total = total.saturating_sub(content.bytes());
             }
+            self.used.remove(&key);
         }
-        let remote_urls: Vec<_> = self.remote.keys().cloned().collect();
-        for url in remote_urls {
-            if total <= MAX_CACHED_BYTES {
+        let mut remote: Vec<(String, u64)> = self
+            .remote
+            .keys()
+            .map(|url| (url.clone(), self.remote_used.get(url).copied().unwrap_or(0)))
+            .collect();
+        remote.sort_by_key(|(_, tick)| *tick);
+        for (url, _) in remote {
+            if total <= target {
                 break;
             }
             if let Some(content) = self.remote.remove(&url) {
                 total = total.saturating_sub(content.bytes());
             }
+            self.remote_used.remove(&url);
         }
     }
 
@@ -227,15 +277,21 @@ impl ImageCache {
             if let Some(content) = self.remote.get(url)
                 && content.covers(request.max_px)
             {
-                return Some(content.clone());
+                let content = content.clone();
+                self.touch_remote(url);
+                return Some(content);
             }
-            return match self.remote_service.ready_content(url) {
-                Some(ready) if ready.covers(request.max_px) => Some(ready),
-                _ => None,
-            };
+            if let Some(ready) = self.remote_service.ready_content(url)
+                && ready.covers(request.max_px)
+            {
+                self.touch_remote(url);
+                return Some(ready);
+            }
+            return None;
         }
         let key = local_image_key(url, request.max_px);
         if let Some(cached) = self.images.get(&key).cloned() {
+            self.touch_local(key);
             return cached;
         }
         // 上一代复用（审计 27·8）：**存储位图宽**已满足新上限，或解码未受旧上限
@@ -255,6 +311,7 @@ impl ImageCache {
             .map(|(_, content)| content.clone());
         if let Some(carried) = carried {
             self.images.insert(key, carried.clone());
+            self.touch_local(key);
             return carried;
         }
         if self.defer_local {
@@ -287,6 +344,7 @@ impl ImageCache {
                 self.errors.remove(&key);
                 let content = Rc::new(content);
                 self.images.insert(key, Some(content.clone()));
+                self.touch_local(key);
                 self.trim_budget();
                 Some(content)
             }
@@ -337,6 +395,7 @@ impl ImageCache {
                 // load_image 失败后此处又能成功：环境已变化（如文件被修复）。
                 self.images.insert(key, Some(Rc::new(content)));
                 self.errors.remove(&key);
+                self.touch_local(key);
                 self.trim_budget();
                 None
             }
@@ -379,6 +438,31 @@ mod tests {
             max_px,
             base_path: None,
         }
+    }
+
+    #[test]
+    fn trim_below_reclaims_least_recently_used_remote_first() {
+        let content = || {
+            Rc::new(ImageContent::Bitmap(
+                crate::media::image::RasterImage::from_rgba(
+                    10,
+                    1,
+                    std::sync::Arc::<[u8]>::from(vec![255u8; 40]),
+                )
+                .expect("raster"),
+            ))
+        };
+        let mut cache = ImageCache::default();
+        for url in ["a", "b", "c"] {
+            cache.remote.insert(url.to_owned(), content());
+            cache.touch_remote(url);
+        }
+        // 最近又访问了 a（当前页）；回收 40 字节时最久未用的 b 先出。
+        cache.touch_remote("a");
+        cache.trim_below(80);
+        assert!(cache.remote.contains_key("a"), "recent page image kept");
+        assert!(cache.remote.contains_key("c"));
+        assert!(!cache.remote.contains_key("b"), "farthest image reclaimed");
     }
 
     #[test]

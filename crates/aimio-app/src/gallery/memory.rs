@@ -46,6 +46,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         app.source_editor.layout = None;
         app.source_editor.highlights.reset();
         app.local_images.clear();
+        app.remote_images.clear();
         app.base_reading.release_view_cache();
     }
     if in_gallery(app) {

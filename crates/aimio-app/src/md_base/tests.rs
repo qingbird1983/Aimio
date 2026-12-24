@@ -281,6 +281,10 @@ fn windowed_layout_scrolls_incrementally_with_consistent_heights() {
         offset += 180.0;
     }
     let scrolled = cache.layout_windowed(&doc, &style, &fonts, 500.0, options(), (0.0, 240.0));
+    assert!(
+        scrolled.estimated.iter().filter(|&&value| value).count() > 0,
+        "blocks far from the viewport are reclaimed to placeholders"
+    );
     let full = super::LayoutCache::default().layout_windowed(
         &doc,
         &style,
@@ -416,13 +420,22 @@ fn windowed_layout_defers_offscreen_blocks_until_they_enter_viewport() {
         "estimated placeholders carry no draw items"
     );
     let first_misses = cache.last_misses;
+    let first_estimated = cache.last_estimated;
 
     let scrolled = cache.layout_windowed(&doc, &style, &fonts, 400.0, options(), (4000.0, 4400.0));
     assert_eq!(scrolled.blocks.len(), 120);
     assert!(cache.last_misses > 0, "newly visible blocks are laid out");
     assert!(
-        cache.last_hits >= first_misses,
-        "previously laid blocks stay cached"
+        cache.last_estimated >= first_estimated,
+        "far-away realized blocks above the buffer are reclaimed to estimates"
+    );
+    assert!(
+        scrolled.blocks[0].items.is_empty(),
+        "far top block is a placeholder after scrolling down"
+    );
+    assert!(
+        cache.last_hits < first_misses,
+        "far cached blocks are released"
     );
     assert!(scrolled.total_height > 0.0);
     assert!(

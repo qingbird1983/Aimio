@@ -49,8 +49,10 @@ type StatMarks = Vec<(PathBuf, Option<SystemTime>)>;
 pub(super) struct PrefetchState {
     pub(super) rx: Option<Receiver<PrefetchUpdate>>,
     pub(super) generation: Arc<AtomicU64>,
-    /// 当前目录期望任务（按优先级排序）。
+    /// 当前目录期望任务（加载窗口：可见行 + 向下预加载一行）。
     pub(super) tasks: Vec<PathBuf>,
+    /// 缩略缓存保留缓冲（加载窗口 + 上方一行已加载行）：滚动后回收缓冲外旧行。
+    pub(super) keep: Vec<PathBuf>,
     /// 已交给在途线程、尚未落地的路径。
     pub(super) inflight: HashSet<PathBuf>,
     /// 任务列表对应的 (激活目录, scan_epoch)；未计算过为 None。
@@ -67,6 +69,7 @@ impl PrefetchState {
         self.rx = None;
         self.inflight.clear();
         self.tasks.clear();
+        self.keep.clear();
         self.key = None;
         self.stat_rx = None;
         self.last_stat = None;
@@ -99,15 +102,30 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     } else {
         Vec::new()
     };
+    let layout_keep: Vec<PathBuf> = if resizing {
+        Vec::new()
+    } else if app.gallery_layout.dir() == active.as_deref() {
+        app.gallery_layout.thumb_keep().to_vec()
+    } else {
+        Vec::new()
+    };
 
     // 2) 期望任务列表 = 视口窗口（可见 + 下一行）；窗口/目录/扫描代次变化即更新，
-    //    并同步 retain 释放滚出窗口的缩略缓存（最小内存）。
+    //    并同步按保留缓冲（加载窗口 + 上方一行）从最远旧行回收缩略缓存。
     let key = (active.clone(), app.scan_epoch);
     let epoch_changed = store.prefetch.key.as_ref() != Some(&key);
-    let tasks_changed = !resizing && (epoch_changed || store.prefetch.tasks != layout_tasks);
+    let tasks_changed = !resizing
+        && (epoch_changed
+            || store.prefetch.tasks != layout_tasks
+            || store.prefetch.keep != layout_keep);
     let tasks: Vec<PathBuf> = if tasks_changed {
         let tasks = layout_tasks;
-        store.retain_docs(&tasks);
+        let keep = if layout_keep.is_empty() {
+            tasks.clone()
+        } else {
+            layout_keep
+        };
+        store.retain_docs(&keep);
         // 只有目录/扫描代次变化才作废在途线程；滚动/窗口微调让当前线程自然收尾，
         // 避免每帧取消重启后台解析（下一帧起只收割仍属当前窗口的结果）。
         if epoch_changed && store.prefetch.rx.is_some() {
@@ -115,6 +133,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         }
         store.prefetch.key = Some(key);
         store.prefetch.tasks = tasks.clone();
+        store.prefetch.keep = keep;
         tasks
     } else {
         store.prefetch.tasks.clone()

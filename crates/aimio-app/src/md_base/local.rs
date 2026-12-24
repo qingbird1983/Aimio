@@ -1,5 +1,8 @@
 //! 本地/data 图片后台解码（Q-211）：排版帧只画占位并登记需求，读盘/解码在后台线程完成，
 //! 结果回传后注入排版缓存并重绘（首屏图片不阻塞打开与输入帧）。
+//!
+//! 只对当前视口排版登记的需求起任务（离屏块不登记），同一时刻所有可见需求并发解码，
+//! 不设小并发上限把当前页图片串行排队；已结算/在途的请求不重复发起。
 
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -10,9 +13,6 @@ use cpui::Ui;
 use crate::app::App;
 
 use super::adapters::CpuiCodec;
-
-/// 同时进行的本地图片后台解码线程上限（其余等下一帧补发）。
-const MAX_JOBS: usize = 4;
 
 /// 正在后台解码的本地/data 图片任务（键 = (url, max_px)）。
 #[derive(Default)]
@@ -64,17 +64,14 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
 
-    if app.local_images.jobs.len() >= MAX_JOBS {
-        return;
-    }
     let mut wants = app.base_reading.local_wanted();
     wants.extend(app.rich_editor.cache.local_wanted());
     for want in wants {
-        if app.local_images.jobs.len() >= MAX_JOBS {
-            break;
-        }
         let key = (want.url.clone(), want.max_px);
-        if app.local_images.jobs.contains_key(&key) {
+        if app.local_images.jobs.contains_key(&key)
+            || app.base_reading.local_settled(&want.url, want.max_px)
+            || app.rich_editor.cache.local_settled(&want.url, want.max_px)
+        {
             continue;
         }
         let waker = ui.waker();

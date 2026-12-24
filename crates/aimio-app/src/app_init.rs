@@ -180,6 +180,8 @@ impl App {
             active_workspace,
             scanned: Vec::new(),
             dir_cache: std::collections::HashMap::new(),
+            dir_cache_used: std::collections::HashMap::new(),
+            dir_cache_clock: 0,
             sidebar_loaded: std::collections::HashSet::new(),
             full_scan_done: false,
             visibility: Default::default(),

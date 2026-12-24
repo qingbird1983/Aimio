@@ -18,6 +18,34 @@ fn options() -> DisplayOptions {
 }
 
 #[test]
+fn windowed_layout_requests_all_visible_badges_and_defers_below_fold_images() {
+    let badges: Vec<String> = (0..8)
+        .map(|index| format!("![b{index}](https://example.com/b{index}.png)"))
+        .collect();
+    let markdown = format!(
+        "{}\n\n![below](https://example.com/below.png)\n",
+        badges.join(" ")
+    );
+    let doc = import(&markdown).unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    // 视口仅 1px：首块（8 张徽标所在段落）在视口内，第二块在下方但仍在排版余量内。
+    let _ = cache.layout_windowed(&doc, &style, &fonts, 500.0, options(), (0.0, 1.0));
+    let wanted = cache.remote_wanted();
+    let urls: Vec<&str> = wanted.iter().map(|(url, _)| url.as_str()).collect();
+    assert_eq!(
+        urls.len(),
+        8,
+        "all first-screen badges request, got {urls:?}"
+    );
+    assert!(
+        urls.iter()
+            .all(|url| *url != "https://example.com/below.png")
+    );
+}
+
+#[test]
 fn remote_image_cache_injection_replaces_placeholder() {
     let doc = import("![图标](https://example.com/a.png)\n").unwrap();
     let fonts = fonts();

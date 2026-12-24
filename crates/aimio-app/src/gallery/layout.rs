@@ -33,6 +33,8 @@ pub(crate) struct State {
     slots: Vec<Slot>,
     /// 视口缩略任务（可见行 + 向下预加载一行；只含窗口内卡片）。
     thumb_tasks: Vec<PathBuf>,
+    /// 缩略缓存保留缓冲（加载窗口 + 上方一行已加载行）：滚动后回收缓冲外旧行，保护当前页附近。
+    thumb_keep: Vec<PathBuf>,
 }
 
 impl State {
@@ -54,6 +56,7 @@ impl State {
             self.dir = dir.map(Path::to_path_buf);
             self.slots.clear();
             self.thumb_tasks.clear();
+            self.thumb_keep.clear();
         }
 
         let grid = super::grid_geometry(body, has_folders);
@@ -93,8 +96,10 @@ impl State {
             }
         }
 
-        // 缩略任务只覆盖视口可见行 + 向下预加载一行：窗口外卡片不加载/不计算（规范 12）。
+        // 缩略任务只覆盖视口可见行 + 向下预加载一行：窗口外卡片不加载/不计算（规范 12）；
+        // 保留缓冲额外含上方一行已加载行，回收时只淘汰缓冲外最远旧行。
         self.thumb_tasks.clear();
+        self.thumb_keep.clear();
         if row_count > 0 && viewport_h > 0. {
             let stride = row_stride.max(1.);
             let first_visible = (((scroll_offset - GRID_PAD_Y).max(0.)) / stride).floor() as usize;
@@ -105,6 +110,12 @@ impl State {
             let visible_rows = last_visible - first_visible + 1;
             self.thumb_tasks =
                 aimio_gallery::thumb_tasks_in_rows(cards, grid.cols, first_visible, visible_rows);
+            self.thumb_keep = aimio_gallery::thumb_keep_tasks_in_rows(
+                cards,
+                grid.cols,
+                first_visible,
+                visible_rows,
+            );
         }
 
         FrameGeometry {
@@ -130,11 +141,17 @@ impl State {
         &self.thumb_tasks
     }
 
+    /// 缩略缓存保留缓冲（加载窗口 + 上方一行已加载行）。
+    pub(crate) fn thumb_keep(&self) -> &[PathBuf] {
+        &self.thumb_keep
+    }
+
     /// 空目录/空根视图：重置槽位与缩略任务，并绑定当前目录键。
     pub(crate) fn reset(&mut self, dir: Option<&Path>) {
         self.dir = dir.map(Path::to_path_buf);
         self.slots.clear();
         self.thumb_tasks.clear();
+        self.thumb_keep.clear();
     }
 }
 

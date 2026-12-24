@@ -330,6 +330,9 @@ pub(crate) struct App {
     pub(crate) scanned: Vec<(PathBuf, crate::workspace::ScanOutcome)>,
     /// 分层目录节点缓存（Phase-21）：目录路径 → 该目录两层渲染视图（只读本层 + 直接子目录节点）。
     pub(crate) dir_cache: std::collections::HashMap<PathBuf, aimio_workspace::DirListing>,
+    /// 目录缓存最近访问 tick（Q-211 回收：超上限时从最久未访问/离当前页最远的目录开始回收）。
+    pub(crate) dir_cache_used: std::collections::HashMap<PathBuf, u64>,
+    pub(crate) dir_cache_clock: u64,
     /// 已写入侧栏扫描占位树的目录（侧栏按需加载；宫格导航不写它，侧栏保持静止）。
     pub(crate) sidebar_loaded: std::collections::HashSet<PathBuf>,
     /// 是否已发起/完成一次全量扫描（仅快速打开 / 手动重扫使用，不在启动/进入目录时全扫）。

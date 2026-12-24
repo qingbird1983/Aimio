@@ -92,7 +92,8 @@ pub(crate) struct RichEditorState {
     pub(crate) pending_anchor: Option<(BlockId, f32)>,
     /// 最近一帧视口顶锚点，锁回阅读页时沿用。
     pub(crate) anchor: Option<(BlockId, f32)>,
-    pub(crate) remote_watch: HashMap<String, u32>,
+    /// 远程图片在途需求（按布局从上到下顺序；url + 解码像素宽）；就绪/失败后移除。
+    pub(crate) remote_watch: Vec<(String, u32)>,
     pub(crate) find: find::FindEdit,
     /// 链接面板（顶部条）；与 `Ctrl+K` 共用核心 `link_context`。
     pub(crate) link_edit: Option<links::LinkEdit>,
@@ -339,19 +340,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             None => Vec::new(),
         },
     };
-    for (url, px) in wanted {
-        app.rich_editor
-            .remote_watch
-            .entry(url)
-            .and_modify(|current| *current = (*current).max(px))
-            .or_insert(px);
-    }
-    let watch: Vec<(String, u32)> = app
-        .rich_editor
-        .remote_watch
-        .iter()
-        .map(|(url, px)| (url.clone(), *px))
-        .collect();
+    crate::md_base::remote::observe(&mut app.rich_editor.remote_watch, wanted);
+    let watch = app.rich_editor.remote_watch.clone();
     let mut remote = std::mem::take(&mut app.remote_images);
     remote.configure(
         crate::settings::settings_proxy::effective_proxy(app),
@@ -367,10 +357,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 {
                     ui.request_repaint();
                 }
-                app.rich_editor.remote_watch.remove(&url);
+                crate::md_base::remote::forget(&mut app.rich_editor.remote_watch, &url);
             }
             crate::md_base::remote::RemoteState::Failed => {
-                app.rich_editor.remote_watch.remove(&url);
+                crate::md_base::remote::forget(&mut app.rich_editor.remote_watch, &url);
             }
             crate::md_base::remote::RemoteState::Pending => {}
         }

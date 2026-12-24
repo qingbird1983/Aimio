@@ -192,6 +192,7 @@ fn execute_clear(app: &mut App, action: StorageClear) {
     }
     if matches!(action, StorageClear::TreeSnapshots | StorageClear::All) {
         app.dir_cache.clear();
+        app.dir_cache_used.clear();
         app.sidebar_loaded.clear();
         app.scan_epoch += 1;
     }

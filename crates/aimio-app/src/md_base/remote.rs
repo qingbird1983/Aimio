@@ -7,15 +7,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 use aimio_markdown::media::image::decode::{self, ScaleTo};
-use aimio_markdown::media::image::remote::{
-    REMOTE_IMAGE_MAX_INFLIGHT, RemoteImageService, RemoteLookup, retry_delay,
-};
+use aimio_markdown::media::image::remote::{RemoteImageService, RemoteLookup, retry_delay};
 use aimio_markdown::media::image::{DecodedImage, ImageContent};
 use cpui::Ui;
 
@@ -38,6 +34,7 @@ struct RetryState {
 }
 
 /// 远程图片会话（App 字段，由阅读覆盖层传给远程加载状态机）。
+#[derive(Default)]
 pub(crate) struct RemoteImages {
     service: RemoteImageService,
     /// 在途后台任务（url → 解码任务）。
@@ -46,26 +43,9 @@ pub(crate) struct RemoteImages {
     retries: HashMap<String, RetryState>,
     /// 变宽升级失败过的 URL（磁盘缓存缺失/损坏）：不再反复起线程重试。
     upgrade_failed: HashSet<String>,
-    /// 在飞后台任务数：spawn 前 +1、线程收尾 -1（线程侧持有，条目被清也不泄漏）。
-    inflight: Arc<AtomicUsize>,
     proxy: Option<String>,
     cache_root: Option<PathBuf>,
     pruned_for: Option<PathBuf>,
-}
-
-impl Default for RemoteImages {
-    fn default() -> Self {
-        Self {
-            service: RemoteImageService::default(),
-            decodes: HashMap::new(),
-            retries: HashMap::new(),
-            upgrade_failed: HashSet::new(),
-            inflight: Arc::new(AtomicUsize::new(0)),
-            proxy: None,
-            cache_root: None,
-            pruned_for: None,
-        }
-    }
 }
 
 impl RemoteImages {
@@ -107,6 +87,25 @@ impl RemoteImages {
         self.decodes.clear();
         self.retries.clear();
         self.upgrade_failed.clear();
+    }
+}
+
+/// 合并本帧排版需求到远程观察表：保留布局顺序（当前视口从上到下优先），
+/// 已有 URL 取更大目标像素宽（变宽升级）。
+pub(crate) fn observe(watch: &mut Vec<(String, u32)>, wanted: Vec<(String, u32)>) {
+    for (url, px) in wanted {
+        if let Some((_, current)) = watch.iter_mut().find(|(existing, _)| existing == &url) {
+            *current = (*current).max(px);
+        } else {
+            watch.push((url, px));
+        }
+    }
+}
+
+/// 完成/最终失败的 URL 从观察表移除（保持其余顺序）。
+pub(crate) fn forget(watch: &mut Vec<(String, u32)>, url: &str) {
+    if let Some(index) = watch.iter().position(|(existing, _)| existing == url) {
+        watch.remove(index);
     }
 }
 
@@ -216,11 +215,8 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
         remote.service.mark_failed(url);
         return;
     };
-    if remote.inflight.load(Ordering::SeqCst) >= REMOTE_IMAGE_MAX_INFLIGHT {
-        // 并发上限：本轮让位，不登记 Pending（登记后下一帧会被误判为已有任务而永久卡住），
-        // 现有线程完成时的 waker 会唤醒下一帧继续启动。
-        return;
-    }
+    // 当前视口所有远程图直接发起（无并发数量门槛）：首屏图片与文字一起尽快回填；
+    // 视口外图片由排版懒登记，滚动接近再发起（Q-211）。
     remote.service.mark_pending(url);
     spawn_decode(remote, ui, url, max_px, false, !still, cache_root);
 }
@@ -247,8 +243,6 @@ fn spawn_decode(
     );
     let target = url.to_owned();
     let proxy = remote.proxy.clone();
-    let inflight = Arc::clone(&remote.inflight);
-    inflight.fetch_add(1, Ordering::SeqCst);
     let waker = ui.waker();
     std::thread::spawn(move || {
         let result = decode_remote(
@@ -259,8 +253,6 @@ fn spawn_decode(
             allow_download,
         );
         let _ = tx.send(result);
-        // 计数由线程侧自减：条目被 clear 清掉后 rx 无人接收也不泄漏名额。
-        inflight.fetch_sub(1, Ordering::SeqCst);
         waker.wake();
     });
 }
@@ -327,6 +319,36 @@ mod tests {
         remote.retries.remove("badge");
         remote.service.mark_failed("badge");
         assert!(is_settled(&remote.service, "badge"));
+    }
+
+    #[test]
+    fn remote_watch_preserves_layout_priority_order() {
+        let mut watch = Vec::new();
+        observe(
+            &mut watch,
+            vec![
+                ("top".to_owned(), 100),
+                ("second".to_owned(), 100),
+                ("third".to_owned(), 100),
+            ],
+        );
+        observe(&mut watch, vec![("third".to_owned(), 240)]);
+        assert_eq!(
+            watch,
+            vec![
+                ("top".to_owned(), 100),
+                ("second".to_owned(), 100),
+                ("third".to_owned(), 240),
+            ]
+        );
+        forget(&mut watch, "second");
+        assert_eq!(
+            watch
+                .iter()
+                .map(|(url, _)| url.as_str())
+                .collect::<Vec<_>>(),
+            vec!["top", "third"]
+        );
     }
 
     #[test]

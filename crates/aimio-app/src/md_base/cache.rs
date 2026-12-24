@@ -84,6 +84,11 @@ impl LayoutCache {
             .any(|want| want.url == url && want.max_px == max_px)
     }
 
+    /// 本地/data 请求是否已有定论（缓存命中/失败/悬空），后台任务不重复发起。
+    pub(crate) fn local_settled(&self, url: &str, max_px: u32) -> bool {
+        self.core.images().borrow().local_settled(url, max_px)
+    }
+
     /// 开启延迟本地/data 解码（阅读/编辑页由后台解码后回填；缩略图保持同步）。
     pub(crate) fn set_deferred_local_images(&mut self, defer: bool) {
         self.core.set_deferred_local_images(defer);
@@ -134,6 +139,14 @@ impl LayoutCache {
         self.remote_wanted.borrow_mut().clear();
         self.local_wanted.borrow_mut().clear();
         self.last_width = None;
+    }
+
+    /// 离开文档正文页：释放不在屏的实排块/图片/公式/图表缓存（保留宽度身份，
+    /// 返回文档时由窗口化骨架按当前视口懒回填；Q-211 内存回收）。
+    pub(crate) fn release_offscreen(&mut self) {
+        self.core.clear_all();
+        self.remote_wanted.borrow_mut().clear();
+        self.local_wanted.borrow_mut().clear();
     }
 
     /// 设置显示缩放因子（图片解码上限按物理像素换算；默认 1.0）。
@@ -244,7 +257,16 @@ impl LayoutCache {
         let laid = self.core.layout(doc, &env, viewport, ui);
         let mut wanted: Vec<(String, u32)> = Vec::new();
         let mut local: Vec<LocalImageWant> = Vec::new();
-        for block in &laid.blocks {
+        for (index, block) in laid.blocks.iter().enumerate() {
+            // 图片需求只登记当前视口内块（Q-211）：先出首屏文字，回填首屏图片；
+            // 视口外块（含滚动余量里已预算排版的块）不提前下载/解码，滚动接近再按需登记。
+            if let Some((v0, v1)) = viewport {
+                let top = laid.tops.get(index).copied().unwrap_or(0.0);
+                let bottom = top + block.height;
+                if bottom < v0 || top > v1 {
+                    continue;
+                }
+            }
             for request in &block.media_requests {
                 let px = request
                     .target_px_width
