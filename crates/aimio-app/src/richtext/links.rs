@@ -136,31 +136,28 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
         .bg(theme.surface)
         .children(|ui| {
             ui.text(label).muted();
-            let text_input = ui
-                .text_input(&mut link.text)
+            let text_input = crate::ui::input::TextField::new(&mut link.text)
                 .placeholder(text_placeholder)
                 .aria_label(text_label)
                 .w(150);
-            if text_input.submitted() {
+            if ui.add(text_input).submitted() {
                 submit = true;
             }
-            let mut url_input = ui
-                .text_input(&mut link.url)
+            let mut url_input = crate::ui::input::TextField::new(&mut link.url)
                 .placeholder(url_placeholder.as_str())
                 .aria_label(url_label)
                 .w(220);
             if take_focus {
                 url_input = url_input.autofocus();
             }
-            if url_input.submitted() {
+            if ui.add(url_input).submitted() {
                 submit = true;
             }
-            let title_input = ui
-                .text_input(&mut link.title)
+            let title_input = crate::ui::input::TextField::new(&mut link.title)
                 .placeholder(title_placeholder)
                 .aria_label(title_label)
                 .w(150);
-            if title_input.submitted() {
+            if ui.add(title_input).submitted() {
                 submit = true;
             }
             if ui.button(apply_label).small().clicked() {

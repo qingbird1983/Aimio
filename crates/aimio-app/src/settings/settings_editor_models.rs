@@ -7,9 +7,7 @@ use aimio_i18n::t;
 use cpui::{IconName, Ui};
 
 use crate::app::App;
-use crate::settings::settings_editor::{
-    Busy, ProviderEdit, Request, input_frame, selected_count, tokens,
-};
+use crate::settings::settings_editor::{Busy, ProviderEdit, Request, selected_count, tokens};
 use crate::ui::tokens::{SPACE_1, SPACE_2};
 
 /// 上段:该服务的模型(勾选写进草稿)。
@@ -67,9 +65,11 @@ pub(crate) fn available(
         let known = edit.available_h;
         let measured =
             crate::ui::motion::fold_vertical(ui, "available-models", open, known, SPACE_2, |ui| {
-                ui.text_input(&mut edit.query)
-                    .placeholder(t!("settings-search-models"))
-                    .w_fill();
+                ui.add(
+                    crate::ui::input::TextField::new(&mut edit.query)
+                        .placeholder(t!("settings-search-models"))
+                        .w_fill(),
+                );
 
                 let count = selected_count(edit);
                 let all = t!("settings-select-all");
@@ -169,9 +169,11 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                 .text_size(small)
                 .text_color(muted);
         });
-        ui.text_input(&mut edit.search_added)
-            .placeholder(t!("settings-search-added"))
-            .w_fill();
+        ui.add(
+            crate::ui::input::TextField::new(&mut edit.search_added)
+                .placeholder(t!("settings-search-added"))
+                .w_fill(),
+        );
         // 同上:不套小滚动,随整页滚动。
         ui.column().w_fill().gap(SPACE_1).children(|ui| {
             for index in &visible {
@@ -254,11 +256,13 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
         // 手动添加模型:自定义模型名的手动项,放在已添加模型列表下面。
         let placeholder = t!("settings-add-model-placeholder");
         let add = t!("settings-add-model");
-        input_frame(ui, |ui| {
-            ui.text_input(&mut edit.manual)
-                .placeholder(placeholder)
-                .w_fill()
-                .unframed();
+        crate::ui::input::frame(ui, None, |ui| {
+            ui.add(
+                crate::ui::input::TextField::new(&mut edit.manual)
+                    .placeholder(placeholder)
+                    .frameless()
+                    .w_fill(),
+            );
             if crate::ui::components::icon_button(ui, IconName::Plus, add).clicked() {
                 manual_added = true;
             }

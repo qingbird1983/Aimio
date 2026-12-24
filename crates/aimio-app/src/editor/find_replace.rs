@@ -131,11 +131,13 @@ pub(crate) fn render_find_bar(
         .px(8)
         .bg(theme.surface)
         .children(|ui| {
-            let mut input = ui.text_input(query).placeholder(find_label).w(180);
+            let mut input = crate::ui::input::TextField::new(query)
+                .placeholder(find_label)
+                .w(180);
             if focus_query {
                 input = input.autofocus();
             }
-            let response = input.response();
+            let response = ui.add(input).response();
             input_focused |= response.focused();
             if response.submitted() {
                 action = Some(if shift_held {
@@ -197,8 +199,13 @@ pub(crate) fn render_find_bar(
             }
 
             if *replace_open {
-                let input = ui.text_input(replacement).placeholder(with_label).w(180);
-                let response = input.response();
+                let response = ui
+                    .add(
+                        crate::ui::input::TextField::new(replacement)
+                            .placeholder(with_label)
+                            .w(180),
+                    )
+                    .response();
                 input_focused |= response.focused();
                 if response.submitted() {
                     action = Some(FindBarAction::ReplaceCurrent);

@@ -333,13 +333,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             let key_label = t!("settings-api-key");
                             ui.column().w_fill().gap(4.).children(|ui| {
                                 ui.text(key_label).text_size(small).text_color(muted);
-                                input_frame(ui, |ui| {
-                                    ui.text_input(&mut edit.api_key)
-                                        .password()
-                                        .revealable()
-                                        .placeholder(key_label)
-                                        .w_fill()
-                                        .unframed();
+                                crate::ui::input::frame(ui, None, |ui| {
+                                    ui.add(
+                                        crate::ui::input::TextField::new(&mut edit.api_key)
+                                            .password()
+                                            .revealable()
+                                            .placeholder(key_label)
+                                            .frameless()
+                                            .w_fill(),
+                                    );
                                     let response = crate::ui::components::icon_button(
                                         ui,
                                         IconName::Play,
@@ -566,26 +568,4 @@ pub(crate) fn tokens(value: Option<u32>) -> String {
 fn hairline(ui: &mut Ui<'_>) {
     let border = ui.theme().border;
     ui.column().w_fill().h(1.).bg(border).children(|_| {});
-}
-
-/// 输入框外框:圆角、1px 边框、底色;悬停加深、内部聚焦转 accent。
-/// 输入本体用 `unframed()` 填满,尾部可放图标按钮(测试连接 / 加号)。
-pub(crate) fn input_frame(ui: &mut Ui<'_>, children: impl FnOnce(&mut Ui<'_>)) {
-    let edge = ui.theme().border;
-    let strong = ui.theme().border_strong;
-    let accent = ui.theme().accent;
-    let radius = ui.theme().radius;
-    let surface = ui.theme().surface;
-    ui.row()
-        .w_fill()
-        .h(32.)
-        .px(8.)
-        .gap(4.)
-        .items_center()
-        .rounded(radius)
-        .bg(surface)
-        .border(1, edge)
-        .hover(move |s| s.border(1, strong))
-        .focus_within(move |s| s.border(1, accent))
-        .children(children);
 }

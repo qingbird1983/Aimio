@@ -263,11 +263,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .gap(8.)
                 .children(|ui| {
                     icons::icon(ui, IconName::Search, ICON_MD, theme.muted_foreground);
-                    ui.text_input(&mut query)
-                        .unframed()
-                        .autofocus()
-                        .placeholder(t!("quick-open-placeholder"))
-                        .w_fill();
+                    ui.add(
+                        crate::ui::input::TextField::new(&mut query)
+                            .frameless()
+                            .autofocus()
+                            .placeholder(t!("quick-open-placeholder"))
+                            .w_fill(),
+                    );
                 });
             ui.column().w_fill().h(1.).bg(theme.border).children(|_| {});
             let (_, area) = ui

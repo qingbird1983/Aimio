@@ -234,15 +234,14 @@ pub(crate) fn render_image_bar(app: &mut App, ui: &mut Ui<'_>) {
         .children(|ui| {
             ui.text(label).muted();
             for (index, field) in fields.iter_mut().enumerate() {
-                let mut input = ui
-                    .text_input(field)
+                let mut input = crate::ui::input::TextField::new(field)
                     .placeholder(placeholders[index].as_str())
                     .aria_label(arias[index].as_str())
                     .w(if index == 0 { 200 } else { 150 });
                 if take_focus && index == 0 {
                     input = input.autofocus();
                 }
-                if input.submitted() {
+                if ui.add(input).submitted() {
                     submit = true;
                 }
             }
@@ -387,13 +386,12 @@ pub(crate) fn render_math_panel(
                 .shadow(16, 4, shadow),
         )
         .children(|ui| {
-            let input = ui
-                .text_input(&mut edit.tex)
+            let input = crate::ui::input::TextField::new(&mut edit.tex)
                 .placeholder(placeholder)
                 .aria_label(label)
                 .w(inner_w)
                 .autofocus();
-            if input.submitted() {
+            if ui.add(input).submitted() {
                 submit = true;
             }
             let math_for_paint = math.clone();

@@ -629,6 +629,39 @@ fn legacy_preview_fallback_and_second_layout_stay_deleted() {
     assert!(!app.contains("base_reading.enabled"));
 }
 
+/// UI 设计系统守卫：输入框一律走 `ui::input::TextField`（外层 1px 边框 + 聚焦 accent
+/// 发丝线，无 cpui 原生 3px 焦点环）；禁止页面直接调用 `ui.text_input` / `ui.textarea`。
+#[test]
+fn raw_text_inputs_go_through_design_system() {
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        if rel == "ui/input.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [".text_input(", ".textarea("] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} calls raw `ui{needle}...)`; use `crate::ui::input::TextField` \
+                 so the focus is a 1px accent hairline instead of cpui's 3px ring"
+            );
+        }
+    }
+}
+
 /// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
 /// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
 #[test]

@@ -48,6 +48,16 @@ cpui 升级后此值可能变，**变了就按 §2 公式重算**并在本表更
 
 - 滚动容器只做上下限位（`max_h`）；不套小容器滚动，长内容随面板滚动。
 - 左右边距由内容列自己给（`pl` / `pr`），滚动条 overlay 在外侧。
+
+## 5. 输入框与焦点环标准（2026-12-24，Q-202）
+
+- 输入框一律经 `crates/aimio-app/src/ui/input.rs` 的 `TextField`（复合输入框用 `frame` +
+  `TextField::frameless`）：圆角 `theme.radius`、高 `theme.control_height`、左右内边距 8、底色
+  `surface`、常态 1px `border`、悬停 1px `border_strong`、聚焦 `focus_within` 转 1px `accent` 发丝线。
+- **严禁 cpui 原生 3px 焦点环**（蓝色粗环）：内层输入必须 `unframed()`；禁止页面直接调用
+  `ui.text_input` / `ui.textarea`，守卫测试 `tests/structure_guard.rs::raw_text_inputs_go_through_design_system` 卡住回潮。
+- 裸态判定：界面出现 3px 粗焦点环 = 直接用了原生控件（裸态），必须迁到统一组件。
+- 运行态验证：`tests/input_focus_style.rs` 聚焦输入框后断言外壳外 2px 无蓝色、外壳内 1px 是 accent 发丝线。
 - 固定上楣 / 页脚时，它们与内容列使用同一左右边距，保证垂直对齐。
 
 ## 5. 输入框焦点表现

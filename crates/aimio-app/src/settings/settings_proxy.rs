@@ -275,9 +275,11 @@ fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
                     .truncate();
             });
             if ui
-                .text_input(&mut app.config.proxy.address)
-                .placeholder(placeholder)
-                .w(260)
+                .add(
+                    crate::ui::input::TextField::new(&mut app.config.proxy.address)
+                        .placeholder(placeholder)
+                        .w(260),
+                )
                 .changed()
             {
                 changed = true;

@@ -63,8 +63,11 @@ fn render_prompt(app: &mut App, ui: &mut Ui<'_>, prompt: Prompt) -> Option<Promp
             let (mut commit, mut cancel) = (false, false);
             ui.dialog(KEY).title(t!("workspace-rename")).children(|ui| {
                 let submitted = ui
-                    .text_input(&mut value)
-                    .placeholder(t!("workspace-rename-placeholder"))
+                    .add(
+                        crate::ui::input::TextField::new(&mut value)
+                            .placeholder(t!("workspace-rename-placeholder")),
+                    )
+                    .response()
                     .submitted();
                 ui.row().justify_end().gap(8).children(|ui| {
                     if ui.button(cancel_label).ghost().clicked() {

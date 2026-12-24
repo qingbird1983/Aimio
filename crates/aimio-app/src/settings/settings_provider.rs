@@ -361,9 +361,11 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                     ui.column().w_fill().pl(4.).pr(20.).gap(10.).children(|ui| {
                         let mut input = app.settings_add_filter.clone();
                         if ui
-                            .text_input(&mut input)
-                            .placeholder(hint)
-                            .w_fill()
+                            .add(
+                                crate::ui::input::TextField::new(&mut input)
+                                    .placeholder(hint)
+                                    .w_fill(),
+                            )
                             .changed()
                         {
                             app.settings_add_filter = input;

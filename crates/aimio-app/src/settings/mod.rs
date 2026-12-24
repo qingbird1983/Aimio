@@ -207,9 +207,11 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         // 快捷键页:标题行右侧搜索框(原版 shortcuts_page)。
                         if app.settings_section == Section::Shortcuts {
                             let hint = t!("settings-shortcuts-search");
-                            ui.text_input(&mut app.shortcut_query)
-                                .placeholder(hint)
-                                .w(260.);
+                            ui.add(
+                                crate::ui::input::TextField::new(&mut app.shortcut_query)
+                                    .placeholder(hint)
+                                    .w(260.),
+                            );
                         }
                     });
                     match app.settings_section {

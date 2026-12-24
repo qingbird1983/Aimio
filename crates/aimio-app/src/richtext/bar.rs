@@ -36,15 +36,14 @@ pub(crate) fn overlay_input_bar(
         .children(|ui| {
             ui.text(label).muted();
             extra(ui);
-            let mut input = ui
-                .text_input(value)
+            let mut input = crate::ui::input::TextField::new(value)
                 .placeholder(placeholder)
                 .aria_label(label)
                 .w(200);
             if take_focus {
                 input = input.autofocus();
             }
-            if input.submitted() {
+            if ui.add(input).submitted() {
                 submit = true;
             }
             if ui.button(apply_label).small().clicked() {

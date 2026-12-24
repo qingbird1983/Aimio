@@ -52,9 +52,11 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
         t!("settings-provider-name-desc").to_string()
     };
     field(ui, &name_label, name_hint, name_bad, &mut |ui| {
-        ui.text_input(&mut edit.name)
-            .placeholder(name_label)
-            .w_fill();
+        ui.add(
+            crate::ui::input::TextField::new(&mut edit.name)
+                .placeholder(name_label)
+                .w_fill(),
+        );
     });
     let url_hint = if url_bad {
         t!("settings-provider-url-invalid").to_string()
@@ -62,14 +64,18 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
         t!("settings-base-url-desc").to_string()
     };
     field(ui, &url_label, url_hint, url_bad, &mut |ui| {
-        ui.text_input(&mut edit.base_url)
-            .placeholder(url_label)
-            .w_fill();
+        ui.add(
+            crate::ui::input::TextField::new(&mut edit.base_url)
+                .placeholder(url_label)
+                .w_fill(),
+        );
     });
     field(ui, &env_label, String::new(), false, &mut |ui| {
-        ui.text_input(&mut edit.key_env)
-            .placeholder("DEEPSEEK_API_KEY")
-            .w_fill();
+        ui.add(
+            crate::ui::input::TextField::new(&mut edit.key_env)
+                .placeholder("DEEPSEEK_API_KEY")
+                .w_fill(),
+        );
     });
     ui.row().w_fill().items_start().gap(SPACE_3).children(|ui| {
         ui.column().w(92.).children(|ui| {
