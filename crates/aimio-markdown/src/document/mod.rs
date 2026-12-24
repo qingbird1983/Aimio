@@ -53,7 +53,7 @@ pub use export::{ExportError, export_markdown, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use import::{import, import_document};
 pub use inline::inline_markdown;
-pub use inline_rules::apply_input_assist;
+pub use inline_rules::{InputAssistHit, apply_input_assist};
 pub use invariants::check_invariants;
 pub use link::{LinkContext, LinkContextMode, link_context};
 pub(crate) use model::table_cell_ref;

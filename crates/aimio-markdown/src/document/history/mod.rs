@@ -370,17 +370,20 @@ impl RichEditor {
         if let (Some(ch), None) = (chars.next(), chars.next())
             && matches!(
                 ch,
-                '*' | '_' | '~' | '=' | '`' | '-' | '.' | '(' | '[' | '"' | '\''
+                '*' | '_' | '~' | '=' | '`' | '-' | '.' | '(' | '[' | ')' | ']' | '"' | '\''
             )
         {
             let marks = self.effective_marks_for_insert();
-            if let Some(plan) = crate::document::inline_rules::apply_input_assist(
+            if let Some(hit) = crate::document::inline_rules::apply_input_assist(
                 &self.doc,
                 &self.selection,
                 ch,
                 &marks,
             )? {
-                self.apply(plan);
+                self.apply(hit.plan);
+                if let Some(exit) = hit.exit_marks {
+                    self.pending_marks = Some(exit);
+                }
                 return Ok(());
             }
         }

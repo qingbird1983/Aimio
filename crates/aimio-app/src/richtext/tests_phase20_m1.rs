@@ -95,6 +95,78 @@ fn input_assist_converts_pairs_and_respects_switch() {
 }
 
 #[test]
+fn input_assist_exits_format_and_skips_closer() {
+    let (mut harness, root) = open_document("phase20-m1-exit", "你好\n");
+    unlock(&mut harness);
+    click_block_end(&mut harness, "你好");
+    type_chars(&mut harness, "**粗**");
+    assert_eq!(top_text(&harness, 0), "你好粗");
+    // 转换后退出格式：后续普通键入不再继承粗体。
+    type_chars(&mut harness, "普通");
+    assert_eq!(top_text(&harness, 0), "你好粗普通");
+    let plain_at = "你好粗".len();
+    assert!(
+        !harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .doc
+            .blocks[0]
+            .text
+            .marks_at(plain_at)
+            .bold,
+        "plain text after conversion"
+    );
+    // 可再次用定界符进入格式并再次退出。
+    type_chars(&mut harness, "**再粗**");
+    let bold_at = "你好粗普通".len();
+    assert!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .doc
+            .blocks[0]
+            .text
+            .marks_at(bold_at)
+            .bold,
+        "re-entered bold with delimiters"
+    );
+    type_chars(&mut harness, "尾");
+    assert_eq!(top_text(&harness, 0), "你好粗普通再粗尾");
+    assert!(
+        !harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .doc
+            .blocks[0]
+            .text
+            .marks_at("你好粗普通再粗".len())
+            .bold,
+        "exited bold again"
+    );
+    // 配对后键入闭字符跳过：不产生重复括号，退出后可继续普通输入。
+    type_chars(&mut harness, "(x");
+    assert_eq!(top_text(&harness, 0), "你好粗普通再粗尾(x)");
+    type_chars(&mut harness, ")");
+    assert_eq!(
+        top_text(&harness, 0),
+        "你好粗普通再粗尾(x)",
+        "closer skipped"
+    );
+    type_chars(&mut harness, "y");
+    assert_eq!(top_text(&harness, 0), "你好粗普通再粗尾(x)y");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn input_assist_skips_code_blocks_and_source_boxes() {
     // 代码块：不做定界符转换与智能标点，仍保留括号配对。
     let (mut harness, root) = open_document("phase20-code", "```rust\nlet x = 1;\n```\n");

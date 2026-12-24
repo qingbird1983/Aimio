@@ -1,9 +1,11 @@
 //! 行内输入辅助（Phase-20 M1）：键入单个 ASCII 字符时的纯函数规则规划。
 //!
-//! 三类规则按顺序尝试（命中即返回单个 `EditPlan`，`EditKind::Typing` 与键入同分组）：
+//! 四类规则按顺序尝试（命中即返回单个 `EditPlan`，`EditKind::Typing` 与键入同分组）：
 //! 1. 行内定界符自动转换：`**粗**` / `*斜*` / `_斜_` / `__粗__` / `~~删~~` / `==高亮==` / `` `代码` ``；
+//!    转换后后续键入回到转换前有效样式（退出新格式，Q-199）；
 //! 2. 智能标点：`--` → `—`、`...` → `…`（不做引号转换）；
-//! 3. 自动配对：`(` `[` `"` `'` 补闭合或包裹选区。
+//! 3. 自动配对：`(` `[` `"` `'` 补闭合或包裹选区；
+//! 4. 闭字符跳过：光标紧贴同类闭字符时键入它只移光标（type-over，Q-199）。
 //!
 //! 代码块内只允许括号/引号配对；源码框不走本入口（app 源文本路径）；全角/多字符不参与
 //! （调用方只对单个 ASCII 传这里）。
@@ -271,6 +273,42 @@ fn try_smart_punctuation(
     )?))
 }
 
+fn is_closer(ch: char) -> bool {
+    matches!(ch, ')' | ']' | '"' | '\'')
+}
+
+/// 光标紧贴同类闭字符时键入它：只移过已有闭字符，不插入新字符（不占撤销步）。
+fn try_skip_closer(
+    doc: &RichDoc,
+    selection: &DocSelection,
+    start: &DocPos,
+    ch: char,
+) -> Result<Option<EditPlan>, EditError> {
+    if !selection.is_empty() || !is_closer(ch) {
+        return Ok(None);
+    }
+    let Some(text) = doc.text_at(start) else {
+        return Ok(None);
+    };
+    let offset = start.offset;
+    if offset > text.text.len()
+        || !text.text.is_char_boundary(offset)
+        || !text.text[offset..].starts_with(ch)
+    {
+        return Ok(None);
+    }
+    let selection_after = DocSelection::caret(DocPos {
+        offset: offset + ch.len_utf8(),
+        ..start.clone()
+    });
+    Ok(Some(finish_plan(
+        doc,
+        doc.clone(),
+        EditKind::Typing,
+        selection_after,
+    )?))
+}
+
 fn closing_for(ch: char) -> Option<char> {
     match ch {
         '(' => Some(')'),
@@ -360,16 +398,32 @@ fn try_auto_pair(
     )?))
 }
 
-/// 对刚键入的单个 ASCII 字符应用行内输入辅助（Phase-20 M1）。
+/// 输入辅助命中结果：单事务计划 + 定界符转换后的退出样式。
+pub struct InputAssistHit {
+    pub plan: EditPlan,
+    /// 定界符转换后退出新格式：后续键入按转换前的有效样式（`None` 表示沿用继承）。
+    pub exit_marks: Option<Marks>,
+}
+
+impl InputAssistHit {
+    fn plain(plan: EditPlan) -> Self {
+        Self {
+            plan,
+            exit_marks: None,
+        }
+    }
+}
+
+/// 对刚键入的单个 ASCII 字符应用行内输入辅助（Phase-20 M1 / Q-199 退出机制）。
 ///
-/// 返回 `Ok(Some(plan))` 表示命中规则并应整体应用该单事务计划；`Ok(None)` 表示走普通键入。
+/// 返回 `Ok(Some(hit))` 表示命中规则并应整体应用该单事务计划；`Ok(None)` 表示走普通键入。
 /// `marks` 为新键入/配对字符的文本样式（与普通键入的样式继承一致）。
 pub fn apply_input_assist(
     doc: &RichDoc,
     selection: &DocSelection,
     ch: char,
     marks: &Marks,
-) -> Result<Option<EditPlan>, EditError> {
+) -> Result<Option<InputAssistHit>, EditError> {
     if doc.blocks.is_empty() || !ch.is_ascii() {
         return Ok(None);
     }
@@ -377,11 +431,17 @@ pub fn apply_input_assist(
     let code = is_code_leaf(doc, &start);
     if selection.is_empty() && !code {
         if let Some(plan) = try_delimiter(doc, &start, ch, marks)? {
-            return Ok(Some(plan));
+            return Ok(Some(InputAssistHit {
+                plan,
+                exit_marks: Some(marks.clone()),
+            }));
         }
         if let Some(plan) = try_smart_punctuation(doc, &start, ch, marks)? {
-            return Ok(Some(plan));
+            return Ok(Some(InputAssistHit::plain(plan)));
         }
     }
-    try_auto_pair(doc, selection, &start, &end, ch, marks)
+    if let Some(plan) = try_skip_closer(doc, selection, &start, ch)? {
+        return Ok(Some(InputAssistHit::plain(plan)));
+    }
+    Ok(try_auto_pair(doc, selection, &start, &end, ch, marks)?.map(InputAssistHit::plain))
 }

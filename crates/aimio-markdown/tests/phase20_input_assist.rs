@@ -186,6 +186,86 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
 }
 
 #[test]
+fn delimiter_conversion_exits_mark_for_following_text() {
+    let mut editor = RichEditor::from_source("中文\n").expect("parse");
+    set_caret(&mut editor, 0, "中文".len());
+    type_chars(&mut editor, "**粗**");
+    assert_eq!(top_text(&editor, 0), "中文粗");
+    assert!(editor.doc.blocks[0].text.marks_at("中文".len()).bold);
+    // 转换后退出新格式：后续键入回到普通样式。
+    type_chars(&mut editor, "普通");
+    assert_eq!(top_text(&editor, 0), "中文粗普通");
+    let plain_at = "中文粗".len();
+    assert!(!editor.doc.blocks[0].text.marks_at(plain_at).bold);
+    assert_eq!(editor.export(), "中文**粗**普通\n");
+    // 可再次用定界符进入格式，完成后再次退出。
+    type_chars(&mut editor, "**再粗**");
+    assert_eq!(top_text(&editor, 0), "中文粗普通再粗");
+    assert!(
+        editor.doc.blocks[0]
+            .text
+            .marks_at(plain_at + "普通".len())
+            .bold
+    );
+    type_chars(&mut editor, "尾");
+    assert_eq!(top_text(&editor, 0), "中文粗普通再粗尾");
+    let tail_at = plain_at + "普通再粗".len();
+    assert!(!editor.doc.blocks[0].text.marks_at(tail_at).bold);
+    roundtrip(&editor);
+
+    // 在已有外层样式内转换：只退出新加的格式，外层样式保留。
+    let mut editor = RichEditor::from_source("**外**\n").expect("parse");
+    set_caret(&mut editor, 0, "外".len());
+    type_chars(&mut editor, "*斜*");
+    assert_eq!(top_text(&editor, 0), "外斜");
+    let slant_at = "外".len();
+    assert!(editor.doc.blocks[0].text.marks_at(slant_at).bold);
+    assert!(editor.doc.blocks[0].text.marks_at(slant_at).italic);
+    type_chars(&mut editor, "续");
+    let after_at = "外斜".len();
+    assert!(editor.doc.blocks[0].text.marks_at(after_at).bold);
+    assert!(!editor.doc.blocks[0].text.marks_at(after_at).italic);
+    roundtrip(&editor);
+}
+
+#[test]
+fn closer_typing_skips_existing_pair_closer() {
+    for (open, close) in [('(', ')'), ('[', ']'), ('"', '"'), ('\'', '\'')] {
+        let mut editor = RichEditor::from_source("ab\n").expect("parse");
+        set_caret(&mut editor, 0, 2);
+        type_chars(&mut editor, &format!("{open}x"));
+        assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}"));
+        assert_eq!(editor.selection.caret.offset, 2 + open.len_utf8() + 1);
+        let before = top_text(&editor, 0).to_owned();
+        type_chars(&mut editor, &close.to_string());
+        assert_eq!(top_text(&editor, 0), before, "skip {close}");
+        assert_eq!(
+            editor.selection.caret.offset,
+            2 + open.len_utf8() + 1 + close.len_utf8()
+        );
+        type_chars(&mut editor, "y");
+        assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}y"));
+    }
+    // 右侧不是同类闭字符时正常插入。
+    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    set_caret(&mut editor, 0, 1);
+    type_chars(&mut editor, ")]");
+    assert_eq!(top_text(&editor, 0), "a)]b");
+
+    // 代码块同口径；跳过不改文档、不占撤销步，也不打断键入分组。
+    let source = "```rust\nlet x = 1;\n```\n";
+    let mut editor = RichEditor::from_source(source).expect("parse");
+    let len = editor.doc.blocks[0].text.text.len();
+    set_caret(&mut editor, 0, len);
+    type_chars(&mut editor, "(");
+    type_chars(&mut editor, ")");
+    assert_eq!(&top_text(&editor, 0)[len..], "()");
+    assert_eq!(editor.selection.caret.offset, len + 2);
+    assert!(editor.undo());
+    assert_eq!(top_text(&editor, 0).len(), len);
+}
+
+#[test]
 fn plain_type_text_does_not_apply_assist() {
     // `type_text` 保持原语义（辅助只在显式 `type_text_assisted` / 编辑页开关路径启用）。
     let mut editor = RichEditor::from_source("ab\n").expect("parse");
