@@ -88,7 +88,7 @@ mod tests {
         );
         harness.app.config_file = None;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while harness.app.source_doc.is_none() {
+        while !harness.app.units_ready {
             assert!(
                 std::time::Instant::now() < deadline,
                 "document parse timeout"

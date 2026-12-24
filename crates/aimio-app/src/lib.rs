@@ -55,6 +55,12 @@ impl Offscreen {
         self.0.dialogs.request()
     }
 
+    /// 测试钩子：本地/data 图片后台解码是否仍有在途任务（Q-211 异步解码等待）。
+    #[doc(hidden)]
+    pub fn local_images_pending(&self) -> bool {
+        self.0.local_images.has_jobs()
+    }
+
     /// 测试钩子：宫格/列表滚动偏移（审计 28·6 回归断言用）。
     #[doc(hidden)]
     pub fn gallery_scroll(&self) -> f32 {

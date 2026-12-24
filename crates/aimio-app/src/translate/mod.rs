@@ -14,6 +14,15 @@ use crate::app::App;
 
 pub(crate) use aimio_translate::{Parsed, parse_units, translation_targets};
 
+/// 首屏前缀解析预算（约首屏 ~ 数屏内容；长文档先出内容，整篇解析随后替换）。
+const FIRST_SCREEN_BYTES: usize = 32 * 1024;
+
+/// 后台解析进度：前缀先回填首屏，整篇完成后替换（规范 12）。
+pub(crate) enum ParseUpdate {
+    Prefix { generation: u64, parsed: Parsed },
+    Full { generation: u64, parsed: Parsed },
+}
+
 /// 一次后台解析的产物（类型在 `aimio_translate::Parsed`；解析/切分/目标选择已归后端）。
 /// Provider / 翻译引擎指纹：只有排版无关的字段变化时才重建 provider。
 #[derive(PartialEq)]
@@ -46,6 +55,16 @@ impl App {
     ///
     /// 整篇解析在 10 万字文档上约 138ms,必须离开 UI 线程(Q-010 口径)。
     pub(crate) fn reparse_units(&mut self) {
+        self.start_reparse(false);
+    }
+
+    /// 打开长文档：先解析安全前缀回填首屏（约 32KB），再后台整篇解析替换；
+    /// 首屏不等待整篇解析（规范 12 / Q-211）。
+    pub(crate) fn reparse_units_progressive(&mut self) {
+        self.start_reparse(true);
+    }
+
+    fn start_reparse(&mut self, progressive: bool) {
         self.units_generation += 1;
         self.units_ready = false;
         // 已有解析在跑：只登记「落地后再解析当前内容」，不为每次防抖叠加线程。
@@ -53,61 +72,131 @@ impl App {
             self.parse_pending = true;
             return;
         }
+        self.spawn_parse(progressive);
+    }
+
+    fn spawn_parse(&mut self, progressive: bool) {
+        use std::sync::atomic::Ordering;
         let generation = self.units_generation;
+        self.parse_token.store(generation, Ordering::Relaxed);
+        let token = std::sync::Arc::clone(&self.parse_token);
         let text = self.source.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         self.parse_rx = Some(rx);
         let waker = self.ui_waker.clone();
         std::thread::spawn(move || {
-            let outcome = parse_units(&text);
-            let _ = tx.send((generation, outcome));
+            if progressive {
+                let cut = aimio_markdown::parse::safe_prefix_len(&text, FIRST_SCREEN_BYTES);
+                if cut > 0 && cut < text.len() {
+                    let prefix = parse_units(&text[..cut]);
+                    if token.load(Ordering::Relaxed) != generation {
+                        return;
+                    }
+                    if tx
+                        .send(ParseUpdate::Prefix {
+                            generation,
+                            parsed: prefix,
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                    if let Some(waker) = &waker {
+                        waker.wake();
+                    }
+                }
+            }
+            if token.load(Ordering::Relaxed) != generation {
+                return;
+            }
+            let parsed = parse_units(&text);
+            if token.load(Ordering::Relaxed) != generation {
+                return;
+            }
+            let _ = tx.send(ParseUpdate::Full { generation, parsed });
             if let Some(waker) = waker {
                 waker.wake();
             }
         });
     }
 
+    /// 首屏前缀落地：只换阅读模型与脚注索引，完整派生数据等整篇（或当前编辑文本）落地。
+    fn apply_parse_prefix(&mut self, parsed: Parsed) {
+        self.footnote_index = std::rc::Rc::new(
+            aimio_markdown::semantic::footnote::FootnoteIndex::build(&parsed.doc),
+        );
+        if let Some(rich) = parsed.rich {
+            self.source_rich = Some(rich);
+            self.base_reading.reset_doc();
+        }
+    }
+
     /// 每帧收割解析结果(代次不匹配则丢弃)。
     pub(crate) fn poll_parse(&mut self) {
-        let Some(result) = self.parse_rx.as_ref().map(|rx| rx.try_recv()) else {
-            return;
-        };
-        let (generation, parsed) = match result {
-            Ok(value) => value,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                // 线程异常退出：释放通道，别让后续解析永远卡在「在途」。
-                self.parse_rx = None;
-                self.parse_pending = false;
-                return;
+        loop {
+            let message = match self.parse_rx.as_ref().map(|rx| rx.try_recv()) {
+                Some(Ok(message)) => message,
+                Some(Err(std::sync::mpsc::TryRecvError::Empty)) | None => break,
+                Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
+                    // 线程异常退出：释放通道，别让后续解析永远卡在「在途」。
+                    self.parse_rx = None;
+                    self.parse_pending = false;
+                    break;
+                }
+            };
+            match message {
+                ParseUpdate::Prefix { generation, parsed } => {
+                    if self.units_generation != generation {
+                        continue;
+                    }
+                    if self.parse_pending {
+                        // 在途期间内容又变了：旧前缀/整篇作废，按最新内容补跑一次。
+                        self.parse_pending = false;
+                        self.parse_rx = None;
+                        self.spawn_parse(false);
+                        break;
+                    }
+                    self.apply_parse_prefix(parsed);
+                }
+                ParseUpdate::Full { generation, parsed } => {
+                    self.parse_rx = None;
+                    if self.parse_pending {
+                        // 在途期间内容又变了：旧结果作废，按最新 source 补跑一次。
+                        self.parse_pending = false;
+                        self.start_reparse(false);
+                        break;
+                    }
+                    if self.units_generation != generation {
+                        continue;
+                    }
+                    self.apply_parse_full(parsed);
+                    break;
+                }
             }
-        };
-        self.parse_rx = None;
-        if self.parse_pending {
-            // 在途期间内容又变了：旧结果作废，按最新 source 补跑一次。
-            self.parse_pending = false;
-            self.reparse_units();
-            return;
         }
-        if self.units_generation != generation {
-            return;
-        }
+    }
+
+    fn apply_parse_full(&mut self, parsed: Parsed) {
         self.units = parsed.units;
         self.outline = parsed.outline;
         self.outline_blocks = parsed.outline_blocks;
         self.block_ranges = parsed.block_ranges;
-        self.source_doc = Some(parsed.doc);
+        self.footnote_index = std::rc::Rc::new(
+            aimio_markdown::semantic::footnote::FootnoteIndex::build(&parsed.doc),
+        );
+        // AST 含另一份全文副本：建完脚注索引即释放，只常驻统一富文档模型（内存回收）。
+        drop(parsed.doc);
         self.source_rich = parsed.rich;
         self.base_reading.reset_doc();
-        // 脚注索引随解析落地重建一次(渲染每帧 Rc 共享,不再全树重建——审计 13·21)。
-        self.footnote_index =
-            std::rc::Rc::new(aimio_markdown::semantic::footnote::FootnoteIndex::build(
-                self.source_doc.as_ref().expect("just set"),
-            ));
         self.units_ready = true;
         // 大纲整体换新:标题纯文本按新 units + 当前缓存直接重建(不走脏标记)。
         crate::workspace::outline::rebuild_titles(self);
-        self.rebuild_translation_rows();
+        // 翻译行只在译文视图需要时构建（未开启翻译不占 UI 帧与内存）。
+        if self.translation_on {
+            self.rebuild_translation_rows();
+        } else {
+            self.translation_rows.clear();
+        }
         // 相对 `.md#anchor` 打开的新文档就绪后跳到锚点标题。
         self.consume_pending_anchor();
     }

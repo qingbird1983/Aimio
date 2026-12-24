@@ -374,12 +374,12 @@ fn clear_rect(canvas: &mut [u8], width: usize, left: usize, top: usize, fw: usiz
     }
 }
 
-/// 解析 `data:` URL（base64 或 SVG 的非 base64 文本；位图按 `limit` 缩小）。
-pub fn decode_data_url_scaled(
+/// 解析 `data:` URL 并解码为可跨线程传递的原始结果（位图/SVG/GIF）。
+pub fn decode_data_url_scaled_raw(
     url: &str,
     limit: Option<ScaleTo>,
     codec: &dyn RasterCodec,
-) -> Result<ImageContent, ImageError> {
+) -> Result<DecodedImage, ImageError> {
     let rest = url
         .strip_prefix("data:")
         .ok_or_else(|| ImageError::Decode("not a data url".into()))?;
@@ -394,7 +394,16 @@ pub fn decode_data_url_scaled(
     } else {
         return Err(ImageError::Decode("unsupported data url".into()));
     };
-    decode_bytes_scaled_raw(&bytes, limit, codec).map(DecodedImage::into_content)
+    decode_bytes_scaled_raw(&bytes, limit, codec)
+}
+
+/// 解析 `data:` URL（base64 或 SVG 的非 base64 文本；位图按 `limit` 缩小）。
+pub fn decode_data_url_scaled(
+    url: &str,
+    limit: Option<ScaleTo>,
+    codec: &dyn RasterCodec,
+) -> Result<ImageContent, ImageError> {
+    decode_data_url_scaled_raw(url, limit, codec).map(DecodedImage::into_content)
 }
 
 /// 本地图片文件的读入上限（字节）。

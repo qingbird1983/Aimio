@@ -4,6 +4,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::index::Card;
+
 /// 当前目录缓存条数上限（单目录直接子项；超出部分停在骨架）。
 pub const MAX_DOCS: usize = 128;
 /// 当前目录缓存估算字节上限；任务队列与缓存共用同一预算。
@@ -50,9 +52,133 @@ pub fn plan_tasks(
     tasks
 }
 
+/// 视口窗口内的缩略任务：可见行（`first_row` 起 `visible_rows` 行）+ 向下预加载一行；
+/// 只取窗口内卡片（文件夹卡取前纸、文档卡取自身），行内按列序，去重并与 `plan_tasks`
+/// 共用同一预算（超出停在骨架）。窗口外卡片不加载/不计算（[规范 12]）。
+pub fn thumb_tasks_in_rows(
+    cards: &[Card],
+    cols: usize,
+    first_row: usize,
+    visible_rows: usize,
+) -> Vec<PathBuf> {
+    if cols == 0 || visible_rows == 0 || cards.is_empty() {
+        return Vec::new();
+    }
+    let estimate = estimate_doc_bytes(PREFIX_BYTES);
+    let start = first_row.saturating_mul(cols).min(cards.len());
+    let end = first_row
+        .saturating_add(visible_rows.saturating_add(1))
+        .saturating_mul(cols)
+        .min(cards.len());
+    let mut tasks: Vec<PathBuf> = Vec::new();
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    let mut bytes = 0usize;
+    for card in &cards[start..end] {
+        let path = if card.dir {
+            let Some(front) = card.front.as_ref() else {
+                continue;
+            };
+            front.path.clone()
+        } else {
+            card.path.clone()
+        };
+        if tasks.len() >= MAX_DOCS {
+            break;
+        }
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        if bytes.saturating_add(estimate) > MAX_BYTES && !tasks.is_empty() {
+            break;
+        }
+        bytes = bytes.saturating_add(estimate);
+        tasks.push(path);
+    }
+    tasks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::index::FolderDoc;
+
+    fn doc_card(name: &str) -> Card {
+        Card {
+            path: PathBuf::from(format!("{name}.md")),
+            dir: false,
+            name: name.to_owned(),
+            count_label: String::new(),
+            front: None,
+            layers: 0,
+        }
+    }
+
+    fn folder_card(name: &str, front: Option<&str>) -> Card {
+        Card {
+            path: PathBuf::from(name),
+            dir: true,
+            name: name.to_owned(),
+            count_label: String::new(),
+            front: front.map(|front| FolderDoc {
+                path: PathBuf::from(format!("{name}/{front}.md")),
+                title: front.to_owned(),
+            }),
+            layers: 1,
+        }
+    }
+
+    #[test]
+    fn viewport_tasks_cover_visible_rows_and_one_preload_row_only() {
+        // 3 列 × 4 行：第 0..2 行可见 + 第 2 行向下预加载一行；第 3 行不加载。
+        let cards = vec![
+            folder_card("f0", Some("front")),
+            doc_card("a"),
+            doc_card("b"), // row 0
+            doc_card("c"),
+            folder_card("empty", None),
+            doc_card("d"), // row 1
+            doc_card("e"),
+            doc_card("f"),
+            doc_card("g"), // row 2 (preload row)
+            doc_card("h"),
+            doc_card("i"),
+            doc_card("j"), // row 3: outside window
+        ];
+        let tasks = thumb_tasks_in_rows(&cards, 3, 0, 2);
+        assert_eq!(
+            tasks,
+            vec![
+                PathBuf::from("f0/front.md"),
+                PathBuf::from("a.md"),
+                PathBuf::from("b.md"),
+                PathBuf::from("c.md"),
+                PathBuf::from("d.md"),
+                PathBuf::from("e.md"),
+                PathBuf::from("f.md"),
+                PathBuf::from("g.md"),
+            ],
+            "visible rows + one below; empty folder and far rows skipped"
+        );
+        let far = tasks.iter().any(|p| {
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            matches!(name, "h.md" | "i.md" | "j.md")
+        });
+        assert!(!far, "rows below the preload row must not be loaded");
+
+        // 从第二行开始可见：只含第 2、3 行（+ 无下一行）。
+        let scrolled = thumb_tasks_in_rows(&cards, 3, 2, 2);
+        assert_eq!(
+            scrolled,
+            vec![
+                PathBuf::from("e.md"),
+                PathBuf::from("f.md"),
+                PathBuf::from("g.md"),
+                PathBuf::from("h.md"),
+                PathBuf::from("i.md"),
+                PathBuf::from("j.md"),
+            ]
+        );
+    }
 
     #[test]
     fn estimate_uses_fixed_factor_and_overhead() {

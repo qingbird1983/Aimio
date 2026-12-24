@@ -80,7 +80,7 @@ fn long_table_scroll_keeps_visible_content_continuous() {
     );
     harness.settle();
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while harness.app.source_doc.is_none() {
+    while !harness.app.units_ready {
         assert!(std::time::Instant::now() < deadline, "文档未落地");
         harness.frame();
         std::thread::sleep(Duration::from_millis(5));
@@ -171,7 +171,7 @@ fn long_document_scroll_stays_stable_at_bottom() {
     );
     harness.settle();
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    while harness.app.source_doc.is_none() {
+    while !harness.app.units_ready {
         assert!(std::time::Instant::now() < deadline, "文档未落地");
         harness.frame();
         std::thread::sleep(Duration::from_millis(5));

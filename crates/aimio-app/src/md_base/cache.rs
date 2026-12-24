@@ -15,10 +15,19 @@ use crate::preview::document_theme::ReadingStyle;
 
 use super::adapters::{CpuiCodec, CpuiText, Strings, render_style, to_core_color};
 
+/// 排版登记的本地/data 图片后台解码需求（url、目标像素宽、相对路径基准）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocalImageWant {
+    pub(crate) url: String,
+    pub(crate) max_px: u32,
+    pub(crate) base_path: Option<PathBuf>,
+}
+
 /// 基座排版缓存与统计（跨帧保留；覆盖层不持有第二份高度表）。
 pub(crate) struct LayoutCache {
     core: CoreLayoutCache,
     remote_wanted: RefCell<Vec<(String, u32)>>,
+    local_wanted: RefCell<Vec<LocalImageWant>>,
     base_path: Option<PathBuf>,
     scale_factor: f32,
     /// 上次排版宽度:宽度变化时旧宽度的块/媒体缓存不再命中,清掉避免随窗口缩放累积（Q-169）。
@@ -35,6 +44,7 @@ impl Default for LayoutCache {
         Self {
             core: CoreLayoutCache::default(),
             remote_wanted: RefCell::new(Vec::new()),
+            local_wanted: RefCell::new(Vec::new()),
             base_path: None,
             scale_factor: 1.0,
             last_width: None,
@@ -60,6 +70,33 @@ impl LayoutCache {
     /// 本轮排版遇到的远程图片需求（url, 解码像素宽）。
     pub(crate) fn remote_wanted(&self) -> Vec<(String, u32)> {
         self.remote_wanted.borrow().clone()
+    }
+
+    /// 本轮排版遇到的本地/data 图片需求（延迟解码，由后台线程完成）。
+    pub(crate) fn local_wanted(&self) -> Vec<LocalImageWant> {
+        self.local_wanted.borrow().clone()
+    }
+
+    pub(crate) fn wants_local(&self, url: &str, max_px: u32) -> bool {
+        self.local_wanted
+            .borrow()
+            .iter()
+            .any(|want| want.url == url && want.max_px == max_px)
+    }
+
+    /// 开启延迟本地/data 解码（阅读/编辑页由后台解码后回填；缩略图保持同步）。
+    pub(crate) fn set_deferred_local_images(&mut self, defer: bool) {
+        self.core.set_deferred_local_images(defer);
+    }
+
+    /// 注入后台解码好的本地/data 图片；返回是否需重绘/重排。
+    pub(crate) fn apply_local_outcome(
+        &mut self,
+        url: &str,
+        max_px: u32,
+        outcome: aimio_markdown::media::image::LocalDecodeOutcome,
+    ) -> bool {
+        self.core.apply_local_outcome(url, max_px, outcome)
     }
 
     /// 浮层预览用行内公式布局（与基座共用同一核心公式缓存；`None` 表示渲染失败）。
@@ -89,6 +126,14 @@ impl LayoutCache {
     /// 跨文档存活会让会话内存随浏览无界增长）。
     pub(crate) fn clear_remote_images(&mut self) {
         self.core.clear_remote_images();
+    }
+
+    /// 切文档/清文档：释放上一份文档的全部块/图片/公式/图表缓存与宽度记录（内存回收）。
+    pub(crate) fn clear_all(&mut self) {
+        self.core.clear_all();
+        self.remote_wanted.borrow_mut().clear();
+        self.local_wanted.borrow_mut().clear();
+        self.last_width = None;
     }
 
     /// 设置显示缩放因子（图片解码上限按物理像素换算；默认 1.0）。
@@ -198,26 +243,50 @@ impl LayoutCache {
         };
         let laid = self.core.layout(doc, &env, viewport, ui);
         let mut wanted: Vec<(String, u32)> = Vec::new();
+        let mut local: Vec<LocalImageWant> = Vec::new();
         for block in &laid.blocks {
             for request in &block.media_requests {
-                if request.origin != aimio_markdown::semantic::ImageOrigin::Remote {
-                    continue;
-                }
                 let px = request
                     .target_px_width
                     .unwrap_or(0.0)
                     .ceil()
                     .clamp(1.0, f32::from(u16::MAX)) as u32;
-                if let Some((_, existing)) =
-                    wanted.iter_mut().find(|(url, _)| url == &request.source)
-                {
-                    *existing = (*existing).max(px);
-                } else {
-                    wanted.push((request.source.clone(), px));
+                match request.origin {
+                    aimio_markdown::semantic::ImageOrigin::Remote => {
+                        if let Some((_, existing)) =
+                            wanted.iter_mut().find(|(url, _)| url == &request.source)
+                        {
+                            *existing = (*existing).max(px);
+                        } else {
+                            wanted.push((request.source.clone(), px));
+                        }
+                    }
+                    aimio_markdown::semantic::ImageOrigin::Unresolved => {}
+                    _ => {
+                        if self
+                            .core
+                            .images()
+                            .borrow()
+                            .local_settled(&request.source, px)
+                        {
+                            continue;
+                        }
+                        if !local
+                            .iter()
+                            .any(|want| want.url == request.source && want.max_px == px)
+                        {
+                            local.push(LocalImageWant {
+                                url: request.source.clone(),
+                                max_px: px,
+                                base_path: self.base_path.clone(),
+                            });
+                        }
+                    }
                 }
             }
         }
         *self.remote_wanted.borrow_mut() = wanted;
+        *self.local_wanted.borrow_mut() = local;
         self.last_hits = self.core.last_hits;
         self.last_misses = self.core.last_misses;
         self.last_estimated = self.core.last_estimated;

@@ -112,9 +112,7 @@ fn edit_syncs_to_reading_immediately_and_save_writes_disk() {
     );
     // 后台解析落地后仍是编辑后的内容（不会被旧内容覆盖）。
     let deadline = Instant::now() + Duration::from_secs(5);
-    while (!harness.app.units_ready || harness.app.source_doc.is_none())
-        && Instant::now() < deadline
-    {
+    while (!harness.app.units_ready) && Instant::now() < deadline {
         harness.frame();
         std::thread::sleep(Duration::from_millis(2));
     }

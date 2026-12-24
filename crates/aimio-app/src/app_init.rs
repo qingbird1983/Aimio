@@ -110,9 +110,13 @@ impl App {
             source_editor: crate::editor::model::EditorState::default(),
             source: String::new(),
             source_counts: (0, 0),
-            source_doc: None,
             source_rich: None,
-            base_reading: Default::default(),
+            base_reading: {
+                let mut reading = crate::workspace::reading_base::ReadingBase::default();
+                reading.set_deferred_images(true);
+                reading
+            },
+            local_images: Default::default(),
             ui_waker: None,
             edit_on_load: None,
             draft_new: false,
@@ -140,6 +144,9 @@ impl App {
             units_generation: 0,
             parse_rx: None,
             parse_pending: false,
+            parse_token: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            document_generation: 0,
+            load_rx: None,
             selection_rx: None,
             cache: TranslationCache::new(),
             cache_file: None,
@@ -163,7 +170,11 @@ impl App {
             layout,
             page_locked: true,
             suppress_sidebar_sync: false,
-            rich_editor: Default::default(),
+            rich_editor: {
+                let mut rich = crate::richtext::RichEditorState::default();
+                rich.cache.set_deferred_local_images(true);
+                rich
+            },
             split_pane: 620.,
             workspaces,
             active_workspace,

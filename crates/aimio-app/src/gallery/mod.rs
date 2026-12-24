@@ -126,6 +126,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let reset_scroll = std::mem::take(&mut app.gallery_scroll_reset);
 
         if cards.is_empty() {
+            let layout_dir = if at_roots {
+                Some(PathBuf::new())
+            } else {
+                app.gallery_stack.last().cloned()
+            };
+            app.gallery_layout.reset(layout_dir.as_deref());
             if at_roots {
                 render_roots_empty(app, ui);
             } else {

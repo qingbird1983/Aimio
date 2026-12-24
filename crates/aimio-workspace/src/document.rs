@@ -81,26 +81,25 @@ pub fn remove_workspace_cache_bucket(cache_root: &Path, root: &Path) {
     }
 }
 
-/// 载入的文档。
+/// 载入的文档状态（文本由 `App.source`/`editor` 持有，避免第四份全文副本）。
 pub enum Document {
-    Loaded { name: String, text: String },
-    Failed { name: String, error: String },
+    Loaded {
+        name: String,
+    },
+    /// 后台读盘中（先显示页面骨架，读盘结果落地后转 `Loaded`/`Failed`）。
+    Loading {
+        name: String,
+    },
+    Failed {
+        name: String,
+        error: String,
+    },
     None,
 }
 
-/// 同步读入文档;路径为空或读取失败都只是状态,不 panic。
-pub fn load(path: Option<&Path>) -> Document {
-    let Some(path) = path else {
-        return Document::None;
-    };
-    let name = path.display().to_string();
-    match std::fs::read_to_string(path) {
-        Ok(text) => Document::Loaded { name, text },
-        Err(error) => Document::Failed {
-            name,
-            error: error.to_string(),
-        },
-    }
+/// 读文档原文（读盘与解码由异步载入线程调用；失败返回错误文案，不 panic）。
+pub fn read_text(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| error.to_string())
 }
 
 /// 保存目标:只有成功读入的文档才有——读取失败时保存等于用空内容覆盖原文件。
@@ -219,10 +218,18 @@ mod tests {
         let path = Path::new("doc.md");
         let loaded = Document::Loaded {
             name: "doc.md".into(),
-            text: "hi".into(),
         };
         assert_eq!(save_target(&loaded, Some(path)), Some(path.to_path_buf()));
         assert_eq!(save_target(&Document::None, Some(path)), None);
+        assert_eq!(
+            save_target(
+                &Document::Loading {
+                    name: "doc.md".into()
+                },
+                Some(path)
+            ),
+            None
+        );
         assert_eq!(
             save_target(
                 &Document::Failed {

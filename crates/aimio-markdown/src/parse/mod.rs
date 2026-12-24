@@ -30,6 +30,91 @@ pub use node::{Align, Node, NodeKind};
 pub use outline::{Heading, outline};
 pub use references::LinkDefinition;
 
+/// 首屏分块解析的安全前缀长度（≤ `max_bytes`，落在完整行尾）。
+///
+/// 优先取受保护结构（frontmatter / 围栏代码 / 块级公式）之外的最后一个**空行结束处**；
+/// 没有空行时退回最后一个安全行尾。不会切开多字节字符、frontmatter、围栏代码或块级公式。
+/// 返回 `0` 表示在预算内找不到安全切分点（调用方应退回整篇解析）。
+pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
+    if max_bytes == 0 {
+        return 0;
+    }
+    if source.len() <= max_bytes {
+        return source.len();
+    }
+    let mut offset = 0usize;
+    let mut last_safe = 0usize;
+    let mut last_blank = 0usize;
+    let mut in_frontmatter = false;
+    let mut fence: Option<(u8, usize)> = None;
+    let mut in_math = false;
+    for line in source.split_inclusive('\n') {
+        let end = offset + line.len();
+        if end > max_bytes {
+            break;
+        }
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        let body = trimmed.trim_start_matches(' ');
+        let indent = trimmed.len() - body.len();
+        // frontmatter：仅文首第一行为 `---` 时进入，直到闭合行。
+        if offset == 0 && trimmed.trim() == "---" {
+            in_frontmatter = true;
+        } else if in_frontmatter && (trimmed.trim() == "---" || trimmed.trim() == "...") {
+            in_frontmatter = false;
+            last_safe = end;
+        }
+        if !in_frontmatter {
+            if let Some((ch, count)) = fence {
+                // 闭合围栏：同字符、数量不少于开启、其余为空白。
+                let is_close = indent <= 3
+                    && body.starts_with(&ch.to_string().repeat(count))
+                    && body.trim_start_matches(ch as char).trim().is_empty();
+                if is_close {
+                    fence = None;
+                    last_safe = end;
+                }
+            } else if in_math {
+                if trimmed.contains("$$") {
+                    in_math = false;
+                    last_safe = end;
+                }
+            } else if indent <= 3
+                && let Some((ch, count)) = fence_open(body)
+            {
+                // 开启围栏：` ``` ` / `~~~`（至少 3 个），行尾信息串允许；闭合交给后续行。
+                fence = Some((ch, count));
+            } else if indent <= 3 && body.starts_with("$$") {
+                let rest = &body[2..];
+                if rest.contains("$$") {
+                    last_safe = end;
+                } else {
+                    in_math = true;
+                }
+            } else {
+                last_safe = end;
+                if trimmed.trim().is_empty() {
+                    last_blank = end;
+                }
+            }
+        }
+        offset = end;
+    }
+    if last_blank > 0 {
+        last_blank
+    } else {
+        last_safe
+    }
+}
+
+fn fence_open(body: &str) -> Option<(u8, usize)> {
+    let ch = body.as_bytes().first().copied()?;
+    if ch != b'`' && ch != b'~' {
+        return None;
+    }
+    let count = body.bytes().take_while(|&b| b == ch).count();
+    (count >= 3).then_some((ch, count))
+}
+
 /// 解析失败。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
@@ -137,6 +222,41 @@ mod tests {
             assert!(block.range().end <= source.len());
             assert_eq!(doc.slice(block), &source[block.range()]);
         }
+    }
+
+    #[test]
+    fn safe_prefix_len_stops_on_blank_boundaries_and_skips_protected_constructs() {
+        let source = "# Title\n\npara one\n\n```rust\nfn x() {}\n\nfn y() {}\n```\n\npara two\n\npara three\n";
+        let limit = source.find("```rust").expect("fence") + 18;
+        let cut = super::safe_prefix_len(source, limit);
+        assert!(cut <= limit);
+        assert_eq!(
+            &source[cut..],
+            "```rust\nfn x() {}\n\nfn y() {}\n```\n\npara two\n\npara three\n",
+            "cut lands before the unclosed fence",
+        );
+        let cut_after_code = super::safe_prefix_len(source, source.len() - 6);
+        assert!(
+            cut_after_code <= source.len() - 6 && source[..cut_after_code].ends_with('\n'),
+            "cut stays at a line boundary"
+        );
+        // 文首 frontmatter 未在预算内闭合 → 不切在 frontmatter 内部。
+        let fm = "---\ntitle: x\n\nnote: y\n---\n\nbody\n";
+        assert_eq!(super::safe_prefix_len(fm, 12), 0);
+        assert_eq!(
+            super::safe_prefix_len(fm, fm.len() - 3),
+            fm.find("body").expect("body")
+        );
+        // 块级公式内部不切。
+        let math = "$$\na = b\n\nc = d\n$$\n\npara\n";
+        let cut = super::safe_prefix_len(math, 14);
+        assert_eq!(cut, 0, "no safe cut inside an unclosed math block");
+        // 多字节字符按整行切分。
+        let zh = "第一段中文内容\n\n第二段中文内容\n\n第三段\n";
+        let cut = super::safe_prefix_len(zh, 50);
+        assert!(zh.is_char_boundary(cut));
+        assert!(cut <= 50 && cut > 0);
+        assert_eq!(&zh[cut..], "第三段\n");
     }
 
     #[test]

@@ -4,6 +4,7 @@
 
 mod adapters;
 mod cache;
+pub(crate) mod local;
 mod paint;
 pub(crate) mod remote;
 #[cfg(test)]
@@ -19,7 +20,7 @@ pub(crate) use aimio_markdown::typeset::{
 };
 
 pub(crate) use adapters::{CpuiCodec, CpuiText, build_scene as scene, cpui_bitmap};
-pub(crate) use cache::LayoutCache;
+pub(crate) use cache::{LayoutCache, LocalImageWant};
 pub(crate) use paint::{
     CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_math_box, paint_media, paint_ops,
 };

@@ -31,6 +31,8 @@ pub(crate) struct FrameGeometry {
 pub(crate) struct State {
     dir: Option<PathBuf>,
     slots: Vec<Slot>,
+    /// 视口缩略任务（可见行 + 向下预加载一行；只含窗口内卡片）。
+    thumb_tasks: Vec<PathBuf>,
 }
 
 impl State {
@@ -51,6 +53,7 @@ impl State {
         if self.dir.as_deref() != dir {
             self.dir = dir.map(Path::to_path_buf);
             self.slots.clear();
+            self.thumb_tasks.clear();
         }
 
         let grid = super::grid_geometry(body, has_folders);
@@ -90,6 +93,20 @@ impl State {
             }
         }
 
+        // 缩略任务只覆盖视口可见行 + 向下预加载一行：窗口外卡片不加载/不计算（规范 12）。
+        self.thumb_tasks.clear();
+        if row_count > 0 && viewport_h > 0. {
+            let stride = row_stride.max(1.);
+            let first_visible = (((scroll_offset - GRID_PAD_Y).max(0.)) / stride).floor() as usize;
+            let first_visible = first_visible.min(row_count - 1);
+            let last_visible =
+                (((scroll_offset + viewport_h - GRID_PAD_Y).max(0.)) / stride).floor() as usize;
+            let last_visible = last_visible.min(row_count - 1).max(first_visible);
+            let visible_rows = last_visible - first_visible + 1;
+            self.thumb_tasks =
+                aimio_gallery::thumb_tasks_in_rows(cards, grid.cols, first_visible, visible_rows);
+        }
+
         FrameGeometry {
             card_w: grid.card_w,
             paper_h: grid.paper_h,
@@ -101,6 +118,23 @@ impl State {
 
     pub(crate) fn slots(&self) -> &[Slot] {
         &self.slots
+    }
+
+    /// 当前布局目录键（与 `prefetch` 的激活目录核对，避免切目录首帧误用旧任务）。
+    pub(crate) fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
+    /// 本帧视口缩略任务（可见 + 下一行，有序无重复受预算约束）。
+    pub(crate) fn thumb_tasks(&self) -> &[PathBuf] {
+        &self.thumb_tasks
+    }
+
+    /// 空目录/空根视图：重置槽位与缩略任务，并绑定当前目录键。
+    pub(crate) fn reset(&mut self, dir: Option<&Path>) {
+        self.dir = dir.map(Path::to_path_buf);
+        self.slots.clear();
+        self.thumb_tasks.clear();
     }
 }
 
@@ -232,6 +266,34 @@ mod tests {
         let last = state.slots.last().expect("bottom rows are visible");
         assert!(last.row > 5, "scroll window moved down: {:?}", last.row);
         assert!(scrolled.content_h == frame.content_h);
+    }
+
+    #[test]
+    fn thumb_tasks_follow_visible_rows_and_next_row_only() {
+        let cards: Vec<Card> = (0..12).map(|index| card(index, false)).collect();
+        let mut state = State::default();
+        // 3 列 × 4 行（桩卡宽 220，每行高约 265）：视口 300 只覆盖首行 → 任务含第 0、1 行。
+        let frame = step(&mut state, 652., &cards, 0., 300.);
+        assert_eq!(
+            state.thumb_tasks().len(),
+            6,
+            "visible row + one preload row"
+        );
+        assert!(state.thumb_tasks().contains(&PathBuf::from("card-0.md")));
+        assert!(state.thumb_tasks().contains(&PathBuf::from("card-5.md")));
+        assert!(!state.thumb_tasks().contains(&PathBuf::from("card-6.md")));
+
+        // 滚到后段：任务窗口整体后移，前面行不再加载。
+        let scrolled = step(&mut state, 652., &cards, frame.content_h - 300., 300.);
+        assert!(scrolled.content_h > 0.);
+        assert!(
+            !state.thumb_tasks().contains(&PathBuf::from("card-0.md")),
+            "rows scrolled out of the window are dropped"
+        );
+        assert!(
+            state.thumb_tasks().contains(&PathBuf::from("card-11.md")),
+            "bottom rows become tasks once visible"
+        );
     }
 
     #[test]

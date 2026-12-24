@@ -251,6 +251,113 @@ fn link_and_task_hits_come_from_laid_items() {
 }
 
 #[test]
+fn windowed_layout_scrolls_incrementally_with_consistent_heights() {
+    let mut source = String::new();
+    for index in 0..120 {
+        source.push_str(&format!(
+            "## Heading {index}\n\nParagraph {index} with enough words to wrap on narrow widths and keep a real height.\n\n"
+        ));
+    }
+    let doc = import(&source).unwrap();
+    let fonts = fonts();
+    let style = style();
+    let mut cache = super::LayoutCache::default();
+    let first = cache.layout_windowed(&doc, &style, &fonts, 500.0, options(), (0.0, 240.0));
+    assert!(
+        first.estimated.iter().any(|&value| value),
+        "far blocks start estimated"
+    );
+    assert!(!first.estimated[0], "first screen is laid out");
+    let mut offset = 0.0f32;
+    while offset < first.total_height {
+        let _ = cache.layout_windowed(
+            &doc,
+            &style,
+            &fonts,
+            500.0,
+            options(),
+            (offset, offset + 240.0),
+        );
+        offset += 180.0;
+    }
+    let scrolled = cache.layout_windowed(&doc, &style, &fonts, 500.0, options(), (0.0, 240.0));
+    let full = super::LayoutCache::default().layout_windowed(
+        &doc,
+        &style,
+        &fonts,
+        500.0,
+        options(),
+        (0.0, 1_000_000.0),
+    );
+    assert!(
+        (scrolled.total_height - full.total_height).abs() < 0.5,
+        "incremental scroll keeps total height: {} vs {}",
+        scrolled.total_height,
+        full.total_height
+    );
+    assert_eq!(scrolled.blocks.len(), full.blocks.len());
+    for (index, (a, b)) in scrolled.blocks.iter().zip(full.blocks.iter()).enumerate() {
+        assert!(
+            (a.height - b.height).abs() < 0.01,
+            "block {index} height differs: {} vs {}",
+            a.height,
+            b.height
+        );
+        assert!(
+            (scrolled.tops[index] - full.tops[index]).abs() < 0.5,
+            "block {index} top differs: {} vs {}",
+            scrolled.tops[index],
+            full.tops[index]
+        );
+    }
+}
+
+#[test]
+fn deferred_local_images_collect_demand_and_apply_background_outcome() {
+    let doc = import("![图标](assets/brand/aimio-md.png)\n").unwrap();
+    let fonts = fonts();
+    let style = style();
+    let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut cache = super::LayoutCache::default();
+    cache.set_base_path(Some(base.clone()));
+    cache.set_deferred_local_images(true);
+    let first = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert!(
+        first.blocks[0]
+            .items
+            .iter()
+            .all(|item| !matches!(item, super::types::Item::Image { .. })),
+        "deferred local image stays a placeholder on the first frame"
+    );
+    let wants = cache.local_wanted();
+    assert_eq!(
+        wants.len(),
+        1,
+        "layout records the deferred local image demand"
+    );
+    let want = wants[0].clone();
+    let outcome = aimio_markdown::media::image::decode_local_outcome(
+        &want.url,
+        want.max_px,
+        Some(&base),
+        &crate::md_base::CpuiCodec,
+    );
+    assert!(cache.apply_local_outcome(&want.url, want.max_px, outcome));
+    let second = cache.layout(&doc, &style, &fonts, 400.0, options());
+    assert!(
+        second.blocks[0]
+            .items
+            .iter()
+            .any(|item| matches!(item, super::types::Item::Image { .. })),
+        "background outcome fills the image on the next layout"
+    );
+    assert!(
+        cache.local_wanted().is_empty(),
+        "settled image is not re-requested"
+    );
+}
+
+#[test]
 fn layout_cache_reuses_unchanged_blocks_and_only_relays_out_changed_block() {
     let mut doc = import("# Title\n\nAlpha line\n\nGamma paragraph\n\nTail\n").unwrap();
     let fonts = fonts();
@@ -267,6 +374,8 @@ fn layout_cache_reuses_unchanged_blocks_and_only_relays_out_changed_block() {
 
     // 只改第 2 块（索引 1）：其余顶层块命中缓存、只重排自身，下方块仅平移。
     doc.blocks[1].text = RichText::plain("Alpha line one\nAlpha line two\nAlpha line three");
+    // 直接改块字段后同步语义哈希缓存（真实编辑路径由文档模型维护 origin_hash）。
+    doc.blocks[1].origin_hash = aimio_markdown::document::semantic_hash(&doc.blocks[1]);
     let third = cache.layout(&doc, &style, &fonts, 400.0, options());
     assert_eq!(cache.last_misses, 1, "only edited top-level block relaid");
     assert_eq!(cache.last_hits, third.blocks.len() - 1);

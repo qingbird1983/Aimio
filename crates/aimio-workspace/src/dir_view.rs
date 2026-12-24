@@ -260,7 +260,12 @@ pub fn node_path(node_root: &Path, workspace_root: &Path, dir: &Path) -> PathBuf
         ))
 }
 
-fn load_or_read_node(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) -> DirNode {
+/// 读节点文件命中，或 live 读当前层；返回 `(节点, 是否需要持久化)`。
+fn read_node_or_live(
+    node_root: Option<&Path>,
+    workspace_root: &Path,
+    dir: &Path,
+) -> (DirNode, bool) {
     let path = node_root.map(|root| node_path(root, workspace_root, dir));
     if let Some(path) = &path
         && let Ok(bytes) = std::fs::read(path)
@@ -269,20 +274,12 @@ fn load_or_read_node(node_root: Option<&Path>, workspace_root: &Path, dir: &Path
         && normalized_text(Path::new(&node.workspace)) == normalized_text(workspace_root)
         && normalized_text(Path::new(&node.dir)) == normalized_text(dir)
     {
-        return node;
+        return (node, false);
     }
-    let node = read_node(workspace_root, dir);
-    if let Some(path) = &path
-        && let Ok(bytes) = serde_json::to_vec(&node)
-    {
-        let _ = aimio_config::write_atomic(path, &bytes);
-    }
-    node
+    (read_node(workspace_root, dir), true)
 }
 
-/// 读一个目录的渲染视图（本层节点；只读该目录自己的节点文件，缺失时 live 读本层 + 直接子目录摘要）。
-pub fn load_dir_listing(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) -> DirListing {
-    let node = load_or_read_node(node_root, workspace_root, dir);
+fn listing_from_node(dir: &Path, node: DirNode) -> DirListing {
     let folders = node
         .folders
         .into_iter()
@@ -313,6 +310,41 @@ pub fn load_dir_listing(node_root: Option<&Path>, workspace_root: &Path, dir: &P
         folders,
         files,
         truncated: node.truncated,
+    }
+}
+
+fn load_or_read_node(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) -> DirNode {
+    let (node, missing) = read_node_or_live(node_root, workspace_root, dir);
+    if missing
+        && let Some(root) = node_root
+        && let Ok(bytes) = serde_json::to_vec(&node)
+    {
+        let _ = aimio_config::write_atomic(&node_path(root, workspace_root, dir), &bytes);
+    }
+    node
+}
+
+/// 读一个目录的渲染视图（本层节点；只读该目录自己的节点文件，缺失时 live 读本层 + 直接子目录摘要）。
+pub fn load_dir_listing(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) -> DirListing {
+    listing_from_node(dir, load_or_read_node(node_root, workspace_root, dir))
+}
+
+/// 不写盘的目录视图读取（UI 动作帧用）：节点命中直接返回；缺失时 live 读本层 + 子摘要，
+/// 并返回待持久化节点，由调用方放到后台线程写盘（规范 12：动作帧不写盘）。
+pub fn load_dir_listing_deferred(
+    node_root: Option<&Path>,
+    workspace_root: &Path,
+    dir: &Path,
+) -> (DirListing, Option<DirNode>) {
+    let (node, missing) = read_node_or_live(node_root, workspace_root, dir);
+    let pending = (missing && node_root.is_some()).then(|| node.clone());
+    (listing_from_node(dir, node), pending)
+}
+
+/// 后台持久化一个目录节点（原子写；失败忽略）。
+pub fn persist_dir_node(node_root: &Path, workspace_root: &Path, dir: &Path, node: &DirNode) {
+    if let Ok(bytes) = serde_json::to_vec(node) {
+        let _ = aimio_config::write_atomic(&node_path(node_root, workspace_root, dir), &bytes);
     }
 }
 
@@ -470,6 +502,30 @@ mod tests {
             "corrupt node re-read live"
         );
         assert!(path.exists(), "live read rewrites valid node");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn deferred_read_does_not_write_on_the_calling_frame_and_persists_separately() {
+        let base = scratch("deferred");
+        let root = base.join("ws");
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("note.md"), "# n").unwrap();
+        std::fs::write(root.join("docs/guide.md"), "# g").unwrap();
+        let nodes = base.join("nodes");
+
+        let (listing, pending) = load_dir_listing_deferred(Some(&nodes), &root, &root);
+        assert!(
+            !node_path(&nodes, &root, &root).exists(),
+            "UI 动作帧读目录不写盘"
+        );
+        let node = pending.expect("missing node is returned for background persistence");
+        persist_dir_node(&nodes, &root, &root, &node);
+        assert!(node_path(&nodes, &root, &root).exists());
+
+        let (again, pending_again) = load_dir_listing_deferred(Some(&nodes), &root, &root);
+        assert_eq!(listing, again);
+        assert!(pending_again.is_none(), "persisted node needs no re-write");
         let _ = std::fs::remove_dir_all(&base);
     }
 

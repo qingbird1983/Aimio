@@ -8,11 +8,26 @@
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
 use crate::app::App;
 use crate::settings::config_store::save_config;
 
-pub(crate) use aimio_workspace::{Document, cache_dir_for, load};
+pub(crate) use aimio_workspace::{Document, cache_dir_for};
+
+/// 后台异步读盘结果（原文 + mtime + 译文缓存；读盘/缓存读取都不占 UI 动作帧）。
+pub(crate) struct DocumentLoad {
+    pub(crate) generation: u64,
+    pub(crate) path: PathBuf,
+    pub(crate) outcome: Result<LoadedDocument, String>,
+}
+
+pub(crate) struct LoadedDocument {
+    pub(crate) text: String,
+    pub(crate) modified: Option<std::time::SystemTime>,
+    pub(crate) cache: aimio_translate::TranslationCache,
+    pub(crate) cache_file: PathBuf,
+}
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
 pub(crate) const APP_NAME: &str = "Aimio-MD";
@@ -35,7 +50,9 @@ pub(crate) fn window_title(document: &Document, dirty: bool) -> String {
             .to_owned()
     };
     let title = match document {
-        Document::Loaded { name, .. } => format!("{} — {APP_NAME}", label(name)),
+        Document::Loaded { name } | Document::Loading { name } => {
+            format!("{} — {APP_NAME}", label(name))
+        }
         Document::Failed { name, .. } => {
             format!(
                 "{} — {APP_NAME}{}",
@@ -71,10 +88,13 @@ impl App {
     /// 取消 → 留在原文档(仍脏);保存 / 不保存 → 继续切换。
     pub(crate) fn open_document(&mut self, path: PathBuf) {
         self.enter_library_content();
-        // 相同路径短路只对已加载的文档生效（审计 18·11）：读取失败的文档（临时占用、
+        // 相同路径短路只对已加载/读盘中的文档生效（审计 18·11）：读取失败的文档（临时占用、
         // 网络盘瞬断）再次点击要能重载，而不是永远卡在失败页。
         if self.document_path.as_deref() == Some(path.as_path())
-            && matches!(self.document, Document::Loaded { .. })
+            && matches!(
+                self.document,
+                Document::Loaded { .. } | Document::Loading { .. }
+            )
         {
             self.main_view = crate::app::MainView::Document;
             return;
@@ -100,6 +120,7 @@ impl App {
         // (审计 13·22);磁盘缓存还在,重新打开同一文档不费网络。
         // 注入式缓存一并置换(审计 33·2):它无预算,跨文档存活会随浏览无界增长。
         self.remote_images.clear();
+        self.local_images.clear();
         self.base_reading.clear_remote_images();
         self.lightbox.close();
         // 收尾的 `finish_translation` 认 session,切换后不会再替上一篇落盘:
@@ -107,52 +128,27 @@ impl App {
         let cache_error = self.save_cache();
 
         let new_draft = edit_on_load.is_some();
-        let document = if new_draft {
-            // 新建草稿只存在于内存：首次保存才写盘（不提前创建空文件）。
-            Document::Loaded {
-                name: path.display().to_string(),
-                text: String::new(),
-            }
-        } else {
-            load(Some(&path))
-        };
-        let text = match &document {
-            Document::Loaded { text, .. } => text.clone(),
-            Document::Failed { .. } | Document::None => String::new(),
-        };
+        // 文档打开代次 +1：旧的后台读盘/解析结果全部作废（切文档立即让位新动作）。
+        self.document_generation += 1;
+        self.load_rx = None;
+        self.units_generation += 1;
+        self.parse_token
+            .store(self.units_generation, std::sync::atomic::Ordering::Relaxed);
+        self.parse_rx = None;
+        self.parse_pending = false;
 
-        let (cache, cache_file) = aimio_workspace::load_document_cache(
-            &cache_dir_for(&path),
-            &path,
-            &self.workspaces,
-            self.translation_domain(),
-        );
-        self.cache = cache;
-        // 换缓存后按当前默认模型重建作用域:旧文档缓存文件里的键带自己的 scope,互不串扰。
-        self.apply_cache_scope();
-        self.cache_file = Some(cache_file);
-
-        self.document = document;
-        self.document_path = Some(path.clone());
-        // 外部修改检测基线（审计 18·3）：载入成功时记下磁盘 mtime，保存前比对——
-        // 外部编辑器在同一文件上的改动不再被 Ctrl+S 无警告覆盖。
-        self.loaded_mtime = if new_draft {
-            None
-        } else {
-            std::fs::metadata(&path)
-                .and_then(|meta| meta.modified())
-                .ok()
-        };
-        self.draft_new = new_draft;
-        // 图片相对路径基准 = 文档所在目录(预览的本地图片解析)。
-        self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        self.source = text.clone();
-        // 状态栏字数/行数随内容变更点更新(状态栏每帧只读缓存)。
-        self.source_counts = crate::workspace::status_bar::counts(&self.source);
-        self.editor = text.clone();
-        self.saved_text = text;
+        // 先释放上一篇文档派生的大对象（不等到新文档解析完），页面骨架先出。
+        self.source_rich = None;
+        self.base_reading.clear_document_cache();
+        self.rich_editor.clear();
+        self.cache = aimio_translate::TranslationCache::new();
+        self.cache_file = None;
+        self.source.clear();
+        self.editor.clear();
+        self.saved_text.clear();
+        self.source_counts = (0, 0);
         self.dirty = false;
-        self.source_editor.reset(&self.editor);
+        self.source_editor.reset("");
         self.source_editor.scroll_top = true;
         // 查找命中是上一份文档的字节范围，不能带到新文档。
         self.find.reset_matches();
@@ -177,11 +173,8 @@ impl App {
         self.message = cache_error
             .map(|error| t!("cmd-cache-write-failed", error = error.to_string()).to_string());
         self.page_locked = true;
-        self.rich_editor.clear();
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
-        self.enter_library_content();
-        self.main_view = crate::app::MainView::Document;
         self.units.clear();
         self.block_ranges.clear();
         self.outline.clear();
@@ -196,8 +189,22 @@ impl App {
         self.outline_follow = None;
         self.outline_tops.clear();
         self.units_ready = false;
-        self.units_generation += 1;
-        self.reparse_units();
+
+        let name = path.display().to_string();
+        // 新建草稿只存在于内存：首次保存才写盘（不提前创建空文件）；普通文档先进
+        // `Loading` 骨架，原文与译文缓存由后台线程读入后回填（打开动作帧不读盘）。
+        self.document = if new_draft {
+            Document::Loaded { name }
+        } else {
+            Document::Loading { name }
+        };
+        self.document_path = Some(path.clone());
+        self.loaded_mtime = None;
+        self.draft_new = new_draft;
+        // 图片相对路径基准 = 文档所在目录(预览的本地图片解析)。
+        self.image_base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        self.enter_library_content();
+        self.main_view = crate::app::MainView::Document;
 
         // 当前文档所属工作区切换(文档链路的一部分,不受侧栏联动分档影响)。
         let workspace_root = self
@@ -229,9 +236,93 @@ impl App {
         }
         if new_draft {
             // 草稿未落盘：不记最近打开（避免指向不存在文件），保存成功时再登记。
+            self.reparse_units();
             self.enter_new_document_editing();
         } else {
             self.remember_document(&path);
+            self.spawn_document_load(path);
+        }
+    }
+
+    /// 后台读盘 + 读译文缓存；动作帧只登记在途并先显示骨架，不阻塞 UI 线程。
+    fn spawn_document_load(&mut self, path: PathBuf) {
+        let generation = self.document_generation;
+        let workspaces = self.workspaces.clone();
+        let domain = self.translation_domain();
+        let cache_dir = cache_dir_for(&path);
+        let waker = self.ui_waker.clone();
+        let (tx, rx) = mpsc::channel();
+        self.load_rx = Some(rx);
+        std::thread::spawn(move || {
+            let outcome = aimio_workspace::read_text(&path).map(|text| {
+                let modified = std::fs::metadata(&path)
+                    .and_then(|meta| meta.modified())
+                    .ok();
+                let (cache, cache_file) =
+                    aimio_workspace::load_document_cache(&cache_dir, &path, &workspaces, domain);
+                LoadedDocument {
+                    text,
+                    modified,
+                    cache,
+                    cache_file,
+                }
+            });
+            let _ = tx.send(DocumentLoad {
+                generation,
+                path,
+                outcome,
+            });
+            if let Some(waker) = waker {
+                waker.wake();
+            }
+        });
+    }
+
+    /// 帧首收割后台读盘结果：只接受当前代次与当前路径；落地后启动首屏渐进解析。
+    pub(crate) fn poll_document_load(&mut self) {
+        let Some(result) = self.load_rx.as_ref().map(|rx| rx.try_recv()) else {
+            return;
+        };
+        let loaded = match result {
+            Ok(loaded) => loaded,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.load_rx = None;
+                return;
+            }
+        };
+        self.load_rx = None;
+        if loaded.generation != self.document_generation
+            || self.document_path.as_deref() != Some(loaded.path.as_path())
+        {
+            return;
+        }
+        let name = loaded.path.display().to_string();
+        match loaded.outcome {
+            Ok(document) => {
+                let text = document.text;
+                self.document = Document::Loaded { name };
+                self.loaded_mtime = document.modified;
+                self.cache = document.cache;
+                self.cache_file = Some(document.cache_file);
+                // 换缓存后按当前默认模型重建作用域:旧文档缓存文件里的键带自己的 scope,互不串扰。
+                self.apply_cache_scope();
+                // 状态栏字数/行数随内容变更点更新(状态栏每帧只读缓存)。
+                self.source_counts = crate::workspace::status_bar::counts(&text);
+                self.source = text.clone();
+                self.editor = text.clone();
+                self.saved_text = text;
+                self.source_editor.reset(&self.editor);
+                self.source_editor.scroll_top = true;
+                self.dirty = false;
+                // 首屏渐进解析：前缀先回填首屏，整篇解析随后在后台替换（规范 12）。
+                self.reparse_units_progressive();
+            }
+            Err(error) => {
+                self.document = Document::Failed { name, error };
+                // 没有后续解析任务：结束“解析中”态，避免加载指示常驻。
+                self.units_ready = true;
+            }
         }
     }
 
@@ -257,9 +348,18 @@ impl App {
         self.translate_rx = None;
         // 与 `switch_to` 同款:选区翻译的在途结果不能再落地(没有文档可插)。
         self.selection_rx = None;
+        // 在途读盘/解析结果随文档作废（代次递增 + 取消令牌）。
+        self.document_generation += 1;
+        self.load_rx = None;
+        self.units_generation += 1;
+        self.parse_token
+            .store(self.units_generation, std::sync::atomic::Ordering::Relaxed);
+        self.parse_rx = None;
+        self.parse_pending = false;
         // 远程图片会话缓存随文档释放(审计 13·22);注入式缓存一并置换(审计 33·2)。
         self.remote_images.clear();
-        self.base_reading.clear_remote_images();
+        self.local_images.clear();
+        self.base_reading.clear_document_cache();
         self.lightbox.close();
         self.document = Document::None;
         self.document_path = None;
@@ -306,7 +406,9 @@ impl App {
 
     pub(crate) fn document_name(&self) -> String {
         match &self.document {
-            Document::Loaded { name, .. } | Document::Failed { name, .. } => name.clone(),
+            Document::Loaded { name }
+            | Document::Loading { name }
+            | Document::Failed { name, .. } => name.clone(),
             Document::None => t!("common-no-document-name").to_string(),
         }
     }
@@ -462,43 +564,5 @@ pub(crate) fn render_translate_prompts(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn external_open_hides_sidebar_but_in_app_open_keeps_it() {
-        let dir = std::env::temp_dir().join(format!(
-            "aimio-external-open-{}-{}",
-            std::process::id(),
-            "q155"
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let first = dir.join("first.md");
-        let second = dir.join("second.md");
-        std::fs::write(&first, "# first\n").unwrap();
-        std::fs::write(&second, "# second\n").unwrap();
-
-        let mut app = crate::boot::offscreen("empty", None, None, false);
-        app.config.opened_file_hides_sidebar = true;
-        app.sidebar_open = true;
-        app.open_external_file(first.clone());
-        assert!(!app.sidebar_open, "external document collapses the sidebar");
-        assert_eq!(app.document_path.as_deref(), Some(first.as_path()));
-        assert!(
-            app.workspaces.is_empty(),
-            "external document must not join the library"
-        );
-        assert!(app.config.workspaces.is_empty());
-        assert_eq!(
-            app.config.recent.first().map(|item| item.path.clone()),
-            Some(first.display().to_string())
-        );
-
-        app.sidebar_open = true;
-        app.open_document(second.clone());
-        assert!(
-            app.sidebar_open,
-            "in-app open must not collapse the sidebar"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "document_tests.rs"]
+mod tests;

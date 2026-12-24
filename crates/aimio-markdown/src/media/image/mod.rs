@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use crate::ports::Localizer;
 
-pub use cache::ImageCache;
+pub use cache::{ImageCache, LocalDecodeOutcome, decode_local_outcome};
 pub use decode::{DecodedImage, ScaleTo};
 pub use gif::{GifAnimation, GifFrame, GifPlayer};
 pub use remote::{RemoteImageService, RemoteLookup};

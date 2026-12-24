@@ -6,6 +6,23 @@ use std::path::PathBuf;
 use cpui::Rect;
 use cpui_test::{Harness, Role, Setup};
 
+/// 本地图片改为后台解码（Q-211）：等待解码回填后再断言图片尺寸/文本。
+fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        harness.frame();
+        if !harness.app.local_images_pending() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "local image decode timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+}
+
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-w4-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -198,6 +215,7 @@ fn reference_links_and_images_render_while_definitions_stay_hidden() {
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
+    settle_local_images(&mut harness);
 
     let labels = self::labels(&harness);
     assert!(
@@ -258,6 +276,7 @@ fn html_align_headings_details_and_image_width_bounds_render() {
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
+    settle_local_images(&mut harness);
 
     let labels = self::labels(&harness);
     let find = |needle: &str| {
@@ -327,6 +346,7 @@ fn footnote_definition_renders_paragraphs_and_lists_as_blocks() {
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
+    settle_local_images(&mut harness);
 
     let labels = self::labels(&harness);
     let find = |needle: &str| {

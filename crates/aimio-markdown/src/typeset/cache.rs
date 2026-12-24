@@ -15,13 +15,18 @@ use std::path::Path;
 use std::rc::Rc;
 
 use crate::document::meta::{DocMeta, doc_meta};
-use crate::document::{BlockId, RichDoc, semantic_hash};
+use crate::document::{BlockId, RichDoc};
 use crate::media::MediaEnv;
 use crate::ports::{Localizer, RasterCodec, TextEngine};
 use crate::render::highlight::HighlightCache;
 use crate::scene::Align;
 use crate::semantic::source::{LayoutFamily, LayoutGroup};
 use crate::semantic::{normalize_group, step_align};
+
+#[path = "cache_window.rs"]
+mod window;
+
+use window::{SkeletonKey, SkeletonRow, WindowKey, doc_signature, ui_signature};
 
 use super::cache_estimate::estimate_group;
 use super::layout::{BlockEnv, Ctx, block_spacing, layout_group_top};
@@ -88,6 +93,8 @@ struct EstimateEntry {
     height: f32,
     before: f32,
     after: f32,
+    /// 估算占位 Rc 缓存（同键/同块 id/同高度复用，避免每帧为上万离屏块重新分配）。
+    placeholder: Option<(BlockId, u32, Rc<LaidBlock>)>,
 }
 
 /// 核心块级排版缓存（跨帧保留；覆盖层不持有第二份高度表）。
@@ -98,6 +105,12 @@ pub struct LayoutCache {
     math: RefCell<crate::media::math::MathCache>,
     diagram: RefCell<crate::media::diagram::DiagramCache>,
     images: RefCell<crate::media::image::ImageCache>,
+    window_key: Option<WindowKey>,
+    window_laid: Option<LaidDoc>,
+    skeleton_key: Option<SkeletonKey>,
+    skeleton_rows: Vec<SkeletonRow>,
+    window_meta: Option<DocMeta>,
+    media_revision: u64,
     pub last_hits: usize,
     pub last_misses: usize,
     pub last_estimated: usize,
@@ -112,6 +125,12 @@ impl Default for LayoutCache {
             math: RefCell::new(crate::media::math::MathCache::default()),
             diagram: RefCell::new(crate::media::diagram::DiagramCache::default()),
             images: RefCell::new(crate::media::image::ImageCache::default()),
+            window_key: None,
+            window_laid: None,
+            skeleton_key: None,
+            skeleton_rows: Vec::new(),
+            window_meta: None,
+            media_revision: 0,
             last_hits: 0,
             last_misses: 0,
             last_estimated: 0,
@@ -124,6 +143,12 @@ impl LayoutCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.estimates.clear();
+        self.window_key = None;
+        self.window_laid = None;
+        self.skeleton_key = None;
+        self.skeleton_rows.clear();
+        self.window_meta = None;
+        self.media_revision = self.media_revision.wrapping_add(1);
     }
 
     /// 清空全部缓存（块 + 公式 + 图表 + 图片 + 远程会话）。
@@ -170,7 +195,7 @@ impl LayoutCache {
         content: Rc<crate::media::image::ImageContent>,
     ) -> bool {
         if self.images.borrow_mut().set_remote_image(url, content) {
-            self.clear();
+            self.invalidate_blocks_keep_estimates();
             true
         } else {
             false
@@ -180,6 +205,48 @@ impl LayoutCache {
     /// 清空注入的远程图片（切文档/清文档时调用；审计 33·2）。
     pub fn clear_remote_images(&mut self) {
         self.images.borrow_mut().clear_remote();
+        self.window_key = None;
+        self.window_laid = None;
+        self.skeleton_key = None;
+        self.skeleton_rows.clear();
+        self.window_meta = None;
+        self.media_revision = self.media_revision.wrapping_add(1);
+    }
+
+    /// 延迟本地/data 图片解码（UI 帧只画占位并登记需求，后台线程解码后注入）。
+    pub fn set_deferred_local_images(&mut self, defer: bool) {
+        self.images.borrow_mut().set_deferred(defer);
+        self.window_key = None;
+        self.window_laid = None;
+    }
+
+    /// 注入后台解码好的本地/data 图片；只失效已排块与窗口缓存，保留离屏估算表。
+    pub fn apply_local_outcome(
+        &mut self,
+        url: &str,
+        max_px: u32,
+        outcome: crate::media::image::LocalDecodeOutcome,
+    ) -> bool {
+        let changed = self
+            .images
+            .borrow_mut()
+            .insert_local_outcome(url, max_px, outcome);
+        if changed {
+            self.invalidate_blocks_keep_estimates();
+        }
+        changed
+    }
+
+    /// 媒体注入（远程/本地）后失效块缓存与窗口复用，但保留估算高度表：
+    /// 长文档下一帧只重排可见块，不重新归一化/估算全篇。
+    fn invalidate_blocks_keep_estimates(&mut self) {
+        self.entries.clear();
+        self.window_key = None;
+        self.window_laid = None;
+        self.skeleton_key = None;
+        self.skeleton_rows.clear();
+        self.window_meta = None;
+        self.media_revision = self.media_revision.wrapping_add(1);
     }
 
     pub fn images(&self) -> &RefCell<crate::media::image::ImageCache> {
@@ -202,10 +269,35 @@ impl LayoutCache {
         viewport: Option<(f32, f32)>,
         ui: &UiState,
     ) -> LaidDoc {
+        let width = env.width.max(1.0);
+        let display_key = DisplayKey::new(width, env.style, env.options);
+        let doc_sig = doc_signature(doc);
+        let ui_sig = ui_signature(ui);
+        let base_path = env.base_path.map(Path::to_path_buf);
+        let scale_bits = env.scale_factor.to_bits();
+        let window_key = viewport.map(|(v0, v1)| WindowKey {
+            display: display_key.clone(),
+            viewport: Some((v0.to_bits(), v1.to_bits())),
+            doc: doc_sig,
+            ui: ui_sig,
+            base_path: base_path.clone(),
+            scale_bits,
+            media_revision: self.media_revision,
+        });
+        if let (Some(key), Some(laid)) = (&window_key, &self.window_laid)
+            && self.window_key.as_ref() == Some(key)
+        {
+            return laid.clone();
+        }
+        // 视口滚动（文档/风格/交互/媒体未变）：复用块级骨架，只实排新进入视口的块。
+        if let (Some((v0, v1)), Some(key)) = (viewport, window_key.clone())
+            && let Some(laid) = self.try_scroll_layout(doc, env, ui, (v0, v1), key)
+        {
+            return laid;
+        }
         self.last_hits = 0;
         self.last_misses = 0;
         self.last_estimated = 0;
-        let width = env.width.max(1.0);
         let meta: DocMeta = doc_meta(doc);
         let media = MediaEnv {
             codec: env.codec,
@@ -231,6 +323,7 @@ impl LayoutCache {
         let mut tops: Vec<f32> = Vec::new();
         let mut sources: Vec<usize> = Vec::new();
         let mut estimated: Vec<bool> = Vec::new();
+        let mut rows: Vec<SkeletonRow> = Vec::with_capacity(doc.blocks.len());
         let mut used: HashSet<BlockCacheKey> = HashSet::new();
         let mut running_y = 0.0f32;
         let mut previous_after = 0.0f32;
@@ -241,7 +334,9 @@ impl LayoutCache {
             let core_align = to_core_align(inherited);
             let block_env = BlockEnv::top(index, env.options, core_align);
             let key = BlockCacheKey {
-                content: semantic_hash(block),
+                // origin_hash 由文档模型随内容维护（不变量测试保证与 semantic_hash 一致）：
+                // 每帧直接读缓存哈希，长文档不再重复哈希全篇文本。
+                content: block.origin_hash,
                 env: env_hash(block_env),
                 width_bits: width.to_bits(),
                 dark: env.style.colors.is_dark,
@@ -259,6 +354,14 @@ impl LayoutCache {
                 .map(|entry| (Rc::clone(&entry.laid), entry.before, entry.after));
             if let Some((laid, before, after)) = cached {
                 self.last_hits += 1;
+                rows.push(SkeletonRow {
+                    key: key.clone(),
+                    block_env,
+                    inherited,
+                    index,
+                    before,
+                    after,
+                });
                 used.insert(key);
                 let gap = if visible_index == 0 {
                     0.0
@@ -315,6 +418,7 @@ impl LayoutCache {
                             height,
                             before,
                             after,
+                            placeholder: None,
                         },
                     );
                 }
@@ -338,7 +442,7 @@ impl LayoutCache {
                 if !visible {
                     self.last_estimated += 1;
                     is_estimated = true;
-                    Rc::new(placeholder(block.id, estimate))
+                    placeholder_for(&mut self.estimates, &key, block.id, estimate)
                 } else {
                     self.last_misses += 1;
                     let normalized = group.take().unwrap_or_else(|| {
@@ -367,9 +471,10 @@ impl LayoutCache {
                             height: laid.height,
                             before,
                             after,
+                            placeholder: None,
                         },
                     );
-                    used.insert(key);
+                    used.insert(key.clone());
                     laid
                 }
             } else {
@@ -390,9 +495,10 @@ impl LayoutCache {
                         height: laid.height,
                         before,
                         after,
+                        placeholder: None,
                     },
                 );
-                used.insert(key);
+                used.insert(key.clone());
                 laid
             };
             tops.push(top);
@@ -400,6 +506,14 @@ impl LayoutCache {
             estimated.push(is_estimated);
             running_y = top + laid.height;
             blocks.push(laid);
+            rows.push(SkeletonRow {
+                key: key.clone(),
+                block_env,
+                inherited,
+                index,
+                before,
+                after,
+            });
             previous_after = after;
             visible_index += 1;
         }
@@ -409,15 +523,51 @@ impl LayoutCache {
         if self.estimates.len() > CACHE_LIMIT * 2 {
             self.estimates.clear();
         }
-        LaidDoc {
+        let laid = LaidDoc {
             blocks,
             tops,
             sources,
             estimated,
             total_height: running_y,
-            key: DisplayKey::new(width, env.style, env.options),
+            key: display_key.clone(),
+        };
+        if let Some(key) = window_key {
+            self.window_laid = Some(laid.clone());
+            self.window_key = Some(key);
+            self.skeleton_key = Some(SkeletonKey {
+                display: display_key,
+                doc: doc_sig,
+                ui: ui_sig,
+                base_path,
+                scale_bits,
+                media_revision: self.media_revision,
+            });
+            self.skeleton_rows = rows;
+            self.window_meta = Some(meta);
         }
+        laid
     }
+}
+
+fn placeholder_for(
+    estimates: &mut HashMap<BlockCacheKey, EstimateEntry>,
+    key: &BlockCacheKey,
+    id: BlockId,
+    height: f32,
+) -> Rc<LaidBlock> {
+    let bits = height.max(1.0).to_bits();
+    if let Some(entry) = estimates.get_mut(key)
+        && let Some((cached_id, cached_bits, rc)) = &entry.placeholder
+        && *cached_id == id
+        && *cached_bits == bits
+    {
+        return Rc::clone(rc);
+    }
+    let rc = Rc::new(placeholder(id, height));
+    if let Some(entry) = estimates.get_mut(key) {
+        entry.placeholder = Some((id, bits, Rc::clone(&rc)));
+    }
+    rc
 }
 
 fn to_core_align(align: Option<crate::semantic::Align>) -> Align {

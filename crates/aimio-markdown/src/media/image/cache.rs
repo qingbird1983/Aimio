@@ -3,14 +3,48 @@
 //! 零 UI：解码走 `RasterCodec`，缓存策略全部在核心。
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::ports::{ImageRequest, RasterCodec};
 use crate::typeset::image::resolve_image;
 
-use super::decode::{self, ScaleTo};
+use super::decode::{self, DecodedImage, ScaleTo};
 use super::remote::RemoteImageService;
 use super::{ImageContent, ImageError};
+
+/// 本地/data 图片后台解码结果（可跨线程送回 UI 线程后再 `into_content`）。
+pub enum LocalDecodeOutcome {
+    Content(DecodedImage),
+    Unresolved,
+    Failed(ImageError),
+}
+
+/// 后台线程解码本地/data 图片（不触碰缓存与 UI；由调用方回传后注入）。
+pub fn decode_local_outcome(
+    url: &str,
+    max_px: u32,
+    base_path: Option<&Path>,
+    codec: &dyn RasterCodec,
+) -> LocalDecodeOutcome {
+    let url = url.trim();
+    if url.starts_with("data:") {
+        return match decode::decode_data_url_scaled_raw(url, Some(ScaleTo::Width(max_px)), codec) {
+            Ok(image) => LocalDecodeOutcome::Content(image),
+            Err(error) => LocalDecodeOutcome::Failed(error),
+        };
+    }
+    let Some(path) = base_path.and_then(|base| resolve_image(base, url)) else {
+        return LocalDecodeOutcome::Unresolved;
+    };
+    match decode::load_file_scaled_raw(&path, Some(ScaleTo::Width(max_px)), codec) {
+        Ok(image) => LocalDecodeOutcome::Content(image),
+        Err(error) => LocalDecodeOutcome::Failed(error),
+    }
+}
+
+/// 图片缓存（当前代 + 上一代 + 注入远程）总内存预算：超限淘汰解码位图控制常驻内存（Q-211）。
+const MAX_CACHED_BYTES: usize = 64 * 1024 * 1024;
 
 /// 本地图片缓存的 url 键哈希（审计 27·19）：data URL 可达数 MB base64，整串
 /// 作键会与位图并存常驻内存；哈希后键宽固定，64 位碰撞概率可忽略。
@@ -35,9 +69,48 @@ pub struct ImageCache {
     /// （审计 33·2——此前只增不删，内存随浏览无界增长且挡住变宽升级链路）。
     remote: HashMap<String, Rc<ImageContent>>,
     remote_service: RemoteImageService,
+    /// UI 线程延迟本地/data 解码：只查缓存并登记需求，读盘/解码交给后台线程（Q-211）。
+    defer_local: bool,
 }
 
 impl ImageCache {
+    /// 开启/关闭延迟本地解码（关闭 = 原有同步解码；缩略图/离屏快照/测试保持同步）。
+    pub fn set_deferred(&mut self, defer: bool) {
+        self.defer_local = defer;
+    }
+
+    /// 该本地/data 请求是否已有定论（成功/失败/悬空）——后台任务不重复发起。
+    pub fn local_settled(&self, url: &str, max_px: u32) -> bool {
+        let key = local_image_key(url.trim(), max_px);
+        self.images.contains_key(&key) || self.errors.contains_key(&key)
+    }
+
+    /// 注入后台解码结果（UI 线程调用）；返回是否发生变化。
+    pub fn insert_local_outcome(
+        &mut self,
+        url: &str,
+        max_px: u32,
+        outcome: LocalDecodeOutcome,
+    ) -> bool {
+        let key = local_image_key(url.trim(), max_px);
+        match outcome {
+            LocalDecodeOutcome::Unresolved => {
+                self.images.insert(key, None);
+                self.errors.remove(&key);
+            }
+            LocalDecodeOutcome::Failed(error) => {
+                self.errors.insert(key, error);
+                self.images.insert(key, None);
+            }
+            LocalDecodeOutcome::Content(decoded) => {
+                self.errors.remove(&key);
+                self.images
+                    .insert(key, Some(Rc::new(decoded.into_content())));
+                self.trim_budget();
+            }
+        }
+        true
+    }
     /// 设置文档目录变化：两代本地解码全部作废（路径解析目标已变）。
     pub fn clear_local(&mut self) {
         self.images.clear();
@@ -77,7 +150,62 @@ impl ImageCache {
             .get(&url)
             .is_none_or(|existing| existing.stored_width() < content.stored_width());
         self.remote.insert(url, content);
+        self.trim_budget();
         upgraded
+    }
+
+    fn cached_bytes(&self) -> usize {
+        self.images
+            .values()
+            .flatten()
+            .map(|content| content.bytes())
+            .sum::<usize>()
+            + self
+                .previous
+                .values()
+                .flatten()
+                .map(|content| content.bytes())
+                .sum::<usize>()
+            + self
+                .remote
+                .values()
+                .map(|content| content.bytes())
+                .sum::<usize>()
+    }
+
+    /// 预算兜底：先从上一代、再当前代、最后注入远程条目淘汰位图（服务端 LRU 源保留）。
+    fn trim_budget(&mut self) {
+        let mut total = self.cached_bytes();
+        if total <= MAX_CACHED_BYTES {
+            return;
+        }
+        let previous_keys: Vec<_> = self.previous.keys().copied().collect();
+        for key in previous_keys {
+            if total <= MAX_CACHED_BYTES {
+                break;
+            }
+            if let Some(content) = self.previous.remove(&key).flatten() {
+                total = total.saturating_sub(content.bytes());
+            }
+        }
+        let current_keys: Vec<_> = self.images.keys().copied().collect();
+        for key in current_keys {
+            if total <= MAX_CACHED_BYTES {
+                break;
+            }
+            if let Some(content) = self.images.remove(&key).flatten() {
+                total = total.saturating_sub(content.bytes());
+            }
+        }
+        let remote_urls: Vec<_> = self.remote.keys().cloned().collect();
+        for url in remote_urls {
+            if total <= MAX_CACHED_BYTES {
+                break;
+            }
+            if let Some(content) = self.remote.remove(&url) {
+                total = total.saturating_sub(content.bytes());
+            }
+        }
     }
 
     /// 加载图片：远程只读缓存（未就绪返回 None，由调用方登记 `media_requests`）；
@@ -129,6 +257,10 @@ impl ImageCache {
             self.images.insert(key, carried.clone());
             return carried;
         }
+        if self.defer_local {
+            // 延迟模式：不在这里读盘/解码，调用方登记 media_request 由后台线程完成。
+            return None;
+        }
         // Option 外层 = 相对路径解析失败（引用悬空）：按原口径不产错误文案；
         // Result 内层 = 已定位文件但解码失败（进错误负缓存）。
         let outcome = if url.starts_with("data:") {
@@ -155,6 +287,7 @@ impl ImageCache {
                 self.errors.remove(&key);
                 let content = Rc::new(content);
                 self.images.insert(key, Some(content.clone()));
+                self.trim_budget();
                 Some(content)
             }
             Some(Err(error)) => {
@@ -182,6 +315,10 @@ impl ImageCache {
         if let Some(error) = self.errors.get(&key) {
             return Some(error.clone());
         }
+        if self.defer_local {
+            // 延迟模式：失败原因由后台解码结果注入负缓存，不在 UI 帧内重试解码。
+            return None;
+        }
         let result = if url.starts_with("data:") {
             decode::decode_data_url_scaled(url, Some(ScaleTo::Width(request.max_px)), codec)
         } else {
@@ -200,6 +337,7 @@ impl ImageCache {
                 // load_image 失败后此处又能成功：环境已变化（如文件被修复）。
                 self.images.insert(key, Some(Rc::new(content)));
                 self.errors.remove(&key);
+                self.trim_budget();
                 None
             }
         }
@@ -241,6 +379,26 @@ mod tests {
             max_px,
             base_path: None,
         }
+    }
+
+    #[test]
+    fn deferred_local_decode_waits_for_background_outcome() {
+        let mut cache = ImageCache::default();
+        cache.set_deferred(true);
+        let codec = crate::media::image::decode::tests::NoCodec;
+        let url = svg_url(40, 20);
+        assert!(
+            cache.load_image(&request(&url, 40), &codec).is_none(),
+            "deferred mode never decodes on the calling frame"
+        );
+        assert!(!cache.local_settled(&url, 40));
+        let outcome = decode_local_outcome(&url, 40, None, &codec);
+        assert!(cache.insert_local_outcome(&url, 40, outcome));
+        assert!(cache.local_settled(&url, 40));
+        let content = cache
+            .load_image(&request(&url, 40), &codec)
+            .expect("background outcome is served from cache");
+        assert_eq!(stored_of(Some(content)), 40.0);
     }
 
     /// 审计 33·3：上一代复用判定必须比较**存储位图宽**。逻辑宽 200 的 SVG 先按

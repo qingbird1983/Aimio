@@ -73,8 +73,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         if app.library_expanded { 1. } else { 0. },
         fold_motion,
     );
-    crate::workspace::filter::ensure_visible(app);
-    crate::workspace::sidebar::ensure_expanded_loaded(app);
+    // 资料库分组未展开或侧栏不可见（收起动画中）时不加载/不扫描文件树数据：
+    // 文件树只在确实要显示分层目录时才按需读取（Q-211 / 规范 12）。
+    if app.library_expanded && app.sidebar_visible(ui.window_size().0) {
+        crate::workspace::filter::ensure_visible(app);
+        crate::workspace::sidebar::ensure_expanded_loaded(app);
+    }
     let formats_empty = app.config.display.library.formats.is_empty();
     let rows = model::build_rows(
         &app.workspaces,

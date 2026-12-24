@@ -65,6 +65,41 @@ impl ReadingBase {
         self.cache.clear_remote_images();
     }
 
+    /// 切文档/清文档：释放上一份文档的排版/图片缓存并重置交互态（内存回收）。
+    pub(crate) fn clear_document_cache(&mut self) {
+        self.cache.clear_all();
+        self.reset_doc();
+    }
+
+    /// 离开文档页：释放上一帧排版几何与观察表（文档模型/缓存保留以便快速返回）。
+    pub(crate) fn release_view_cache(&mut self) {
+        self.last_layout = None;
+        self.last_origin = None;
+        self.remote_watch.clear();
+    }
+
+    /// 开启延迟本地/data 图片解码（后台解码回填；Q-211）。
+    pub(crate) fn set_deferred_images(&mut self, defer: bool) {
+        self.cache.set_deferred_local_images(defer);
+    }
+
+    pub(crate) fn local_wanted(&self) -> Vec<crate::md_base::LocalImageWant> {
+        self.cache.local_wanted()
+    }
+
+    pub(crate) fn local_wants(&self, url: &str, max_px: u32) -> bool {
+        self.cache.wants_local(url, max_px)
+    }
+
+    pub(crate) fn apply_local_outcome(
+        &mut self,
+        url: &str,
+        max_px: u32,
+        outcome: aimio_markdown::media::image::LocalDecodeOutcome,
+    ) -> bool {
+        self.cache.apply_local_outcome(url, max_px, outcome)
+    }
+
     /// 翻译行整行排版（Phase-12 W3）：全量排版并写入块缓存，返回该行 `LaidDoc`。
     pub(crate) fn layout_row(
         &mut self,

@@ -96,9 +96,11 @@ fn open_file_shortcut_accepts_a_mocked_file_dialog_choice() {
     harness.frame();
 
     common::wait_until(&mut harness, 3000, "second document loads", |h| {
-        h.only(Role::MultilineTextInput)
-            .node
-            .value()
-            .is_some_and(|value| value.contains("# Second body"))
+        h.all(Role::MultilineTextInput).into_iter().any(|element| {
+            element
+                .node
+                .value()
+                .is_some_and(|value| value.contains("# Second body"))
+        })
     });
 }

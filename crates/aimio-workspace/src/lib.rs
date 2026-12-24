@@ -19,13 +19,14 @@ mod trail;
 
 pub use dir_view::{
     DirListing, DirNode, NodeEntry, NodeFolder, ShallowDoc, ShallowFile, ShallowFolder,
-    cleanup_legacy_workspace_snapshots, listing_entries, load_dir_listing, node_path, read_node,
-    refresh_dir_listing, remove_workspace_nodes, write_dir_node,
+    cleanup_legacy_workspace_snapshots, listing_entries, load_dir_listing,
+    load_dir_listing_deferred, node_path, persist_dir_node, read_node, refresh_dir_listing,
+    remove_workspace_nodes, write_dir_node,
 };
 pub use document::{
     Document, TranslationDomain, cache_bucket_for, cache_dir_for, cache_scope, legacy_cache_scopes,
-    load, load_document_cache, modified_since, remember_document, remove_workspace_cache_bucket,
-    save_target, translation_cache_path, translation_domain,
+    load_document_cache, modified_since, read_text, remember_document,
+    remove_workspace_cache_bucket, save_target, translation_cache_path, translation_domain,
 };
 pub use files::{
     FileError, create_document, create_folder, delete, delete_with, dir_count, drop_cache_files,

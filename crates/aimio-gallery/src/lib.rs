@@ -21,6 +21,6 @@ pub use sort::{
 };
 pub use thumb::{
     DOC_ESTIMATE_FACTOR, DOC_FIXED_BYTES, MAX_BYTES, MAX_DOCS, PREFIX_BYTES, REVEAL,
-    estimate_doc_bytes, plan_tasks,
+    estimate_doc_bytes, plan_tasks, thumb_tasks_in_rows,
 };
 pub use workspace_view::{workspace_entries, workspace_entries_from_listings};

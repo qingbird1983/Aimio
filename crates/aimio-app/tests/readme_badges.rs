@@ -55,6 +55,23 @@ fn write_readme_fixture(tag: &str) -> (PathBuf, PathBuf) {
     (root, file)
 }
 
+/// 本地图片改为后台解码（Q-211）：等待解码回填后再断言真实图片尺寸/绘制。
+fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        harness.frame();
+        if !harness.app.local_images_pending() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "local image decode timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+}
+
 fn named(harness: &Harness<impl cpui::App>, name: &str) -> Vec<cpui::Rect> {
     harness
         .all(Role::Image)
@@ -102,6 +119,7 @@ fn readme_top_logo_badge_rows_and_download_images_render_like_legacy() {
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
+    settle_local_images(&mut harness);
 
     // 顶部 logo：显式 width=400、无题注、位图实际绘制。
     let logo = named(&harness, "ArcMD Logo");

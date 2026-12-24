@@ -16,6 +16,8 @@ pub(crate) const TRIM_IDLE: Duration = Duration::from_millis(2500);
 pub(crate) struct State {
     /// 上一帧是否在宫格（用于检测离开）。
     in_gallery: bool,
+    /// 上一帧是否在文档正文页（用于检测离开并释放编辑/源码工作集）。
+    in_document: bool,
     /// 空闲回收截止帧时钟；None = 未计时。
     trim_due: Option<Duration>,
     #[cfg(test)]
@@ -32,6 +34,20 @@ fn in_gallery(app: &App) -> bool {
 /// 每帧抽头（`App::ui` 帧首、缩略预取之后）。
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     let now = ui.elapsed();
+    // 离开文档正文页（去宫格/主页/设置）：释放编辑会话与源码行布局等页面工作集
+    // （文档模型保留，返回文档页可立即显示；Q-211 最小内存）。
+    let in_document = app.active_surface() == ActiveSurface::LibraryContent
+        && app.main_view == MainView::Document;
+    if in_document {
+        app.gallery_memory.in_document = true;
+    } else if app.gallery_memory.in_document {
+        app.gallery_memory.in_document = false;
+        app.rich_editor.clear();
+        app.source_editor.layout = None;
+        app.source_editor.highlights.reset();
+        app.local_images.clear();
+        app.base_reading.release_view_cache();
+    }
     if in_gallery(app) {
         app.gallery_memory.in_gallery = true;
         app.gallery_memory.trim_due = None;
@@ -150,6 +166,51 @@ mod tests {
         assert!(harness.app.gallery_memory.trim_due.is_none());
         harness.advance(TRIM_IDLE * 2);
         assert_eq!(harness.app.gallery_memory.trims, 1);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn leaving_document_view_releases_editing_session_and_source_layout() {
+        let root = temp_root("doc-release");
+        let path = root.join("a.md");
+        std::fs::write(&path, "# A\n\nbody\n").unwrap();
+        let mut harness = Harness::with(
+            Setup::new()
+                .size(1000, 700)
+                .fonts(crate::preview::fonts::document_fonts()),
+            crate::boot::offscreen("empty", None, None, false),
+        );
+        harness.app.open_document(path);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            harness.frame();
+            if harness.app.source_rich.is_some() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "document did not load");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        harness.app.rich_editor.synced_text = "stale editing session".into();
+        harness.app.set_layout(crate::app::Layout::Source);
+        harness.frame();
+        assert!(
+            harness.app.source_editor.layout.is_some(),
+            "source page builds the line layout"
+        );
+        harness.click(Role::TreeItem, "主页");
+        harness.settle();
+        assert!(
+            harness.app.rich_editor.synced_text.is_empty(),
+            "leaving the document page drops the editing session"
+        );
+        assert!(
+            harness.app.source_editor.layout.is_none(),
+            "leaving the document page drops the source line layout"
+        );
+        assert!(
+            harness.app.document_path.is_some(),
+            "document model stays loaded for an instant return"
+        );
         std::fs::remove_dir_all(&root).ok();
     }
 

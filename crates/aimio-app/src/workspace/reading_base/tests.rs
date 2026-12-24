@@ -47,7 +47,7 @@ fn open_doc(
 
 fn wait_loaded(harness: &mut Harness<crate::app::App>) {
     let deadline = Instant::now() + Duration::from_secs(20);
-    while harness.app.source_doc.is_none() {
+    while !harness.app.units_ready {
         assert!(Instant::now() < deadline, "document parse timeout");
         harness.frame();
         std::thread::sleep(Duration::from_millis(2));
@@ -359,6 +359,20 @@ fn base_footnote_jump_task_lock_and_image_lightbox() {
     let _ = std::fs::remove_dir_all(&root);
 
     let (mut harness, root) = open_doc("image-click", IMAGE, 1000, 900);
+    // 本地图片改为后台解码（Q-211）：等后台任务回填后再点击真实图片。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        harness.frame();
+        if !harness.app.local_images.has_jobs() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "local image decode timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    harness.settle();
     let image = harness.get(Role::Image, "图标描述");
     let ir = image.rect();
     harness.click_at((ir.x + ir.w * 0.5, ir.y + ir.h * 0.5));

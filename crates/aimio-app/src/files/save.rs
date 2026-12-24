@@ -101,7 +101,6 @@ impl App {
                 );
                 self.document = Document::Loaded {
                     name: path.display().to_string(),
-                    text: text.clone(),
                 };
                 self.document_path = Some(path.clone());
                 self.saved_text = text;
@@ -182,7 +181,6 @@ mod tests {
         app.document_path = Some(source.clone());
         app.document = Document::Loaded {
             name: source.display().to_string(),
-            text: String::new(),
         };
         app.save_as(dir.join("notes.txt"));
         assert_eq!(std::fs::read_to_string(&existing).unwrap(), "keep me");
@@ -216,7 +214,6 @@ mod tests {
         app.document_path = Some(bad);
         app.document = Document::Loaded {
             name: "doc.md".to_owned(),
-            text: String::new(),
         };
         app.editor = "unsaved changes".to_owned();
         app.saved_text = String::new();
@@ -251,7 +248,6 @@ mod tests {
         app.document_path = Some(file.clone());
         app.document = Document::Loaded {
             name: file.display().to_string(),
-            text: String::new(),
         };
         app.editor = "mine".to_owned();
         app.saved_text = String::new();
@@ -288,7 +284,6 @@ mod tests {
         app.document_path = Some(file.clone());
         app.document = Document::Loaded {
             name: file.display().to_string(),
-            text: String::new(),
         };
         app.editor = "v1".to_owned();
         app.saved_text = String::new();

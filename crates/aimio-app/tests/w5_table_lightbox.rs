@@ -21,6 +21,23 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     (root, file)
 }
 
+/// 本地图片改为后台解码（Q-211）：等待解码回填后再做命中/几何断言。
+fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        harness.frame();
+        if !harness.app.local_images_pending() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "local image decode timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+}
+
 fn write_svg(root: &std::path::Path) {
     fs::write(root.join("pic.svg"), SVG).unwrap();
 }
@@ -201,6 +218,7 @@ fn lightbox_opens_zooms_pans_and_closes() {
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
+    settle_local_images(&mut harness);
 
     // 点击第一张图片打开 lightbox。
     let preview = images(&harness, "大图");
@@ -312,6 +330,7 @@ fn lightbox_wheel_does_not_scroll_document_behind_it() {
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
     harness.settle();
+    settle_local_images(&mut harness);
     let target = images(&harness, "大图")[0];
     harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
     harness.settle();

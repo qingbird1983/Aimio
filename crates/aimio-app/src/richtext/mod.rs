@@ -39,7 +39,7 @@ use cpui::{Sizing, Ui};
 
 use crate::app::App;
 
-pub(crate) use bridge::poll_offscreen_unlock;
+pub(crate) use bridge::{poll_offscreen_unlock, poll_session};
 
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
 #[derive(Default)]
@@ -47,6 +47,11 @@ pub(crate) struct RichEditorState {
     pub(crate) editor: Option<aimio_markdown::document::RichEditor>,
     /// 最近一次与 `App.editor` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
+    /// 长文档后台导入编辑会话：(发起时原文, 结果通道)；就绪前编辑页显示骨架不冻结 UI。
+    pub(crate) pending: Option<(
+        String,
+        std::sync::mpsc::Receiver<Result<aimio_markdown::document::RichEditor, String>>,
+    )>,
     /// 无障碍值缓存（审计 27·13）：随 `synced_text` 变化才重建，编辑页每帧只
     /// clone `Arc`（原子计数），不再每帧分配 + memcpy 最多 256KB 文本。
     pub(crate) aria_value: std::sync::Arc<str>,
@@ -136,6 +141,8 @@ impl RichEditorState {
 
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
+        // 编辑页与阅读页同口径：本地/data 图片后台解码回填。
+        self.cache.set_deferred_local_images(true);
     }
 
     /// 重新导入/切换文档后清掉输入态（光标闪烁/拖选/预编辑/滚动跟随）。
@@ -202,6 +209,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if let Err(error) = app.ensure_rich_session() {
         app.page_locked = true;
         app.message = Some(aimio_i18n::t!("richtext-parse-failed", error = error).to_string());
+        return;
+    }
+    if app.rich_editor.editor.is_none() {
+        // 长文档后台导入编辑会话中：先画编辑页骨架，不阻塞 UI 线程（规范 12）。
+        crate::workspace::panes::render_document_skeleton(ui);
         return;
     }
     find::sync_state(&mut app.rich_editor);

@@ -1,0 +1,200 @@
+//! 窗口化排版的输入签名、块级骨架与滚动增量排版（Q-211）。
+//!
+//! 子模块挂在 `cache` 之下：可访问 `LayoutCache` 私有字段；文档/风格/交互/媒体代次
+//! 未变时，视口滚动只实排新进入视口附近的估算块并重算后续 tops，不重新遍历/哈希全篇。
+
+use crate::document::{BlockId, RichDoc};
+use crate::media::MediaEnv;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
+use crate::semantic::normalize_group;
+use crate::typeset::types::{BlockUiState, DisplayKey, LaidDoc, UiState};
+
+use super::{
+    BlockCacheKey, BlockEnv, CachedBlock, Ctx, LayoutCache, LayoutEnv, WINDOW_OVERSCAN,
+    layout_group_top,
+};
+
+/// 窗口化排版输入签名：同一文档/风格/交互/视口未变时整篇复用上一帧结果，
+/// 长文档静止帧不再每帧遍历全篇块（Q-211）。
+#[derive(PartialEq, Clone)]
+pub(super) struct WindowKey {
+    pub(super) display: DisplayKey,
+    pub(super) viewport: Option<(u32, u32)>,
+    pub(super) doc: u64,
+    pub(super) ui: u64,
+    pub(super) base_path: Option<std::path::PathBuf>,
+    pub(super) scale_bits: u32,
+    pub(super) media_revision: u64,
+}
+
+pub(super) fn doc_signature(doc: &RichDoc) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    doc.blocks.len().hash(&mut hasher);
+    for block in &doc.blocks {
+        block.id.hash(&mut hasher);
+        block.origin_hash.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+pub(super) fn ui_signature(ui: &UiState) -> u64 {
+    let mut items: Vec<(BlockId, &BlockUiState)> =
+        ui.blocks.iter().map(|(id, state)| (*id, state)).collect();
+    items.sort_by_key(|(id, _)| *id);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    items.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// 滚动骨架键（不含视口）：同文档/风格/交互/媒体代次时复用每块排版键，
+/// 视口变化只实排新进入视口的块（Q-211 长文档按视口懒排版）。
+#[derive(PartialEq)]
+pub(super) struct SkeletonKey {
+    pub(super) display: DisplayKey,
+    pub(super) doc: u64,
+    pub(super) ui: u64,
+    pub(super) base_path: Option<std::path::PathBuf>,
+    pub(super) scale_bits: u32,
+    pub(super) media_revision: u64,
+}
+
+/// 一个可见顶层块的排版骨架（键 + 布局环境 + 块间距），供滚动增量实排复用。
+pub(super) struct SkeletonRow {
+    pub(super) key: BlockCacheKey,
+    pub(super) block_env: BlockEnv,
+    pub(super) inherited: Option<crate::semantic::Align>,
+    pub(super) index: usize,
+    pub(super) before: f32,
+    pub(super) after: f32,
+}
+
+impl LayoutCache {
+    /// 视口滚动增量排版：骨架（文档/风格/交互/媒体代次）未变时复用每块排版键，
+    /// 只对进入视口附近的估算占位块做真实排版并重算后续 tops（Q-211）。
+    pub(super) fn try_scroll_layout(
+        &mut self,
+        doc: &RichDoc,
+        env: &LayoutEnv<'_>,
+        ui: &UiState,
+        viewport: (f32, f32),
+        request_key: WindowKey,
+    ) -> Option<LaidDoc> {
+        let skeleton = self.skeleton_key.as_ref()?;
+        if skeleton.display != request_key.display
+            || skeleton.doc != request_key.doc
+            || skeleton.ui != request_key.ui
+            || skeleton.base_path != request_key.base_path
+            || skeleton.scale_bits != request_key.scale_bits
+            || skeleton.media_revision != request_key.media_revision
+        {
+            return None;
+        }
+        let mut laid = self.window_laid.take()?;
+        if laid.blocks.len() != self.skeleton_rows.len()
+            || laid.blocks.len() != laid.tops.len()
+            || self.window_meta.is_none()
+        {
+            return None;
+        }
+        let len = laid.blocks.len();
+        let (v0, v1) = viewport;
+        let start = laid
+            .tops
+            .partition_point(|&top| top < v0 - WINDOW_OVERSCAN)
+            .saturating_sub(1)
+            .min(len);
+        let mut to_lay: Vec<usize> = Vec::new();
+        let mut cursor = start;
+        while cursor < len && laid.tops[cursor] <= v1 + WINDOW_OVERSCAN {
+            if laid.estimated[cursor] {
+                to_lay.push(cursor);
+            }
+            cursor += 1;
+        }
+        let mut misses = 0usize;
+        if !to_lay.is_empty() {
+            let meta = self.window_meta.as_ref()?;
+            let media = MediaEnv {
+                codec: env.codec,
+                math: &self.math,
+                diagram: &self.diagram,
+                images: &self.images,
+            };
+            let ctx = Ctx {
+                style: env.style,
+                engine: env.text,
+                media: &media,
+                localizer: env.localizer,
+                width: env.width.max(1.0),
+                options: env.options,
+                meta,
+                highlight: &self.highlight,
+                base_path: env.base_path,
+                scale_factor: env.scale_factor,
+                ui,
+                source: doc.source.as_str(),
+            };
+            let mut first_changed = len;
+            for &idx in &to_lay {
+                let row = &self.skeleton_rows[idx];
+                let block = doc.blocks.get(row.index)?;
+                let normalized = normalize_group(
+                    block,
+                    meta,
+                    row.inherited,
+                    env.style.colors.is_dark,
+                    env.options.editing,
+                );
+                let laid_block = Rc::new(layout_group_top(&ctx, &normalized, row.block_env));
+                self.entries.insert(
+                    row.key.clone(),
+                    CachedBlock {
+                        laid: Rc::clone(&laid_block),
+                        before: row.before,
+                        after: row.after,
+                    },
+                );
+                laid.blocks[idx] = laid_block;
+                laid.estimated[idx] = false;
+                first_changed = first_changed.min(idx);
+                misses += 1;
+            }
+            if first_changed < len {
+                let mut running = 0.0f32;
+                for idx in first_changed..len {
+                    let top = if idx == 0 {
+                        0.0
+                    } else {
+                        let prev_bottom = laid.tops[idx - 1] + laid.blocks[idx - 1].height;
+                        prev_bottom
+                            + self.skeleton_rows[idx - 1]
+                                .after
+                                .max(self.skeleton_rows[idx].before)
+                    };
+                    laid.tops[idx] = top;
+                    running = top + laid.blocks[idx].height;
+                }
+                laid.total_height = running;
+            }
+            // 实排高度回写估算表，供未来整篇重建保持定位稳定。
+            for &idx in &to_lay {
+                let key = &self.skeleton_rows[idx].key;
+                if let Some(entry) = self.estimates.get_mut(key) {
+                    entry.height = laid.blocks[idx].height;
+                    entry.placeholder = None;
+                }
+            }
+        }
+        laid.key = request_key.display.clone();
+        self.last_misses = misses;
+        self.last_estimated = laid.estimated.iter().filter(|&&value| value).count();
+        self.last_hits = len
+            .saturating_sub(misses)
+            .saturating_sub(self.last_estimated);
+        self.window_laid = Some(laid.clone());
+        self.window_key = Some(request_key);
+        Some(laid)
+    }
+}

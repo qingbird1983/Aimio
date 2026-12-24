@@ -31,12 +31,22 @@ pub fn plain_titles(
     units: &[TranslationUnit],
     cache: &TranslationCache,
 ) -> Vec<Option<String>> {
+    if outline.is_empty() || units.is_empty() || cache.is_empty() {
+        return vec![None; outline.len()];
+    }
+    // 单元按范围起点索引：标题数 × 单元数的线性查找在长文档上可达数千万次比较（Q-211）。
+    let mut by_start: std::collections::HashMap<usize, &TranslationUnit> =
+        std::collections::HashMap::with_capacity(units.len());
+    for unit in units {
+        by_start.entry(unit.range().start).or_insert(unit);
+    }
     outline
         .iter()
         .map(|heading| {
-            let unit = units
-                .iter()
-                .find(|unit| unit.kind() == UnitKind::Heading && unit.range() == heading.range);
+            let unit = by_start
+                .get(&heading.range.start)
+                .copied()
+                .filter(|unit| unit.kind() == UnitKind::Heading && unit.range() == heading.range);
             unit.and_then(|unit| cache.get(unit.key()))
                 .and_then(heading_plain)
         })

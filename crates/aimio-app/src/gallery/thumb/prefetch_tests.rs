@@ -51,12 +51,12 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
     );
     harness.settle();
 
-    // 只加载当前目录视图：根文档 a,b → 文件夹卡前纸 sub/one（直接子项第一份）；
+    // 只加载当前目录视口窗口：文件夹卡前纸 sub/one 与根文档 a,b（卡片顺序）；
     // sub/two、deep/three 是更深层内容，进入对应目录前不加载。
     let expected = vec![
+        root.join("sub/one.md"),
         root.join("a.md"),
         root.join("b.md"),
-        root.join("sub/one.md"),
     ];
     assert_eq!(harness.app.gallery_thumbs.borrow().prefetch.tasks, expected);
     assert!(
@@ -88,9 +88,9 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
     harness.click(Role::Button, "sub");
     harness.settle();
     let expected_sub = vec![
+        root.join("sub/deep/three.md"),
         root.join("sub/one.md"),
         root.join("sub/two.md"),
-        root.join("sub/deep/three.md"),
     ];
     assert_eq!(
         harness.app.gallery_thumbs.borrow().prefetch.tasks,
@@ -129,27 +129,60 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
 }
 
 #[test]
-fn dir_tasks_budget_uses_fixed_worst_case_without_stat() {
-    let root = temp_root("budget");
+fn large_directory_prefetches_visible_window_only_and_follows_scroll() {
+    let root = temp_root("viewport");
     for index in 0..140 {
-        std::fs::write(root.join(format!("note-{index:03}.md")), "x").expect("write");
+        std::fs::write(root.join(format!("note-{index:03}.md")), "# note\n").expect("write");
     }
-    let worst = estimate_doc_bytes(PREFIX_BYTES);
-    let expected = MAX_BYTES / worst;
-    assert!(
-        expected < MAX_DOCS,
-        "worst-case estimate must bind before MAX_DOCS"
-    );
     let mut harness = Harness::with(
         Setup::new().size(1200, 820),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     harness.settle();
-    let tasks = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
-    assert_eq!(
-        tasks.len(),
-        expected,
-        "task budget must use the fixed worst-case estimate, not per-file metadata"
+    let initial = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+    // 一屏最多十几张卡 + 向下预加载一行，绝不按整目录 140 项建任务。
+    assert!(
+        initial.len() <= 32,
+        "viewport window must stay bounded, got {} tasks",
+        initial.len()
+    );
+    assert!(
+        initial.contains(&root.join("note-000.md")),
+        "first visible card is a task"
+    );
+    assert!(
+        !initial.contains(&root.join("note-139.md")),
+        "far card outside viewport/preload row must not be loaded"
+    );
+    let budget = MAX_BYTES / estimate_doc_bytes(PREFIX_BYTES);
+    assert!(
+        initial.len() <= budget.min(MAX_DOCS),
+        "viewport tasks also respect the shared doc budget"
+    );
+
+    // 滚到目录尾部：任务窗口跟随视口更新，滚出窗口的缩略缓存释放。
+    for _ in 0..8 {
+        harness.scroll_at((700., 420.), 0., 1200.);
+        harness.frame();
+    }
+    harness.settle();
+    let scrolled = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+    assert!(
+        scrolled.contains(&root.join("note-139.md")),
+        "bottom cards become tasks once visible"
+    );
+    assert!(
+        !scrolled.contains(&root.join("note-000.md")),
+        "scrolled-out cards are dropped from the task window"
+    );
+    assert!(
+        !harness
+            .app
+            .gallery_thumbs
+            .borrow()
+            .cached_paths()
+            .contains(&root.join("note-000.md")),
+        "scrolled-out thumbnails are released from memory"
     );
     std::fs::remove_dir_all(&root).ok();
 }

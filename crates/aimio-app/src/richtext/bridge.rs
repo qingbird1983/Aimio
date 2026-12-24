@@ -4,6 +4,47 @@ use aimio_i18n::t;
 
 use crate::app::{ActiveSurface, App, Layout, MainView};
 
+/// 超过此字节数的文档解锁编辑页时，后台导入 `RichEditor`（短文档仍同步，保持即时可编辑）。
+const ASYNC_SESSION_MIN_BYTES: usize = 32 * 1024;
+
+/// 每帧收割后台编辑会话导入结果（只接受与当前 `App.editor` 仍一致的文本）。
+pub(crate) fn poll_session(app: &mut App) {
+    let Some(result) = app
+        .rich_editor
+        .pending
+        .as_ref()
+        .map(|(_, rx)| rx.try_recv())
+    else {
+        return;
+    };
+    match result {
+        Ok(result) => {
+            let Some((started_text, _)) = app.rich_editor.pending.take() else {
+                return;
+            };
+            if started_text != app.editor {
+                return;
+            }
+            match result {
+                Ok(editor) => {
+                    app.rich_editor.editor = Some(editor);
+                    app.rich_editor.synced_text = started_text;
+                    app.rich_editor.rebuild_aria_value();
+                    app.rich_editor.focus_reset();
+                }
+                Err(error) => {
+                    app.page_locked = true;
+                    app.message = Some(t!("richtext-parse-failed", error = error).to_string());
+                }
+            }
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => {}
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            app.rich_editor.pending = None;
+        }
+    }
+}
+
 /// 离屏自检页 `wysiwyg`：文档就绪后自动解锁进入编辑页。
 pub(crate) fn poll_offscreen_unlock(app: &mut App) {
     if app.offscreen_unlock && app.units_ready {
@@ -122,10 +163,29 @@ impl App {
     }
 
     /// 确保富编辑会话与 `App.editor` 一致：首次解锁导入；外部改写过投影则重导入并清历史。
+    /// 长文档改在后台线程导入（`pending` 有值期间 UI 画骨架，`poll_session` 收割）。
     pub(crate) fn ensure_rich_session(&mut self) -> Result<(), String> {
         let synced =
             self.rich_editor.editor.is_some() && self.rich_editor.synced_text == self.editor;
         if synced {
+            return Ok(());
+        }
+        if self.rich_editor.pending.is_some() {
+            return Ok(());
+        }
+        if self.editor.len() >= ASYNC_SESSION_MIN_BYTES {
+            let text = self.editor.clone();
+            let waker = self.ui_waker.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.rich_editor.pending = Some((text.clone(), rx));
+            std::thread::spawn(move || {
+                let result = aimio_markdown::document::RichEditor::from_source(&text)
+                    .map_err(|error| error.to_string());
+                let _ = tx.send(result);
+                if let Some(waker) = waker {
+                    waker.wake();
+                }
+            });
             return Ok(());
         }
         let editor = aimio_markdown::document::RichEditor::from_source(&self.editor)

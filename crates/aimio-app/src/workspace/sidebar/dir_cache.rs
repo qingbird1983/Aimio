@@ -126,8 +126,36 @@ fn apply_listing_to_scanned(app: &mut App, root: &Path, listing: &aimio_workspac
     }
 }
 
+/// 目录视图内存条数上限：保留工作区根、展开目录与当前导航栈，其余按需淘汰
+/// （跨目录浏览不再让 `dir_cache` 无界增长；Q-211 最小内存）。
+const DIR_CACHE_LIMIT: usize = 32;
+
+fn trim_dir_cache(app: &mut App) {
+    if app.dir_cache.len() <= DIR_CACHE_LIMIT {
+        return;
+    }
+    let protected: std::collections::HashSet<&PathBuf> = app
+        .workspaces
+        .iter()
+        .chain(app.expanded.iter())
+        .chain(app.gallery_stack.iter())
+        .collect();
+    let excess = app.dir_cache.len() - DIR_CACHE_LIMIT;
+    let mut removable: Vec<PathBuf> = app
+        .dir_cache
+        .keys()
+        .filter(|dir| !protected.contains(dir))
+        .cloned()
+        .collect();
+    removable.sort();
+    for dir in removable.into_iter().take(excess) {
+        app.dir_cache.remove(&dir);
+    }
+}
+
 /// 加载某目录的两层渲染视图（本目录节点 + 直接子目录节点，绝不读第 3 层）。
-/// 已有内存缓存直接命中（返回原页/回退无读盘）。仅更新目录缓存，不改侧栏树/不刷侧栏。
+/// 已有内存缓存直接命中（返回原页/回退无读盘）。仅更新目录缓存，不改侧栏树/不刷侧栏；
+/// 动作帧只读不写盘（缺失节点的持久化交给后台线程）。
 pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
     let dir = crate::workspace::plain(dir);
     if app.dir_cache.contains_key(&dir) {
@@ -137,8 +165,17 @@ pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
         return false;
     };
     let nodes = node_root(app);
-    let listing = aimio_workspace::load_dir_listing(nodes.as_deref(), &root, &dir);
+    let (listing, pending) =
+        aimio_workspace::load_dir_listing_deferred(nodes.as_deref(), &root, &dir);
+    if let (Some(nodes), Some(node)) = (nodes, pending) {
+        let root = root.clone();
+        let dir = dir.clone();
+        std::thread::spawn(move || {
+            aimio_workspace::persist_dir_node(&nodes, &root, &dir, &node);
+        });
+    }
     app.dir_cache.insert(dir, listing);
+    trim_dir_cache(app);
     true
 }
 
@@ -166,6 +203,7 @@ pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
     let listing = aimio_workspace::refresh_dir_listing(nodes.as_deref(), root, dir);
     let dir = dir.to_path_buf();
     app.dir_cache.insert(dir.clone(), listing.clone());
+    trim_dir_cache(app);
     if app.sidebar_loaded.contains(&dir) {
         apply_listing_to_scanned(app, root, &listing);
     }
@@ -178,8 +216,11 @@ pub(crate) fn forget_dir_cache_under(app: &mut App, path: &Path) {
 }
 
 /// 侧栏展开的目录按需加载（点击展开/联动定位时才读该目录下面两层）。
-/// 宫格/列表导航不调用这里：侧栏保持静止，不刷新、不读盘。
+/// 宫格/列表导航不调用这里：侧栏保持静止，不刷新、不读盘；资料库分组收起时也不加载。
 pub(crate) fn ensure_expanded_loaded(app: &mut App) {
+    if !app.library_expanded {
+        return;
+    }
     let paths: Vec<PathBuf> = app.expanded.iter().cloned().collect();
     for path in paths {
         if app.sidebar_loaded.contains(&path) {
@@ -255,6 +296,44 @@ mod tests {
             }
         ));
         assert!(app.scanned[0].1.entries.is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn dir_cache_memory_is_bounded_and_keeps_workspace_roots() {
+        let base = std::env::temp_dir().join(format!(
+            "aimio-dir-cache-limit-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).expect("temp dir");
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![base.clone()];
+        assert!(ensure_dir_loaded(&mut app, &base));
+        for index in 0..40 {
+            let sub = base.join(format!("d{index:02}"));
+            std::fs::create_dir_all(&sub).expect("mkdir");
+            assert!(ensure_dir_loaded(&mut app, &sub));
+        }
+        assert!(
+            app.dir_cache.len() <= super::DIR_CACHE_LIMIT,
+            "dir cache stays bounded, got {}",
+            app.dir_cache.len()
+        );
+        assert!(
+            app.dir_cache.contains_key(&crate::workspace::plain(&base)),
+            "protected workspace root is kept"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

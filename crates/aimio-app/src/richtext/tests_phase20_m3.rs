@@ -265,7 +265,7 @@ fn open_narrow(tag: &str, markdown: &str, width: u32) -> (Harness<App>, PathBuf)
     harness.app.config_file = None;
     harness.ctx.set_keymap(crate::default_keymap());
     let deadline = Instant::now() + Duration::from_secs(15);
-    while harness.app.source_doc.is_none() {
+    while !harness.app.units_ready {
         assert!(Instant::now() < deadline, "document parse timeout");
         harness.frame();
         std::thread::sleep(Duration::from_millis(2));

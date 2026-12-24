@@ -123,10 +123,11 @@ pub(crate) struct App {
     pub(crate) source: String,
     /// 状态栏字数/行数缓存(非空白字符数, 行数):随 `source` 在内容变更点更新(apply_source / 切文档 / 清文档)。
     pub(crate) source_counts: (usize, usize),
-    /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析)。
-    pub(crate) source_doc: Option<aimio_markdown::parse::Document>,
+    /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析；AST 不常驻)。
     pub(crate) source_rich: Option<aimio_markdown::document::RichDoc>,
     pub(crate) base_reading: crate::workspace::reading_base::ReadingBase,
+    /// 本地/data 图片后台解码队列（Q-211）。
+    pub(crate) local_images: crate::md_base::local::LocalImages,
     /// 最近一帧的 UI 唤醒器：后台解析完成后唤醒下一帧收割（静止阅读页也能刷新）。
     pub(crate) ui_waker: Option<cpui::Waker>,
     /// 新建文档载入后要自动进入编辑态的路径（`create_document` 设置，`switch_to` 消费）。
@@ -171,11 +172,16 @@ pub(crate) struct App {
     pub(crate) units_ready: bool,
     /// 原文代次:编辑器内容一变就 +1,作废全部在途解析与翻译。
     pub(crate) units_generation: u64,
-    /// 在途解析的结果通道(单工作线程;收割后置 None)。
-    /// 在途解析结果:代次 + 解析后的文档与派生数据。
-    pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<(u64, crate::translate::Parsed)>>,
+    /// 在途解析的结果通道(单工作线程;收割后置 None):前缀首屏先回填、整篇完成后替换。
+    pub(crate) parse_rx: Option<std::sync::mpsc::Receiver<crate::translate::ParseUpdate>>,
     /// 解析在途时又收到新内容:落地后补跑一次(不为每次防抖叠加线程)。
     pub(crate) parse_pending: bool,
+    /// 后台解析取消令牌：切文档/内容变更时写入新代次，解析线程在阶段间检查让位。
+    pub(crate) parse_token: Arc<std::sync::atomic::AtomicU64>,
+    /// 文档打开代次：递增即作废旧的后台读盘/解析结果。
+    pub(crate) document_generation: u64,
+    /// 后台异步读盘结果通道（原文 + 译文缓存）；None = 无在途。
+    pub(crate) load_rx: Option<std::sync::mpsc::Receiver<crate::workspace::document::DocumentLoad>>,
     /// 选区翻译在途结果:(选区尾, 发起时内容字节数, 译文或失败原因);内容快照防旧偏移插入。
     pub(crate) selection_rx: Option<crate::editor::editor_commands::SelectionReceiver>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
@@ -459,8 +465,11 @@ impl cpui::App for App {
         crate::settings::settings_proxy::poll(self, ui);
         // 阅读排版滑杆的防抖落盘。
         crate::settings::reading::poll_save(self, ui);
-        // 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
+        // 后台读盘结果落地（先出文档骨架，读盘/缓存读取完成再回填）+ 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
+        self.poll_document_load();
         self.poll_parse();
+        crate::richtext::poll_session(self);
+        crate::md_base::local::poll(self, ui);
         self.poll_selection();
         self.debounce_source(ui);
         // 翻译事件收割(批次进行中挂 150ms 流式节拍)。

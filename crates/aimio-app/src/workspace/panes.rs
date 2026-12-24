@@ -11,6 +11,7 @@ use crate::workspace::document::Document;
 enum BodyState {
     None,
     Failed(String),
+    Loading,
     Loaded,
 }
 
@@ -19,6 +20,7 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let state = match &app.document {
         Document::None => BodyState::None,
         Document::Failed { error, .. } => BodyState::Failed(error.clone()),
+        Document::Loading { .. } => BodyState::Loading,
         Document::Loaded { .. } => BodyState::Loaded,
     };
     let layout = app.layout;
@@ -31,6 +33,8 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
             match state {
                 BodyState::None => render_empty(ui),
                 BodyState::Failed(error) => render_failed(ui, &error),
+                // 后台读盘中的页面骨架（规范 12：先出骨架，数据后台回填）。
+                BodyState::Loading => render_document_skeleton(ui),
                 BodyState::Loaded => match layout {
                     Layout::Source => render_editor_pane(app, ui),
                     // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
@@ -191,6 +195,9 @@ fn reading_body(
                 link_jump = map.link_jump;
                 link_action = map.link_action;
                 tops = map.tops;
+            } else {
+                // 后台解析尚未回填首屏：先画正文骨架，不让正文区空白等待。
+                render_reading_skeleton(ui, geo.column);
             }
         },
     );
@@ -268,6 +275,60 @@ fn render_empty(ui: &mut cpui::Ui<'_>) {
             ui.text(hint).muted().text_size(body);
             ui.text(samples).muted().text_size(body);
         });
+    });
+}
+
+/// 文档读盘中/解析前的固定骨架：标题条 + 正文条，与真实阅读列同宽居中。
+pub(crate) fn render_document_skeleton(ui: &mut cpui::Ui<'_>) {
+    use cpui::{Painter, Rect, Sizing};
+    let muted = ui.theme().muted_foreground;
+    let border = ui.theme().border;
+    ui.column().w_fill().h_fill().items_center().children(|ui| {
+        ui.column().w(720.).pt(48.).children(|ui| {
+            ui.canvas(Sizing::FILL, 360.).pointer_events_none().paint(
+                move |p: &mut Painter<'_>| {
+                    let (w, _) = p.size();
+                    let widths = [0.42, 0.92, 0.86, 0.78, 0.90, 0.64, 0.82];
+                    let mut y = 0.;
+                    for (index, ratio) in widths.iter().enumerate() {
+                        let h = if index == 0 { 22. } else { 12. };
+                        let color = if index == 0 {
+                            muted.alpha(0.28)
+                        } else {
+                            border.alpha(0.85)
+                        };
+                        p.rounded(Rect::new(0., y, w * ratio, h), h * 0.5, color);
+                        y += h + if index == 0 { 26. } else { 14. };
+                    }
+                },
+            );
+        });
+    });
+}
+
+/// 阅读正文解析中的骨架（source_rich 尚未就绪时显示，不让正文区空白）。
+pub(crate) fn render_reading_skeleton(ui: &mut cpui::Ui<'_>, width: f32) {
+    use cpui::{Painter, Rect, Sizing};
+    let muted = ui.theme().muted_foreground;
+    let border = ui.theme().border;
+    ui.column().w_fill().items_center().children(|ui| {
+        ui.canvas(Sizing::FILL, 260.)
+            .pointer_events_none()
+            .paint(move |p: &mut Painter<'_>| {
+                let w = width.max(160.);
+                let mut y = 0.;
+                let widths = [0.38, 0.94, 0.88, 0.72];
+                for (index, ratio) in widths.iter().enumerate() {
+                    let h = if index == 0 { 22. } else { 12. };
+                    let color = if index == 0 {
+                        muted.alpha(0.28)
+                    } else {
+                        border.alpha(0.85)
+                    };
+                    p.rounded(Rect::new(0., y, w * ratio, h), h * 0.5, color);
+                    y += h + if index == 0 { 26. } else { 14. };
+                }
+            });
     });
 }
 

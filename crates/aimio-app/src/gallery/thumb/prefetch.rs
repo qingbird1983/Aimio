@@ -1,10 +1,10 @@
-//! 当前目录缩略图按需后台加载（Q-158）。
+//! 当前目录缩略图按需后台加载（Q-158 / Q-211）。
 //!
 //! 规则（所有者定稿）：
-//! - 只在进入宫格目录时加载**当前目录视图**所需文档：先根文档（直接 `.md`，当前排序），
-//!   再文件夹卡的唯一前纸（直接子项排序第一份 `.md`）；不递归、不预取其它目录/工作区。
+//! - 只加载宫格视口**可见行 + 向下预加载一行**的卡片缩略图（文件夹卡取前纸、文档卡取自身）；
+//!   窗口外卡片不加载/不计算，滚动使新行进入窗口后才在后台按序加载，滚出窗口即释放缓存。
 //! - 切目录/离开宫格：`ThumbStore::clear_all` 原地清空文档+辅助缓存并取消在途线程。
-//! - 目录任务列表按 `(激活目录, scan_epoch)` 缓存，不逐帧读盘统计；文件 mtime 由
+//! - 任务列表直接取当前布局窗口（不再为整目录排任务、不在帧内读盘）；文件 mtime 由
 //!   `ThumbStore::prune_stale` 节流校验。
 //! - 结果流式回传写入 `ThumbStore`（记录就绪帧时钟供淡入）；`BATCH` 控制每批回传数量。
 
@@ -18,7 +18,6 @@ use std::time::{Duration, Instant, SystemTime};
 use cpui::Ui;
 
 use crate::app::{ActiveSurface, App, MainView};
-use crate::workspace::Kind;
 
 use super::state::{ThumbStore, build_thumb_rich, parse_document};
 
@@ -78,6 +77,13 @@ impl PrefetchState {
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     let now = ui.elapsed();
     let active = active_gallery_dir(app);
+    // 布局目录键必须与当前激活目录一致：切目录首帧布局尚未更新时任务为空，
+    // 等本帧 `gallery::render` 重置布局后再从下一帧按新窗口启动（避免旧目录任务残留）。
+    let layout_tasks: Vec<PathBuf> = if app.gallery_layout.dir() == active.as_deref() {
+        app.gallery_layout.thumb_tasks().to_vec()
+    } else {
+        Vec::new()
+    };
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     let mut store = thumbs.borrow_mut();
 
@@ -88,14 +94,13 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         store.dir = active.clone();
     }
 
-    // 2) 期望任务列表（按 目录+扫描代次 缓存；不逐帧读盘）。
+    // 2) 期望任务列表 = 视口窗口（可见 + 下一行）；窗口/目录/扫描代次变化即更新，
+    //    并同步 retain 释放滚出窗口的缩略缓存（最小内存）。
     let key = (active.clone(), app.scan_epoch);
-    let tasks_changed = store.prefetch.key.as_ref() != Some(&key);
+    let tasks_changed =
+        store.prefetch.key.as_ref() != Some(&key) || store.prefetch.tasks != layout_tasks;
     let tasks: Vec<PathBuf> = if tasks_changed {
-        let tasks = active
-            .as_ref()
-            .map(|dir| dir_tasks(app, dir))
-            .unwrap_or_default();
+        let tasks = layout_tasks;
         store.retain_docs(&tasks);
         let restart = store.prefetch.rx.is_some()
             && tasks
@@ -175,35 +180,6 @@ fn active_gallery_dir(app: &App) -> Option<PathBuf> {
         && app.config.gallery.view == aimio_config::GalleryView::Grid)
         .then(|| crate::gallery::data::current_dir(app))
         .flatten()
-}
-
-/// 当前目录视图的加载顺序：根文档（当前排序）先 → 文件夹卡前纸（当前排序）后。
-/// 资料库根视图（虚拟键）加载工作区卡的前纸文档。
-///
-/// 只取直接子项；预算（条数 `MAX_DOCS` / 估算字节 `MAX_BYTES`）在任务层截断——
-/// 超出预算的卡片停在固定骨架，不反复请求。预算按固定最坏估算，不在 UI 线程逐文件
-/// `metadata`（网络盘上一个目录上百次 stat 会冻结帧；审计 23·7）。
-fn dir_tasks(app: &mut App, dir: &Path) -> Vec<PathBuf> {
-    let fronts = |entries: &[aimio_gallery::GalleryEntry]| -> Vec<PathBuf> {
-        let root_docs = entries
-            .iter()
-            .filter(|entry| matches!(entry.kind, Kind::File))
-            .map(|entry| entry.path.clone());
-        let folder_fronts = entries
-            .iter()
-            .filter(|entry| matches!(entry.kind, Kind::Directory))
-            .filter_map(|entry| entry.front.as_ref().map(|front| front.path.clone()));
-        aimio_gallery::plan_tasks(root_docs, folder_fronts)
-    };
-    // 资料库根视图:工作区卡前纸（按全局排序）。
-    if dir.as_os_str().is_empty() {
-        return fronts(&crate::gallery::data::roots_entries(app));
-    }
-    crate::workspace::sidebar::ensure_dir_loaded(app, dir);
-    let Some(entries) = crate::gallery::data::entries_under(app, dir) else {
-        return Vec::new();
-    };
-    fronts(&entries)
 }
 
 /// 收割后台 mtime 校验完成的旧条目标记，应用到缓存（只删仍匹配旧 modified 的）。
