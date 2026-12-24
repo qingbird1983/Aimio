@@ -519,6 +519,31 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
             && handle_at.is_some_and(|h| menu_at.is_some_and(|m| h < m)),
         "block handle overlay renders after operation buttons and before the context menu"
     );
+    // Phase-20 M4 拖拽排序：几何只消费 LaidDoc 顶层块顶/块高，落点走命令层 move_block_to
+    // （核心 block_ops 重排事务）；指示线固定 widget id（P-059）且画布不拦指针。
+    let drag = read("richtext/block_drag.rs");
+    assert!(drag.contains("LaidDoc"));
+    assert!(drag.contains("run_move_block_to("));
+    assert!(drag.contains("set_scroll_offset("));
+    assert!(drag.contains("richtext-block-drop-line"));
+    assert!(drag.contains("pointer_events_none("));
+    assert!(read("richtext/block_handle.rs").contains("block_drag::poll("));
+    assert!(handle.contains("block_drag::poll("));
+    assert!(input.contains("block_drag_engaged("));
+    let shortcuts = read("shell/shortcuts.rs");
+    assert!(shortcuts.contains("block_drag_engaged("));
+    assert_absent(
+        "richtext/block_drag.rs",
+        &drag,
+        &[
+            "fn measure_range(",
+            "fn layout_inline(",
+            "fn build_scene(",
+            "fn caret_rect(",
+            "fn selection_rects(",
+            "fn hit_test(",
+        ],
+    );
 }
 
 /// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，

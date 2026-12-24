@@ -104,3 +104,4 @@ richtext-block-move-down = 下移
 richtext-block-copy-markdown = 复制 Markdown
 richtext-block-delete = 删除块
 richtext-block-copied = 已复制块 Markdown
+richtext-block-drop-target = 拖放落点

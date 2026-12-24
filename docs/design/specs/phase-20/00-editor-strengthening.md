@@ -1,6 +1,6 @@
 # Phase 20 设计稿 00：编辑器强化（输入手感 + 容器与定义编辑 + 块级重排）
 
-- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 已验收通过（2026-12-24，含悬停保持修复复验，安装版已重建）；M4 拖拽排序实施中
+- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 已验收通过（2026-12-24，含悬停保持修复复验，安装版已重建）；M4 拖拽排序已实现待所有者验收（2026-12-24）
 - 日期：2026-12-24
 - 关联：[Phase-20 方案](../../plans/phase-20-editor-strengthening.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -250,6 +250,39 @@
   不成立先报所有者定退化方案，不静默降级。
 - **验证**：核心重排事务（上移/下移/跨多块/撤销/字节保真）；app Harness（拖动阈值/落点/指示线/
   取消无变更/边缘自动滚动/一步撤销/暗亮主题）。
+
+### 6.1 M4 实施记录（2026-12-24）
+
+- 核心：复用 M3 `document/block_ops.rs::move_block_to`（拖拽落点最终下标 → 一步撤销、未改块
+  原文保真）；无新增核心入口。前置核对：cpui 提供 `ui.grab`、`Input.{pointer, pressed, down,
+  released, secondary, cancel}`、`Place::At` 浮层与 `cpui-test::{press_at, move_to, release_at,
+  secondary_click_at}`，方案按设计落地。
+- app 新增 `richtext/block_drag.rs`（手势/落点/自动滚动/指示线）：
+  - 手势：手柄按下事件帧（`ui.input().pressed && handle.pressed()`）+ `ui.grab` 进入候选；
+    指针位移 ≥5px 进入拖动；未过阈值松开仍是点击手柄（菜单照常弹出）；取消后按住不放的
+    后续帧不以 `pressed()` 重新开始（记 P-060）。
+  - 落点：指针 y 与可见顶层块中点比较得插槽 `0..=len`，`slot > source → target = slot − 1`，
+    等于源下标即原位（无操作、不显示指示线、不产生撤销步）；仅顶层块之间，不可拖进容器。
+  - 指示线：插槽处正文列宽 × 2px `theme.accent`（亮暗自动随 token），`Place::At` 浮层 +
+    固定 widget id（P-059）+ `pointer_events_none` + `Role::Image`/aria `拖放落点`（测试可查）。
+  - 自动滚动：指针在滚动视口上下边缘 28px 内每帧 `set_scroll_offset` ±12px（clamp 到
+    max_offset），`request_repaint` 持续至离开边缘/释放。
+  - 取消/结束：Esc（`take_key`）、右键按下、`input.cancel`、指针丢失取消无变更；释放走
+    `command::run_move_block_to`（`Structure` 一步撤销、`after_edit` 同步、`follow` 滚动跟随）；
+    取消/释放后 `refocus` 回焦编辑画布。
+  - 拖拽隔离：`RichEditorState::block_drag_engaged`（候选按住/拖动中）→ `input::handle_input`
+    早退（不落光标/不拖选/不处理右键与键盘）、`shell::shortcuts::handle_actions` 早退（不触发
+    全局动作）、右键取消帧抑制 `context_menu::render`；拖拽层消费 Esc 与菜单抑制标记
+    （`DragPoll::{inhibit_menu, inhibit_context}`），手柄按钮 widget id 固定不变。
+- 测试：app `richtext/tests_phase20_m4.rs` 3 条（阈值内不拖动/超过阈值指示线列宽与位置/原位
+  不显示无撤销/拖到末尾顺序与一步撤销/释放不弹菜单；未过阈值松开仍弹菜单/Esc 取消/右键取消
+  不改文档无撤销步且不弹右键菜单；60 段长文档底边 10 帧自动滚动推进视口/取消后暗色主题指示线
+  仍绘制）；核心重排事务/字节保真沿用 `tests/phase20_m3.rs`；`structure_guard.rs` 扩展拖拽守卫
+  （LaidDoc/命令层/固定指示线 id/不拦指针/拖拽隔离接线）。
+- 证据（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿：fmt / clippy `-D warnings` /
+  全仓测试全过 / check-size / check-secrets 通过；`wysiwyg_200k` steady p95 2.68ms、scroll 7.71ms、
+  type 8.97ms；`wysiwyg_code` type p95 13.29ms；`wysiwyg_1m` heavy open 2213ms、scroll p95 48.91ms
+  PASS；宫格 p95 1.2ms；10 张标准页自检图 PASS。待所有者实机验收。
 
 ## 7. 文档/文案/守卫
 

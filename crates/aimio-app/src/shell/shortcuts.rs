@@ -111,6 +111,10 @@ pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
 
 /// 每帧处理动作(`ui.action()` 消费快捷键)。
 pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
+    // 拖拽块排序期间阻断其它全局动作（Esc 取消由编辑页拖拽层消费）。
+    if app.rich_editor.block_drag_engaged() {
+        return;
+    }
     // 快速打开弹层打开期间阻断其它全局动作：只允许 Ctrl+P 再按一次关闭（Phase-17）。
     if app.quick_open_open {
         if ui.action(Action::QuickOpen) {

@@ -8,6 +8,7 @@
 //! 其编辑方式后期重新设计。
 
 mod bar;
+mod block_drag;
 mod block_handle;
 mod blocks;
 mod bridge;
@@ -180,6 +181,11 @@ impl RichEditorState {
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
         }
+    }
+
+    /// 块手柄按住/拖拽手势进行中（候选按住或拖动中）：阻断选区/全局动作/右键菜单。
+    pub(crate) fn block_drag_engaged(&self) -> bool {
+        self.block_handle.drag.is_some()
     }
 
     /// 离开编辑页可见态：清焦点与 pending marks。
@@ -527,8 +533,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     let scroll_rect = scroll_resp.rect();
     blocks::render_hits(app, ui, &canvas, &scene, scroll_rect);
-    block_handle::render(app, ui, &canvas, &laid, scroll_rect);
-    context_menu::render(app, ui, &canvas, &laid, &scene);
+    let drag_poll = block_handle::render(app, ui, &canvas, &laid, scroll_rect, &scroll_resp);
+    if !drag_poll.inhibit_context {
+        context_menu::render(app, ui, &canvas, &laid, &scene);
+    }
     find::render_row(app, ui);
     selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
     slash_menu::render(app, ui, &canvas, &laid, &engine, scroll_rect);

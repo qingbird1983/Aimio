@@ -179,6 +179,11 @@ pub(crate) fn handle_input(
     fonts: &FontSystem,
     scene: &Scene,
 ) {
+    // 手柄按住/拖拽块排序期间：不落光标、不拖选、不处理右键与键盘（由拖拽层接管）。
+    if app.rich_editor.block_drag_engaged() {
+        app.rich_editor.focused = false;
+        return;
+    }
     if app.rich_editor.link_edit.is_some()
         || app.rich_editor.image_edit.is_some()
         || app.rich_editor.math_edit.is_some()

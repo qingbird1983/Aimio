@@ -14,7 +14,7 @@ use crate::md_base::LaidDoc;
 use crate::ui::menu_system::{self, Item};
 use crate::ui::tokens::{ICON_MD, ICON_SM};
 
-use super::command;
+use super::{block_drag, command};
 
 const HANDLE_BOX: f32 = 24.0;
 const HANDLE_GAP: f32 = 6.0;
@@ -34,6 +34,8 @@ pub(crate) struct BlockHandleState {
     pub(crate) rect: Option<Rect>,
     /// 上一帧菜单是否打开（关闭后回焦画布）。
     pub(crate) was_open: bool,
+    /// 手柄按住/拖拽排序手势（Phase-20 M4）。
+    pub(crate) drag: Option<block_drag::DragState>,
 }
 
 #[derive(Clone, Copy)]
@@ -129,14 +131,17 @@ fn handle_button(ui: &mut Ui<'_>, size: f32, icon_size: f32, label: &str) -> Res
     response
 }
 
-/// 在编辑 canvas 之后渲染手柄按钮与块菜单（窗口坐标叠加；菜单/浮层随后绘制）。
+/// 在编辑 canvas 之后渲染手柄按钮与块菜单（窗口坐标叠加；菜单/浮层随后绘制）；
+/// 返回拖拽对本帧其它覆盖层的抑制标记。
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render(
     app: &mut App,
     ui: &mut Ui<'_>,
     canvas: &Response,
     laid: &LaidDoc,
     scroll_rect: Rect,
-) {
+    scroll: &Response,
+) -> block_drag::DragPoll {
     let canvas_rect = canvas.rect();
     let pointer = ui.pointer();
     let in_canvas = pointer.is_some_and(|pt| {
@@ -166,29 +171,37 @@ pub(crate) fn render(
     app.rich_editor.block_handle.hover = hover;
 
     let state_menu = app.rich_editor.block_handle.menu;
+    let drag_block = app
+        .rich_editor
+        .block_handle
+        .drag
+        .as_ref()
+        .filter(|drag| drag.active)
+        .map(|drag| drag.block);
     let focused = app.rich_editor.focused;
-    let active = state_menu
+    let active = drag_block
+        .or(state_menu)
         .or(hover)
         .or_else(|| focused.then(|| caret_block(app)).flatten());
     let Some(block) = active else {
         app.rich_editor.block_handle.rect = None;
-        return;
+        return block_drag::poll(app, ui, None, canvas_rect, laid, scroll_rect, scroll, None);
     };
     let Some(editor) = app.rich_editor.editor.as_ref() else {
-        return;
+        return block_drag::poll(app, ui, None, canvas_rect, laid, scroll_rect, scroll, None);
     };
     let Some(top) = editor.doc.top_index(block) else {
-        return;
+        return block_drag::poll(app, ui, None, canvas_rect, laid, scroll_rect, scroll, None);
     };
     // 窗口化可见块的源索引递增：二分定位，避免大文档每帧线性扫描。
     let visible = laid.sources.partition_point(|&source| source < top);
     if laid.sources.get(visible) != Some(&top) {
         app.rich_editor.block_handle.rect = None;
-        return;
+        return block_drag::poll(app, ui, None, canvas_rect, laid, scroll_rect, scroll, None);
     }
     let Some(rect) = handle_rect(canvas_rect, lead_left, laid, visible, scroll_rect) else {
         app.rich_editor.block_handle.rect = None;
-        return;
+        return block_drag::poll(app, ui, None, canvas_rect, laid, scroll_rect, scroll, None);
     };
     app.rich_editor.block_handle.rect = Some(rect);
 
@@ -208,8 +221,20 @@ pub(crate) fn render(
             });
     });
     let Some(handle_response) = handle_response else {
-        return;
+        return block_drag::poll(app, ui, None, canvas_rect, laid, scroll_rect, scroll, None);
     };
+
+    // 手柄按住/拖动排序（Phase-20 M4）：先推进手势再决定是否处理菜单点击。
+    let poll = block_drag::poll(
+        app,
+        ui,
+        Some(&handle_response),
+        canvas_rect,
+        laid,
+        scroll_rect,
+        scroll,
+        Some(block),
+    );
 
     let (can_up, can_down) = app
         .rich_editor
@@ -229,7 +254,7 @@ pub(crate) fn render(
     let was_open = app.rich_editor.block_handle.was_open;
     // 菜单未打开且手柄未激活时跳过菜单系统（大文档滚动每帧不触发布局回退）。
     let activated = crate::ui::components::activated(ui, &handle_response);
-    let chosen = if state_menu.is_some() || was_open || activated {
+    let chosen = if !poll.inhibit_menu && (state_menu.is_some() || was_open || activated) {
         menu_system::dropdown(
             ui,
             &mut app.menu,
@@ -291,4 +316,5 @@ pub(crate) fn render(
         app.rich_editor.refocus = true;
         ui.request_repaint();
     }
+    poll
 }

@@ -174,6 +174,17 @@ pub(crate) fn run_move_block(app: &mut App, block: BlockId, dir: BlockMove) -> b
     ok
 }
 
+/// 把顶层块重排到最终下标（拖拽落点；`Structure` 一步撤销；与快捷键/菜单共用命令语义）。
+pub(crate) fn run_move_block_to(app: &mut App, block: BlockId, target: usize) -> bool {
+    let ok = with_editor(app, |editor| editor.move_block_to(block, target).is_ok());
+    if ok {
+        after_edit(app, true);
+    } else {
+        toast_unsupported(app);
+    }
+    ok
+}
+
 /// 删除顶层块（`Structure` 一步撤销；光标落邻块起点）。
 pub(crate) fn run_delete_block(app: &mut App, block: BlockId) -> bool {
     let ok = with_editor(app, |editor| editor.delete_block(block).is_ok());

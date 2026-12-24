@@ -104,3 +104,4 @@ richtext-block-move-down = Move down
 richtext-block-copy-markdown = Copy Markdown
 richtext-block-delete = Delete block
 richtext-block-copied = Block Markdown copied
+richtext-block-drop-target = Drop target

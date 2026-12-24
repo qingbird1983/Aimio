@@ -59,9 +59,16 @@
     Named 编辑键在画布聚焦时被 cpui `.ime()` 占用，由 `richtext/input.rs` 按生效键位消费执行，
     其余键型走全局 `ui.action`。
   - 测试：核心 `tests/phase20_m3.rs` 5 条；app `richtext/tests_phase20_m3.rs` 4 条；结构守卫扩展。
-- **M4 顶层块拖拽排序 + 收尾报告：实施中**。前置核对已完成：cpui 提供 `ui.grab(&response)` 指针捕获、
-  `Input.{pointer,pressed,down,released,secondary,cancel}`、`Place::At` 浮层与 `cpui-test` 的
-  `press_at/move_to/release_at/drag_at`；核心 `move_block_to`（M3 已实现）可直接复用。
+- **M4 顶层块拖拽排序 + 收尾报告：已实现（2026-12-24，待所有者实机验收与安装版重建）**：
+  - app 新增 `richtext/block_drag.rs`：手柄按下事件帧（`input.pressed && handle.pressed()`）+
+    `ui.grab` 进入候选、位移 ≥5px 进入拖动（未过阈值松开仍点开菜单）；落点按可见顶层块中点得
+    插槽，原位不显示指示线/无操作；指示线正文列宽 ×2px `theme.accent`（固定 widget id + 不可拦
+    指针 + `Role::Image` aria「拖放落点」）；边缘 28px 内每帧自动滚动 ±12px；Esc/右键/取消/指针
+    丢失取消无变更；释放走 `command::run_move_block_to`（`Structure` 一步撤销、`after_edit`、回焦）；
+    `block_drag_engaged` 在 `input`/`shortcuts`/右键菜单早退隔离；取消后按住不放不会重启（P-060）。
+  - 测试：app `richtext/tests_phase20_m4.rs` 3 条（阈值/指示线/原位/拖到末尾一步撤销；未过阈值
+    松开弹菜单/Esc/右键取消无变更不弹右键菜单；长文档底边自动滚动/暗色主题指示线）；结构守卫扩展；
+    设计稿 §6.1 实施记录；阶段报告 `docs/design/specs/phase-20/report.md`；pitfalls P-059/P-060。
 
 ## 证据 / 门禁
 
@@ -74,16 +81,11 @@
 
 ## 下一步
 
-- 实施 Phase-20 M4（设计稿 §6）：手柄按下拖动超阈值进入拖动（`ui.grab` + 固定 widget id，
-  遵守 P-059）→ 指针 y 与顶层块中点得插槽 → 块间水平指示线（正文列宽、accent 2px、theme token）
-  → 边缘自动滚动（`ui.set_scroll_offset` 按帧）→ 松开走核心 `move_block_to` 一步撤销（原位无操作）；
-  Esc/右键/失焦取消无变更；拖拽中阻断选区/块菜单/全局动作；删掉/调整手柄点击与拖拽的区分
-  （未超阈值释放=点开菜单）。
-- 测试：app Harness（阈值/落点/指示线/取消无变更/边缘自动滚动/一步撤销/暗亮主题/手柄不丢）；
-  核心已有 `move_block_to` 往返/字节保真测试；结构守卫加拖拽断言；门禁 + perf（1MB heavy 滚动
-  关注 P-059 固定 key）+ shots 自查；设计稿 §6 实施记录与 `specs/phase-20/report.md` 收尾报告；
-  提交后请所有者实机验收 → 验收通过后补 CHANGELOG/roadmap/方案/设计稿状态并重建安装版。
-- 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）。
+- 请所有者实机验收 Phase-20 M4（按住手柄拖动重排/块间指示线/长文档拖到边缘自动滚动/原位无操作/
+  Esc 与右键取消不改文档/一步撤销/拖拽中不选字不弹菜单）；通过后补 CHANGELOG M4 验收条目、
+  更新 roadmap/方案/设计稿/report 状态、重建安装版（0.1.0 不升），Phase-20 收尾。
+- 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）；多选块/属性面板、图片类
+  编辑另开版等顺延项见 roadmap §3。
 
 ## 风险 / 待留意
 
