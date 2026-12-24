@@ -15,6 +15,7 @@
   - 内存回收与懒加载：离开文档正文页释放编辑会话、源码行布局/高亮、本地图片与阅读视图几何（保留文档模型/阅读缓存便于快速返回）；切换/清文档释放上一文档排版缓存。侧栏树仅在资料库展开且侧栏可见时加载；目录节点缓存上限 32 并将节点写盘移出动作帧；宫格缩略图任务只由当前视口（可见行 + 下一行）驱动，滚动时跟随重排，滚出窗口释放。
   - 回归测试：文档异步读盘与前缀先于整篇替换、窗口化增量滚动高度一致、本地图片延迟/结果注入、离开文档页释放工作集、侧栏门控/目录缓存上限、宫格视口缩略任务与滚动跟随、`dragging_window_width_keeps_prefetch_tasks_and_cache_frozen`（拖宽冻结期任务/缓存/预取线程不动）、`safe_prefix_len` 边界；既有图片集成测试等待后台解码后断言。
   - 实测回归修复：拉宽拉窄窗口时视口任务每帧变化导致 `retain_docs` 逐帧删缓存（连带清冻结基准）与预取线程逐帧取消重启；改宽冻结期改为暂停任务更新/缓存淘汰/新预取，停止解冻后再按最终视口更新任务并补缺失；滚动等任务窗口微调不再取消在途线程（仅目录/扫描代次变化作废），恢复 Q-212 的拖动顺滑。
+  - 远程图修复：同一屏超过 4 张远程图时，并发上限让位的 URL 被 `mark_pending` 登记后又在下一帧被 `contains` 误判为已有任务，永久停在 Pending 占位（cc-haha README 徽标加载不全根因）；改为让位不登记 Pending、只对 Ready/Failed 短路，并对初始下载失败加入退避重试（0.5s / 1.5s / 4s，最多 4 次尝试；`still` 与小图升级失败不重试），等待期保持 Pending 以保留上层观察并在到期时 `request_repaint_after` 唤醒；最终失败才转 Failed。
   - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败）、`cargo xtask selfcheck --shots`（fmt/clippy/check/test/check-size/check-secrets/10 shots 全 PASS）、`check-size`、`check-secrets` 通过。
   - 残余：1MB 文档整篇落地首帧仍约 71–73ms（首次全篇估算骨架），源码页首帧全篇折行约 16ms，编辑防抖仍走全篇重解析；后续按段落分片/视口折行再优化（见 [方案](docs/design/plans/q-211-long-document-progressive-load.md) §5）。
 - **Q-212 宫格改宽缩略图冻结缩放（2026-12-24，规范 12 落地；所有者实机验收通过；安装版已重建，0.1.0 未升）**：

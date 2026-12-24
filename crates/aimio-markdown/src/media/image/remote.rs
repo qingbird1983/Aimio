@@ -19,6 +19,23 @@ pub const REMOTE_IMAGE_CACHE_BYTES: usize = 16 * 1024 * 1024;
 pub const REMOTE_OVERSIZED_CACHE_BYTES: usize = 64 * 1024 * 1024;
 /// 同时在飞的下载线程上限（审计 16·13）。
 pub const REMOTE_IMAGE_MAX_INFLIGHT: usize = 4;
+/// 初始下载失败后的总尝试次数上限（含首次尝试；Q-211 修复）。
+pub const REMOTE_IMAGE_MAX_ATTEMPTS: u32 = 4;
+
+/// 第 `attempt` 次失败后的重试等待（`attempt` 从 1 起）；返回 `None` 表示已达上限，
+/// 不再重试、转为 Failed。退避 0.5s / 1.5s / 4s，覆盖短暂网络抖动与图床限流。
+pub fn retry_delay(attempt: u32) -> Option<std::time::Duration> {
+    if attempt == 0 || attempt >= REMOTE_IMAGE_MAX_ATTEMPTS {
+        return None;
+    }
+    let millis = match attempt {
+        1 => 500,
+        2 => 1_500,
+        3 => 4_000,
+        _ => return None,
+    };
+    Some(std::time::Duration::from_millis(millis))
+}
 
 struct ReadyEntry {
     content: Rc<ImageContent>,
@@ -301,6 +318,16 @@ mod tests {
         assert!(!service.needs_upgrade("x", 80));
         service.clear();
         assert!(matches!(service.lookup("x"), RemoteLookup::Missing));
+    }
+
+    #[test]
+    fn retry_delay_backs_off_then_stops_at_attempt_limit() {
+        assert_eq!(retry_delay(0), None);
+        assert_eq!(retry_delay(1), Some(std::time::Duration::from_millis(500)));
+        assert_eq!(retry_delay(2), Some(std::time::Duration::from_millis(1500)));
+        assert_eq!(retry_delay(3), Some(std::time::Duration::from_millis(4000)));
+        assert_eq!(retry_delay(REMOTE_IMAGE_MAX_ATTEMPTS), None);
+        assert_eq!(retry_delay(REMOTE_IMAGE_MAX_ATTEMPTS + 1), None);
     }
 
     /// 审计 33·10：lookup 刷新「最近使用」——被查询过的条目比同批插入但未被
