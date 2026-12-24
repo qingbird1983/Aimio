@@ -147,6 +147,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             0.
         };
         let body = (window - rail - ROW_PAD * 2.).max(160.);
+        let resize_repaint = app.gallery_thumbs.borrow_mut().begin_frame(elapsed, body);
+        if let Some(delay) = resize_repaint {
+            ui.request_repaint_after(delay);
+        }
         let has_folders = cards.iter().any(|card| card.dir);
         // 只维护可见行附近(上一帧滚动偏移 + 上下各一行余量)的槽位;内容高由动画卡宽算出。
         let offset = if reset_scroll { 0. } else { app.gallery_scroll };

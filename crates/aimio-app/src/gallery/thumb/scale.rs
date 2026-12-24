@@ -43,6 +43,7 @@ impl ThumbParams {
 }
 
 /// 单个缩略区的最终渲染参数（缩略专用缩放的唯一产物）。
+#[derive(Clone, Copy)]
 pub(crate) struct ThumbScale {
     /// 已缩放排版 + 只读静态模式的阅读样式。
     pub(crate) style: ReadingStyle,

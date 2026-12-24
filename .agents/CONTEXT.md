@@ -1,11 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Phase-21 所有者实机验收通过（“丝滑了、秒进”）并重建安装版；新增规范 12 交互优先与渐进加载（用户动作优先 / 骨架先行 / 后台回填 / 长文档懒加载），Q-211 长文档打开优化入 backlog** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-21 所有者实机验收通过并重建安装版；新增规范 12 交互优先与渐进加载；Q-211 长文档打开优化入 backlog；Q-212 宫格改宽缩略图冻结缩放已实现待所有者验收** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
 - **所有者 2026-12-24 实机验收通过 Phase-21（反馈“可以了，现在丝滑了，秒进了”）并定调长期规则 [规范 12 交互优先与渐进加载](../docs/design/standards/12-interaction-first.md)**：用户动作第一供应（检测到用户动作，后台写盘/加载/预取/解析/解码暂停让位）；先搭要显示的页面骨架、首屏只取轻摘要、数据后台回填（重活留后台线程，UI 帧不做 import/解码/写盘/整树过滤）；转场期间延迟缩略图绘制并暂停预取；长文档打开先首屏内容 → 立即回填首屏图片/徽标/网络图片/链接 → 下半内容按视口懒加载（不整篇一次加载/排版）。
+- **Q-212 宫格改宽缩略图冻结缩放（2026-12-24 实现完成，待所有者实机验收）**：窗口/侧栏拉宽拉窄（`body` 变化）期间 `ThumbStore` 进入冻结模式，缩略图沿用上次稳定 `ThumbScale` + 外层容器 cpui 官方 `.scale(factor)` 只整体缩放跟随卡片（不重排/不重算缩略图数据）；停止约 120ms 后每帧预算 2 张逐批按新尺寸重排；悬停/风格变化保持原即时刷新；同尺寸重排预算耗尽会 `request_repaint` 补帧。
 - **Q-211 长文档打开的交互优先与渐进加载（未开始，下轮优先）**：已入 roadmap §3.1；现状打开文档已在后台整篇 parse/import，但打开仍同步读盘 + 多处全文克隆、整篇完成才出首屏；远程图磁盘命中/data URL 解码仍在 UI 线程；待实测首屏耗时并出方案（含 Q-154 远程图后台解码缺口）。
 - **所有者 2026-12-24 已验收通过 Q-199 / Q-200 / Q-202 / Q-203 / Q-204 及细节修订；安装版已重建**：`dist\aimio-md-0.1.0-setup.exe`，8,111,954 B，2026-12-24 17:58，版本 0.1.0 未升（`cargo build --release -p aimio --locked` 212s + `ISCC.exe installer\aimio-md.iss` 4.03s）。
 - **本轮细节修订（提交 `33410a0` + `6e85647` + 圆角提交）**：
@@ -31,7 +32,8 @@
 
 - **本轮（2026-12-24 Phase-21 二次修订：节点自带子目录摘要 + 转场延迟缩略图/后台导入 + 宫格/列表不联动侧栏）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-r2-full-test.log`）、`cargo xtask selfcheck --shots`（全 PASS；期间已知 flake `list_page_snapshots_stay_list_for_workspace_and_roots` 并行首跑失败，单跑通过）、`bash scripts/check-size`（仅既有 briefs/tmp 提醒）、`bash scripts/check-secrets` 通过。实测（debug 离屏，cc-haha）：根冷读 32.6→3.6ms、src 冷读 118.8→5.2ms、热读约 0.15ms；点击 `release-notes` 含转场约 906→62ms（旧页快照捕获 36ms 固定成本）。新增/更新回归：`dir_view::tests`（摘要计数/首文档不读孙层、40 层深树逐层只生成当前层节点、节点往返/损坏降级、移除工作区清理）、`gallery::index::tests::entries_from_listing_uses_folder_summary_counts_and_first_doc`、`thumb::prefetch::tests::running_transition_pauses_thumbnail_prefetch_until_it_finishes`、`sidebar::gate_tests`（宫格/列表不联动、侧栏操作仍联动、侧栏展开只加载一次）、`dir_cache::tests`、`display_filter` 两条。
 - 上一轮（Phase-21 首版 + Q-204/203/202/199/200）：`cargo fmt --all`、`clippy -D warnings`、全仓测试（95 target，0 失败）、`selfcheck --shots`、`check-size`、`check-secrets` 通过（安装版 `dist\aimio-md-0.1.0-setup.exe` 8,111,954 B，2026-12-24 17:58，0.1.0 未升，上一轮细节修订后重建）。
-- **本轮安装版（Phase-21 验收后重建）**：`cargo build --release -p aimio --locked`（3m36s）+ `ISCC.exe installer\aimio-md.iss`（4.08s）→ `dist\aimio-md-0.1.0-setup.exe` **8,165,249 B**（2026-12-24 20:40:54，版本 0.1.0 未升）；ISCC 路径 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`。
+- **Q-212 本轮（2026-12-24）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-r3-full-test.log`）、`cargo xtask selfcheck --shots`（全 PASS）、`check-size`、`check-secrets` 通过。新增/更新回归：`gallery::thumb::state::tests::resize_mode_holds_thumbs_then_settles_after_delay`、`gallery::thumb::prefetch::tests::resizing_window_freezes_thumbnail_scale_until_settled`；缩略图预取测试外置 `prefetch_tests.rs`。
+- **本轮安装版（Phase-21 验收后重建；Q-212 待验收，尚未重建）**：`cargo build --release -p aimio --locked`（3m36s）+ `ISCC.exe installer\aimio-md.iss`（4.08s）→ `dist\aimio-md-0.1.0-setup.exe` **8,165,249 B**（2026-12-24 20:40:54，版本 0.1.0 未升）；ISCC 路径 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`。
 - 上一轮安装版：`dist\aimio-md-0.1.0-setup.exe` 8,111,954 B（2026-12-24 17:58，0.1.0 未升）。
 - Q-204/203/202/199/200：见 CHANGELOG 与 `%TEMP%\aimio-q204-test.log` 等前轮记录。
 
@@ -51,4 +53,5 @@
 - 本机 plinth GPL-3.0-or-later 只读思路禁复制；`bash` 用 Git Bash 路径（`C:\Program Files\Git\bin\bash.exe`）。
 - 分层目录缓存口径（节点 v2）：每目录节点文件自带本层直接文件 + 每个直接子目录摘要（目录数/支持格式文档数/首文档名）；进入/展开只读该目录自己的节点，缺失时 live 只读本层 + 子目录摘要（不读子目录完整列表/孙层），写盘只写当前目录一个文件；回退命中 `app.dir_cache`/节点文件零读盘；宫格/列表只读写 `dir_cache`，不写侧栏 `scanned`/不推 `scan_epoch`；侧栏展开经 `ensure_sidebar_dir_loaded` 写入浅层占位并保留已展开子目录子树；快速打开首次/手动重扫按需全量扫描，`poll_scan` 落地后清 `dir_cache`/`sidebar_loaded` 与旧节点文件。仅含子目录的目录保守显示（直接空目录隐藏）；子目录首文档按名称序（非标题排序下前纸可能非严格排序第一，`shortcut:` 已标）。
 - 转场/缩略图口径：转场播放（`transition.running.is_some()`）期间 `poll_rebuild` 暂停预取、实时页 `ThumbLayer.defer=true` 只画骨架；转场结束才后台解析逐批淡入；后台线程已完成 `import_document`（返回 `RichDoc`），UI 线程 `insert_prefetched_rich` 只建 `LayoutCache`；旧页快照捕获仍画当前缩略图。转场旧画面捕获在 debug 离屏约 36ms（含两帧离屏渲染+像素转换），release 待实机确认。
+- Q-212 冻结缩放口径：`ThumbStore::begin_frame(now, body)` 检测网格体宽变化进入 resizing；`render` 冻结态用 `FrozenThumb{area_w,area_h,scale}` 旧基准 + 容器 `.scale(area.w/area_w)`（按宽度比；缩略区固定内边距使高宽比随卡宽略变，高度方向有几像素级偏差，停止重排后恢复精确）；停止 120ms 后 `reflow_budget=2`/帧逐批重排；`prefetch::poll` 切目录 `clear_all` 清冻结与计时。悬停前纸姿态变化（folder_thumb_area 随 flap/papers）仍按原即时刷新。拖动帧成本主要在整窗重绘而非缩略图重排（debug 离屏约 24~30ms/帧，内容仅占数 ms；release 待实机确认）。
 - check-size 的 briefs（82>30）/tmp 为既有限制提醒（briefs 由所有者自管）；全仓测试并行偶发 flake 见 roadmap 风险簿。

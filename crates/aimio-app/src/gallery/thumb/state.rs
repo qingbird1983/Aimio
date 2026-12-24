@@ -12,10 +12,23 @@ use std::time::{Duration, SystemTime};
 
 use cpui::{IconName, Rect, Ui};
 
-use super::scale::ThumbParams;
+use super::scale::{ThumbParams, ThumbScale};
 
 // 缩略缓存预算与淡入窗口规格在 `aimio-gallery`；此处重导出并保留 App 缓存/渲染。
 pub(crate) use aimio_gallery::{MAX_BYTES, MAX_DOCS, PREFIX_BYTES, REVEAL, estimate_doc_bytes};
+
+/// 拉宽/拉窄停止多久后开始按新尺寸逐批重排缩略图（[规范 12](../../../docs/design/standards/12-interaction-first.md)）。
+const RESIZE_SETTLE: Duration = Duration::from_millis(120);
+/// 停止后每帧最多重排的缩略图数：用旧尺寸冻结缩放顶上，逐帧换新尺寸不卡主线程。
+const REFLOW_BUDGET: u32 = 2;
+
+/// 稳定态最后一次按 `area` 排版的缩略图基准（拖动期间按此冻结并随卡片整体缩放）。
+#[derive(Clone, Copy)]
+struct FrozenThumb {
+    area_w: f32,
+    area_h: f32,
+    scale: ThumbScale,
+}
 
 struct CachedDoc {
     modified: Option<SystemTime>,
@@ -64,13 +77,63 @@ pub(crate) struct ThumbStore {
     docs: HashMap<PathBuf, CachedDoc>,
     total_bytes: usize,
     pub(super) prefetch: super::prefetch::PrefetchState,
+    /// 每张卡稳定态的最后排版基准；拖动窗口/侧栏时用于冻结缩放。
+    frozen: HashMap<PathBuf, FrozenThumb>,
+    /// 上一帧网格体宽（用于检测窗口/侧栏尺寸变化）。
+    last_body: Option<f32>,
+    /// 最近一次尺寸变化时刻（帧时钟）。
+    last_resize_at: Option<Duration>,
+    /// 正在拉宽/拉窄（或刚停、尚未到稳定判定）：缩略图只冻结缩放，不重排。
+    resizing: bool,
+    /// 稳定后本帧还能重排几张旧宽度缩略图。
+    reflow_budget: u32,
 }
 
 impl ThumbStore {
+    /// 每帧帧首由宫格调用：更新「正在调整尺寸 / 已稳定」状态；返回需要在多久后补一帧
+    /// 让稳定判定落地（拖动停止后自动重排缩略图）。
+    pub(crate) fn begin_frame(&mut self, now: Duration, body: f32) -> Option<Duration> {
+        let Some(previous) = self.last_body else {
+            self.last_body = Some(body);
+            self.resizing = false;
+            self.reflow_budget = REFLOW_BUDGET;
+            return None;
+        };
+        if (previous - body).abs() > 0.5 {
+            self.last_body = Some(body);
+            self.last_resize_at = Some(now);
+            self.resizing = true;
+        } else if self.resizing
+            && self
+                .last_resize_at
+                .is_some_and(|at| now.saturating_sub(at) >= RESIZE_SETTLE)
+        {
+            self.resizing = false;
+            self.last_resize_at = None;
+        }
+        if self.resizing {
+            let at = self.last_resize_at.unwrap_or(now);
+            let remaining = RESIZE_SETTLE
+                .saturating_sub(now.saturating_sub(at))
+                .max(Duration::from_millis(1));
+            return Some(remaining);
+        }
+        self.reflow_budget = REFLOW_BUDGET;
+        None
+    }
+
+    /// 剩余未完成的稳定重排是否还要请求下一帧（供渲染层判断）。
+    #[cfg(test)]
+    pub(crate) fn is_resizing(&self) -> bool {
+        self.resizing
+    }
+
     /// 在卡片内 `area`（卡界坐标）渲染 `path` 的矢量缩略；返回是否已处理
     /// （`true` = 已画骨架/就绪内容；`false` = 解析失败或空文档，由调用方画异常图标占位）。
     ///
     /// 未命中缓存只画固定骨架，绝不在这里读盘解析（同步解析会卡 UI 帧，见 Q-158）。
+    /// 窗口/侧栏调整尺寸期间不重排：用上次基准 `ThumbScale` 布局，经 cpui 容器
+    /// `.scale(factor)` 只做整体缩放跟随卡片；停止后按帧预算逐张重排新尺寸。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
@@ -115,7 +178,62 @@ impl ThumbStore {
         // 真实层：始终声明同位置外层容器（未就绪时为空容器 opacity 0），避免条件增删兄弟节点。
         let visible = ready.is_some();
         let fade = if visible { progress } else { 0. };
-        ui.column()
+        let (draw_scale, factor) = if ready.is_none() {
+            (None, 1.0)
+        } else {
+            let fresh = params.at(area);
+            let frozen = self.frozen.get(path).copied();
+            let size_changed = frozen.is_some_and(|thumb| {
+                (thumb.area_w - area.w).abs() > 0.25 || (thumb.area_h - area.h).abs() > 0.25
+            });
+            let scaled = |thumb: &FrozenThumb| (area.w / thumb.area_w.max(1.)).clamp(0.05, 16.0);
+            if self.resizing {
+                match frozen {
+                    Some(thumb) => (Some(thumb.scale), scaled(&thumb)),
+                    None => {
+                        self.frozen.insert(
+                            path.to_path_buf(),
+                            FrozenThumb {
+                                area_w: area.w,
+                                area_h: area.h,
+                                scale: fresh,
+                            },
+                        );
+                        (Some(fresh), 1.0)
+                    }
+                }
+            } else if size_changed && frozen.is_some() {
+                let thumb = frozen.expect("checked above");
+                if self.reflow_budget > 0 {
+                    self.reflow_budget -= 1;
+                    self.frozen.insert(
+                        path.to_path_buf(),
+                        FrozenThumb {
+                            area_w: area.w,
+                            area_h: area.h,
+                            scale: fresh,
+                        },
+                    );
+                    (Some(fresh), 1.0)
+                } else {
+                    // 稳定后的重排逐帧分摊：本帧继续冻结缩放，下一帧继续补。
+                    ui.request_repaint();
+                    (Some(thumb.scale), scaled(&thumb))
+                }
+            } else {
+                self.frozen.insert(
+                    path.to_path_buf(),
+                    FrozenThumb {
+                        area_w: area.w,
+                        area_h: area.h,
+                        scale: fresh,
+                    },
+                );
+                (Some(fresh), 1.0)
+            }
+        };
+        let mut container = ui
+            .column()
             .absolute()
             .left(area.x)
             .top(area.y)
@@ -123,16 +241,21 @@ impl ThumbStore {
             .h(area.h)
             .overflow_hidden()
             .disabled(true)
-            .opacity(fade)
-            .children(|ui| {
-                let Some(thumb) = ready else {
-                    return;
-                };
-                let scale = params.at(area);
-                if let Some(rich) = thumb.rich.as_ref() {
-                    super::base_render::render_base(ui, &thumb.cache, rich, &scale);
-                }
-            });
+            .opacity(fade);
+        if (factor - 1.0).abs() > 0.001 {
+            container = container.scale(factor);
+        }
+        container.children(|ui| {
+            let Some(thumb) = ready else {
+                return;
+            };
+            let Some(scale) = draw_scale else {
+                return;
+            };
+            if let Some(rich) = thumb.rich.as_ref() {
+                super::base_render::render_base(ui, &thumb.cache, rich, &scale);
+            }
+        });
         if visible && progress < 1. && animate {
             ui.request_repaint();
         }
@@ -211,6 +334,7 @@ impl ThumbStore {
         if let Some(old) = self.docs.remove(path) {
             self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
         }
+        self.frozen.remove(path);
     }
 
     /// 只保留当前目录任务列表中的缓存（扫描树变化/换目录后清理）。
@@ -225,6 +349,7 @@ impl ThumbStore {
                 false
             }
         });
+        self.frozen.retain(|path, _| keep.contains(path));
         self.total_bytes = self.total_bytes.saturating_sub(removed);
     }
 
@@ -274,6 +399,11 @@ impl ThumbStore {
         self.docs.clear();
         self.docs.shrink_to_fit();
         self.total_bytes = 0;
+        self.frozen.clear();
+        self.last_body = None;
+        self.last_resize_at = None;
+        self.resizing = false;
+        self.reflow_budget = 0;
     }
 
     #[cfg(test)]

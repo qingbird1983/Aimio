@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Q-212 宫格改宽缩略图冻结缩放（2026-12-24，规范 12 落地；实现完成待所有者实机验收）**：
+  - 宫格页拉宽/拉窄窗口或侧栏（网格体宽变化）期间进入缩略图冻结模式：每张卡沿用上一次稳定态的排版基准 `ThumbScale`（不按新尺寸重排/不重新计算缩略图数据），外层容器经 cpui 官方 `Container::scale(factor)` 只随卡片整体缩放（`.overflow_hidden()` 裁剪；文本按缩放后尺寸清晰光栅化）；缩略图区域越小/越大跟手变化。
+  - 停止拉宽/拉窄约 120ms 后解除冻结：每帧最多重排 2 张可见缩略图（用新尺寸换清晰排版），未轮到的继续用冻结缩放顶上，全部更新完成自动停帧；新目录/切目录/离开宫格清空冻结基准；悬停前纸姿态、主题/字号等非改宽变化保持原有即时刷新。
+  - 测试：`gallery::thumb::state::tests::resize_mode_holds_thumbs_then_settles_after_delay`（体宽变化进入冻结、持续拖动重置稳定计时、停止 120ms 后解除）；`gallery::thumb::prefetch::tests::resizing_window_freezes_thumbnail_scale_until_settled`（Harness 真实 `resize` 走冻结缩放渲染路径，`advance` 过稳定窗口后逐批重排）；缩略图预取测试外置 `prefetch_tests.rs` 守 600 行门禁；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-r3-full-test.log`）、`cargo xtask selfcheck --shots`（全 PASS）、`check-size`、`check-secrets` 通过。
 - **规范 12：交互优先与渐进加载（2026-12-24，所有者定调；文档）**：新增 [standards/12](docs/design/standards/12-interaction-first.md) 并登记于规范索引 / 根 `AGENTS.md` / UI 标准地图：① 用户动作第一供应——检测到用户动作时后台写盘/加载/预取/解析/解码暂停让位；② 骨架先行、首屏只取轻摘要、数据后台回填（重活留后台线程，UI 帧不做 import/解码/写盘/整树过滤）；③ 转场/动画期间延迟缩略图绘制并暂停预取；④ 长文档与富媒体文档先显示首页内容 → 立即回填首屏图片/徽标/网络图片/链接 → 下半内容按视口懒加载，不要求一次完整加载/排版。草拟反例清单与验收证据要求（动作帧耗时 + 后台让位回归测试）。**Q-211 长文档打开的交互优先与渐进加载**入 roadmap backlog（未开始，下一轮优先实测首屏耗时并出方案）。
 - **Phase-21 数据目录分类与清理、工作区移除级联、分层目录缓存、宫格进目录卡顿（2026-12-24，所有者实机验收通过“丝滑了、秒进”，安装版已重建（0.1.0 未升）；目录缓存、侧栏联动与转场/缩略图按所有者当日两次反馈修订）**：
   - 译文缓存改为 `cache/translation/{ws-<hash>|_loose}/{free|model}/<文档哈希>.json`：按工作区归属桶，免费源与大模型因译文质量不同物理分域、互不读取/回退/覆盖；旧平铺译文缓存启动一次性清理（可重建）；译文缓存自动回收（90 天未用或总量 200MB LRU）。

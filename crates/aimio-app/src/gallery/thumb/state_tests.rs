@@ -29,6 +29,41 @@ fn load_ready(harness: &mut cpui_test::Harness<crate::app::App>) {
 }
 
 #[test]
+fn resize_mode_holds_thumbs_then_settles_after_delay() {
+    let mut store = ThumbStore::default();
+    let start = Duration::from_secs(1);
+    assert!(store.begin_frame(start, 800.).is_none());
+    assert!(!store.is_resizing());
+
+    // 体宽变化 → 进入冻结缩放，并预约停止后的稳定帧。
+    let moved = start + Duration::from_millis(16);
+    let wait = store
+        .begin_frame(moved, 900.)
+        .expect("resize schedules a settle wake");
+    assert!(wait > Duration::ZERO);
+    assert!(store.is_resizing());
+
+    // 持续拖动：每次体宽变化都重置稳定计时。
+    let dragged = moved + Duration::from_millis(60);
+    assert!(store.begin_frame(dragged, 950.).is_some());
+    assert!(store.is_resizing());
+    assert!(
+        store
+            .begin_frame(dragged + Duration::from_millis(119), 950.)
+            .is_some()
+    );
+    assert!(store.is_resizing());
+
+    // 停止超过稳定窗口：解除冻结，开始按新尺寸逐批重排。
+    assert!(
+        store
+            .begin_frame(dragged + Duration::from_millis(121), 950.)
+            .is_none()
+    );
+    assert!(!store.is_resizing());
+}
+
+#[test]
 fn empty_or_missing_documents_are_rejected() {
     let root = temp_root("empty");
     let empty = root.join("empty.md");
