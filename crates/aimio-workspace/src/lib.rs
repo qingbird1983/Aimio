@@ -18,7 +18,7 @@ mod storage;
 mod trail;
 
 pub use dir_view::{
-    DirListing, DirNode, NodeEntry, ShallowDoc, ShallowFile, ShallowFolder,
+    DirListing, DirNode, NodeEntry, NodeFolder, ShallowDoc, ShallowFile, ShallowFolder,
     cleanup_legacy_workspace_snapshots, listing_entries, load_dir_listing, node_path, read_node,
     refresh_dir_listing, remove_workspace_nodes, write_dir_node,
 };

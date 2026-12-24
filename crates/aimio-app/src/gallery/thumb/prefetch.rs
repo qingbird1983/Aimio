@@ -20,7 +20,7 @@ use cpui::Ui;
 use crate::app::{ActiveSurface, App, MainView};
 use crate::workspace::Kind;
 
-use super::state::{ThumbStore, parse_document};
+use super::state::{ThumbStore, build_thumb_rich, parse_document};
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
 const BATCH: usize = 4;
@@ -34,7 +34,8 @@ const STAT_INTERVAL: Duration = Duration::from_secs(1);
 pub(super) struct PrefetchedDoc {
     pub(super) path: PathBuf,
     pub(super) modified: Option<SystemTime>,
-    pub(super) parsed: Option<(aimio_markdown::parse::Document, PathBuf)>,
+    /// 后台线程已完成 import；UI 线程只建排版缓存并插入。
+    pub(super) rich: Option<(aimio_markdown::document::RichDoc, PathBuf)>,
 }
 
 pub(super) enum PrefetchUpdate {
@@ -75,7 +76,6 @@ impl PrefetchState {
 
 /// 每帧由 `rebuild::poll_rebuild` 转发：绑定当前目录、收割结果、失效重排、启动缺失任务。
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
-    crate::workspace::filter::ensure_visible(app);
     let now = ui.elapsed();
     let active = active_gallery_dir(app);
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
@@ -119,7 +119,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
                 Ok(PrefetchUpdate::Batch(items)) => {
                     for item in items {
                         if store.prefetch.tasks.contains(&item.path) {
-                            store.insert_prefetched(item.path, item.modified, item.parsed, now);
+                            store.insert_prefetched_rich(item.path, item.modified, item.rich, now);
                         }
                     }
                 }
@@ -283,10 +283,16 @@ fn start_prefetch(store: &mut ThumbStore, tasks: Vec<PathBuf>, waker: cpui::Wake
             if let Some((doc, base)) = &parsed {
                 warm_thumbnail_svgs(doc.source(), base);
             }
+            let rich = parsed.and_then(|(doc, base)| {
+                if doc.blocks().is_empty() {
+                    return None;
+                }
+                build_thumb_rich(&doc).map(|rich| (rich, base))
+            });
             batch.push(PrefetchedDoc {
                 path,
                 modified,
-                parsed,
+                rich,
             });
             if batch.len() >= BATCH && !flush(&tx, &waker, &mut batch) {
                 return;
@@ -527,6 +533,51 @@ mod tests {
             tasks.len(),
             expected,
             "task budget must use the fixed worst-case estimate, not per-file metadata"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn running_transition_pauses_thumbnail_prefetch_until_it_finishes() {
+        let root = temp_root("transition");
+        std::fs::create_dir_all(root.join("sub")).expect("tree");
+        std::fs::write(root.join("a.md"), "# A\n").expect("write");
+        std::fs::write(root.join("sub/b.md"), "# B\n").expect("write");
+        let mut harness: Harness<_> = Harness::with(
+            Setup::new().size(1000, 760),
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+        let before = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
+        harness.app.transition.running = Some(crate::gallery::transition::Transition {
+            dir: crate::gallery::transition::Dir::Enter,
+            target: crate::gallery::transition::Target::Live,
+            anchor: (0., 0.),
+            old: None,
+            new: None,
+            start: None,
+            main: (0., 0., 1000., 700.),
+            new_key: None,
+        });
+        harness.app.gallery_stack.push(root.join("sub"));
+        harness.frame();
+        assert_eq!(
+            harness.app.gallery_thumbs.borrow().prefetch.tasks,
+            before,
+            "transition frames must not start/switch thumbnail prefetch"
+        );
+        harness.app.transition.running = None;
+        harness.frame();
+        assert!(
+            harness
+                .app
+                .gallery_thumbs
+                .borrow()
+                .prefetch
+                .tasks
+                .iter()
+                .any(|path| path.ends_with("b.md")),
+            "after transition the new directory prefetch starts"
         );
         std::fs::remove_dir_all(&root).ok();
     }

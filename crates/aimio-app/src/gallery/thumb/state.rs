@@ -33,7 +33,8 @@ struct ThumbDoc {
 }
 
 /// 统一模型导入 + 缩略跳过文首 H1（卡片已用文件名作标题，避免两层重复）。
-fn build_thumb_rich(
+/// 在后台预取线程调用，UI 线程只接收构造好的 `RichDoc`。
+pub(super) fn build_thumb_rich(
     doc: &aimio_markdown::parse::Document,
 ) -> Option<aimio_markdown::document::RichDoc> {
     use aimio_markdown::document::BlockKind;
@@ -79,18 +80,24 @@ impl ThumbStore {
         params: &ThumbParams,
         now: Duration,
         animate: bool,
+        defer: bool,
     ) -> bool {
         if area.w < 8. || area.h < 8. {
             return false;
         }
-        let ready: Option<Rc<ThumbDoc>> = match self.docs.get(path) {
-            Some(cached) => match &cached.doc {
-                Some(doc) => Some(Rc::clone(doc)),
-                // 解析失败/空文档：保留旧的异常居中图标占位。
-                None => return false,
-            },
-            // 尚未解析完成（后台任务在途）：画固定骨架，等待淡入。
-            None => None,
+        let ready: Option<Rc<ThumbDoc>> = if defer {
+            // 转场期间只画骨架：矢量缩略图排版/绘制留给转场结束后的帧。
+            None
+        } else {
+            match self.docs.get(path) {
+                Some(cached) => match &cached.doc {
+                    Some(doc) => Some(Rc::clone(doc)),
+                    // 解析失败/空文档：保留旧的异常居中图标占位。
+                    None => return false,
+                },
+                // 尚未解析完成（后台任务在途）：画固定骨架，等待淡入。
+                None => None,
+            }
         };
         let progress = match &ready {
             Some(_) if animate => self
@@ -132,7 +139,9 @@ impl ThumbStore {
         true
     }
 
-    /// 后台结果落地：仅当路径仍在当前目录任务列表内；同路径同 mtime 已缓存则跳过。
+    /// 后台结果落地（测试用/兼容入口）：统一模型导入在此完成；真实预取走
+    /// [`Self::insert_prefetched_rich`]（导入已在后台线程完成，UI 帧不做重活）。
+    #[cfg(test)]
     pub(super) fn insert_prefetched(
         &mut self,
         path: PathBuf,
@@ -140,25 +149,39 @@ impl ThumbStore {
         parsed: Option<(aimio_markdown::parse::Document, PathBuf)>,
         now: Duration,
     ) {
+        let rich = parsed.and_then(|(doc, base)| {
+            if doc.blocks().is_empty() {
+                return None;
+            }
+            build_thumb_rich(&doc).map(|rich| (rich, base))
+        });
+        self.insert_prefetched_rich(path, modified, rich, now);
+    }
+
+    /// 后台结果落地：仅当路径仍在当前目录任务列表内；同路径同 mtime 已缓存则跳过。
+    pub(super) fn insert_prefetched_rich(
+        &mut self,
+        path: PathBuf,
+        modified: Option<SystemTime>,
+        rich: Option<(aimio_markdown::document::RichDoc, PathBuf)>,
+        now: Duration,
+    ) {
+        let has_rich = rich.is_some();
         if let Some(cached) = self.docs.get(&path) {
             let up_to_date = cached.modified == modified
-                && matches!((&cached.doc, &parsed), (Some(_), Some(_)) | (None, None));
+                && matches!((&cached.doc, has_rich), (Some(_), true) | (None, false));
             if up_to_date {
                 return;
             }
         }
-        let source_len = parsed.as_ref().map_or(0, |(doc, _)| doc.source().len());
-        let doc = parsed.and_then(|(doc, base)| {
-            if doc.blocks().is_empty() {
-                return None;
-            }
-            let rich = build_thumb_rich(&doc);
+        let source_len = rich.as_ref().map_or(0, |(rich, _)| rich.source.len());
+        let doc = rich.map(|(rich, base)| {
             let mut cache = crate::md_base::LayoutCache::default();
             cache.set_base_path(Some(base));
-            Some(Rc::new(ThumbDoc {
-                rich,
+            Rc::new(ThumbDoc {
+                rich: Some(rich),
                 cache: std::cell::RefCell::new(cache),
-            }))
+            })
         });
         let bytes = match &doc {
             Some(_) => estimate_doc_bytes(source_len),

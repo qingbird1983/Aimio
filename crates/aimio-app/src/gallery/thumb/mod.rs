@@ -30,4 +30,6 @@ pub(crate) struct ThumbLayer<'a> {
     pub(crate) now: std::time::Duration,
     /// 是否播放就绪淡入（`reduce_motion` 时直接显示）。
     pub(crate) animate: bool,
+    /// 转场播放期间延迟缩略内容（只画骨架）：避免动画每帧重绘整页矢量缩略图掉帧。
+    pub(crate) defer: bool,
 }

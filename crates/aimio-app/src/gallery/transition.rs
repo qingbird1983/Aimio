@@ -410,14 +410,6 @@ pub(crate) fn cancel_snapshot(app: &mut App) {
     }
 }
 
-/// Snapshot 转场是否在途（帧首收尾前）。
-pub(crate) fn snapshot_running(app: &App) -> bool {
-    app.transition
-        .running
-        .as_ref()
-        .is_some_and(|t| t.target == Target::Snapshot)
-}
-
 /// 转场运行中:主区跳过真实元素树(main_column 判定;位图层由
 /// [`render_over`] 在 root 层绘制——absolute 层在 root 直接子处渲染可靠,
 /// 深嵌套的 main_column 内同样声明却不渲染(探针同构可渲染,真 App 不行)。

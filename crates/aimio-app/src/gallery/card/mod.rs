@@ -205,18 +205,19 @@ pub(super) fn card_view(
         if let Some(layer) = thumbs {
             let now = layer.now;
             let animate = layer.animate;
+            let defer = layer.defer;
             let state = &mut *layer.state;
             let params = layer.params;
             if card.dir {
                 if let Some(front) = card.front.as_ref()
                     && let Some(area) = folder_thumb_area(width, height, &pose)
-                    && !state.render(ui, &front.path, area, params, now, animate)
+                    && !state.render(ui, &front.path, area, params, now, animate, defer)
                 {
                     gallery_thumb::render_placeholder(ui, area);
                 }
             } else {
                 let area = document_thumb_area(width, height, pose.flap);
-                if !state.render(ui, &card.path, area, params, now, animate) {
+                if !state.render(ui, &card.path, area, params, now, animate, defer) {
                     gallery_thumb::render_placeholder(ui, area);
                 }
             }

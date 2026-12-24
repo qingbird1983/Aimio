@@ -85,10 +85,10 @@ pub(crate) fn rows_for(app: &mut App) -> Vec<aimio_gallery::ListRow> {
 
 /// 帧首收割缩略图按当前目录按需加载（Q-158）。
 ///
-/// Snapshot 转场期间暂停：快照位图是占位骨架，实时页应与之一致，转场结束再按需加载淡入，
-/// 避免从文档返回宫格时「占位 → 真实缩略图」跳变。
+/// 转场播放期间暂停：实时页缩略内容此时也只画骨架，转场结束再按需加载/淡入；
+/// 避免动画每帧重绘整页矢量缩略图掉帧，也避免后台解析与转场抢 CPU。
 pub(crate) fn poll_rebuild(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if crate::gallery::transition::snapshot_running(app) {
+    if app.transition.running.is_some() {
         return;
     }
     crate::gallery::thumb::prefetch::poll(app, ui);

@@ -217,6 +217,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     params: &thumb_params,
                                     now: elapsed,
                                     animate: !reduced,
+                                    defer: app.transition.running.is_some(),
                                 };
                                 let hit = card_view(
                                     ui,

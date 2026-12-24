@@ -159,7 +159,11 @@ pub fn entries_from_listing(
             continue;
         }
         let folder_path = dir.join(&folder.name);
-        let (front, layers) = docs_front(&folder_path, &folder.docs, sort, recent);
+        let front = folder.first_doc.as_ref().map(|doc| FolderDoc {
+            path: folder_path.join(&doc.name),
+            title: markdown_stem(&doc.name).to_owned(),
+        });
+        let layers = folder.file_count.min(3) as u8;
         items.push(GalleryEntry {
             path: folder_path.clone(),
             name: folder.name.clone(),
@@ -496,6 +500,40 @@ mod tests {
         assert_eq!(nested.len(), 1);
         assert_eq!(nested[0].name, "a.md");
         assert!(entries_under(&visible, &root.join("missing")).is_none());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
+        let root = std::env::temp_dir().join(format!(
+            "aimio-entries-listing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(root.join("sub/deep")).expect("tree");
+        std::fs::create_dir_all(root.join("empty")).expect("tree");
+        std::fs::create_dir_all(root.join("notes")).expect("tree");
+        std::fs::write(root.join("a.md"), "# a").expect("write");
+        std::fs::write(root.join("sub/one.md"), "# one").expect("write");
+        std::fs::write(root.join("sub/two.md"), "# two").expect("write");
+        std::fs::write(root.join("sub/deep/x.md"), "# x").expect("write");
+        std::fs::write(root.join("notes/note.txt"), "plain").expect("write");
+
+        let listing = aimio_workspace::load_dir_listing(None, &root, &root);
+        let none = |_: &Path| None;
+        let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none);
+        let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+        assert_eq!(names, ["sub", "a.md"], "empty/support-less dirs are hidden");
+
+        let sub = entries.iter().find(|entry| entry.name == "sub").unwrap();
+        assert_eq!(sub.child_count, 3, "deep dir + one.md + two.md");
+        assert_eq!(sub.layers, 2, "two direct markdown docs");
+        let front = sub.front.as_ref().expect("first doc from summary");
+        assert!(front.path.ends_with("sub/one.md"));
+        assert_eq!(front.title, "one");
         std::fs::remove_dir_all(&root).ok();
     }
 }

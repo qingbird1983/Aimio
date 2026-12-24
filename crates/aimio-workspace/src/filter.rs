@@ -105,7 +105,12 @@ fn naturally_visible(
         if crate::path::strip_path_prefix(path, root).is_none() {
             return false;
         }
-        find_entry(&outcome.entries, path).is_some_and(|entry| subtree_selected(entry, formats))
+        match find_entry(&outcome.entries, path) {
+            // 宫格/列表按需加载的目录不一定在侧栏扫描占位树里；侧栏没有可被隐藏的节点，
+            // 直接视为自然可见，避免进入任何一层都触发整树重过滤。
+            None => true,
+            Some(entry) => entry.unloaded || subtree_selected(entry, formats),
+        }
     })
 }
 

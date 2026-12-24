@@ -211,7 +211,7 @@ impl cpui::App for FadeProbe {
         let area = Rect::new(10., 10., 200., 240.);
         let _ = self
             .store
-            .render(ui, &self.path, area, &params, now, self.animate);
+            .render(ui, &self.path, area, &params, now, self.animate, false);
     }
 }
 

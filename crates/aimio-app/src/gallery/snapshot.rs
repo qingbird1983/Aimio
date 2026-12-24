@@ -250,13 +250,13 @@ pub(crate) fn capture(
     let (width, height, rgba) = {
         let shot = target.snapshot();
         let count = (shot.width as usize) * (shot.height as usize);
-        let mut rgba = Vec::with_capacity(count * 4);
-        for &pixel in &shot.pixels[..count] {
+        let mut rgba = vec![0u8; count * 4];
+        for (&pixel, out) in shot.pixels[..count].iter().zip(rgba.as_chunks_mut::<4>().0) {
             // 快照像素 = (A<<24)|(R<<16)|(G<<8)|B(ADR-0002 管线)。
-            rgba.push((pixel >> 16) as u8);
-            rgba.push((pixel >> 8) as u8);
-            rgba.push(pixel as u8);
-            rgba.push((pixel >> 24) as u8);
+            out[0] = (pixel >> 16) as u8;
+            out[1] = (pixel >> 8) as u8;
+            out[2] = pixel as u8;
+            out[3] = (pixel >> 24) as u8;
         }
         (shot.width, shot.height, rgba)
     };
@@ -354,6 +354,7 @@ impl cpui::App for SnapshotApp {
                                             params: &state.thumb,
                                             now: state.now,
                                             animate: state.animate,
+                                            defer: false,
                                         };
                                         crate::gallery::render_grid(
                                             ui,
