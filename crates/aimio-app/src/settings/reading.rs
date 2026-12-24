@@ -303,4 +303,30 @@ mod tests {
         assert!(!harness.app.config.show_markup, "switch turns markup off");
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn input_assist_switch_updates_config_and_persists() {
+        let root =
+            std::env::temp_dir().join(format!("aimio-assist-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let config_file = root.join("config.json");
+        let mut harness = Harness::with(
+            Setup::new().size(1200, 900),
+            crate::boot::offscreen("settings/appearance", None, None, false),
+        );
+        harness.app.config_file = Some(config_file.clone());
+        harness.settle();
+        assert!(harness.app.config.input_assist, "default on");
+        let label = t!("settings-input-assist").to_string();
+        harness.click(Role::Switch, label.as_str());
+        harness.settle();
+        assert!(!harness.app.config.input_assist, "switch turns assist off");
+        let saved = Config::load(&config_file).expect("saved config");
+        assert!(!saved.input_assist);
+        harness.click(Role::Switch, label.as_str());
+        harness.settle();
+        assert!(harness.app.config.input_assist, "switch turns assist on");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

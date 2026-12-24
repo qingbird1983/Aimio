@@ -1,37 +1,39 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Phase-20 编辑器强化方案与设计定稿（三轮 grilling 按推荐确认，待实施）** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-20 编辑器强化 M1 输入手感已实现待所有者验收** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- 上一轮已闭环：审计 33 修复全部完成、所有者验收通过并重建安装版（Q-198，`4a32afe` 行为修复 +
-  `f027f6e` 代码卫生；报告 `docs/design/research/33-ponytail-audit-2026-12-24.md`）。
-- **本轮（规划完成，待开工）**：Phase-20 编辑器强化方案与设计定稿（2026-12-24 grilling 三轮「按推荐」）。
-  - 方案：`docs/design/plans/phase-20-editor-strengthening.md`；
-    设计稿：`docs/design/specs/phase-20/00-editor-strengthening.md`。
-  - 范围：M1 输入手感（定界符自动转换/自动配对/智能标点 + `Config.input_assist` 总开关）→
-    M2 嵌套容器（列表项/引用/callout/脚注）内斜杠与块转换 + `Definition` 编辑态源码框 →
-    M3 顶层块手柄 + 块菜单（上移/下移/复制 Markdown/删除块）+ `Alt+↑/↓` →
-    M4 顶层块拖拽排序（落点指示/边缘自动滚动/Esc 取消/一步撤销）+ 收尾。
-  - 口径：核心单事务一步撤销；仅 ASCII 键入触发，代码块/源码框排除定界符转换与智能标点；
-    链接与引号不自动转换；嵌套容器不脱出、不含容器内块级输入规则；手柄/拖拽仅顶层块且几何取基座
-    `LaidDoc`；不新增依赖、不改 cpui。
-  - 不做：图片类编辑与 HTML 样式预览/远程图 GIF（随图片另开版）、多选块、属性面板、源码编辑器增强、
-    1MB 性能、表格增强（维持 backlog）。
-  - 看板已同步：§1 进行中（Phase-20 行）、§3 backlog 拆分（已纳入项移出、未纳入项保留）、§4 决策日志、
-    §5 风险登记簿。
+- 规划已定稿：Phase-20 编辑器强化（三轮 grilling「按推荐」）；方案
+  `docs/design/plans/phase-20-editor-strengthening.md`、设计稿
+  `docs/design/specs/phase-20/00-editor-strengthening.md`。
+- **M1 输入手感已实现，待所有者实机验收（2026-12-24）**：
+  - 核心 `document/inline_rules.rs::apply_input_assist` + `RichEditor::type_text_assisted`：
+    定界符自动转换（`**粗**`/`*斜*`/`_斜_`/`__粗__`/`~~删~~`/`==高亮==`/`` `代码` ``）、
+    智能标点（`--`→`—` 非行首/空白后、`...`→`…`）、自动配对（`(` `[` `"` `'` 补闭合/包裹选区；
+    口径收敛为不含 `* _ ~ = \``，避免与定界符转换冲突）；单事务 `EditKind::Typing` 与键入同分组。
+  - 配置 `Config.input_assist` 默认 `true`；设置 › 外观 › 文档「输入辅助」开关（中英文案）；
+    app `richtext/input.rs` 非 IME 路径按开关接 `type_text_assisted`；代码块仅括号/引号配对，
+    源码框走源事务不参与；粘贴/多字符/IME/全角不触发。
+  - 测试：核心 `tests/phase20_input_assist.rs` 5 条 + app `richtext/tests_phase20_m1.rs` 2 条 +
+    设置 `settings::reading::tests::input_assist_switch_updates_config_and_persists` 1 条。
+  - 门禁（2026-12-24）：fmt / clippy `-D warnings` / 全仓测试（91 target 全过）/ check-size /
+    check-secrets 通过；`cargo xtask selfcheck --perf` 通过（`wysiwyg_200k` steady p95 2.98 /
+    scroll 5.82 / type 7.94ms；`wysiwyg_code` type p95 12.94ms；1MB heavy PASS；宫格 p95 1.2ms）。
+- 未实施：Phase-20 M2（嵌套容器斜杠/块转换 + `Definition` 编辑）、M3（块手柄/菜单/`Alt+↑/↓`）、
+  M4（拖拽排序 + 收尾）。
 
 ## 证据 / 门禁
 
-- 本轮为规划轮，仅文档变更（方案 / 设计稿 / 看板 / CONTEXT）；未跑代码门禁。
-- 提交前跑 `bash scripts/check-size`、`bash scripts/check-secrets` 与 `govern.py verify`。
+- 规划轮（方案/设计稿/看板）已提交；M1 实现提交见 `git log`。
+- M1 门禁证据：见 roadmap Phase-20 行与 git 提交信息；本轮设计记录见设计稿 §3.4。
 
 ## 下一步
 
-- 待所有者开工确认后从 **Phase-20 M1** 开始；每批所有者实机验收后重建安装版（不升版本号）。
-- 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派，待所有者安排）；§3.2/§3.3
-  其余条目见 roadmap。
+- 所有者实机验收 M1 输入手感（设置›外观›文档「输入辅助」开关）；通过后重建安装版（不升版本号），
+  再按方案顺序实施 M2 → M3 → M4。
+- 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）。
 
 ## 风险 / 待留意
 

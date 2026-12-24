@@ -284,6 +284,9 @@ pub struct Config {
     /// 编辑页显示 Markdown 源码标记（如 `#`、`**`、`[text](url)`）：默认关；
     /// 仅影响编辑视图外观，不改变文档内容（Phase-12 M4c）。
     pub show_markup: bool,
+    /// 编辑页输入辅助（Phase-20 M1）：行内定界符自动转换、自动配对括号/引号、智能标点；
+    /// 默认开，仅影响键入行为，不改变已有文档。
+    pub input_assist: bool,
     /// 减少动效（Phase-2）：开启后界面动画与过渡直接到终态（含侧栏/目录、宫格弹簧、转场）。
     pub reduce_motion: bool,
     pub gallery: GallerySettings,
@@ -319,6 +322,7 @@ impl Default for Config {
             proxy: ProxySettings::default(),
             show_status_bar: false,
             show_markup: false,
+            input_assist: true,
             reduce_motion: false,
             display: DisplaySettings::default(),
             gallery: GallerySettings::default(),

@@ -1,0 +1,159 @@
+//! Phase-20 M1 Harness 回归：编辑页输入辅助（行内定界符转换/自动配对/智能标点/开关/排除域）。
+
+use cpui::{Key, Shortcut};
+use cpui_test::Harness;
+
+use super::{editor_rect, open_document, paragraph_screen_point, unlock};
+use crate::app::App;
+
+fn click_block_end(harness: &mut Harness<App>, needle: &str) {
+    let (x, y) = paragraph_screen_point(harness, needle);
+    harness.click_at((x, y));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+}
+
+fn type_chars(harness: &mut Harness<App>, text: &str) {
+    for ch in text.chars() {
+        harness.type_text(&ch.to_string());
+    }
+    harness.settle();
+}
+
+fn top_text(harness: &Harness<App>, top: usize) -> String {
+    harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich editor")
+        .doc
+        .blocks
+        .get(top)
+        .map(|block| block.text.text.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn input_assist_converts_pairs_and_respects_switch() {
+    let (mut harness, root) = open_document("phase20-m1", "你好\n");
+    unlock(&mut harness);
+    click_block_end(&mut harness, "你好");
+    // 定界符自动转换：`**粗**` 一步成为加粗文本，不残留定界符。
+    type_chars(&mut harness, "**粗**");
+    assert_eq!(top_text(&harness, 0), "你好粗", "bold conversion");
+    assert!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .doc
+            .blocks[0]
+            .text
+            .marks_at("你好".len())
+            .bold,
+        "bold mark applied"
+    );
+    // 自动配对：`(` 补 `)` 光标居中，后续字符落在括号内。
+    type_chars(&mut harness, "(x");
+    assert_eq!(top_text(&harness, 0), "你好粗(x)", "paired typing");
+    // 智能标点：行尾 `a--` → `a—`。
+    harness.key(Key::End);
+    harness.settle();
+    type_chars(&mut harness, "a--");
+    let text = top_text(&harness, 0);
+    assert_eq!(text, "你好粗(x)a—", "smart dash");
+    // 撤销：智能标点独立分组（End 移动断开），再撤一次回到整段输入之前；
+    // 规则与键入同组，不残留字面定界符。
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(top_text(&harness, 0), "你好粗(x)", "undo smart dash");
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(top_text(&harness, 0), "你好", "grouped undo");
+
+    // 关闭开关：同一路径退回普通键入（不配对、不转换）。
+    harness.app.config.input_assist = false;
+    harness.settle();
+    click_block_end(&mut harness, "你好");
+    type_chars(&mut harness, "**x**");
+    assert!(
+        top_text(&harness, 0).ends_with("**x**"),
+        "switch off keeps literal: {:?}",
+        top_text(&harness, 0)
+    );
+    type_chars(&mut harness, "(");
+    assert!(
+        top_text(&harness, 0).ends_with("**x**("),
+        "switch off disables pairing: {:?}",
+        top_text(&harness, 0)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn input_assist_skips_code_blocks_and_source_boxes() {
+    // 代码块：不做定界符转换与智能标点，仍保留括号配对。
+    let (mut harness, root) = open_document("phase20-code", "```rust\nlet x = 1;\n```\n");
+    unlock(&mut harness);
+    click_block_end(&mut harness, "let x = 1;");
+    type_chars(&mut harness, "**a**");
+    let code = top_text(&harness, 0);
+    assert!(code.ends_with("**a**"), "code keeps literal: {code:?}");
+    assert!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .doc
+            .blocks[0]
+            .text
+            .runs
+            .iter()
+            .all(|run| run.marks.is_plain()),
+        "code must not gain text marks"
+    );
+    type_chars(&mut harness, "(");
+    assert!(top_text(&harness, 0).ends_with("**a**()"));
+    harness.key(Key::End);
+    harness.settle();
+    type_chars(&mut harness, "--");
+    assert!(
+        top_text(&harness, 0).ends_with("**a**()--"),
+        "code keeps literal dashes: {:?}",
+        top_text(&harness, 0)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+
+    // 公式源码框走源文本事务，不参与输入辅助。
+    let (mut harness, root) = open_document("phase20-src", "$$\nE = mc^2\n$$\n");
+    unlock(&mut harness);
+    let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
+    let (bi, block) = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .find(|(_, block)| block.text.contains("E = mc^2"))
+        .expect("math source block");
+    let line = block.lines.first().expect("math source line");
+    let rect = editor_rect(&harness);
+    harness.click_at((
+        rect.x + line.left + 6.0,
+        rect.y + laid.tops[bi] + line.top + line.line_h * 0.5,
+    ));
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    type_chars(&mut harness, "--");
+    assert!(
+        harness.app.editor.contains("E = mc^2--"),
+        "formula source keeps literal dashes: {:?}",
+        harness.app.editor
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

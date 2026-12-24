@@ -62,9 +62,12 @@ fn insert_text(app: &mut App, raw: &str, ime_commit: bool) -> bool {
         return false;
     }
     let can_rule = text.ends_with(' ') || text.ends_with('\u{3000}');
+    let assist = app.config.input_assist;
     let ok = with_editor(app, |editor| {
         let inserted = if ime_commit {
             editor.ime_commit(&text).is_ok()
+        } else if assist {
+            editor.type_text_assisted(&text).is_ok()
         } else {
             editor.type_text(&text).is_ok()
         };

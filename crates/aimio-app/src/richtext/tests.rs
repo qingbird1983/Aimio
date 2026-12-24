@@ -515,3 +515,6 @@ mod regressions;
 
 #[path = "tests_m1a.rs"]
 mod m1a;
+
+#[path = "tests_phase20_m1.rs"]
+mod phase20_m1;

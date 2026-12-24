@@ -435,6 +435,22 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
         row_divider(ui);
         setting_row(
             ui,
+            t!("settings-input-assist"),
+            t!("settings-input-assist-desc"),
+            |ui| {
+                let mut assist = app.config.input_assist;
+                ui.switch(&mut assist, "")
+                    .aria_label(t!("settings-input-assist"));
+                if assist != app.config.input_assist {
+                    app.config.input_assist = assist;
+                    save_config(app);
+                }
+            },
+        );
+
+        row_divider(ui);
+        setting_row(
+            ui,
             t!("settings-scroll-sync"),
             t!("settings-scroll-sync-desc"),
             |ui| {

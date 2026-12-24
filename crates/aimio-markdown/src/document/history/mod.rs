@@ -363,6 +363,30 @@ impl RichEditor {
         self.insert_text(text, EditKind::Typing)
     }
 
+    /// 键入文本（Phase-20 M1 编辑页输入辅助接线）：单个 ASCII 字符先试行内规则
+    /// （定界符转换/智能标点/自动配对），命中走单事务；否则退普通键入。
+    pub fn type_text_assisted(&mut self, text: &str) -> Result<(), EditError> {
+        let mut chars = text.chars();
+        if let (Some(ch), None) = (chars.next(), chars.next())
+            && matches!(
+                ch,
+                '*' | '_' | '~' | '=' | '`' | '-' | '.' | '(' | '[' | '"' | '\''
+            )
+        {
+            let marks = self.effective_marks_for_insert();
+            if let Some(plan) = crate::document::inline_rules::apply_input_assist(
+                &self.doc,
+                &self.selection,
+                ch,
+                &marks,
+            )? {
+                self.apply(plan);
+                return Ok(());
+            }
+        }
+        self.type_text(text)
+    }
+
     pub fn ime_commit(&mut self, text: &str) -> Result<(), EditError> {
         self.insert_text(text, EditKind::Ime)
     }

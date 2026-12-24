@@ -247,3 +247,5 @@ settings-display-format-md = .md 文档（含 .markdown）
 settings-display-formats-empty = 未选择任何格式：资料库将不显示文件，可在资料库视图的提示里回到此处勾选。
 settings-show-markup = 显示 Markdown 标记
 settings-show-markup-desc = 在编辑页显示 Markdown 标记（如 #、**、[...](...)）；只改变编辑页外观，不改变文档内容。
+settings-input-assist = 输入辅助
+settings-input-assist-desc = 编辑页键入时自动转换 Markdown 定界符（如 **粗体**、`代码`、~~删除~~、==高亮==）、自动配对括号与引号、转换破折号（--）与省略号（...）。
