@@ -67,7 +67,7 @@ pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
             if let Some((ch, count)) = fence {
                 // 闭合围栏：同字符、数量不少于开启、其余为空白。
                 let is_close = indent <= 3
-                    && body.starts_with(&ch.to_string().repeat(count))
+                    && body.starts_with(&(ch as char).to_string().repeat(count))
                     && body.trim_start_matches(ch as char).trim().is_empty();
                 if is_close {
                     fence = None;
@@ -104,6 +104,75 @@ pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
     } else {
         last_safe
     }
+}
+
+/// 缩略图首页截取长度：按行/块边界累计预计排版行数，达到 `target_rows` 即停。
+///
+/// 不会切开 frontmatter、围栏代码或块级公式（进入这些受保护结构后等到闭合行再停）；
+/// 返回的字节下标一定落在完整行尾。用于缩略缓存只保留填满缩略视口所需的首页内容。
+pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
+    if target_rows == 0 || source.is_empty() {
+        return 0;
+    }
+    let mut rows = 0usize;
+    let mut offset = 0usize;
+    let mut in_frontmatter = false;
+    let mut fence: Option<(u8, usize)> = None;
+    let mut in_math = false;
+    for line in source.split_inclusive('\n') {
+        let end = offset + line.len();
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        let body = trimmed.trim_start_matches(' ');
+        let indent = trimmed.len() - body.len();
+        let mut cost = 1usize;
+        if offset == 0 && trimmed.trim() == "---" {
+            in_frontmatter = true;
+        } else if in_frontmatter {
+            if trimmed.trim() == "---" || trimmed.trim() == "..." {
+                in_frontmatter = false;
+            }
+        } else if let Some((ch, count)) = fence {
+            let is_close = indent <= 3
+                && body.starts_with(&(ch as char).to_string().repeat(count))
+                && body.trim_start_matches(ch as char).trim().is_empty();
+            if is_close {
+                fence = None;
+            }
+        } else if in_math {
+            if trimmed.contains("$$") {
+                in_math = false;
+            }
+        } else if indent <= 3
+            && let Some((ch, count)) = fence_open(body)
+        {
+            fence = Some((ch, count));
+        } else if indent <= 3 && body.starts_with("$$") {
+            let rest = &body[2..];
+            if rest.contains("$$") {
+                cost = 1;
+            } else {
+                in_math = true;
+            }
+        } else if trimmed.trim().is_empty() {
+            cost = 1;
+        } else {
+            // 估算视觉行数：宽字符按两列计，80 列折一行（缩略显示比例与正文行宽同比缩放，
+            // 行宽大致保持同口径；仅用于决定读到哪里停，不参与排版）。
+            let chars = trimmed.chars().count();
+            let wide = trimmed.chars().filter(|c| !c.is_ascii()).count();
+            let width = chars.saturating_add(wide).max(1);
+            cost = width.div_ceil(80).max(1);
+            if body.starts_with('#') {
+                cost = cost.max(2);
+            }
+        }
+        rows = rows.saturating_add(cost);
+        offset = end;
+        if rows >= target_rows && !in_frontmatter && fence.is_none() && !in_math {
+            return end;
+        }
+    }
+    source.len()
 }
 
 fn fence_open(body: &str) -> Option<(u8, usize)> {
@@ -257,6 +326,23 @@ mod tests {
         assert!(zh.is_char_boundary(cut));
         assert!(cut <= 50 && cut > 0);
         assert_eq!(&zh[cut..], "第三段\n");
+    }
+
+    #[test]
+    fn preview_prefix_len_keeps_first_screen_and_waits_for_fence_close() {
+        let mut long = String::from("# Title\n\n");
+        for index in 0..200 {
+            long.push_str(&format!("paragraph {index} text\n\n"));
+        }
+        let cut = super::preview_prefix_len(&long, 12);
+        assert!(cut > 0 && cut < 300, "long doc cut to first screen: {cut}");
+        assert!(long[..cut].starts_with("# Title"));
+        assert!(long.is_char_boundary(cut));
+        let fenced = "```rust\nfn a() {}\n\nfn b() {}\n\nfn c() {}\n```\n\nafter\n";
+        let cut = super::preview_prefix_len(fenced, 2);
+        assert!(fenced[..cut].ends_with("```\n"), "closed fence: {cut}");
+        assert_eq!(&fenced[cut..], "\nafter\n");
+        assert_eq!(super::preview_prefix_len("short\n", 40), 6);
     }
 
     #[test]

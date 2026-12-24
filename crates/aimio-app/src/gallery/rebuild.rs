@@ -91,6 +91,7 @@ pub(crate) fn poll_rebuild(app: &mut App, ui: &mut cpui::Ui<'_>) {
     if app.transition.running.is_some() {
         return;
     }
+    crate::gallery::folder_summary::poll(app, ui);
     crate::gallery::thumb::prefetch::poll(app, ui);
 }
 

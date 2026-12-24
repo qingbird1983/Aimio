@@ -35,6 +35,8 @@ pub(crate) struct State {
     thumb_tasks: Vec<PathBuf>,
     /// 缩略缓存保留缓冲（加载窗口 + 上方一行已加载行）：滚动后回收缓冲外旧行，保护当前页附近。
     thumb_keep: Vec<PathBuf>,
+    /// 加载窗口内文件夹卡路径（可见卡 + 下一行；按需补文件夹摘要用）。
+    folder_tasks: Vec<PathBuf>,
 }
 
 impl State {
@@ -57,6 +59,7 @@ impl State {
             self.slots.clear();
             self.thumb_tasks.clear();
             self.thumb_keep.clear();
+            self.folder_tasks.clear();
         }
 
         let grid = super::grid_geometry(body, has_folders);
@@ -100,6 +103,7 @@ impl State {
         // 保留缓冲额外含上方一行已加载行，回收时只淘汰缓冲外最远旧行。
         self.thumb_tasks.clear();
         self.thumb_keep.clear();
+        self.folder_tasks.clear();
         if row_count > 0 && viewport_h > 0. {
             let stride = row_stride.max(1.);
             let first_visible = (((scroll_offset - GRID_PAD_Y).max(0.)) / stride).floor() as usize;
@@ -116,6 +120,8 @@ impl State {
                 first_visible,
                 visible_rows,
             );
+            self.folder_tasks =
+                aimio_gallery::folder_paths_in_rows(cards, grid.cols, first_visible, visible_rows);
         }
 
         FrameGeometry {
@@ -146,12 +152,18 @@ impl State {
         &self.thumb_keep
     }
 
+    /// 加载窗口内文件夹卡路径（可见卡 + 下一行；摘要懒加载用）。
+    pub(crate) fn folder_tasks(&self) -> &[PathBuf] {
+        &self.folder_tasks
+    }
+
     /// 空目录/空根视图：重置槽位与缩略任务，并绑定当前目录键。
     pub(crate) fn reset(&mut self, dir: Option<&Path>) {
         self.dir = dir.map(Path::to_path_buf);
         self.slots.clear();
         self.thumb_tasks.clear();
         self.thumb_keep.clear();
+        self.folder_tasks.clear();
     }
 }
 

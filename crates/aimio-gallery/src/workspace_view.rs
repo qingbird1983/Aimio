@@ -9,9 +9,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use aimio_workspace::{DirListing, Entry, Kind, ScanOutcome, root_label};
+use aimio_workspace::{DirListing, Entry, Kind, RootSummary, ScanOutcome, root_label};
 
-use crate::index::{GalleryEntry, front_paper, workspace_entry_from_listing};
+use crate::index::{
+    GalleryEntry, front_paper, workspace_entry_from_listing, workspace_entry_from_root_summary,
+};
 use crate::sort::{RecentLookup, SortSpec, sort_entries};
 
 /// 懒加载目录缓存版工作区卡片条目：只读每个工作区根的两层视图，不深扫。
@@ -27,6 +29,25 @@ pub fn workspace_entries_from_listings(
             listings
                 .get(root)
                 .map(|listing| workspace_entry_from_listing(root, listing, sort, recent))
+        })
+        .collect();
+    sort_entries(&mut entries, sort);
+    entries
+}
+
+/// 根视图工作区卡片条目：只读工作区根轻摘要，不读子目录摘要。
+pub fn workspace_entries_from_root_summaries(
+    workspaces: &[PathBuf],
+    summaries: &HashMap<PathBuf, RootSummary>,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> Vec<GalleryEntry> {
+    let mut entries: Vec<GalleryEntry> = workspaces
+        .iter()
+        .filter_map(|root| {
+            summaries
+                .get(root)
+                .map(|summary| workspace_entry_from_root_summary(root, summary, sort, recent))
         })
         .collect();
     sort_entries(&mut entries, sort);
@@ -83,6 +104,7 @@ pub fn workspace_entries(
                 modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
                 created: to_secs(times.as_ref().and_then(|meta| meta.created().ok())),
                 accessed: recent(root),
+                summary_loaded: true,
             }
         })
         .collect();

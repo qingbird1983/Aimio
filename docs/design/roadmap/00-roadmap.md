@@ -30,7 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-211 长文档打开的交互优先与渐进加载（预览/双栏/源码/编辑统一口径 + 后台内存回收 + 侧栏/宫格懒加载） | 🟡 2026-12-25 全链路设计确认中（待所有者确认后按确认稿补齐实现并验收）；[确认稿](../plans/q-211-long-document-progressive-load.md) / [规范 12](../standards/12-interaction-first.md) |
+| Q-211 长文档打开的交互优先与渐进加载（预览/双栏/源码/编辑统一口径 + 后台内存回收 + 侧栏/宫格懒加载） | 🟡 2026-12-25 按确认稿补齐实现完成（根视图轻摘要/宫格文件夹卡摘要懒加载/缩略首页流式截取/译文页离开释放/工作集回归断言），全门禁通过，待所有者实机验收；安装版待验收后重建；[确认稿](../plans/q-211-long-document-progressive-load.md) / [规范 12](../standards/12-interaction-first.md) |
 | Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | ✅ 2026-12-24 所有者分四批实机验收通过（M1 输入手感、M2 嵌套容器与 `Definition`、M3 块手柄/块菜单/`Alt+↑/↓`、M4 顶层块拖拽排序，拖拽动效顺延 backlog），安装版已重建（0.1.0 未升）；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）

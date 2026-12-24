@@ -77,6 +77,7 @@ impl App {
             gallery_scroll: 0.,
             gallery_access_dirty_at: None,
             gallery_layout: Default::default(),
+            gallery_folder_summaries: Default::default(),
             scan_epoch: 0,
             transition: crate::gallery::transition::State::default(),
             gallery_memory: crate::gallery::memory::State::default(),

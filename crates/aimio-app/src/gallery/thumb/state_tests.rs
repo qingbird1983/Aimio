@@ -93,6 +93,29 @@ fn prefix_parse_truncates_on_a_utf8_boundary() {
 }
 
 #[test]
+fn long_document_thumbnail_keeps_only_first_screen_prefix() {
+    let root = temp_root("preview");
+    let path = root.join("long.md");
+    let mut text = String::from("# 首页标题\n\n");
+    for index in 0..2000 {
+        text.push_str(&format!("第 {index} 段正文内容，用于撑长文档。\n\n"));
+    }
+    std::fs::write(&path, &text).expect("write");
+    let (doc, _) = parse_document(&path).expect("long doc preview parses");
+    assert!(
+        doc.source().len() < 4096,
+        "kept only first-screen slice: {}",
+        doc.source().len()
+    );
+    assert!(doc.source().starts_with("# 首页标题"));
+    assert!(
+        !doc.source().contains("第 1999 段"),
+        "far tail of long document is not retained in thumbnail cache"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn only_current_dir_paths_are_kept_and_empty_parse_is_a_failed_entry() {
     let root = temp_root("retain");
     let a = root.join("a.md");

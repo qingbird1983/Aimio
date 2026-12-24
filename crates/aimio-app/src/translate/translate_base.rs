@@ -69,6 +69,13 @@ fn parse_row(markdown: &str) -> (Option<RichDoc>, Rc<FootnoteIndex>) {
 }
 
 impl TranslateViewState {
+    /// 切文档/离开文档页：释放逐行富文档与排版/图片缓存（Q-211 页面工作集回收）。
+    pub(crate) fn clear(&mut self) {
+        self.rows.clear();
+        self.rows.shrink_to_fit();
+        self.condition = None;
+    }
+
     fn prepare(
         &mut self,
         markdowns: &[String],
@@ -301,6 +308,16 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use cpui_test::{Harness, Setup};
+
+    #[test]
+    fn clear_releases_rendered_rows() {
+        let mut view = super::TranslateViewState::default();
+        view.rows.resize_with(3, super::RowState::default);
+        view.clear();
+        assert!(view.rows.is_empty());
+        assert_eq!(view.rows.capacity(), 0, "rows buffer shrinks on leave");
+        assert!(view.condition.is_none());
+    }
 
     /// 译文行「翻译此段」链接走基座覆盖层：点击后只译该段并回填；原文不变（A6/A12）。
     #[test]

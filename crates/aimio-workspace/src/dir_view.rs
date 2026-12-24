@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::scan::{Entry, Kind, is_markdown};
 
-const NODE_VERSION: u32 = 2;
+const NODE_VERSION: u32 = 3;
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
 const NODE_MAX_ENTRIES: usize = 50_000;
 
@@ -20,21 +20,16 @@ pub struct NodeEntry {
     pub created: Option<u64>,
 }
 
-/// 一个直接子目录的渲染摘要（不保存子目录的完整直接项列表；缩略显示只需这些）。
+/// 一个目录节点里的直接子目录（只存名称/时间；项数与首文档摘要按页面可见卡按需读取，
+/// 不在进入目录时批量扫描子目录）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeFolder {
     pub name: String,
     pub modified: Option<u64>,
     pub created: Option<u64>,
-    /// 该子目录直接子目录数（忽略隐藏/node_modules/target）。
-    pub folder_count: usize,
-    /// 该子目录直接支持格式文档数。
-    pub file_count: usize,
-    /// 该子目录第一份支持格式文档名（名称顺序最小；用于前纸/缩略图任务）。
-    pub first_doc: Option<String>,
 }
 
-/// 一个目录节点：本层直接子目录（带摘要）与本层直接支持格式文档（不存内容）。
+/// 一个目录节点：本层直接子目录与本层直接支持格式文档（不存内容、不预存子目录摘要）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DirNode {
     pub version: u32,
@@ -63,12 +58,31 @@ pub struct ShallowFolder {
     pub folder_count: usize,
     pub file_count: usize,
     pub first_doc: Option<ShallowDoc>,
+    /// 摘要是否已按需读取（false = 卡片占位中，只显示名称/空白纸，可见后再后台补）。
+    pub summary_loaded: bool,
 }
 
 impl ShallowFolder {
     pub fn child_count(&self) -> usize {
         self.folder_count + self.file_count
     }
+}
+
+/// 单个子目录的按需摘要（读一层文件名；不递归、不读内容）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderSummary {
+    pub folder_count: usize,
+    pub file_count: usize,
+    pub first_doc: Option<ShallowDoc>,
+}
+
+/// 工作区根视图卡片所需轻摘要：只读工作区根直接层，不进入任何子目录。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RootSummary {
+    pub dir: PathBuf,
+    pub item_count: usize,
+    pub docs: Vec<ShallowDoc>,
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,8 +146,21 @@ fn normalized_text(path: &Path) -> String {
     }
 }
 
-/// 只读一个子目录的直接项统计：子目录数、支持格式文档数、名称最小的第一份文档名。
+/// 按需读一个子目录的直接项统计：子目录数、支持格式文档数、名称最小的第一份文档名。
 /// 不为每个条目做 `metadata`、不保存完整文件列表，也不进入孙层。
+pub fn load_folder_summary(dir: &Path) -> FolderSummary {
+    let (folder_count, file_count, first_doc) = read_folder_summary(dir);
+    FolderSummary {
+        folder_count,
+        file_count,
+        first_doc: first_doc.map(|name| ShallowDoc {
+            name,
+            modified: None,
+            created: None,
+        }),
+    }
+}
+
 fn read_folder_summary(dir: &Path) -> (usize, usize, Option<String>) {
     let mut folder_count = 0usize;
     let mut file_count = 0usize;
@@ -167,7 +194,72 @@ fn read_folder_summary(dir: &Path) -> (usize, usize, Option<String>) {
     (folder_count, file_count, first_doc)
 }
 
-/// 直接读文件系统生成一个目录节点：本层直接项 + 直接子目录的轻量摘要（不递归、不 metadata 子目录成员）。
+/// 读工作区根直接层作为根视图卡片轻摘要：不进入任何子目录、不算子目录摘要。
+pub fn read_root_summary(workspace_root: &Path) -> RootSummary {
+    let mut item_count = 0usize;
+    let mut docs = Vec::new();
+    let mut truncated = false;
+    let Ok(reader) = std::fs::read_dir(workspace_root) else {
+        return RootSummary {
+            dir: workspace_root.to_path_buf(),
+            item_count: 0,
+            docs,
+            truncated: false,
+        };
+    };
+    let mut budget = NODE_MAX_ENTRIES;
+    for item in reader.flatten() {
+        let path = item.path();
+        let Some(name) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_owned)
+        else {
+            continue;
+        };
+        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        let file_type = metadata.file_type();
+        if file_type.is_symlink() {
+            continue;
+        }
+        if file_type.is_dir() {
+            if skip_dir(&name) {
+                continue;
+            }
+            if budget == 0 {
+                truncated = true;
+                break;
+            }
+            budget -= 1;
+            item_count += 1;
+        } else if file_type.is_file() && is_markdown(&path) {
+            if budget == 0 {
+                truncated = true;
+                break;
+            }
+            budget -= 1;
+            item_count += 1;
+            let modified = unix_secs(metadata.modified().ok());
+            let created = unix_secs(metadata.created().ok()).or(modified);
+            docs.push(ShallowDoc {
+                name,
+                modified,
+                created,
+            });
+        }
+    }
+    RootSummary {
+        dir: workspace_root.to_path_buf(),
+        item_count,
+        docs,
+        truncated,
+    }
+}
+
+/// 直接读文件系统生成一个目录节点：只列本层直接项，不读子目录摘要、不递归
+/// （子目录摘要由页面可见文件夹卡按需读取）。
 pub fn read_node(workspace_root: &Path, dir: &Path) -> DirNode {
     let mut folders = Vec::new();
     let mut files = Vec::new();
@@ -203,14 +295,10 @@ pub fn read_node(workspace_root: &Path, dir: &Path) -> DirNode {
                 break;
             }
             budget -= 1;
-            let (folder_count, file_count, first_doc) = read_folder_summary(&path);
             folders.push(NodeFolder {
                 name,
                 modified,
                 created,
-                folder_count,
-                file_count,
-                first_doc,
             });
         } else if file_type.is_file() && is_markdown(&path) {
             if budget == 0 {
@@ -287,13 +375,10 @@ fn listing_from_node(dir: &Path, node: DirNode) -> DirListing {
             name: folder.name,
             modified: folder.modified,
             created: folder.created,
-            folder_count: folder.folder_count,
-            file_count: folder.file_count,
-            first_doc: folder.first_doc.map(|name| ShallowDoc {
-                name,
-                modified: None,
-                created: None,
-            }),
+            folder_count: 0,
+            file_count: 0,
+            first_doc: None,
+            summary_loaded: false,
         })
         .collect();
     let files = node
@@ -428,158 +513,5 @@ pub fn cleanup_legacy_workspace_snapshots(node_root: &Path) -> std::io::Result<(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn scratch(tag: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("time")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "aimio-dirview-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    #[test]
-    fn summary_has_direct_counts_and_first_doc_without_reading_grandchildren() {
-        let base = scratch("summary");
-        let root = base.join("ws");
-        std::fs::create_dir_all(root.join("sub/deep")).unwrap();
-        std::fs::write(root.join("a.md"), "# a").unwrap();
-        std::fs::write(root.join("sub/one.md"), "# one").unwrap();
-        std::fs::write(root.join("sub/two.md"), "# two").unwrap();
-        std::fs::write(root.join("sub/note.txt"), "ignored").unwrap();
-        std::fs::write(root.join("sub/deep/three.md"), "# three").unwrap();
-        let nodes = base.join("data/workspaces");
-
-        let listing = load_dir_listing(Some(&nodes), &root, &root);
-        assert_eq!(listing.files.len(), 1);
-        assert_eq!(listing.folders.len(), 1);
-        let sub = &listing.folders[0];
-        assert_eq!(sub.name, "sub");
-        assert_eq!(sub.folder_count, 1, "sub has deep dir");
-        assert_eq!(sub.file_count, 2, "sub has one.md + two.md");
-        assert_eq!(sub.child_count(), 3);
-        assert_eq!(
-            sub.first_doc.as_ref().map(|doc| doc.name.as_str()),
-            Some("one.md")
-        );
-
-        // 只写入当前目录节点一个文件；子目录/孙目录节点按需生成，不读孙层。
-        assert!(node_path(&nodes, &root, &root).exists());
-        assert!(!node_path(&nodes, &root, &root.join("sub")).exists());
-        assert!(!node_path(&nodes, &root, &root.join("sub/deep")).exists());
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn persisted_node_round_trips_and_corrupt_node_falls_back_to_live_read() {
-        let base = scratch("roundtrip");
-        let root = base.join("ws");
-        std::fs::create_dir_all(root.join("docs")).unwrap();
-        std::fs::write(root.join("note.md"), "# n").unwrap();
-        std::fs::write(root.join("docs/guide.md"), "# g").unwrap();
-        let nodes = base.join("wsnodes");
-
-        let first = load_dir_listing(Some(&nodes), &root, &root);
-        let second = load_dir_listing(Some(&nodes), &root, &root);
-        assert_eq!(first, second, "persisted node matches live read");
-
-        let path = node_path(&nodes, &root, &root);
-        std::fs::write(&path, "{bad").unwrap();
-        let listing = load_dir_listing(Some(&nodes), &root, &root);
-        assert_eq!(
-            listing.folders[0]
-                .first_doc
-                .as_ref()
-                .map(|doc| doc.name.as_str()),
-            Some("guide.md"),
-            "corrupt node re-read live"
-        );
-        assert!(path.exists(), "live read rewrites valid node");
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn deferred_read_does_not_write_on_the_calling_frame_and_persists_separately() {
-        let base = scratch("deferred");
-        let root = base.join("ws");
-        std::fs::create_dir_all(root.join("docs")).unwrap();
-        std::fs::write(root.join("note.md"), "# n").unwrap();
-        std::fs::write(root.join("docs/guide.md"), "# g").unwrap();
-        let nodes = base.join("nodes");
-
-        let (listing, pending) = load_dir_listing_deferred(Some(&nodes), &root, &root);
-        assert!(
-            !node_path(&nodes, &root, &root).exists(),
-            "UI 动作帧读目录不写盘"
-        );
-        let node = pending.expect("missing node is returned for background persistence");
-        persist_dir_node(&nodes, &root, &root, &node);
-        assert!(node_path(&nodes, &root, &root).exists());
-
-        let (again, pending_again) = load_dir_listing_deferred(Some(&nodes), &root, &root);
-        assert_eq!(listing, again);
-        assert!(pending_again.is_none(), "persisted node needs no re-write");
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn remove_workspace_nodes_drops_its_tree_and_legacy_snapshot_files() {
-        let base = scratch("remove");
-        let root = base.join("ws");
-        std::fs::create_dir_all(root.join("a")).unwrap();
-        std::fs::write(root.join("a/x.md"), "# x").unwrap();
-        let nodes = base.join("nodes");
-        load_dir_listing(Some(&nodes), &root, &root);
-        assert!(node_path(&nodes, &root, &root).exists());
-
-        std::fs::write(nodes.join("ws-legacy.json"), "{}").unwrap();
-        cleanup_legacy_workspace_snapshots(&nodes).expect("cleanup");
-        assert!(!nodes.join("ws-legacy.json").exists());
-        assert!(node_path(&nodes, &root, &root).exists());
-
-        remove_workspace_nodes(&nodes, &root);
-        assert!(!node_path(&nodes, &root, &root).exists());
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn deep_tree_reads_only_entered_layer() {
-        let base = scratch("deep");
-        let root = base.join("ws");
-        let mut dir = root.clone();
-        std::fs::create_dir_all(&dir).unwrap();
-        for level in 0..40 {
-            let next = dir.join(format!("d{level}"));
-            std::fs::create_dir(&next).unwrap();
-            dir = next;
-        }
-        let nodes = base.join("data/workspaces");
-
-        let _ = load_dir_listing(Some(&nodes), &root, &root);
-        assert!(node_path(&nodes, &root, &root).exists());
-        assert!(!node_path(&nodes, &root, &root.join("d0")).exists());
-
-        let mut current = root.clone();
-        for level in 0..3 {
-            let child = current.join(format!("d{level}"));
-            let listing = load_dir_listing(Some(&nodes), &root, &child);
-            assert_eq!(listing.dir, child);
-            assert_eq!(listing.folders.len(), 1);
-            assert!(node_path(&nodes, &root, &child).exists());
-            let next = child.join(format!("d{}", level + 1));
-            assert!(
-                !node_path(&nodes, &root, &next).exists(),
-                "third layer under {child:?} must stay unread regardless of depth"
-            );
-            current = child;
-        }
-        let _ = std::fs::remove_dir_all(&base);
-    }
-}
+#[path = "dir_view_tests.rs"]
+mod tests;

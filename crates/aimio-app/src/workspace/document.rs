@@ -140,6 +140,7 @@ impl App {
         // 先释放上一篇文档派生的大对象（不等到新文档解析完），页面骨架先出。
         self.source_rich = None;
         self.base_reading.clear_document_cache();
+        self.translate_base.clear();
         self.rich_editor.clear();
         self.cache = aimio_translate::TranslationCache::new();
         self.cache_file = None;
@@ -360,6 +361,7 @@ impl App {
         self.remote_images.clear();
         self.local_images.clear();
         self.base_reading.clear_document_cache();
+        self.translate_base.clear();
         self.lightbox.close();
         self.document = Document::None;
         self.document_path = None;

@@ -198,6 +198,7 @@ mod tests {
             modified,
             created,
             accessed: None,
+            summary_loaded: true,
         }
     }
 

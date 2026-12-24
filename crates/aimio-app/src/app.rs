@@ -308,6 +308,8 @@ pub(crate) struct App {
     pub(crate) gallery_access_dirty_at: Option<std::time::Instant>,
     /// 宫格槽位布局状态（即时几何 + 可见行窗口化；切目录自动重置）。
     pub(crate) gallery_layout: crate::gallery::layout::State,
+    /// 可见文件夹卡摘要懒加载（Q-211；进入目录不批量扫描子目录）。
+    pub(crate) gallery_folder_summaries: crate::gallery::folder_summary::FolderSummaries,
     /// 工作区扫描代次:每次扫描落地 +1(卡片/缩略失效键)。
     pub(crate) scan_epoch: u64,
     /// 进出转场的状态机(gallery-cards §7:离屏快照 + 双位图合成)。

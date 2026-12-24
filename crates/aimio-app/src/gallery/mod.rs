@@ -441,6 +441,7 @@ pub(crate) mod breadcrumb;
 mod card;
 pub(crate) mod data;
 pub(crate) mod display_menu;
+pub(crate) mod folder_summary;
 mod grid;
 pub(crate) use grid::{grid_geometry, render_grid};
 pub(crate) mod layout;

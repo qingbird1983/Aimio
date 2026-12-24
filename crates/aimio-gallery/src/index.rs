@@ -4,7 +4,9 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use aimio_i18n::t;
-use aimio_workspace::{DirListing, Entry, Kind, ScanOutcome, ShallowDoc, markdown_stem};
+use aimio_workspace::{
+    DirListing, Entry, Kind, RootSummary, ScanOutcome, ShallowDoc, markdown_stem,
+};
 
 use crate::sort::{RecentLookup, SortSpec, compare_two, sort_entries};
 
@@ -24,6 +26,8 @@ pub struct GalleryEntry {
     pub created: Option<u64>,
     /// 应用内最近打开时间（Unix 秒；仅文档有，目录恒为 None）。
     pub accessed: Option<u64>,
+    /// 文件夹摘要是否已就绪（false = 占位卡：项数未知/无前纸，可见后后台补摘要）。
+    pub summary_loaded: bool,
 }
 
 impl GalleryEntry {
@@ -38,6 +42,7 @@ impl GalleryEntry {
             modified: entry.modified,
             created: entry.created,
             accessed: recent(&entry.path),
+            summary_loaded: true,
         }
     }
 }
@@ -154,26 +159,35 @@ pub fn entries_from_listing(
     let mut items: Vec<GalleryEntry> =
         Vec::with_capacity(listing.folders.len() + listing.files.len());
     for folder in &listing.folders {
-        // 空文件夹与只含非支持格式文件的目录不生成卡片（与可见树过滤口径一致）。
-        if folder.child_count() == 0 {
+        let loaded = folder.summary_loaded;
+        // 摘要已就绪的空文件夹/只含非支持格式文件的目录不生成卡片；未就绪先给占位卡。
+        if loaded && folder.child_count() == 0 {
             continue;
         }
         let folder_path = dir.join(&folder.name);
-        let front = folder.first_doc.as_ref().map(|doc| FolderDoc {
-            path: folder_path.join(&doc.name),
-            title: markdown_stem(&doc.name).to_owned(),
+        let front = loaded.then(|| {
+            folder.first_doc.as_ref().map(|doc| FolderDoc {
+                path: folder_path.join(&doc.name),
+                title: markdown_stem(&doc.name).to_owned(),
+            })
         });
-        let layers = folder.file_count.min(3) as u8;
+        let front = front.flatten();
+        let layers = if loaded {
+            folder.file_count.min(3) as u8
+        } else {
+            0
+        };
         items.push(GalleryEntry {
             path: folder_path.clone(),
             name: folder.name.clone(),
             kind: Kind::Directory,
-            child_count: folder.child_count(),
+            child_count: if loaded { folder.child_count() } else { 0 },
             front,
             layers,
             modified: folder.modified,
             created: folder.created,
             accessed: recent(&folder_path),
+            summary_loaded: loaded,
         });
     }
     for file in &listing.files {
@@ -188,6 +202,7 @@ pub fn entries_from_listing(
             modified: file.modified,
             created: file.created,
             accessed: recent(&path),
+            summary_loaded: true,
         });
     }
     sort_entries(&mut items, sort);
@@ -213,6 +228,7 @@ fn docs_front(
             modified: doc.modified,
             created: doc.created,
             accessed: recent(&path),
+            summary_loaded: true,
         };
         let better = best
             .as_ref()
@@ -262,6 +278,34 @@ pub fn workspace_entry_from_listing(
         modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
         created: to_secs(times.as_ref().and_then(|meta| meta.created().ok())),
         accessed: recent(root),
+        summary_loaded: true,
+    }
+}
+
+/// 工作区根轻摘要 → 根视图工作区卡片条目（直接项计数 + 直接文档前纸/层数；不读子目录）。
+pub fn workspace_entry_from_root_summary(
+    root: &Path,
+    summary: &RootSummary,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> GalleryEntry {
+    let (front, layers) = docs_front(root, &summary.docs, sort, recent);
+    let times = std::fs::metadata(root).ok();
+    let to_secs = |time: Option<std::time::SystemTime>| {
+        time.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|delta| delta.as_secs())
+    };
+    GalleryEntry {
+        path: root.to_path_buf(),
+        name: aimio_workspace::root_label(root),
+        kind: Kind::Directory,
+        child_count: summary.item_count,
+        front,
+        layers,
+        modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
+        created: to_secs(times.as_ref().and_then(|meta| meta.created().ok())),
+        accessed: recent(root),
+        summary_loaded: true,
     }
 }
 
@@ -361,7 +405,12 @@ pub fn card_data(entry: &GalleryEntry) -> Card {
         Kind::Directory => (true, entry.child_count, entry.front.clone(), entry.layers),
         Kind::File => (false, 0, None, 0),
     };
-    let count_label = t!("workspace-gallery-item-count", count = count).to_string();
+    // 摘要未就绪的文件夹占位卡不显示“0 项”，等可见摘要回填后再出现计数与封面。
+    let count_label = if matches!(entry.kind, Kind::Directory) && !entry.summary_loaded {
+        String::new()
+    } else {
+        t!("workspace-gallery-item-count", count = count).to_string()
+    };
     Card {
         path: entry.path.clone(),
         dir,
@@ -381,159 +430,5 @@ pub fn display_name(entry: &GalleryEntry) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn same_path_matches_case_and_prefix_variants_without_io() {
-        assert!(same_path(
-            Path::new(r"F:\Docs\notes"),
-            Path::new(r"f:\docs\notes")
-        ));
-        assert!(same_path(
-            Path::new(r"\\?\F:\Docs\notes"),
-            Path::new(r"F:\Docs\notes")
-        ));
-        assert!(!same_spelling(Path::new("D:\\资料"), Path::new("D:\\文档")));
-        assert!(same_spelling(
-            Path::new("D:\\资料\\笔记"),
-            Path::new("d:\\资料\\笔记")
-        ));
-    }
-
-    #[test]
-    fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
-        let root = std::env::temp_dir().join(format!(
-            "aimio-folder-front-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(root.join("sub/deep")).expect("temp tree");
-        for name in ["a.md", "b.md", "c.md", "z.md"] {
-            std::fs::write(root.join("sub").join(name), "# doc\n").expect("write");
-        }
-        std::fs::write(root.join("sub/deep/only.md"), "# Deep\n").expect("write");
-        std::fs::create_dir_all(root.join("onlydeep/deep")).expect("temp tree");
-        std::fs::write(root.join("onlydeep/deep/only.md"), "# Deep\n").expect("write");
-
-        let tree = aimio_workspace::scan(&root).entries;
-        let sub = tree
-            .iter()
-            .find(|entry| entry.name == "sub")
-            .expect("sub entry");
-        let sub_card = GalleryEntry::from(sub);
-        let front = sub_card.front.expect("direct markdown front");
-        assert!(
-            front.path.ends_with("sub/a.md"),
-            "front must be the first direct markdown in current order, got {:?}",
-            front.path
-        );
-        assert_eq!(front.title, "a");
-        assert_eq!(sub_card.layers, 3);
-
-        let only_deep = tree
-            .iter()
-            .find(|entry| entry.name == "onlydeep")
-            .expect("onlydeep entry");
-        let deep_card = GalleryEntry::from(only_deep);
-        assert!(deep_card.front.is_none());
-        assert_eq!(deep_card.layers, 0);
-
-        std::fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn entries_under_prefers_directory_rows_and_finds_nested_dirs() {
-        let root = std::env::temp_dir().join(format!(
-            "aimio-entries-under-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(root.join("sub")).expect("temp tree");
-        std::fs::write(root.join("z.md"), "").expect("write");
-        std::fs::write(root.join("sub/a.md"), "").expect("write");
-        let dir_entry = Entry {
-            path: root.join("sub"),
-            name: "sub".into(),
-            kind: Kind::Directory,
-            children: vec![Entry {
-                path: root.join("sub/a.md"),
-                name: "a.md".into(),
-                kind: Kind::File,
-                children: Vec::new(),
-                modified: None,
-                created: None,
-                unloaded: false,
-            }],
-            modified: None,
-            created: None,
-            unloaded: false,
-        };
-        let file_entry = Entry {
-            path: root.join("z.md"),
-            name: "z.md".into(),
-            kind: Kind::File,
-            children: Vec::new(),
-            modified: None,
-            created: None,
-            unloaded: false,
-        };
-        let visible = vec![(
-            root.clone(),
-            ScanOutcome {
-                entries: vec![file_entry, dir_entry],
-                truncated: false,
-            },
-        )];
-        let entries = entries_under(&visible, &root).expect("root entries");
-        assert_eq!(entries.len(), 2);
-        assert!(matches!(entries[0].kind, Kind::Directory));
-        assert!(matches!(entries[1].kind, Kind::File));
-
-        let nested = entries_under(&visible, &root.join("sub")).expect("nested entries");
-        assert_eq!(nested.len(), 1);
-        assert_eq!(nested[0].name, "a.md");
-        assert!(entries_under(&visible, &root.join("missing")).is_none());
-        std::fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
-        let root = std::env::temp_dir().join(format!(
-            "aimio-entries-listing-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(root.join("sub/deep")).expect("tree");
-        std::fs::create_dir_all(root.join("empty")).expect("tree");
-        std::fs::create_dir_all(root.join("notes")).expect("tree");
-        std::fs::write(root.join("a.md"), "# a").expect("write");
-        std::fs::write(root.join("sub/one.md"), "# one").expect("write");
-        std::fs::write(root.join("sub/two.md"), "# two").expect("write");
-        std::fs::write(root.join("sub/deep/x.md"), "# x").expect("write");
-        std::fs::write(root.join("notes/note.txt"), "plain").expect("write");
-
-        let listing = aimio_workspace::load_dir_listing(None, &root, &root);
-        let none = |_: &Path| None;
-        let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none);
-        let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
-        assert_eq!(names, ["sub", "a.md"], "empty/support-less dirs are hidden");
-
-        let sub = entries.iter().find(|entry| entry.name == "sub").unwrap();
-        assert_eq!(sub.child_count, 3, "deep dir + one.md + two.md");
-        assert_eq!(sub.layers, 2, "two direct markdown docs");
-        let front = sub.front.as_ref().expect("first doc from summary");
-        assert!(front.path.ends_with("sub/one.md"));
-        assert_eq!(front.title, "one");
-        std::fs::remove_dir_all(&root).ok();
-    }
-}
+#[path = "index_tests.rs"]
+mod tests;

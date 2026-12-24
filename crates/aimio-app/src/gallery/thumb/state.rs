@@ -124,7 +124,7 @@ impl ThumbStore {
 
     /// 当前是否处于改宽冻结期（Q-212）：期间缩略图只整体缩放、不重排；
     /// 预取据此暂停任务窗口更新与后台加载，让位用户拖动（规范 12）。
-    pub(super) fn is_resizing(&self) -> bool {
+    pub(crate) fn is_resizing(&self) -> bool {
         self.resizing
     }
 
@@ -412,6 +412,11 @@ impl ThumbStore {
     }
 
     #[cfg(test)]
+    pub(crate) fn cached_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    #[cfg(test)]
     pub(crate) fn cached_paths(&self) -> HashSet<PathBuf> {
         self.docs.keys().cloned().collect()
     }
@@ -439,21 +444,52 @@ pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
         });
 }
 
+/// 缩略预览目标行数（约占 140–260px 高缩略卡片的首页视口 + 少量余量）；
+/// 按行/块边界自适应截取到该行数即停，只保留首页片段而不是整段前缀。
+const THUMB_PREVIEW_ROWS: usize = 48;
+
 /// 读文档前缀并解析 Markdown（去掉 UTF-8 BOM）；失败返回 None。
 ///
-/// 只读前 64KiB：缩略只画页首一屏，长文档不再每次缓存未命中都整篇解析。
+/// 读取上限防超大单块（固定 64KiB 只作安全阀），但只把**填满缩略视口所需的首页片段**
+/// 交给解析并常驻（`preview_prefix_len`），长文档不会把整段前缀留在缩略缓存里。
 /// 截断可能切在 UTF-8 多字节字符中，只接受「末尾不完整字符」并丢弃之；
 /// 正文中的非法 UTF-8 仍按不可读文档处理（返回 None 走占位卡）。
 pub(crate) fn parse_document(path: &Path) -> Option<(aimio_markdown::parse::Document, PathBuf)> {
-    use std::io::Read;
+    let text = read_preview_source(path)?;
+    let text = text.trim_start_matches('\u{feff}');
+    let doc = aimio_markdown::parse::Document::parse(text).ok()?;
+    let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+    Some((doc, base))
+}
+
+/// 按行读取直到填满缩略首页（`preview_prefix_len` 给出停止位置）即停，不读整篇；
+/// `PREFIX_BYTES` 只作超大单块的读取安全阀。截断可能切在 UTF-8 多字节字符中，
+/// 只接受「末尾不完整字符」并丢弃之；正文中的非法 UTF-8 仍按不可读文档处理。
+fn read_preview_source(path: &Path) -> Option<String> {
+    use std::io::{BufRead, BufReader};
     let file = std::fs::File::open(path).ok()?;
+    let mut reader = BufReader::new(file);
     let mut bytes = Vec::new();
-    file.take(PREFIX_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    let truncated = bytes.len() > PREFIX_BYTES;
-    if truncated {
-        bytes.truncate(PREFIX_BYTES);
+    let mut line = Vec::new();
+    let mut truncated = false;
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line).ok()? == 0 {
+            break;
+        }
+        let remain = PREFIX_BYTES.saturating_sub(bytes.len());
+        if line.len() > remain {
+            bytes.extend_from_slice(&line[..remain]);
+            truncated = true;
+            break;
+        }
+        bytes.extend_from_slice(&line);
+        let text = std::str::from_utf8(&bytes).ok()?;
+        let keep = aimio_markdown::parse::preview_prefix_len(text, THUMB_PREVIEW_ROWS);
+        if keep < bytes.len() {
+            bytes.truncate(keep);
+            break;
+        }
     }
     let text = match String::from_utf8(bytes) {
         Ok(text) => text,
@@ -465,10 +501,7 @@ pub(crate) fn parse_document(path: &Path) -> Option<(aimio_markdown::parse::Docu
         }
         Err(_) => return None,
     };
-    let text = text.trim_start_matches('\u{feff}');
-    let doc = aimio_markdown::parse::Document::parse(text).ok()?;
-    let base = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-    Some((doc, base))
+    Some(text)
 }
 
 #[cfg(test)]

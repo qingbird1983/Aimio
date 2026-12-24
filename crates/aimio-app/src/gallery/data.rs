@@ -86,29 +86,37 @@ pub(crate) fn roots_sort(app: &App) -> SortSpec {
 
 /// 资料库根视图的工作区条目（Q-187；已按全局排序排好）。
 ///
-/// 为每个工作区根加载两层目录视图（本层 + 直接子目录），不深扫子树；
-/// 缓存键 = (扫描代次, 语言, 排序)。
+/// 只读每个工作区根的直接层轻摘要（直接项数 + 直接文档前纸），不进入子目录、不加载
+/// 子目录摘要；缓存键 = (扫描代次, 语言, 排序)。
 pub(crate) fn roots_entries(app: &mut App) -> Vec<GalleryEntry> {
-    let workspaces = app.workspaces.clone();
-    for root in &workspaces {
-        crate::workspace::sidebar::ensure_dir_loaded(app, root);
-    }
-    let cached = app
-        .gallery_roots
-        .as_ref()
-        .filter(|(epoch, locale, sort, _)| {
-            *epoch == app.scan_epoch && *locale == aimio_i18n::locale() && *sort == roots_sort(app)
-        })
-        .cloned();
-    if let Some((_, _, _, entries)) = cached {
-        return entries;
-    }
     let epoch = app.scan_epoch;
     let locale = aimio_i18n::locale();
     let sort = roots_sort(app);
+    if let Some((_, _, _, entries)) =
+        app.gallery_roots
+            .as_ref()
+            .filter(|(cached_epoch, cached_locale, cached_sort, _)| {
+                *cached_epoch == epoch && *cached_locale == locale && *cached_sort == sort
+            })
+    {
+        return entries.clone();
+    }
     let entries = build_roots_entries(app, sort);
     app.gallery_roots = Some((epoch, locale, sort, entries.clone()));
     entries
+}
+
+/// 根视图卡片排序顺序（不触发写缓存；面包屑退场锚点等只读场景用）。
+pub(crate) fn roots_order_entries(app: &App) -> Vec<GalleryEntry> {
+    let sort = roots_sort(app);
+    if let Some((epoch, locale, cached_sort, entries)) = app.gallery_roots.as_ref()
+        && *epoch == app.scan_epoch
+        && *locale == aimio_i18n::locale()
+        && *cached_sort == sort
+    {
+        return entries.clone();
+    }
+    build_roots_entries(app, sort)
 }
 
 fn build_roots_entries(app: &App, sort: SortSpec) -> Vec<GalleryEntry> {
@@ -124,7 +132,12 @@ fn build_roots_entries(app: &App, sort: SortSpec) -> Vec<GalleryEntry> {
             .or_else(|| folder_accessed.get(&key))
             .copied()
     };
-    aimio_gallery::workspace_entries_from_listings(&app.workspaces, &app.dir_cache, sort, &lookup)
+    let summaries: std::collections::HashMap<PathBuf, aimio_workspace::RootSummary> = app
+        .workspaces
+        .iter()
+        .map(|root| (root.clone(), aimio_workspace::read_root_summary(root)))
+        .collect();
+    aimio_gallery::workspace_entries_from_root_summaries(&app.workspaces, &summaries, sort, &lookup)
 }
 
 /// 资料库根视图的工作区文件夹卡片（现有 `card_data` 从已排序条目派生）。

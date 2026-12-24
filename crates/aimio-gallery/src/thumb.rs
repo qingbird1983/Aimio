@@ -120,6 +120,30 @@ pub fn thumb_keep_tasks_in_rows(
     row_tasks(cards, cols, first_row.saturating_sub(1), end_row)
 }
 
+/// 加载窗口（可见行 + 向下预加载一行）内文件夹卡的路径（有序去重）；
+/// 仅供可见文件夹卡按需补摘要，不代表遍历整个目录。
+pub fn folder_paths_in_rows(
+    cards: &[Card],
+    cols: usize,
+    first_row: usize,
+    visible_rows: usize,
+) -> Vec<PathBuf> {
+    if cols == 0 || visible_rows == 0 || cards.is_empty() {
+        return Vec::new();
+    }
+    let end_row = first_row.saturating_add(visible_rows).saturating_add(1);
+    let start = first_row.saturating_mul(cols).min(cards.len());
+    let end = end_row.saturating_mul(cols).min(cards.len());
+    let mut paths = Vec::new();
+    let mut seen = HashSet::new();
+    for card in &cards[start..end] {
+        if card.dir && seen.insert(card.path.clone()) {
+            paths.push(card.path.clone());
+        }
+    }
+    paths
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

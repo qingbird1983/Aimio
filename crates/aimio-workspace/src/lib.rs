@@ -18,10 +18,10 @@ mod storage;
 mod trail;
 
 pub use dir_view::{
-    DirListing, DirNode, NodeEntry, NodeFolder, ShallowDoc, ShallowFile, ShallowFolder,
-    cleanup_legacy_workspace_snapshots, listing_entries, load_dir_listing,
-    load_dir_listing_deferred, node_path, persist_dir_node, read_node, refresh_dir_listing,
-    remove_workspace_nodes, write_dir_node,
+    DirListing, DirNode, FolderSummary, NodeEntry, NodeFolder, RootSummary, ShallowDoc,
+    ShallowFile, ShallowFolder, cleanup_legacy_workspace_snapshots, listing_entries,
+    load_dir_listing, load_dir_listing_deferred, load_folder_summary, node_path, persist_dir_node,
+    read_node, read_root_summary, refresh_dir_listing, remove_workspace_nodes, write_dir_node,
 };
 pub use document::{
     Document, TranslationDomain, cache_bucket_for, cache_dir_for, cache_scope, legacy_cache_scopes,

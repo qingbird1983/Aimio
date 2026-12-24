@@ -51,13 +51,20 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
     );
     harness.settle();
 
-    // 只加载当前目录视口窗口：文件夹卡前纸 sub/one 与根文档 a,b（卡片顺序）；
-    // sub/two、deep/three 是更深层内容，进入对应目录前不加载。
+    // 只加载当前目录视口窗口：文件夹卡摘要按可见卡后台补完后，文件夹卡前纸 sub/one 与根文档 a,b
+    // 才进入缩略任务；sub/two、deep/three 是更深层内容，进入对应目录前不加载。
     let expected = vec![
         root.join("sub/one.md"),
         root.join("a.md"),
         root.join("b.md"),
     ];
+    assert!(
+        spin(&mut harness, 3000, |h| {
+            h.app.gallery_thumbs.borrow().prefetch.tasks == expected
+        }),
+        "root cards + folder front tasks settle: {:?}",
+        harness.app.gallery_thumbs.borrow().prefetch.tasks
+    );
     assert_eq!(harness.app.gallery_thumbs.borrow().prefetch.tasks, expected);
     assert!(
         spin(&mut harness, 3000, |h| {
@@ -84,7 +91,8 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
         );
     }
 
-    // 进入子目录：旧目录缓存清空，按同一规则加载 sub 的直接子项与前纸。
+    // 进入子目录：旧目录缓存清空，按同一规则加载 sub 的直接项与前纸。
+    // 子目录 `deep` 的摘要按可见卡后台读取后，才出现其前纸缩略任务。
     harness.click(Role::Button, "sub");
     harness.settle();
     let expected_sub = vec![
@@ -92,6 +100,13 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
         root.join("sub/one.md"),
         root.join("sub/two.md"),
     ];
+    assert!(
+        spin(&mut harness, 3000, |h| {
+            h.app.gallery_thumbs.borrow().prefetch.tasks == expected_sub
+        }),
+        "visible folder summary + thumbnail tasks settle: {:?}",
+        harness.app.gallery_thumbs.borrow().prefetch.tasks
+    );
     assert_eq!(
         harness.app.gallery_thumbs.borrow().prefetch.tasks,
         expected_sub
@@ -166,6 +181,15 @@ fn large_directory_prefetches_visible_window_only_and_follows_scroll() {
         harness.frame();
     }
     harness.settle();
+    // 长目录尾部文件夹摘要按可见卡懒加载后，出现对应缩略任务。
+    assert!(spin(&mut harness, 3000, |h| {
+        h.app
+            .gallery_thumbs
+            .borrow()
+            .prefetch
+            .tasks
+            .contains(&root.join("note-139.md"))
+    }));
     let scrolled = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
     assert!(
         scrolled.contains(&root.join("note-139.md")),
@@ -323,6 +347,174 @@ fn running_transition_pauses_thumbnail_prefetch_until_it_finishes() {
             .iter()
             .any(|path| path.ends_with("b.md")),
         "after transition the new directory prefetch starts"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn roots_view_loads_only_workspace_root_summaries_and_front_thumbs() {
+    let base = temp_root("roots-light");
+    let ws1 = base.join("ws1");
+    let ws2 = base.join("ws2");
+    for ws in [&ws1, &ws2] {
+        std::fs::create_dir_all(ws.join("sub")).expect("tree");
+        std::fs::write(ws.join("AGENTS.md"), "# AGENTS\n\nfirst screen\n").expect("write");
+        std::fs::write(ws.join("sub/other.md"), "# Other\n").expect("write");
+    }
+    let mut harness: Harness<_> = Harness::with(
+        Setup::new()
+            .size(1000, 760)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(ws1.clone()), Some(ws1.clone()), false),
+    );
+    harness.settle();
+    // 重置进入根视图前的当前目录工作集，验证根视图不额外读任何目录节点。
+    harness.app.workspaces = vec![ws1.clone(), ws2.clone()];
+    harness.app.dir_cache.clear();
+    harness.app.dir_cache_used.clear();
+    harness.app.sidebar_loaded.clear();
+    harness.app.expanded.clear();
+    harness.app.library_expanded = false;
+    harness.app.gallery_roots = None;
+    harness.app.gallery_cards = None;
+    harness.app.library_roots = true;
+    harness.settle();
+    let expected = [ws1.join("AGENTS.md"), ws2.join("AGENTS.md")];
+    assert!(
+        spin(&mut harness, 3000, |h| {
+            let tasks = &h.app.gallery_thumbs.borrow().prefetch.tasks;
+            tasks.len() == 2 && expected.iter().all(|path| tasks.contains(path))
+        }),
+        "only two workspace front docs are thumb tasks: {:?}",
+        harness.app.gallery_thumbs.borrow().prefetch.tasks
+    );
+    assert!(
+        harness.app.dir_cache.is_empty(),
+        "roots view must not load workspace dir listings or child summaries"
+    );
+    assert!(harness.app.sidebar_loaded.is_empty());
+    assert!(harness.app.expanded.is_empty());
+    assert!(spin(&mut harness, 3000, |h| {
+        let store = h.app.gallery_thumbs.borrow();
+        let cached = store.cached_paths();
+        expected.iter().all(|path| cached.contains(path))
+    }));
+    {
+        let store = harness.app.gallery_thumbs.borrow();
+        assert_eq!(
+            store.cached_docs(),
+            2,
+            "only 2 root front thumbnails cached"
+        );
+        assert!(
+            store.cached_bytes() < 256 * 1024,
+            "first-screen previews stay small: {}",
+            store.cached_bytes()
+        );
+    }
+    let entries = &harness.app.gallery_roots.as_ref().expect("roots cache").3;
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(entry.child_count, 2, "direct item count only");
+        assert!(entry.summary_loaded);
+        assert!(
+            entry
+                .front
+                .as_ref()
+                .is_some_and(|f| f.path.ends_with("AGENTS.md")),
+            "front doc from direct root docs"
+        );
+    }
+    std::fs::remove_dir_all(&base).ok();
+}
+
+#[test]
+fn gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll() {
+    let root = temp_root("lazy-summaries");
+    for index in 0..40 {
+        let folder = root.join(format!("folder-{index:02}"));
+        std::fs::create_dir_all(&folder).expect("mkdir");
+        std::fs::write(folder.join("AGENTS.md"), "# AGENTS\n").expect("write");
+    }
+    let mut harness: Harness<_> = Harness::with(
+        Setup::new()
+            .size(1000, 760)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.app.sidebar_loaded.clear();
+    harness.app.expanded.clear();
+    harness.app.library_expanded = false;
+    harness.frame();
+    assert!(
+        spin(&mut harness, 3000, |h| {
+            h.app.dir_cache.get(&root).is_some_and(|listing| {
+                listing.folders.iter().filter(|f| f.summary_loaded).count() > 0
+            })
+        }),
+        "visible folder summaries load lazily"
+    );
+    assert!(spin(&mut harness, 3000, |h| {
+        !h.app.gallery_thumbs.borrow().prefetch.tasks.is_empty()
+    }));
+    {
+        let listing = &harness.app.dir_cache[&root];
+        let loaded = listing
+            .folders
+            .iter()
+            .filter(|folder| folder.summary_loaded)
+            .count();
+        assert!(loaded < 40, "offscreen folders stay unloaded: {loaded}");
+        let far = listing
+            .folders
+            .iter()
+            .find(|folder| folder.name == "folder-39")
+            .expect("far folder");
+        assert!(
+            !far.summary_loaded,
+            "far offscreen folder summary not loaded yet"
+        );
+        assert_eq!(
+            harness.app.dir_cache.len(),
+            1,
+            "no subfolder listings cached"
+        );
+        assert!(harness.app.sidebar_loaded.is_empty());
+        let tasks = &harness.app.gallery_thumbs.borrow().prefetch.tasks;
+        assert!(
+            tasks.len() < 40 && tasks.iter().all(|path| path.ends_with("AGENTS.md")),
+            "only visible/preload folder fronts are thumb tasks"
+        );
+    }
+    for _ in 0..10 {
+        harness.scroll_at((650., 420.), 0., 1500.);
+        harness.frame();
+    }
+    harness.settle();
+    assert!(
+        spin(&mut harness, 3000, |h| {
+            h.app.dir_cache.get(&root).is_some_and(|listing| {
+                listing
+                    .folders
+                    .iter()
+                    .find(|f| f.name == "folder-39")
+                    .is_some_and(|f| f.summary_loaded)
+            })
+        }),
+        "bottom folder summary loads once scrolled into the load window"
+    );
+    let expected = root.join("folder-39/AGENTS.md");
+    assert!(
+        spin(&mut harness, 3000, |h| {
+            h.app
+                .gallery_thumbs
+                .borrow()
+                .prefetch
+                .tasks
+                .contains(&expected)
+        }),
+        "bottom folder front becomes a thumb task after its summary arrives"
     );
     std::fs::remove_dir_all(&root).ok();
 }

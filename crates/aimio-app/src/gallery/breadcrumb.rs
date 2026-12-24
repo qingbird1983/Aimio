@@ -230,24 +230,8 @@ pub(crate) fn roots_exit_anchor(app: &App, ui: &Ui<'_>, root: &std::path::Path) 
     if super::data::is_list(app) {
         return fallback;
     }
-    // 锚点计算是低频动作(按住面包屑那一刻),直接装配一次,不依赖渲染缓存。
-    // lookup 与真实渲染(`data::roots_entries`)同口径——「最近访问」排序下
-    // accessed 参与排序,传 None 会得到标题序的假顺序,锚点指错卡片(审计 33·6)。
-    let recent = crate::gallery::data::recent_map(app);
-    let folder_accessed = &app.config.gallery.folder_accessed;
-    let lookup = |path: &std::path::Path| {
-        let key = aimio_config::folder_key(path);
-        recent
-            .get(&key)
-            .or_else(|| folder_accessed.get(&key))
-            .copied()
-    };
-    let entries = aimio_gallery::workspace_entries_from_listings(
-        &app.workspaces,
-        &app.dir_cache,
-        crate::gallery::data::roots_sort(app),
-        &lookup,
-    );
+    // 锚点计算是低频动作(按住面包屑那一刻)，与根视图真实渲染共享根摘要排序口径（含最近访问排序）。
+    let entries = crate::gallery::data::roots_order_entries(app);
     let Some(index) = entries
         .iter()
         .position(|entry| aimio_gallery::same_path(&entry.path, root))
