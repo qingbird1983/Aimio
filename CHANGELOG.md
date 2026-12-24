@@ -7,12 +7,13 @@
 
 ### Added
 
-- **Q-214 缩略图首页余量/块边界与远程徽标加载（2026-12-25，Q-211 缩略链路缺陷修复；实现完成、门禁通过，待所有者实机验收）**：
+- **Q-214 缩略图首页余量/块边界与远程徽标加载（2026-12-25，Q-211 缩略链路缺陷修复；所有者实机验收通过“缩略图都 OK 通过”；安装版已重建，0.1.0 未升）**：
   - 首页截取余量/块边界：`aimio-markdown::parse::preview_prefix_len` 空行不计视觉行数、只作块边界；达到目标行数后停在完整块边界（普通段落/图片组/列表/表格等到下一个空行；frontmatter/围栏代码/块级公式等闭合行），不再切在块/图片组中间导致丢块与缩略图下半段空白；`THUMB_PREVIEW_ROWS` 48→64 留约 1.5–2× 向下余量；`read_preview_source` 用 `Read::take(64KiB+1)` 把超大无换行单行限制在安全阀内，不把整行/整篇读入内存。
   - 缩略图远程徽标：`gallery/thumb/base_render.rs` 排版后消费 `remote_wanted()`（仅缩略视口内块），经共享 `App.remote_images`（与阅读/编辑页同一会话与 `cache/remote-images` 磁盘缓存）后台读缓存/按缩略显示宽度解码/必要时下载，`Ready` 后 `set_remote_image` 注入缩略文档缓存并请求重排；`gallery::render` 每帧 take/configure（代理+缓存目录）/放回共享会话，`ThumbLayer.remote` 传入；转场快照 `remote=None`、转场 `defer` 不发请求；切列表不丢失共享会话。
   - 回归：`parse::tests::preview_prefix_len_extends_to_block_boundary_without_splitting_image_paragraph`、`preview_prefix_len_does_not_count_blank_lines_toward_the_margin`、`gallery::thumb::state::tests::remote_badge_loads_from_disk_cache_and_paints_in_thumbnail`（临时 `remote-images` 缓存 SVG 红色徽标→缩略图绘出红色像素）、`gallery::thumb::state::tests::long_document_thumbnail_keeps_only_first_screen_prefix`（含第 50 段、不含第 100 段）、`gallery::list_tests::gallery_render_configures_and_keeps_the_shared_remote_session`。
   - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败）、`cargo xtask selfcheck --shots`（全 PASS）、`check-size`、`check-secrets` 通过。
-- **Q-213 列表/侧栏缓存映射与文件属性图标（2026-12-25；实现完成、门禁通过，待所有者实机验收）**：
+  - 验收与安装版：所有者 2026-12-25 实机验收通过（Q-213 侧栏文件树/列表视图 + Q-214 缩略图“都 OK 通过”）；`cargo build --release -p aimio --locked`（3m47s）→ `ISCC.exe installer\aimio-md.iss`（4.42s）→ `dist\aimio-md-0.1.0-setup.exe` **8,252,902 B**（2026-12-25 02:01:06，版本 0.1.0 未升）。
+- **Q-213 列表/侧栏缓存映射与文件属性图标（2026-12-25；所有者实机验收通过，含侧栏文件树与列表视图；安装版已重建，0.1.0 未升）**：
   - 列表视图直接映射当前目录缓存 `DirListing`：新增 `aimio-gallery::list_rows_from_listing`（不构造宫格前纸/摘要占位，不加载文件夹摘要、文档内容或缩略图；目录全部保留含空目录，与侧栏文件树/缓存一致；文件按选中格式过滤；复用统一排序规则 `compare_fields`/`sort_list_rows` 覆盖标题/创建/修改/最近/文件夹优先/空时间末尾）；App `gallery/data.rs::rows_for_listing` 提供应用内最近访问记录与时间字段；`rebuild::rows_for` 改走直接映射，不再经 `entries_for` 宫格条目。
   - 文件属性图标：新增 `aimio-workspace::file_kind`（按扩展名不区分大小写分类 Markdown/图片/代码/脚本/配置/JSON/数据/文本/归档/音视频/字体/其它）；`ui/icons.rs` 映射到 cpui 现成图标（Markdown → `FileMarkdown`、图片 → `FileImage`、代码 → `FileCode`、脚本 → `FileShell`、配置/JSON/文本/归档/音视频/字体/其它分别对应）；列表行 `ListRow.file_kind` 与侧栏文件行接入（目录保持 `Folder`/`FolderOpen` 展开态，尺寸颜色沿用图标规范）。列表显示名去掉 `.md`，故按原始文件名计算属性。
   - 保持既有的按层目录节点缓存口径（添加工作区仅建根层节点；子层首次进入/展开才读该层并写节点；应用内文件动作增量刷新；无变化不重建；Quick Open 首次/手动重扫才全量扫描）与切列表清缩略/不补摘要行为；补齐回归：`list_rows_from_listing_maps_cache_without_summaries_and_keeps_empty_dirs`、`list_rows_from_listing_matches_gallery_sort_order`、`file_kind_maps_extensions_case_insensitively`、`file_icons_map_markdown_and_other_types`、`list_view_maps_cached_directory_tree_without_summaries_or_thumbnails`、`sidebar_expanding_folder_reads_only_that_layer`；侧栏树测试图标断言更新为 `FileMarkdown`。

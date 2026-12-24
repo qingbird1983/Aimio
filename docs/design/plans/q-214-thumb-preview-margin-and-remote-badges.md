@@ -1,6 +1,6 @@
 # 方案：Q-214 缩略图首页余量/块边界与远程徽标加载
 
-- 状态：实现完成、全门禁通过（2026-12-25），待所有者实机验收
+- 状态：已验收（2026-12-25 所有者实机验收通过：“缩略图都 OK 通过”；安装版已重建，0.1.0 未升）
 - 日期：2026-12-25
 - 关联：[Q-211 全链路加载](q-211-long-document-progressive-load.md) ·
   [Q-213 列表/侧栏缓存映射](q-213-cache-mapped-list-and-tree.md) ·
@@ -50,6 +50,9 @@
 - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline --
   -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败）、
   `cargo xtask selfcheck --shots`（全 PASS）、`check-size`、`check-secrets` 通过。
+- 验收与安装版：所有者 2026-12-25 实机验收通过（“缩略图都 OK 通过”）；`cargo build --release -p
+  aimio --locked`（3m47s）→ `ISCC.exe installer\aimio-md.iss`（4.42s）→
+  `dist\aimio-md-0.1.0-setup.exe` **8,252,902 B**（2026-12-25 02:01:06，版本 0.1.0 未升）。
 
 ## 4. 边界与留意
 

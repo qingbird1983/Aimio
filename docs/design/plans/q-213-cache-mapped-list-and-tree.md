@@ -1,6 +1,6 @@
 # 方案：Q-213 列表/侧栏缓存映射与文件属性图标
 
-- 状态：实现完成、全门禁通过（2026-12-25），待所有者实机验收（验收后重建安装版）
+- 状态：已验收（2026-12-25 所有者实机验收通过，含侧栏文件树与列表视图；安装版已重建，0.1.0 未升）
 - 日期：2026-12-25
 - 关联：[Q-211 全链路加载](q-211-long-document-progressive-load.md) ·
   [规范 12 交互优先与渐进加载](../standards/12-interaction-first.md) ·
@@ -80,5 +80,6 @@
   --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（95 target，0 失败）、
   `cargo xtask selfcheck --shots`（fmt/clippy/check/test/check-size/check-secrets/10 shots 全 PASS）、
   `check-size`、`check-secrets` 通过。
-- 验收：所有者实机验收后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe
-  installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`，0.1.0 不升）。
+- 验收：所有者 2026-12-25 实机验收通过（含侧栏文件树与列表视图）；`cargo build --release -p aimio
+  --locked`（3m47s）→ `ISCC.exe installer\aimio-md.iss`（4.42s）→ `dist\aimio-md-0.1.0-setup.exe`
+  **8,252,902 B**（2026-12-25 02:01:06，版本 0.1.0 未升）。

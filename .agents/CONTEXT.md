@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-25 · 会话主题：**Q-214 缩略图首页余量/块边界与远程徽标加载 + Q-213 列表/侧栏缓存映射与属性图标，均实现完成、全门禁通过，待所有者实机验收；Q-211 已验收（安装版已重建 8,242,486 B）** · 分支 `main`
+- 更新：2026-12-25 · 会话主题：**Q-213 列表/侧栏缓存映射与属性图标 + Q-214 缩略图首页余量/远程徽标已全部验收通过，安装版已重建（0.1.0 未升）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-214（2026-12-25，当前待验收；方案 [q-214](../docs/design/plans/q-214-thumb-preview-margin-and-remote-badges.md)）**：修复所有者反馈的缩略图两类问题：① 首页截取余量/块边界：`preview_prefix_len` 空行不计视觉行、达到目标后停在完整块边界（段落/图片组/列表/表格等到空行；frontmatter/围栏/公式等闭合行），`THUMB_PREVIEW_ROWS` 48→64 留约 1.5–2× 向下余量，不再切在块/图片组一半导致丢块或缩略图下半段空白；`read_preview_source` 用 `Read::take(64KiB+1)` 限制超大无换行单行安全阀。② 缩略图远程徽标：`base_render` 排版后消费 `remote_wanted()`（仅缩略视口内块），经共享 `App.remote_images`（同一会话与 `cache/remote-images` 磁盘缓存）后台读缓存/按缩略显示宽度解码/必要时下载，`Ready` 后 `set_remote_image` 注入缩略文档缓存并请求重排；`gallery::render` take/configure（代理+cache_dir）/放回；`ThumbLayer.remote`；快照 `remote=None`/转场 `defer` 不发请求；切列表保留共享会话。
-- **Q-213（2026-12-25，当前待验收；方案 [q-213](../docs/design/plans/q-213-cache-mapped-list-and-tree.md)）**：所有者验收 Q-211 后反馈列表/侧栏只映射目录缓存与属性图标。已完成：`aimio-gallery::list_rows_from_listing` 直接由当前目录 `DirListing` 映射 `ListRow`（不经宫格前纸/摘要占位；空目录保留与侧栏/缓存一致；文件按 formats 过滤；共享排序比较保证与宫格同序；不触内容/摘要/缩略）；`rebuild::rows_for` → `data::rows_for_listing`；`aimio-workspace::file_kind` + `ui::icons::file_kind_icon/file_icon` 映射 cpui 图标（Markdown → `FileMarkdown`、图片/代码/脚本/配置/JSON/数据/文本/归档/音视频/字体/其它各自图标；目录 Folder/FolderOpen），列表行 `ListRow.file_kind` 与侧栏文件行接入。缓存时机保持按需每层（添加工作区只建根层；子层首次进入/展开才建；无变化不重建；仅手动重扫/Quick Open 首次全量扫描，与列表/侧栏无关）。单测与 Harness 回归锁定（见下）。
+- **Q-214（2026-12-25 所有者实机验收通过“缩略图都 OK 通过”；安装版已重建，0.1.0 未升；方案 [q-214](../docs/design/plans/q-214-thumb-preview-margin-and-remote-badges.md)）**：修复所有者反馈的缩略图两类问题：① 首页截取余量/块边界：`preview_prefix_len` 空行不计视觉行、达到目标后停在完整块边界（段落/图片组/列表/表格等到空行；frontmatter/围栏/公式等闭合行），`THUMB_PREVIEW_ROWS` 48→64 留约 1.5–2× 向下余量，不再切在块/图片组一半导致丢块或缩略图下半段空白；`read_preview_source` 用 `Read::take(64KiB+1)` 限制超大无换行单行安全阀。② 缩略图远程徽标：`base_render` 排版后消费 `remote_wanted()`（仅缩略视口内块），经共享 `App.remote_images`（同一会话与 `cache/remote-images` 磁盘缓存）后台读缓存/按缩略显示宽度解码/必要时下载，`Ready` 后 `set_remote_image` 注入缩略文档缓存并请求重排；`gallery::render` take/configure（代理+cache_dir）/放回；`ThumbLayer.remote`；快照 `remote=None`/转场 `defer` 不发请求；切列表保留共享会话。
+- **Q-213（2026-12-25 所有者实机验收通过，含侧栏文件树与列表视图；安装版已重建，0.1.0 未升；方案 [q-213](../docs/design/plans/q-213-cache-mapped-list-and-tree.md)）**：所有者验收 Q-211 后反馈列表/侧栏只映射目录缓存与属性图标。已完成：`aimio-gallery::list_rows_from_listing` 直接由当前目录 `DirListing` 映射 `ListRow`（不经宫格前纸/摘要占位；空目录保留与侧栏/缓存一致；文件按 formats 过滤；共享排序比较保证与宫格同序；不触内容/摘要/缩略）；`rebuild::rows_for` → `data::rows_for_listing`；`aimio-workspace::file_kind` + `ui::icons::file_kind_icon/file_icon` 映射 cpui 图标（Markdown → `FileMarkdown`、图片/代码/脚本/配置/JSON/数据/文本/归档/音视频/字体/其它各自图标；目录 Folder/FolderOpen），列表行 `ListRow.file_kind` 与侧栏文件行接入。缓存时机保持按需每层（添加工作区只建根层；子层首次进入/展开才建；无变化不重建；仅手动重扫/Quick Open 首次全量扫描，与列表/侧栏无关）。单测与 Harness 回归锁定（见下）。
 - **Q-211（2026-12-25 所有者实机验收通过“流畅，内存占用比之前低”；安装版已重建至 `dist\aimio-md-0.1.0-setup.exe` 8,242,486 B，0.1.0 未升）**：按 [规范 12 交互优先与渐进加载](../docs/design/standards/12-interaction-first.md) 与 [方案](../docs/design/plans/q-211-long-document-progressive-load.md) 落地：
   - 2026-12-25 全链路收口：① 根视图轻摘要（`read_root_summary` 只读工作区根直接层；`roots_entries` 先查 `gallery_roots` 缓存，miss 才读；不加载目录节点/子目录摘要/侧栏树）；② 目录节点升级 v3 只存本层直接项，文件夹卡摘要按可见卡 + 下一行后台懒补（`gallery/folder_summary.rs`，屏外占位不显示假 0 项，摘要到达后空目录隐藏并触发首文档缩略）；③ 缩略图首页流式截取（`preview_prefix_len` 行/块边界到行数即停，`read_preview_source` 逐行读到达即停不读整篇，只常驻首页片段）；④ `translate_base.clear()` 在离开文档页及切/清文档时释放译文行缓存；⑤ 回归断言锁定工作集（根视图 2 根摘要+2 缩略且 `dir_cache`/`sidebar_loaded` 为空、40 文件夹仅可见窗口补摘要、长文档缩略 <4KB 首页片段）；测试拆出 `dir_view_tests.rs`/`index_tests.rs` 守 600 行。
   - 四类文档页（预览/双栏/源码/编辑）动作帧只出骨架；后台读盘/读缓存，32KB 安全前缀先出首屏，再后台整篇替换解析；`Document::Loaded` 不再保存全文（由 `source` 持有），AST 不常驻；解析线程代次可取消。
@@ -27,14 +27,15 @@
   - 独立复跑曾见 `layout::gallery_breadcrumb_back_plays_exit_transition` 在并行全量时差分 1254px（阈值 1200px），单跑与 `--no-fail-fast` 复跑通过，已记风险。
   - 新增回归：`document_tests::long_document_loads_async_and_shows_prefix_before_full_parse`、`md_base::tests::windowed_layout_scrolls_incrementally_with_consistent_heights`、`md_base::tests::deferred_local_images_collect_demand_and_apply_background_outcome`、`media::image::cache::tests::deferred_local_decode_waits_for_background_outcome`、`gallery::memory::tests::leaving_document_view_releases_editing_session_and_source_layout`、`gallery::thumb::prefetch::tests` 视口窗口/滚动跟随、`sidebar::gate_tests::collapsed_library_or_hidden_sidebar_does_not_load_tree_dirs`、`dir_cache` 上限、`dir_view` 延迟读、`parse::safe_prefix_len` 边界。
   - 文件体量：`typeset/cache.rs` 拆出 `cache_window.rs`，`workspace/document.rs` 测试拆至 `document_tests.rs`。
+- **Q-213/Q-214 验收后安装版（2026-12-25 02:01:06）**：`cargo build --release -p aimio --locked`（3m47s）→ `ISCC.exe installer\aimio-md.iss`（4.42s）→ `dist\aimio-md-0.1.0-setup.exe` **8,252,902 B**（版本 0.1.0 未升）；上一版 8,242,486 B（Q-211 验收后，2026-12-25 01:18:40）。
 - **Q-211 验收后安装版（2026-12-25 01:18:40）**：`cargo build --release -p aimio --locked`（3m52s）→ `ISCC.exe installer\aimio-md.iss`（4.63s）→ `dist\aimio-md-0.1.0-setup.exe` **8,242,486 B**（版本 0.1.0 未升）；上一版 8,170,228 B（2026-12-24 21:48:20）。
 
 ## 下一步
 
-1. **等待所有者实机验收 Q-213 + Q-214**：Q-213（列表/侧栏映射目录缓存、时间/最近访问列、文件属性图标：Markdown `FileMarkdown`；大目录/多层侧栏展开只看当前层）；Q-214（缩略图首页向下余量与完整块边界、缩略图远程徽标从 `cache/remote-images` 磁盘缓存读入并按缩略宽度绘制）。验收通过后主动重建安装版：`cargo build --release -p aimio --locked` → `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升），记录体积/时间到 CHANGELOG 与 CONTEXT。若所有者另外要求「添加工作区时预建整棵树缓存」需先确认（与「不扫描全部子目录」冲突，当前为按层按需建节点）。
-2. Q-211 后续可选性能项（方案 §5）：整篇落地首帧按段落分片建立骨架、源码页视口折行、编辑防抖复用渐进解析。
-3. 随后 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
-4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
+1. **Q-211 后续可选性能项（方案 §5）**：整篇落地首帧按段落分片建立骨架、源码页视口折行、编辑防抖复用渐进解析。
+2. **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
+3. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
+4. 如后续所有者要求「添加工作区时预建整棵树缓存」需先确认（与「不扫描全部子目录」冲突；当前按层按需建节点，应用内变更增量刷新、无变化不重建）。
 
 ## 风险 / 待留意
 
