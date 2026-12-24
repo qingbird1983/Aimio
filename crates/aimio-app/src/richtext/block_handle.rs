@@ -43,13 +43,6 @@ enum BlockAction {
     Delete,
 }
 
-fn point_in_rect(pointer: (f32, f32), rect: Rect) -> bool {
-    pointer.0 >= rect.x
-        && pointer.0 <= rect.right()
-        && pointer.1 >= rect.y
-        && pointer.1 <= rect.bottom()
-}
-
 fn hovered_block(
     app: &App,
     laid: &LaidDoc,
@@ -69,10 +62,11 @@ fn caret_block(app: &App) -> Option<BlockId> {
     editor.doc.blocks.get(index).map(|block| block.id)
 }
 
-/// 手柄窗口矩形：正文列左缘外侧 gutter；窄窗贴窗口左缘并收窄盒宽，
-/// 始终不覆盖正文列首字符。
+/// 手柄窗口矩形：正文列左缘外侧 gutter；窄窗/窄列贴留白左缘并收窄盒宽，
+/// 始终不覆盖正文列首字符也不压到侧栏。
 fn handle_rect(
     canvas_rect: Rect,
+    lead_left: f32,
     laid: &LaidDoc,
     visible: usize,
     scroll_rect: Rect,
@@ -84,7 +78,9 @@ fn handle_rect(
     if view_bottom <= scroll_rect.y || view_top >= scroll_rect.bottom() {
         return None;
     }
-    let x = (canvas_rect.x - HANDLE_BOX - HANDLE_GAP).max(OVERLAY_GAP);
+    let x = (canvas_rect.x - HANDLE_BOX - HANDLE_GAP)
+        .max(lead_left)
+        .max(OVERLAY_GAP);
     let box_size = (canvas_rect.x - HANDLE_CONTENT_GAP - x).clamp(1.0, HANDLE_BOX);
     let min_y = scroll_rect.y + HANDLE_INSET;
     let max_y = (scroll_rect.bottom() - box_size - HANDLE_INSET).max(min_y);
@@ -151,15 +147,18 @@ pub(crate) fn render(
             && pt.1 >= scroll_rect.y
             && pt.1 <= scroll_rect.bottom()
     });
-    let over_handle = pointer.is_some_and(|pt| {
-        app.rich_editor
-            .block_handle
-            .rect
-            .is_some_and(|rect| point_in_rect(pt, rect))
+    // 正文列左侧留白（gutter，含手柄与列左之间的缝隙）：指针从正文移向手柄经过此处时保持
+    // 当前悬停块，避免手柄在够到之前消失或跳走。
+    let lead_left = (canvas_rect.x - app.rich_editor.col_x).max(0.0);
+    let in_gutter = pointer.is_some_and(|pt| {
+        pt.0 >= lead_left
+            && pt.0 < canvas_rect.x
+            && pt.1 >= scroll_rect.y
+            && pt.1 <= scroll_rect.bottom()
     });
     let hover = if in_canvas {
         pointer.and_then(|pt| hovered_block(app, laid, canvas_rect, pt))
-    } else if over_handle {
+    } else if in_gutter {
         app.rich_editor.block_handle.hover
     } else {
         None
@@ -187,7 +186,7 @@ pub(crate) fn render(
         app.rich_editor.block_handle.rect = None;
         return;
     }
-    let Some(rect) = handle_rect(canvas_rect, laid, visible, scroll_rect) else {
+    let Some(rect) = handle_rect(canvas_rect, lead_left, laid, visible, scroll_rect) else {
         app.rich_editor.block_handle.rect = None;
         return;
     };

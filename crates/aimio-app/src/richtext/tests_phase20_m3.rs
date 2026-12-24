@@ -126,6 +126,47 @@ fn block_handle_menu_moves_copies_deletes_and_undoes() {
 }
 
 #[test]
+fn handle_survives_moving_to_gutter_and_click_opens_menu() {
+    let (mut harness, root) = open_document("phase20-m3-hover", "Alpha\n\nBeta\n");
+    unlock(&mut harness);
+    // 未点击正文：仅悬停正文块即可显示手柄。
+    let (bx, by) = paragraph_screen_point(&harness, "Beta");
+    harness.move_to((bx, by));
+    harness.settle();
+    let rect = handle_rect(&harness).expect("hover shows handle");
+    let canvas = editor_rect(&harness);
+
+    // 移入正文列左留白（正文与手柄之间的缝隙）：手柄保持不消失/不跳走。
+    let gutter_y = rect.y + rect.h * 0.5;
+    harness.move_to((canvas.x - 3.0, gutter_y));
+    harness.settle();
+    assert_eq!(
+        handle_rect(&harness),
+        Some(rect),
+        "handle persists while pointer crosses the gutter gap"
+    );
+
+    // 移到手柄上并点击：菜单弹出。
+    harness.move_to((rect.x + rect.w * 0.5, gutter_y));
+    harness.settle();
+    assert_eq!(
+        handle_rect(&harness),
+        Some(rect),
+        "handle persists on hover"
+    );
+    let name = tr("richtext-block-handle");
+    harness.click(Role::Button, name);
+    harness.settle();
+    let up = tr("richtext-block-move-up");
+    assert!(
+        harness.find(Role::MenuItem, up).is_some(),
+        "clicking the handle opens the block menu"
+    );
+    esc(&mut harness);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn alt_arrows_move_current_block_and_stop_at_edges() {
     let (mut harness, root) = open_document("phase20-m3-keys", "One\n\nTwo\n\nThree\n");
     unlock(&mut harness);

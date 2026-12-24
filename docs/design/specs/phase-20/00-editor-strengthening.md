@@ -202,6 +202,9 @@
 - 语义定稿：
   - 手柄只挂顶层块（列表/引用整块为单位，嵌套项无独立手柄）；悬停或光标所在顶层块显示，
     失焦且无悬停隐藏。菜单打开时锚定块固定（即使指针离开）。
+  - 悬停保持：指针进入正文列左侧留白（gutter：主区左缘到列左，含手柄与正文之间的缝隙）
+    时保持当前悬停块，不会在够到手柄前消失/跳走；指针移到顶栏/侧栏/窗口外才回落。手柄
+    `x` 不小于留白左缘（窄列不压侧栏）并按 `列左 − 2 − x` 收窄盒宽（≤24，不覆盖正文列首字符）。
   - 几何只消费基座 `LaidDoc` 顶层块顶/块高 + canvas 窗口坐标：位于正文列左缘外侧 gutter
     （列左 − 24 − 6）；块顶超出视口时钳制在滚动视口内，块完全离屏隐藏；窄窗贴窗口左缘
     （cpui 浮层最小边距 4）并按 `列左 − 2 − x` 收窄盒宽（≤24），保证不覆盖正文列首字符。
@@ -220,14 +223,14 @@
     （删唯一块后空文档可一步撤销）；邻块为源码框（如 Definition）落 `Text` 起点。
 - 测试：核心 `tests/phase20_m3.rs` 5 条（上下移动/边界/一步撤销与重做、跨块选区折叠与
   `move_block_to` 跨多块、删除邻块落点与空文档、单块 Markdown 导出与嵌套 id 拒绝、重排字节保真）；
-  app `richtext/tests_phase20_m3.rs` 4 条（手柄显隐/gutter 位置/菜单四项/禁用态/Esc 回焦/复制
-  Markdown/删除与一步撤销、`Alt+↑/↓` 移动与边界、嵌套列表整块单手柄与整块移动、窄窗钳制
-  不覆盖正文列）；`structure_guard.rs` 扩展块手柄守卫（只经 `query::block_at`/命令层事务/
-  菜单系统，overlay 顺序在操作按钮之后、右键菜单之前）。
-- 证据（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿：fmt / clippy `-D warnings` /
-  全仓测试全过 / check-size / check-secrets 通过；`wysiwyg_200k` steady p95 2.81ms、scroll 10.06ms、
-  type 9.68ms；`wysiwyg_code` type p95 13.57ms；`wysiwyg_1m` heavy open 2260ms、scroll p95 47.93ms
-  PASS；宫格 p95 1.5ms；10 张标准页自检图 PASS。
+  app `richtext/tests_phase20_m3.rs` 5 条（手柄显隐/gutter 位置/菜单四项/禁用态/Esc 回焦/复制
+  Markdown/删除与一步撤销、悬停经留白缝隙保持并可点击弹出菜单、`Alt+↑/↓` 移动与边界、
+  嵌套列表整块单手柄与整块移动、窄窗钳制不覆盖正文列）；`structure_guard.rs` 扩展块手柄守卫
+  （只经 `query::block_at`/命令层事务/菜单系统，overlay 顺序在操作按钮之后、右键菜单之前）。
+- 证据（2026-12-24，含悬停保持修复后复跑）：`cargo xtask selfcheck --perf --shots` 全绿：fmt /
+  clippy `-D warnings` / 全仓测试全过 / check-size / check-secrets 通过；`wysiwyg_200k` steady
+  p95 3.16ms、scroll 7.60ms、type 10.14ms；`wysiwyg_code` type p95 13.64ms；`wysiwyg_1m` heavy
+  open 2253ms、scroll p95 48.76ms PASS；宫格 p95 1.2ms；10 张标准页自检图 PASS。
 - 已知边界：手柄覆盖层在大文档 heavy 模式（1MB）下使滚动 p95 从约 34ms 升至约 48ms（阈值 50ms）；
   已通过固定按钮 widget id（不随滚动块变化）+ 菜单仅打开/激活时调用避免 cpui 帧内重建
   （记 [P-059](../../../.agents/pitfalls/P-059-stable-overlay-widget-id-for-large-doc-scroll.md)），

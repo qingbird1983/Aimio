@@ -45,9 +45,12 @@
     未改仅挪位块复用旧原文切片（重排字节保真）。选区口径：块内选区保持、跨块选区折叠到 caret；
     删除后光标落下一块起点/上一块起点/空文档占位；邻块源码框落 `Text` 起点。
   - app 新增 `richtext/block_handle.rs`：仅顶层块手柄（悬停或光标块，失焦且无悬停隐藏；
-    gutter 定位，窄窗收窄不覆盖正文列首字符；自绘圆气泡按钮 `GripVertical`、Role/aria/tooltip/
-    Enter·Space）；`menu_system::dropdown` 四项（上移首块禁用、下移末块禁用、复制 Markdown 写
-    剪贴板 + toast、删除块 danger，显示快捷键提示；Esc/外点关闭并回焦画布）。
+    gutter 定位，窄窗/窄列不压侧栏并收窄不覆盖正文列首字符；自绘圆气泡按钮 `GripVertical`、
+    Role/aria/tooltip/Enter·Space）；`menu_system::dropdown` 四项（上移首块禁用、下移末块禁用、
+    复制 Markdown 写剪贴板 + toast、删除块 danger，显示快捷键提示；Esc/外点关闭并回焦画布）。
+  - 实机修复（2026-12-24）：手柄悬停保持覆盖正文列左侧留白（gutter，含手柄与正文间缝隙），
+    鼠标移向手柄不再中途消失/跳走（此前只在指针进入手柄矩形时保持，经过缝隙即清空悬停）；
+    窄列手柄 `x` 不小于留白左缘不压侧栏。app 测试增至 5 条（新增悬停经留白保持并点击弹菜单回归）。
   - 快捷键：DEFS 新增 `block_move_up`/`block_move_down` 默认 `alt-up`/`alt-down`（可录制）；
     Named 编辑键在画布聚焦时被 cpui `.ime()` 占用，由 `richtext/input.rs` 按生效键位消费执行，
     其余键型走全局 `ui.action`。
