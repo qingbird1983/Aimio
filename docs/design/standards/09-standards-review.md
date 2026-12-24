@@ -2,14 +2,14 @@
 
 - 状态：定稿
 - 日期：2026-12-12
-- 关联：standards/01~10（被复查对象）；standards/06 附录（进度报告模板）；standards/04 §7（豁免登记）
+- 关联：standards/01~12（被复查对象）；standards/06 附录（进度报告模板）；standards/04 §7（豁免登记）
 
 ## 0. 目的
 
 本项目靠制度管理而非人治（所有者不读代码，制度是唯一防线），因此**制度本身也会出 bug**：有漏洞、
 有过严、有过松、会过时。规范必须自带"复查—修正—进化"的闭环，且复查流程自身受防膨胀约束。
 
-**被复查对象**：standards/01~10 全部（含启用的特性篇，如 standards/10）、根入口文件（README / AGENTS.md / CHANGELOG）、`.agents/README.md`。
+**被复查对象**：standards/01~12 全部（含启用的特性篇，如 standards/10）、根入口文件（README / AGENTS.md / CHANGELOG）、`.agents/README.md`。
 
 ## 1. 两种复查
 

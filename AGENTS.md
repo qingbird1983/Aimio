@@ -18,7 +18,8 @@
 | 了解项目 / 对外介绍 | [README.md](README.md)(访客入口) |
 | 接手工作 / 看当前状态 | [.agents/CONTEXT.md](.agents/CONTEXT.md) → 交接规则见 [.agents/README.md](.agents/README.md) |
 | 看进度 / 阶段规划 | [docs/design/roadmap/00-roadmap.md](docs/design/roadmap/00-roadmap.md)(唯一看板:Phase/Q 任务 / backlog / 决策日志 / 风险簿)+ 当前 phase 文档 |
-| 治理规则(总览与规范索引) | [standards/00](docs/design/standards/00-governance-index.md)——治理总览与 00~11 规范索引 |
+| 治理规则(总览与规范索引) | [standards/00](docs/design/standards/00-governance-index.md)——治理总览与 00~12 规范索引 |
+| 写界面动作/加载性能(用户动作优先、骨架先行、后台回填、长文档懒加载) | [standards/12](docs/design/standards/12-interaction-first.md)——点击/进入/打开/转场/图片与网络图加载前必读 |
 | 新增功能/能力 / 改架构前(后端归属判定) | [standards/11](docs/design/standards/11-backend-first.md)(后端优先硬约束)+ [ADR-0016](docs/design/adr/ADR-0016-ui-only-app-backend-core.md)(UI 零纯逻辑)+ [app 可独立后端清单](docs/design/specs/phase-12/03-app-backend-extraction-inventory.md) |
 | 查"为什么这么设计" | [docs/design/adr/](docs/design/adr/README.md)——先读其 INDEX(编号/状态/一行结论);**立项门槛**见 `adr/README.md` |
 | 查系统设计与约束 | [docs/architecture/](docs/architecture/)(对外直属;先读 overview) |

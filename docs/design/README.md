@@ -11,7 +11,7 @@
 | 子区 | 是什么 |
 |---|---|
 | [roadmap/](roadmap/00-roadmap.md) | **看板（面对非程序员）**：唯一进度看板——Phase/Q 任务 / backlog / 决策日志 / 风险簿 |
-| [standards/](standards/00-governance-index.md) | **治理规范**：怎么做事——治理总览（00）+ 完整规范（01~10） |
+| [standards/](standards/00-governance-index.md) | **治理规范**：怎么做事——治理总览（00）+ 完整规范（01~12） |
 | [plans/](plans/) | **实施计划**：`phase-N-短主题.md`——Phase 范围合同（模板见 `plans/_phase-template.md`） |
 | [specs/](specs/) | **设计稿与进度报告**：阶段详细设计与收尾《阶段进度报告》（`specs/phase-N/report.md`） |
 | [ui/](ui/pages.md) | **界面资产**：界面清单与完成度（[pages.md](ui/pages.md)）、组件/状态/面板/颜色/悬停归一标准（[component-standards.md](ui/component-standards.md)）、动效标准（[motion-standards.md](ui/motion-standards.md)）、动作/CLI/快捷键标准（[action-standards.md](ui/action-standards.md)）、编辑功能闭环总表（[editing-flow-checklist.md](ui/editing-flow-checklist.md)）、文字/布局/图标/视觉基准 |

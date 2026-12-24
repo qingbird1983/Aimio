@@ -5,7 +5,7 @@
 - 关联：[ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) · [motion-standards](motion-standards.md) ·
   [action-standards](action-standards.md) · [layout-standards](layout-standards.md) · [typography](typography.md) ·
   [icon-system](icon-system.md) · [visual-baseline](visual-baseline.md) ·
-  [editing-flow-checklist](editing-flow-checklist.md) · [调研 34](../research/34-ui-audit-settings-editor-overlays.md)
+  [editing-flow-checklist](editing-flow-checklist.md) · [规范 12 交互优先](../standards/12-interaction-first.md) · [调研 34](../research/34-ui-audit-settings-editor-overlays.md)
 
 ## 0. UI 标准体系地图（唯一入口）
 
@@ -18,6 +18,7 @@
 | 页边距 / 滚动条安全距离 / 间距 / 对齐 | [layout-standards](layout-standards.md) | 布局测试 |
 | 图标尺寸 / 颜色 / 按钮盒 | [icon-system](icon-system.md) | 布局/截图检查 |
 | 阅读区排版与主题色 | [visual-baseline](visual-baseline.md) | 渲染测试 + 实机验收 |
+| 交互响应优先级（用户动作优先 / 骨架先行 / 后台回填 / 长文档懒加载） | [规范 12](../standards/12-interaction-first.md) | 回归测试 + 动作帧/首屏实测 |
 
 新标准只允许进入上述权威文档之一，禁止另起平行文档或在页面注释里“口头规定”。
 
