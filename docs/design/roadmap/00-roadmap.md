@@ -30,7 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | 进行中：M1 输入手感（定界符自动转换/自动配对/智能标点 + 总开关）已实现待所有者验收（2026-12-24）；M2 嵌套容器斜杠与块转换 + `Definition` 编辑 → M3 块手柄/块菜单/`Alt+↑/↓` → M4 顶层块拖拽排序待实施；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) |
+| Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | 进行中：M1 输入手感已所有者验收通过并重建安装版（2026-12-24，0.1.0 未升）；M2 嵌套容器斜杠与块转换 + `Definition` 编辑 → M3 块手柄/块菜单/`Alt+↑/↓` → M4 顶层块拖拽排序待实施；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) |
 
 **已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
 

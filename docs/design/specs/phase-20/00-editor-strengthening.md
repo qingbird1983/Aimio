@@ -1,6 +1,6 @@
 # Phase 20 设计稿 00：编辑器强化（输入手感 + 容器与定义编辑 + 块级重排）
 
-- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已实现待所有者验收（2026-12-24）；M2~M4 待实施
+- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2~M4 待实施
 - 日期：2026-12-24
 - 关联：[Phase-20 方案](../../plans/phase-20-editor-strengthening.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -113,7 +113,7 @@
   核心 5 + app 2 + 设置 1）、`scripts/check-size`、`scripts/check-secrets` 全通过；
   `cargo xtask selfcheck --perf` 通过（`wysiwyg_200k` steady p95 2.98ms / scroll 5.82ms / type 7.94ms，
   预算 16.7ms；`wysiwyg_code` type p95 12.94ms；1MB heavy 可开/可滚 PASS；宫格 p95 1.2ms）。
-  待所有者实机验收。
+  所有者 2026-12-24 实机验收通过，并重建安装版 `dist\aimio-md-0.1.0-setup.exe`（0.1.0 未升）。
 
 ## 4. M2 设计：嵌套容器与 Definition（A2/A3）
 
