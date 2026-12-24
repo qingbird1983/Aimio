@@ -126,7 +126,8 @@ fn find_entry<'a>(entries: &'a [Entry], path: &Path) -> Option<&'a Entry> {
 fn subtree_selected(entry: &Entry, formats: &[ContentFormat]) -> bool {
     entry.children.iter().any(|child| match child.kind {
         Kind::File => is_selected(&child.path, formats),
-        Kind::Directory => subtree_selected(child, formats),
+        // 未展开加载的子目录按「可能含文档」保留可见，加载后再按真实内容过滤。
+        Kind::Directory => child.unloaded || subtree_selected(child, formats),
     })
 }
 
@@ -159,15 +160,18 @@ fn filter_entries(entries: &[Entry], formats: &[ContentFormat], keep: &[PathBuf]
                 children: Vec::new(),
                 modified: entry.modified,
                 created: entry.created,
+                unloaded: false,
             }),
             Kind::Directory => {
                 let children = filter_entries(&entry.children, formats, keep);
-                let kept =
-                    !children.is_empty() || keep.iter().any(|path| path.starts_with(&entry.path));
+                let kept = entry.unloaded
+                    || !children.is_empty()
+                    || keep.iter().any(|path| path.starts_with(&entry.path));
                 kept.then(|| Entry {
                     path: entry.path.clone(),
                     name: entry.name.clone(),
                     kind: Kind::Directory,
+                    unloaded: entry.unloaded,
                     children,
                     modified: entry.modified,
                     created: entry.created,
@@ -189,6 +193,7 @@ mod tests {
             children,
             modified: None,
             created: None,
+            unloaded: false,
         }
     }
 
@@ -200,6 +205,7 @@ mod tests {
             children: Vec::new(),
             modified: None,
             created: None,
+            unloaded: false,
         }
     }
 

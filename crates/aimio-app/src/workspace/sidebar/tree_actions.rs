@@ -36,6 +36,8 @@ pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
             return;
         }
         crate::gallery::open(app, path.clone());
+        // 侧栏操作仍保持侧栏联动（宫格/列表页内的导航/打开不再回写侧栏）。
+        app.sidebar_selected = Some(path.clone());
         if is_root {
             // 手风琴：点资料库条目时，其它条目的展开项一起收起。
             let workspaces = app.workspaces.clone();
@@ -58,6 +60,8 @@ pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
             && app.document_path.as_deref() == Some(path.as_path());
         app.sidebar_selected = Some(path.clone());
         app.main_view = crate::app::MainView::Document;
+        // 侧栏点文件：保持原有侧栏联动（展开父链并高亮）。
+        app.suppress_sidebar_sync = false;
         app.open_document(path);
         // 未保存确认挂起时直切，避免旧画面盖住确认框；同一篇文档不重播转场。
         if !same && app.unsaved.is_none() {

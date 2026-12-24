@@ -86,10 +86,13 @@ pub(crate) fn roots_sort(app: &App) -> SortSpec {
 
 /// 资料库根视图的工作区条目（Q-187；已按全局排序排好）。
 ///
-/// 键 = (扫描代次, 语言, 排序)：工作区增删与扫描落地推进代次；计数/前纸含文案与
-/// 排序语义。装配要递归整棵扫描树并读根目录元数据，不缓存会每帧递归 + IO。
-pub(crate) fn roots_entries(app: &mut App) -> Vec<aimio_gallery::GalleryEntry> {
-    // 缓存命中短路（先读键再装配;装配只读,缓存写入在装配结束后才 &mut）。
+/// 为每个工作区根加载两层目录视图（本层 + 直接子目录），不深扫子树；
+/// 缓存键 = (扫描代次, 语言, 排序)。
+pub(crate) fn roots_entries(app: &mut App) -> Vec<GalleryEntry> {
+    let workspaces = app.workspaces.clone();
+    for root in &workspaces {
+        crate::workspace::sidebar::ensure_dir_loaded(app, root);
+    }
     let cached = app
         .gallery_roots
         .as_ref()
@@ -103,25 +106,25 @@ pub(crate) fn roots_entries(app: &mut App) -> Vec<aimio_gallery::GalleryEntry> {
     let epoch = app.scan_epoch;
     let locale = aimio_i18n::locale();
     let sort = roots_sort(app);
-    let (entries,) = {
-        let recent = recent_map(app);
-        let folder_accessed = &app.config.gallery.folder_accessed;
-        let lookup = |path: &Path| {
-            let key = aimio_config::folder_key(path);
-            recent
-                .get(&key)
-                .or_else(|| folder_accessed.get(&key))
-                .copied()
-        };
-        (aimio_gallery::workspace_entries(
-            &app.workspaces,
-            &app.scanned,
-            sort,
-            &lookup,
-        ),)
-    };
+    let entries = build_roots_entries(app, sort);
     app.gallery_roots = Some((epoch, locale, sort, entries.clone()));
     entries
+}
+
+fn build_roots_entries(app: &App, sort: SortSpec) -> Vec<GalleryEntry> {
+    if app.config.display.library.formats.is_empty() {
+        return Vec::new();
+    }
+    let recent = recent_map(app);
+    let folder_accessed = &app.config.gallery.folder_accessed;
+    let lookup = |path: &Path| {
+        let key = aimio_config::folder_key(path);
+        recent
+            .get(&key)
+            .or_else(|| folder_accessed.get(&key))
+            .copied()
+    };
+    aimio_gallery::workspace_entries_from_listings(&app.workspaces, &app.dir_cache, sort, &lookup)
 }
 
 /// 资料库根视图的工作区文件夹卡片（现有 `card_data` 从已排序条目派生）。
@@ -179,9 +182,11 @@ pub(crate) fn snapshot_state(
     thumb: crate::gallery::thumb::ThumbParams,
     now: std::time::Duration,
 ) -> SnapshotState {
-    crate::workspace::filter::ensure_visible(app);
     let animate = !app.config.reduce_motion;
     let at_roots = app.active_surface() == ActiveSurface::LibraryRoots;
+    if !at_roots && let Some(dir) = current_dir(app) {
+        crate::workspace::sidebar::ensure_dir_loaded(app, &dir);
+    }
     let sort = if at_roots {
         roots_sort(app)
     } else {
@@ -248,7 +253,7 @@ pub(crate) fn snapshot_state(
     }
 }
 
-/// 当前目录的直接子项(从扫描树摘出;按当前生效排序)。
+/// 当前目录的直接子项（来自按需加载的两层目录视图；按当前生效排序）。
 pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
     match current_dir(app) {
         Some(dir) => entries_under(app, &dir).unwrap_or_default(),
@@ -256,10 +261,13 @@ pub(crate) fn entries_for(app: &App) -> Vec<GalleryEntry> {
     }
 }
 
-/// 指定目录的直接子项(按当前生效排序)。返回 `None` = 扫描树里没有这个目录
-/// (面包屑返回转场的锚点定位用,定位不出就回退主区中心)。
-/// 读过滤后的可见树;调用方先经 `workspace::filter::ensure_visible`。
+/// 指定目录的直接子项（按当前生效排序）。返回 `None` = 该目录两层视图尚未加载
+/// （面包屑返回转场的锚点定位用，定位不出就回退主区中心）。
 pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> {
+    let listing = app.dir_cache.get(dir).or_else(|| {
+        let plain = crate::workspace::plain(dir);
+        app.dir_cache.get(&plain)
+    })?;
     let recent = recent_map(app);
     let folder_accessed = &app.config.gallery.folder_accessed;
     let lookup = |path: &Path| {
@@ -269,8 +277,17 @@ pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> 
             .or_else(|| folder_accessed.get(&key))
             .copied()
     };
+    let formats = &app.config.display.library.formats;
+    if formats.is_empty() {
+        return Some(Vec::new());
+    }
     let (sort, _) = app.config.gallery.sort_for(dir);
-    aimio_gallery::entries_under_sorted(&app.visibility.visible, dir, to_sort_spec(sort), &lookup)
+    let mut entries =
+        aimio_gallery::entries_from_listing(&listing.dir, listing, to_sort_spec(sort), &lookup);
+    entries.retain(|entry| {
+        !matches!(entry.kind, Kind::File) || aimio_workspace::is_selected(&entry.path, formats)
+    });
+    Some(entries)
 }
 
 #[cfg(test)]

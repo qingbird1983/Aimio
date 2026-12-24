@@ -48,7 +48,9 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     // 主动添加的工作区也记入最近使用（Phase-17 主页最近区 / 快速打开「最近」）。
     aimio_workspace::remember_workspace(&mut app.config, &root);
     save_config(app);
-    rescan(app);
+    // 只读工作区根下面两层（本层 + 直接子目录），深层等用户点击进入再读。
+    ensure_dir_loaded(app, &root);
+    app.scan_epoch += 1;
 }
 
 /// 移除一个工作区:摘除配置与内存，并级联清掉该工作区归属的派生数据：
@@ -96,24 +98,30 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     {
         aimio_workspace::remove_workspace_cache_bucket(&cache, root);
     }
-    if let Some(dir) = snapshot_dir(app) {
-        aimio_workspace::remove_tree_snapshot(&dir, root);
+    if let Some(dir) = node_root(app) {
+        aimio_workspace::remove_workspace_nodes(&dir, root);
     }
+    app.dir_cache
+        .retain(|entry, _| crate::workspace::strip_path_prefix(entry, root).is_none());
+    app.sidebar_loaded
+        .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
     save_config(app);
 }
 
-/// 目录树快照目录：仅在配置文件可写（正常会话）时启用，避免离屏测试写脏用户数据。
-fn snapshot_dir(app: &App) -> Option<PathBuf> {
-    app.config_file.as_ref()?;
-    aimio_config::workspaces_data_dir()
-}
+mod dir_cache;
+pub(crate) use dir_cache::{
+    ensure_dir_loaded, ensure_expanded_loaded, forget_dir_cache_under, node_root,
+    refresh_dir_loaded, workspace_root_for_plain,
+};
 
 pub(crate) mod tree_change;
 pub(crate) use tree_change::{TreeChange, apply_tree_change};
 
-/// 后台重扫全部工作区(一个工作线程扫全部;完成后一次回传)，并原子写回目录树快照。
+/// 全量重扫全部工作区（仅手动重扫 / 快速打开索引按需触发；日常进入目录不调用）。
+/// 一个工作线程扫全部，完成后一次回传；代次丢弃过期结果。
 pub(crate) fn rescan(app: &mut App) {
     app.scan_generation += 1;
+    app.full_scan_done = true;
     // 已有扫描在跑：只登记「落地后再扫一次」，避免连续文件操作叠加全量扫描。
     if app.scan_rx.is_some() {
         app.scan_pending = true;
@@ -121,7 +129,6 @@ pub(crate) fn rescan(app: &mut App) {
     }
     let generation = app.scan_generation;
     let roots = app.workspaces.clone();
-    let snapshot = snapshot_dir(app);
     let (tx, rx) = mpsc::channel();
     app.scan_rx = Some(rx);
     std::thread::spawn(move || {
@@ -129,9 +136,6 @@ pub(crate) fn rescan(app: &mut App) {
             .into_iter()
             .map(|root| {
                 let tree = workspace::scan(&root);
-                if let Some(dir) = &snapshot {
-                    let _ = aimio_workspace::save_tree_snapshot(dir, &root, &tree);
-                }
                 (root, tree)
             })
             .collect();
@@ -167,6 +171,14 @@ pub(crate) fn poll_scan(app: &mut App) {
             .into_iter()
             .filter(|(root, _)| app.workspaces.contains(root))
             .collect();
+        // 全量重扫可能包含外部改动：两层目录缓存与节点文件整体作废，按需重读 live。
+        app.dir_cache.clear();
+        app.sidebar_loaded.clear();
+        if app.config_file.is_some()
+            && let Some(dir) = aimio_config::workspaces_data_dir()
+        {
+            let _ = aimio_workspace::clear_tree_snapshots(&dir);
+        }
         // 新扫描树落地:文件夹卡的纸源缓存整体失效(gallery 按代次重建)。
         app.scan_epoch += 1;
     }
@@ -450,59 +462,6 @@ mod tests {
             database.join("keep.md").display().to_string()
         );
         assert!(app.config.recent_workspaces.is_empty());
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn incremental_tree_change_updates_scanned_tree_without_rescan() {
-        let base = std::env::temp_dir().join(format!(
-            "aimio-tree-change-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("time")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&base).unwrap();
-        let mut app = App::new(
-            None,
-            true,
-            aimio_config::Config::default(),
-            None,
-            None,
-            None,
-        );
-        app.workspaces = vec![base.clone()];
-        app.scanned = vec![(base.clone(), workspace::scan(&base))];
-        let epoch = app.scan_epoch;
-        std::fs::write(base.join("new.md"), "# n").unwrap();
-        assert!(apply_tree_change(
-            &mut app,
-            TreeChange::Insert {
-                path: base.join("new.md"),
-                kind: workspace::Kind::File,
-            }
-        ));
-        assert!(
-            app.scan_epoch > epoch,
-            "scan epoch bumps so derived caches invalidate"
-        );
-        assert!(
-            app.scanned[0]
-                .1
-                .entries
-                .iter()
-                .any(|entry| entry.name == "new.md"),
-            "incremental insert lands in scanned tree"
-        );
-        std::fs::remove_file(base.join("new.md")).unwrap();
-        assert!(apply_tree_change(
-            &mut app,
-            TreeChange::Remove {
-                path: base.join("new.md")
-            }
-        ));
-        assert!(app.scanned[0].1.entries.is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 }

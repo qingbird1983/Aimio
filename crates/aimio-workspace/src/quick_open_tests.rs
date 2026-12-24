@@ -143,6 +143,7 @@ fn collect_entries_lists_workspaces_then_markdown_files_and_dedupes() {
         children: Vec::new(),
         modified: None,
         created: None,
+        unloaded: false,
     };
     let dir = |path: &str, name: &str, children: Vec<Entry>| Entry {
         path: PathBuf::from(path),
@@ -151,6 +152,7 @@ fn collect_entries_lists_workspaces_then_markdown_files_and_dedupes() {
         children,
         modified: None,
         created: None,
+        unloaded: false,
     };
     let ws1 = PathBuf::from(r"C:\ws1");
     let ws2 = PathBuf::from(r"C:\ws2");

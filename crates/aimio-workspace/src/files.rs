@@ -539,9 +539,11 @@ mod tests {
                 children: Vec::new(),
                 modified: None,
                 created: None,
+                unloaded: false,
             }],
             modified: None,
             created: None,
+            unloaded: false,
         };
         let scanned = vec![(
             root.clone(),

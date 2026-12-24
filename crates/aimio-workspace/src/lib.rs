@@ -2,6 +2,7 @@
 //!
 //! 内部模块私有，对外只经本文件重导出的公开入口调用；不依赖 `cpui`/`aimio-app`。
 
+mod dir_view;
 mod document;
 mod files;
 mod filter;
@@ -15,8 +16,12 @@ mod scan;
 mod sidebar;
 mod storage;
 mod trail;
-mod tree_store;
 
+pub use dir_view::{
+    DirListing, DirNode, NodeEntry, ShallowDoc, ShallowFile, ShallowFolder,
+    cleanup_legacy_workspace_snapshots, listing_entries, load_dir_listing, node_path, read_node,
+    refresh_dir_listing, remove_workspace_nodes, write_dir_node,
+};
 pub use document::{
     Document, TranslationDomain, cache_bucket_for, cache_dir_for, cache_scope, legacy_cache_scopes,
     load, load_document_cache, modified_since, remember_document, remove_workspace_cache_bucket,
@@ -55,7 +60,3 @@ pub use storage::{
     prune_translation_cache, storage_usage,
 };
 pub use trail::{TrailCacheEntry, document_trail};
-pub use tree_store::{
-    insert_tree_entry, load_tree_snapshot, move_tree_entry, remove_tree_entry,
-    remove_tree_snapshot, save_tree_snapshot, tree_snapshot_path,
-};

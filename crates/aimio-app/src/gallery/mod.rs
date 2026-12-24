@@ -100,15 +100,7 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
         aimio_workspace::remember_workspace(&mut app.config, &root);
     }
     remember_access(app, &dir);
-    sync_tree(app);
     crate::gallery::transition::start(app);
-}
-
-/// 目录栈变化后让侧栏树跟随(展开到当前目录并高亮它)。
-fn sync_tree(app: &mut App) {
-    if let Some(dir) = app.gallery_stack.last().cloned() {
-        crate::workspace::sidebar::sync_to(app, &dir);
-    }
 }
 
 /// 宫格页渲染:卡片网格(顶栏面包屑由 [`breadcrumb`] 提供);列表视图分发到 `list`。
@@ -350,12 +342,13 @@ pub(crate) fn activate_item(app: &mut App, dir: bool, path: PathBuf) {
         remember_access(app, &path);
         app.gallery_stack.push(path);
         app.gallery_scroll_reset = true;
-        sync_tree(app);
         crate::gallery::transition::start(app);
     } else {
         // 先回文档视图,再走打开(未保存确认在 open_document 里)。
         app.enter_library_content();
         app.main_view = MainView::Document;
+        // 宫格/列表页打开文档：不联动侧栏（不展开/不高亮/不触发侧栏刷新）。
+        app.suppress_sidebar_sync = true;
         app.open_document(path);
         // 没有未保存确认挂起才播进入转场;弹确认时硬切,避免旧宫格盖住对话框。
         if app.unsaved.is_none() {

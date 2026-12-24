@@ -78,13 +78,7 @@ impl App {
                     .insert(path.parent().map(Path::to_path_buf).unwrap_or(dir));
                 // 新建的空目录先保持可见（Q-156 例外），否则会被显示过滤立刻隐藏。
                 self.visibility.keep_new_dir(path.clone());
-                sidebar::apply_tree_change(
-                    self,
-                    sidebar::TreeChange::Insert {
-                        path,
-                        kind: aimio_workspace::Kind::Directory,
-                    },
-                );
+                sidebar::apply_tree_change(self, sidebar::TreeChange::Insert { path });
             }
             Err(error) => self.warn_new_failed(error),
         }
@@ -95,13 +89,7 @@ impl App {
         let suffix = t!("workspace-duplicate-suffix");
         match aimio_workspace::duplicate(&path, suffix) {
             Ok(target) => {
-                sidebar::apply_tree_change(
-                    self,
-                    sidebar::TreeChange::Insert {
-                        path: target,
-                        kind: aimio_workspace::Kind::File,
-                    },
-                );
+                sidebar::apply_tree_change(self, sidebar::TreeChange::Insert { path: target });
             }
             Err(error) => {
                 self.message =

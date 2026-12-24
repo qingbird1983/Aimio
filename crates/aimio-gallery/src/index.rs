@@ -4,9 +4,9 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use aimio_i18n::t;
-use aimio_workspace::{Entry, Kind, ScanOutcome, markdown_stem};
+use aimio_workspace::{DirListing, Entry, Kind, ScanOutcome, ShallowDoc, markdown_stem};
 
-use crate::sort::{RecentLookup, SortSpec, sort_entries};
+use crate::sort::{RecentLookup, SortSpec, compare_two, sort_entries};
 
 /// 卡片/列表数据需要的条目字段：只要直接子项，不把整棵子树克隆进每帧。
 #[derive(Clone)]
@@ -142,6 +142,123 @@ pub fn entries_under_sorted(
 pub fn entries_under(visible: &[(PathBuf, ScanOutcome)], dir: &Path) -> Option<Vec<GalleryEntry>> {
     let none = |_: &Path| None;
     entries_under_sorted(visible, dir, SortSpec::default(), &none)
+}
+
+/// 某目录的两层目录视图 → 宫格/列表条目（按当前排序；免费手指/文件夹前纸与层数）。
+pub fn entries_from_listing(
+    dir: &Path,
+    listing: &DirListing,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> Vec<GalleryEntry> {
+    let mut items: Vec<GalleryEntry> =
+        Vec::with_capacity(listing.folders.len() + listing.files.len());
+    for folder in &listing.folders {
+        // 空文件夹与只含非支持格式文件的目录不生成卡片（与可见树过滤口径一致）。
+        if folder.child_count() == 0 {
+            continue;
+        }
+        let folder_path = dir.join(&folder.name);
+        let (front, layers) = docs_front(&folder_path, &folder.docs, sort, recent);
+        items.push(GalleryEntry {
+            path: folder_path.clone(),
+            name: folder.name.clone(),
+            kind: Kind::Directory,
+            child_count: folder.child_count(),
+            front,
+            layers,
+            modified: folder.modified,
+            created: folder.created,
+            accessed: recent(&folder_path),
+        });
+    }
+    for file in &listing.files {
+        let path = dir.join(&file.name);
+        items.push(GalleryEntry {
+            path: path.clone(),
+            name: file.name.clone(),
+            kind: Kind::File,
+            child_count: 0,
+            front: None,
+            layers: 0,
+            modified: file.modified,
+            created: file.created,
+            accessed: recent(&path),
+        });
+    }
+    sort_entries(&mut items, sort);
+    items
+}
+
+fn docs_front(
+    folder_path: &Path,
+    docs: &[ShallowDoc],
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> (Option<FolderDoc>, u8) {
+    let mut best: Option<GalleryEntry> = None;
+    for doc in docs {
+        let path = folder_path.join(&doc.name);
+        let candidate = GalleryEntry {
+            path: path.clone(),
+            name: doc.name.clone(),
+            kind: Kind::File,
+            child_count: 0,
+            front: None,
+            layers: 0,
+            modified: doc.modified,
+            created: doc.created,
+            accessed: recent(&path),
+        };
+        let better = best
+            .as_ref()
+            .is_none_or(|current| compare_two(&candidate, current, sort) == Ordering::Less);
+        if better {
+            best = Some(candidate);
+        }
+    }
+    (
+        best.map(|child| FolderDoc {
+            path: child.path.clone(),
+            title: markdown_stem(&child.name).to_owned(),
+        }),
+        docs.len().min(3) as u8,
+    )
+}
+
+/// 工作区根的两层目录视图 → 根视图工作区卡片条目（直接项计数 + 直接文档前纸/层数）。
+pub fn workspace_entry_from_listing(
+    root: &Path,
+    listing: &DirListing,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> GalleryEntry {
+    let docs: Vec<ShallowDoc> = listing
+        .files
+        .iter()
+        .map(|file| ShallowDoc {
+            name: file.name.clone(),
+            modified: file.modified,
+            created: file.created,
+        })
+        .collect();
+    let (front, layers) = docs_front(root, &docs, sort, recent);
+    let times = std::fs::metadata(root).ok();
+    let to_secs = |time: Option<std::time::SystemTime>| {
+        time.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|delta| delta.as_secs())
+    };
+    GalleryEntry {
+        path: root.to_path_buf(),
+        name: aimio_workspace::root_label(root),
+        kind: Kind::Directory,
+        child_count: listing.folders.len() + listing.files.len(),
+        front,
+        layers,
+        modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
+        created: to_secs(times.as_ref().and_then(|meta| meta.created().ok())),
+        accessed: recent(root),
+    }
 }
 
 /// 一组条目 → 默认排序（标题升序 + 文件夹优先）的条目。
@@ -348,9 +465,11 @@ mod tests {
                 children: Vec::new(),
                 modified: None,
                 created: None,
+                unloaded: false,
             }],
             modified: None,
             created: None,
+            unloaded: false,
         };
         let file_entry = Entry {
             path: root.join("z.md"),
@@ -359,6 +478,7 @@ mod tests {
             children: Vec::new(),
             modified: None,
             created: None,
+            unloaded: false,
         };
         let visible = vec![(
             root.clone(),

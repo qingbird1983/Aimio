@@ -63,10 +63,7 @@ impl App {
                     // 草稿首次保存：增量插入扫描树并写回快照（不进最近前先刷新树）。
                     crate::workspace::sidebar::apply_tree_change(
                         self,
-                        crate::workspace::sidebar::TreeChange::Insert {
-                            path: path.clone(),
-                            kind: aimio_workspace::Kind::File,
-                        },
+                        crate::workspace::sidebar::TreeChange::Insert { path: path.clone() },
                     );
                     self.sidebar_selected = Some(path.clone());
                     self.remember_document(&path);
@@ -100,10 +97,7 @@ impl App {
                 self.draft_new = false;
                 crate::workspace::sidebar::apply_tree_change(
                     self,
-                    crate::workspace::sidebar::TreeChange::Insert {
-                        path: path.clone(),
-                        kind: aimio_workspace::Kind::File,
-                    },
+                    crate::workspace::sidebar::TreeChange::Insert { path: path.clone() },
                 );
                 self.document = Document::Loaded {
                     name: path.display().to_string(),

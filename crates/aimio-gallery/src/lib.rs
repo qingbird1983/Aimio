@@ -11,7 +11,8 @@ mod workspace_view;
 
 pub use index::{
     Card, FolderDoc, GalleryEntry, ListRow, card_data, display_name, entries_from,
-    entries_from_sorted, entries_under, entries_under_sorted, list_rows, same_path, subtree_for,
+    entries_from_listing, entries_from_sorted, entries_under, entries_under_sorted, list_rows,
+    same_path, subtree_for, workspace_entry_from_listing,
 };
 pub use scale::{thumb_content_width, thumb_ratio};
 pub use sort::{
@@ -22,4 +23,4 @@ pub use thumb::{
     DOC_ESTIMATE_FACTOR, DOC_FIXED_BYTES, MAX_BYTES, MAX_DOCS, PREFIX_BYTES, REVEAL,
     estimate_doc_bytes, plan_tasks,
 };
-pub use workspace_view::workspace_entries;
+pub use workspace_view::{workspace_entries, workspace_entries_from_listings};

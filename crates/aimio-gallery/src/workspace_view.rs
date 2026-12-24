@@ -6,12 +6,32 @@
 //! 「N 项」计数 = 子树文档数；修改/创建时间取根目录元数据（装配期 IO，与
 //! `aimio-workspace::scan` 同性质；调用方挂扫描代次缓存避免每帧读盘）。
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-use aimio_workspace::{Entry, Kind, ScanOutcome, root_label};
+use aimio_workspace::{DirListing, Entry, Kind, ScanOutcome, root_label};
 
-use crate::index::{GalleryEntry, front_paper};
+use crate::index::{GalleryEntry, front_paper, workspace_entry_from_listing};
 use crate::sort::{RecentLookup, SortSpec, sort_entries};
+
+/// 懒加载目录缓存版工作区卡片条目：只读每个工作区根的两层视图，不深扫。
+pub fn workspace_entries_from_listings(
+    workspaces: &[PathBuf],
+    listings: &HashMap<PathBuf, DirListing>,
+    sort: SortSpec,
+    recent: RecentLookup<'_>,
+) -> Vec<GalleryEntry> {
+    let mut entries: Vec<GalleryEntry> = workspaces
+        .iter()
+        .filter_map(|root| {
+            listings
+                .get(root)
+                .map(|listing| workspace_entry_from_listing(root, listing, sort, recent))
+        })
+        .collect();
+    sort_entries(&mut entries, sort);
+    entries
+}
 
 /// 子树内文档数（递归；扫描树的文件条目只含开放格式的文档）。
 fn count_docs(entries: &[Entry]) -> usize {

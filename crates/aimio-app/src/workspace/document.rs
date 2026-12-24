@@ -212,8 +212,9 @@ impl App {
             aimio_workspace::remember_workspace(&mut self.config, &root);
         }
         // 侧栏联动分档(ADR-0018):资料库分组展开时才高亮该文件并展开父链(文件树
-        // reveal);收起时打开文档不惊动侧栏,用户手动展开或菜单定位后恢复联动。
-        if self.library_expanded {
+        // reveal);收起时打开文档不惊动侧栏。宫格/列表页操作不联动侧栏（Phase-21）。
+        let follow_sidebar = !std::mem::take(&mut self.suppress_sidebar_sync);
+        if follow_sidebar && self.library_expanded {
             self.sidebar_selected = Some(path.clone());
             if let Some(root) = workspace_root {
                 let mut ancestor = path.parent();

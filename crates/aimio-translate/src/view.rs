@@ -241,17 +241,27 @@ pub const DOMAIN_FREE: &str = "free";
 /// 大模型译文域（`.../model/<hash>.json`）。
 pub const DOMAIN_MODEL: &str = "model";
 
-/// 工作区缓存桶名：归一化工作区根路径的哈希，`ws-<16 hex>`（与文档哈希同口径，
-/// Windows 下大小写折叠；去 `\\?\` 前缀）。
-pub fn workspace_cache_bucket(root: &Path) -> String {
-    let text = root.to_string_lossy();
+/// 路径的稳定哈希键（16 hex；Windows 下大小写折叠；去 `\\?\` 前缀）。
+fn path_hash(path: &Path) -> String {
+    let text = path.to_string_lossy();
     let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
     let normalized = if cfg!(windows) {
         text.to_ascii_lowercase()
     } else {
         text.to_owned()
     };
-    format!("ws-{}", &content_key(&normalized)[..16])
+    content_key(&normalized)[..16].to_owned()
+}
+
+/// 工作区缓存桶名：归一化工作区根路径的哈希，`ws-<16 hex>`（与文档哈希同口径，
+/// Windows 下大小写折叠；去 `\\?\` 前缀）。
+pub fn workspace_cache_bucket(root: &Path) -> String {
+    format!("ws-{}", path_hash(root))
+}
+
+/// 目录节点缓存文件名键：归一化目录路径哈希，`d-<16 hex>`（分目录树形缓存用）。
+pub fn directory_cache_bucket(dir: &Path) -> String {
+    format!("d-{}", path_hash(dir))
 }
 
 /// 译文缓存路径：`cache/translation/<桶>/<域>/<文档路径哈希>.json`。

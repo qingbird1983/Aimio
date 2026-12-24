@@ -12,8 +12,10 @@ use crate::gallery::data::{
 
 /// 取当前目录的卡片：键命中直接复用缓存，否则同步重建并写回。
 pub(crate) fn cards_for(app: &mut App) -> Vec<Card> {
-    crate::workspace::filter::ensure_visible(app);
     let dir = current_dir(app);
+    if let Some(dir) = &dir {
+        crate::workspace::sidebar::ensure_dir_loaded(app, dir);
+    }
     let sort = sort_spec(app);
     let fresh = match &app.gallery_cards {
         Some((cached_dir, epoch, locale, cached_sort, _)) => {
@@ -36,11 +38,12 @@ pub(crate) fn cards_for(app: &mut App) -> Vec<Card> {
         let cards: Vec<Card> = entries_for(app).iter().map(card_data).collect();
         (cards, started.elapsed().as_secs_f64() * 1000.0)
     };
+    let card_count = cards.len();
     crate::gallery::debug_log(&format!(
-        "cards_for: rebuilt {} cards in {:.2}ms (dir had {} visible root entries)",
-        cards.len(),
+        "cards_for: rebuilt {} cards in {:.2}ms (dir cache entries {})",
+        card_count,
         elapsed_ms,
-        app.visibility.visible.len()
+        app.dir_cache.len()
     ));
     store_cards(app, cards);
     app.gallery_cards
@@ -51,8 +54,10 @@ pub(crate) fn cards_for(app: &mut App) -> Vec<Card> {
 
 /// 取当前目录的列表行：键命中直接复用缓存，否则同步重建并写回（Phase-16）。
 pub(crate) fn rows_for(app: &mut App) -> Vec<aimio_gallery::ListRow> {
-    crate::workspace::filter::ensure_visible(app);
     let dir = current_dir(app);
+    if let Some(dir) = &dir {
+        crate::workspace::sidebar::ensure_dir_loaded(app, dir);
+    }
     let sort = sort_spec(app);
     let fresh = match &app.gallery_rows {
         Some((cached_dir, epoch, locale, cached_sort, _)) => {

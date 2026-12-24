@@ -158,6 +158,7 @@ pub(crate) fn offscreen(
             .map(|root| (root.clone(), crate::workspace::scan(root)))
             .collect();
         app.scan_rx = None;
+        app.full_scan_done = true;
     }
     match page {
         "settings" => {

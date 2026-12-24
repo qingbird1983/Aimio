@@ -309,6 +309,8 @@ pub(crate) struct App {
     /// 离开宫格后的空闲工作集回收（Q-166）。
     pub(crate) gallery_memory: crate::gallery::memory::State,
     pub(crate) layout: Layout,
+    /// 从宫格/列表页打开文档时暂不联动侧栏（仅侧栏/主页等入口保持联动）。
+    pub(crate) suppress_sidebar_sync: bool,
     /// Phase-10：锁/编辑两态（默认锁住阅读页）与解锁编辑页会话状态。
     pub(crate) page_locked: bool,
     pub(crate) rich_editor: crate::richtext::RichEditorState,
@@ -318,8 +320,14 @@ pub(crate) struct App {
     pub(crate) workspaces: Vec<PathBuf>,
     /// 侧栏当前显示的工作区(顶部下拉切换;空 = 无工作区)。
     pub(crate) active_workspace: Option<PathBuf>,
-    /// (工作区根, 扫描结果)。后台扫描落地后替换;代次丢弃过期结果。
+    /// (工作区根, 扫描结果)。完整扫描仅手动重扫/快速打开时触发；日常按需用 `dir_cache`。
     pub(crate) scanned: Vec<(PathBuf, crate::workspace::ScanOutcome)>,
+    /// 分层目录节点缓存（Phase-21）：目录路径 → 该目录两层渲染视图（只读本层 + 直接子目录节点）。
+    pub(crate) dir_cache: std::collections::HashMap<PathBuf, aimio_workspace::DirListing>,
+    /// 已写入侧栏扫描占位树的目录（侧栏按需加载；宫格导航不写它，侧栏保持静止）。
+    pub(crate) sidebar_loaded: std::collections::HashSet<PathBuf>,
+    /// 是否已发起/完成一次全量扫描（仅快速打开 / 手动重扫使用，不在启动/进入目录时全扫）。
+    pub(crate) full_scan_done: bool,
     /// 内容显示过滤缓存（Q-156）：key 变时由 `workspace::filter::ensure_visible` 重算。
     pub(crate) visibility: crate::workspace::filter::Visibility,
     /// 展开的目录(cpui tree 程序化控制;原版 HashSet 口径改 BTreeSet 以接 tree API)。

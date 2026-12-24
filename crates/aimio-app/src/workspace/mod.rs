@@ -18,6 +18,7 @@ pub(crate) mod sidebar;
 pub(crate) mod status_bar;
 
 pub(crate) use aimio_workspace::{
-    Kind, ScanOutcome, TrailCacheEntry, absolute, document_trail, native, normalize_config_paths,
-    plain, root_label, same_path, scan, strip_path_prefix, workspace_root_for,
+    Entry, Kind, ScanOutcome, TrailCacheEntry, absolute, document_trail, native,
+    normalize_config_paths, plain, root_label, same_path, scan, strip_path_prefix,
+    workspace_root_for,
 };

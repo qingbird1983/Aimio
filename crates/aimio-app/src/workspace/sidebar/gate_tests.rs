@@ -1,5 +1,5 @@
-//! 右栏→侧栏联动分档(Q-186 / ADR-0018)的 Harness 行为测试:资料库分组收起时,
-//! 右栏导航与打开文档不联动侧栏;展开档由 `gallery::list_tests` 等既有测试覆盖。
+//! 侧栏与右栏联动（Phase-21 修订）：侧栏操作仍联动宫格/文档；宫格/列表页内操作
+//! 不再联动侧栏（不展开/不高亮/不刷新侧栏树）。
 
 use std::path::PathBuf;
 
@@ -36,79 +36,84 @@ fn open_gallery_list(tag: &str) -> (PathBuf, Harness<crate::app::App>) {
 }
 
 #[test]
-fn right_pane_navigation_leaves_sidebar_alone_while_group_is_collapsed() {
+fn right_pane_navigation_never_syncs_sidebar_even_when_group_is_expanded() {
     let (root, mut harness) = open_gallery_list("nav");
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let sub = root.join("sub");
 
-    // 展开档基线(offscreen 经 add_workspace 即展开态):下钻联动树(既有语义)。
-    harness.click(Role::ListItem, "sub");
-    harness.settle();
-    assert!(
-        harness.app.expanded.contains(&sub),
-        "expanded group keeps the navigation sync"
-    );
-
-    // 收起档:清空侧栏状态后,右栏导航不得再碰侧栏。
-    harness.app.library_expanded = false;
+    // 侧栏初始展开态：宫格/列表内下钻不联动侧栏。
+    harness.app.library_expanded = true;
     harness.app.expanded.clear();
     harness.app.sidebar_selected = None;
     harness.settle();
-    // 面包屑回退到根(gallery::breadcrumb → sync_tree)。
-    harness.click(Role::Label, &root_name);
+    harness.click(Role::ListItem, "sub");
     harness.settle();
+    assert_eq!(harness.app.gallery_stack.last(), Some(&sub));
     assert!(
         harness.app.expanded.is_empty(),
-        "collapsed group: breadcrumb must not expand the tree"
+        "gallery/list navigation must leave the sidebar tree alone"
     );
-    assert!(
-        harness.app.sidebar_selected.is_none(),
-        "collapsed group: breadcrumb must not set the selection"
-    );
+    assert!(harness.app.sidebar_selected.is_none());
 
-    // 打开文档(open_document → switch_to)同样分档。
+    // 面包屑回退同样不碰侧栏。
+    harness.click(Role::Link, &root_name);
+    harness.settle();
+    assert!(harness.app.expanded.is_empty());
+    assert!(harness.app.sidebar_selected.is_none());
+
+    // 打开文档也不联动侧栏（不展开/不高亮）。
     harness.click(Role::ListItem, "a");
     harness.settle();
-    assert!(
-        harness.app.sidebar_selected.is_none(),
-        "collapsed group: opening a document must not select it in the tree"
+    assert!(harness.app.sidebar_selected.is_none());
+    assert!(harness.app.expanded.is_empty());
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn sidebar_operations_still_link_to_gallery_and_document() {
+    let (root, mut harness) = open_gallery_list("sidebar-link");
+    let sub = root.join("sub");
+    harness.app.library_expanded = true;
+    harness.settle();
+
+    // 侧栏点目录：进入该目录宫格，并选中/展开侧栏行。
+    harness.click(Role::TreeItem, "sub");
+    harness.settle();
+    assert_eq!(harness.app.gallery_stack.last(), Some(&sub));
+    assert!(harness.app.expanded.contains(&sub));
+    assert_eq!(harness.app.sidebar_selected.as_deref(), Some(sub.as_path()));
+
+    // 侧栏点文档：打开文档并高亮该文件（保持侧栏联动）。
+    harness.click(Role::TreeItem, "one.md");
+    harness.settle();
+    assert_eq!(
+        harness.app.document_path.as_deref(),
+        Some(root.join("sub/one.md").as_path())
     );
-    assert!(
-        harness.app.expanded.is_empty(),
-        "collapsed group: opening a document must not expand the tree"
+    assert_eq!(
+        harness.app.sidebar_selected.as_deref(),
+        Some(root.join("sub/one.md").as_path())
     );
     std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
-fn expanding_the_group_restores_the_navigation_sync() {
-    let (root, mut harness) = open_gallery_list("restore");
+fn sidebar_expansion_loads_a_directory_once() {
+    let (root, mut harness) = open_gallery_list("expand-once");
     let sub = root.join("sub");
-
-    // 收起档下导航不联动;重新展开分组后,右栏导航恢复同步(定位展开分组即此态)。
-    harness.app.library_expanded = false;
-    harness.app.expanded.clear();
-    harness.app.sidebar_selected = None;
-    harness.settle();
-    harness.click(Role::Label, &root.file_name().unwrap().to_string_lossy());
-    harness.settle();
-    assert!(
-        harness.app.expanded.is_empty(),
-        "still gated while collapsed"
-    );
-
     harness.app.library_expanded = true;
+    harness.app.sidebar_loaded.clear();
+    harness.app.dir_cache.remove(&sub);
     harness.settle();
-    harness.click(Role::ListItem, "sub");
+    // 侧栏展开子目录：只加载一次（再次 settle 不重复推进代次/重读）。
+    harness.click(Role::TreeItem, "sub");
     harness.settle();
-    assert!(
-        harness.app.expanded.contains(&sub),
-        "re-expanding the group restores the sync"
-    );
+    assert!(harness.app.sidebar_loaded.contains(&sub));
+    let epoch = harness.app.scan_epoch;
+    harness.settle();
     assert_eq!(
-        harness.app.sidebar_selected.as_deref(),
-        Some(sub.as_path()),
-        "current directory is selected again once the group is expanded"
+        harness.app.scan_epoch, epoch,
+        "expanded dir stays loaded once"
     );
     std::fs::remove_dir_all(&root).ok();
 }

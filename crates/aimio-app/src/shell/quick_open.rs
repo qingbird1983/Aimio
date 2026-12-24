@@ -67,6 +67,10 @@ pub(crate) fn open_state(app: &mut App) {
     reset_state(app);
     app.quick_open_open = true;
     app.quick_open_dirty = true;
+    // 快速打开需要全工作区文档索引：仅此时按需后台全量扫描一次（日常浏览不深读）。
+    if !app.full_scan_done {
+        crate::workspace::sidebar::rescan(app);
+    }
 }
 
 /// 关闭弹层并清理输入/焦点（不打开任何结果）。
@@ -130,7 +134,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let submit = !composing && ui.take_key(Key::Enter);
 
     // 2. 索引与命中缓存：打开/扫描代次变化时重建条目表；查询变化/首次打开时重算命中。
-    let index_key = (app.scan_generation, app.workspaces.len());
+    let index_key = (app.scan_epoch, app.workspaces.len());
     let mut index_rebuilt = false;
     if app.quick_open_entries_gen != index_key.0 || app.quick_open_entries_workspaces != index_key.1
     {

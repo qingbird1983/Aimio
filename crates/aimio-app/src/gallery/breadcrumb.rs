@@ -6,7 +6,7 @@ use cpui::{IconName, Key, Sizing, Ui, accesskit::Role};
 use crate::app::App;
 
 use super::data::entries_under;
-use super::{GRID_PAD_Y, ROW_PAD, grid_geometry, remember_access, sync_tree};
+use super::{GRID_PAD_Y, ROW_PAD, grid_geometry, remember_access};
 
 /// 宫格面包屑(顶栏):「资料库」段(回根视图,Q-187)+ 目录栈链,点某一级回到该目录。
 pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
@@ -165,7 +165,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);
                 // index < last 才有按钮,`index + 1` 必在栈内。
                 if back.pressed() {
-                    crate::workspace::filter::ensure_visible(app);
                     let anchor = exit_anchor(
                         app,
                         ui,
@@ -193,7 +192,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         if let Some(dir) = app.gallery_stack.last().cloned() {
             remember_access(app, &dir);
         }
-        sync_tree(app);
         crate::gallery::transition::start(app);
     }
     if back_to_roots {
@@ -244,9 +242,9 @@ pub(crate) fn roots_exit_anchor(app: &App, ui: &Ui<'_>, root: &std::path::Path) 
             .or_else(|| folder_accessed.get(&key))
             .copied()
     };
-    let entries = aimio_gallery::workspace_entries(
+    let entries = aimio_gallery::workspace_entries_from_listings(
         &app.workspaces,
-        &app.scanned,
+        &app.dir_cache,
         crate::gallery::data::roots_sort(app),
         &lookup,
     );

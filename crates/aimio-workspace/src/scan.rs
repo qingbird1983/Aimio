@@ -49,6 +49,8 @@ pub struct Entry {
     pub modified: Option<u64>,
     /// 创建时间（Unix 秒）；平台不提供时回退 modified。
     pub created: Option<u64>,
+    /// 懒加载占位：目录条目尚未读取自身子项（按需加载前保留可见；加载后为 false）。
+    pub unloaded: bool,
 }
 
 impl Entry {
@@ -66,6 +68,7 @@ impl Entry {
             children,
             modified,
             created,
+            unloaded: false,
         }
     }
 
@@ -77,6 +80,7 @@ impl Entry {
             children: Vec::new(),
             modified,
             created,
+            unloaded: false,
         }
     }
 }
@@ -148,7 +152,7 @@ fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) 
             continue;
         }
     }
-    sort(&mut entries);
+    sort_entries(&mut entries);
     entries
 }
 
@@ -172,7 +176,7 @@ pub fn markdown_stem(name: &str) -> &str {
 }
 
 /// 目录在前、文件在后；同组按名称不区分大小写，再按原名保证确定。
-pub(crate) fn sort(entries: &mut [Entry]) {
+pub(crate) fn sort_entries(entries: &mut [Entry]) {
     entries.sort_by(|a, b| {
         let directory = |kind: Kind| matches!(kind, Kind::Directory);
         directory(b.kind)

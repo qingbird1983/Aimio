@@ -190,6 +190,11 @@ fn execute_clear(app: &mut App, action: StorageClear) {
     if action == StorageClear::All {
         reset_in_memory_translation(app);
     }
+    if matches!(action, StorageClear::TreeSnapshots | StorageClear::All) {
+        app.dir_cache.clear();
+        app.sidebar_loaded.clear();
+        app.scan_epoch += 1;
+    }
     match clear_paths(action, &cache, &data) {
         Ok(()) => {
             if matches!(
@@ -254,7 +259,7 @@ mod tests {
         let free = cache.join("translation/ws-a/free/doc.json");
         let model = cache.join("translation/ws-a/model/doc.json");
         let remote = cache.join("remote-images/img.bin");
-        let snap = data.join("workspaces/ws-a.json");
+        let snap = data.join("workspaces/ws-a/doc.json");
         let catalog = cache.join("models-dev.json");
         for path in [&free, &model, &remote, &snap, &catalog] {
             seed(path);

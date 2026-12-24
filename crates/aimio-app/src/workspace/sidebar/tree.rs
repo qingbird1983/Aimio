@@ -74,6 +74,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         fold_motion,
     );
     crate::workspace::filter::ensure_visible(app);
+    crate::workspace::sidebar::ensure_expanded_loaded(app);
     let formats_empty = app.config.display.library.formats.is_empty();
     let rows = model::build_rows(
         &app.workspaces,

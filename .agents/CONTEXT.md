@@ -1,6 +1,6 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Phase-21 已实现完成待所有者实机验收（数据目录分类/存储清理 · 工作区移除级联 · 译文缓存按工作区/免费源与大模型分域 · 目录树快照持久化 · 宫格进目录卡顿修复）** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-21 已实现完成待所有者实机验收（数据目录分类/存储清理 · 工作区移除级联 · 译文缓存按工作区/免费源与大模型分域 · 分层目录节点缓存按层只读两层/侧栏按需加载 · 宫格进目录卡顿修复 + 宫格/列表操作不联动侧栏）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -27,13 +27,14 @@
 
 ## 证据 / 门禁
 
-- 本轮：`cargo fmt --all`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-select-polarity-test2.log` / `%TEMP%\aimio-menu-radius-test.log`；已知偶发 `list_page_snapshots_stay_list_for_workspace_and_roots` 并行首跑失败，单跑通过后全量通过）、`cargo xtask selfcheck --shots`（全 PASS）、`bash scripts/check-size`、`bash scripts/check-secrets` 通过。
+- **本轮（2026-12-24 Phase-21 修订：分层目录节点缓存 + 宫格/列表不联动侧栏）**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline`（95 target，0 失败；日志 `%TEMP%\aimio-phase21-test.log`）、`cargo xtask selfcheck --shots`（全 PASS）、`bash scripts/check-size`（仅既有 briefs/tmp 提醒）、`bash scripts/check-secrets` 通过；改动已提交（见 `git log`）。新增回归：`dir_view::tests::{listing_reads_only_two_layers_and_never_opens_grandchildren, deep_tree_only_reads_current_layer_and_its_direct_children_on_each_entry, persisted_node_round_trips_and_corrupt_node_falls_back_to_live_read, remove_workspace_nodes_drops_its_tree_and_legacy_snapshot_files}`、`sidebar::gate_tests`（宫格/列表不联动、侧栏操作仍联动、侧栏展开只加载一次）、`dir_cache::tests::{gallery_loading_a_directory_does_not_touch_sidebar_tree_or_epoch, incremental_tree_change_updates_scanned_tree_without_rescan}`、`gallery::list_tests::clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree`、`display_filter` 两条。
+- 上一轮（Phase-21 首版 + Q-204/203/202/199/200）：`cargo fmt --all`、`clippy -D warnings`、全仓测试（95 target，0 失败）、`selfcheck --shots`、`check-size`、`check-secrets` 通过（安装版 `dist\aimio-md-0.1.0-setup.exe` 8,111,954 B，2026-12-24 17:58，0.1.0 未升，上一轮细节修订后重建）。
 - 安装版：`cargo build --release -p aimio --locked` + `ISCC.exe installer\aimio-md.iss` 通过 → `dist\aimio-md-0.1.0-setup.exe` 8,111,954 B（2026-12-24 17:58，0.1.0 未升；`target\release\aimio-md.exe` FileVersion/ProductVersion = 0.1.0）。
 - Q-204/203/202/199/200：见 CHANGELOG 与 `%TEMP%\aimio-q204-test.log` 等前轮记录。
 
 ## 下一步
 
-1. **Phase-21 实现完成待所有者实机验收**（[方案](../docs/design/plans/phase-21-cache-layout-and-workspace-tree.md)，未构建安装版）：核对 `%APPDATA%\Aimio-MD` 下 `cache/translation/{ws-*|_loose}/{free|model}`、`data/workspaces/ws-*.json`；设置›通用›存储与清理分类占用/清除；移除工作区后 recent/桶/快照清空；重启秒开目录树；宫格进子目录无卡顿（诊断日志设 `AIMIO_MD_DEBUG_GALLERY=1` 看 `%TEMP%\aimio-md-debug.log`）。验收通过后重建安装版并写阶段报告。
+1. **Phase-21 实现完成待所有者实机验收**（[方案](../docs/design/plans/phase-21-cache-layout-and-workspace-tree.md)，未构建安装版）：核对 `%APPDATA%\Aimio-MD` 下 `cache/translation/{ws-*|_loose}/{free|model}`、`data/workspaces/<ws-hash>/<dir-hash>.json`（每目录节点只存直接子项；进入/展开某层只读该层与直接子目录两层，第 3 层不读，旧 `ws-*.json` 整树快照启动自动清理）；设置›通用›存储与清理分类占用/清除；移除工作区后 recent/桶/节点目录清空；侧栏展开一次性加载该层、宫格/列表内操作不联动侧栏（侧栏静止），侧栏操作仍联动宫格/文档；深目录（如 `F:\Warehouse\Github\cc-haha`）进目录无卡顿（诊断日志设 `AIMIO_MD_DEBUG_GALLERY=1` 看 `%TEMP%\aimio-md-debug.log`）。验收通过后重建安装版并写阶段报告。
 2. 所有者使用新安装版验收/反馈（圆角修正已含在包内；高亮平滑游走暂缓）。
 3. 下一轮优先 **Q-201 统一浮层宿主**（遮罩/锚定/翻转/外点/Esc/回焦/亮暗/无障碍/几何测试，进出场直接用 `motion::panel`/`slot`），迁链接/行内图片/callout/代码语言/查找替换（富编辑+源码）；同时把 `menu_system`/`popup_list`/`selection_toolbar`/自绘模态/侧滑接入 `panel`（Q-204 迁移）。高亮/光标 `glide` 与自研菜单面板高亮平滑游走随后。再排 Q-205 动作注册表与 CLI 主命令。
 4. `settings-models.md` 仍为草案（含历史 960/两栏过期描述），只能取现行 512 单栏对话框决策进入 `component-standards` §5；勿当绑定合同。
@@ -45,4 +46,5 @@
 - 动效守卫白名单里的 4 个文件仍手写 `Motion::new`/`animate_with`（大纲跟随、侧栏树折叠、正文跳转），迁移到 `ui/motion` 出口后收窄白名单。
 - 新建草稿未保存前不落盘/不进最近是现行口径；输入框标准只覆盖文本输入，其它控件焦点环已由 Q-203 统一，但新增自绘控件须守 `manual_focus_rings_are_forbidden`。
 - 本机 plinth GPL-3.0-or-later 只读思路禁复制；`bash` 用 Git Bash 路径（`C:\Program Files\Git\bin\bash.exe`）。
+- 分层目录缓存口径：每目录节点只存直接子项，进入/展开某层只读当前层 + 直接子目录层（2 层），第 3 层不读；回退命中 `app.dir_cache` 零读盘；宫格/列表只读写 `dir_cache` 不写侧栏 `scanned`/不推 `scan_epoch`；侧栏展开经 `ensure_sidebar_dir_loaded` 写入浅层占位并保留已展开子目录子树；快速打开首次/手动重扫按需全量扫描，`poll_scan` 落地后清 `dir_cache`/`sidebar_loaded` 与旧节点文件。仅含子目录的目录在两层口径下可能保守显示（直接空目录隐藏）。
 - check-size 的 briefs（82>30）/tmp 为既有限制提醒（briefs 由所有者自管）；全仓测试并行偶发 flake 见 roadmap 风险簿。

@@ -83,18 +83,21 @@ fn clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree() {
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     harness.settle();
-    // 进入 sub 宫格（面包屑/树同步展开 sub）。
+    // 宫格点进 sub：宫格页操作不联动侧栏（不自动展开 sub）。
     harness.click(cpui_test::Role::Button, "sub");
     harness.settle();
     let sub = root.join("sub");
     assert_eq!(harness.app.gallery_stack.last().cloned(), Some(sub.clone()));
-    assert!(harness.app.expanded.contains(&sub));
-    // 点击侧栏当前目录行：只收起树，不重开右栏、不重置滚动、不转场。
+    assert!(
+        !harness.app.expanded.contains(&sub),
+        "gallery navigation must not expand the sidebar"
+    );
+    // 侧栏点当前目录行：只展开树（一次，不加载/不重开右栏、不重置滚动、不转场）。
     harness.app.gallery_scroll_reset = false;
     harness.app.gallery_scroll = 42.;
     harness.click(cpui_test::Role::TreeItem, "sub");
     harness.settle();
-    assert!(!harness.app.expanded.contains(&sub), "tree folds");
+    assert!(harness.app.expanded.contains(&sub), "tree expands once");
     assert_eq!(
         harness.app.gallery_stack.last().cloned(),
         Some(sub.clone()),
@@ -108,10 +111,10 @@ fn clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree() {
         harness.app.transition.running.is_none(),
         "toggling the tree must not start a transition"
     );
-    // 再点展开：仍不动右栏。
+    // 再点收起：仍不动右栏。
     harness.click(cpui_test::Role::TreeItem, "sub");
     harness.settle();
-    assert!(harness.app.expanded.contains(&sub), "tree expands");
+    assert!(!harness.app.expanded.contains(&sub), "tree folds");
     assert_eq!(harness.app.gallery_stack.last().cloned(), Some(sub));
     std::fs::remove_dir_all(&root).ok();
 }

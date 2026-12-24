@@ -210,6 +210,7 @@ mod tests {
             children,
             modified: None,
             created: None,
+            unloaded: false,
         }
     }
 
@@ -221,6 +222,7 @@ mod tests {
             children: Vec::new(),
             modified: None,
             created: None,
+            unloaded: false,
         }
     }
 

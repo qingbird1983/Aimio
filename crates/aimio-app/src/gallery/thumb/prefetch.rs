@@ -199,6 +199,7 @@ fn dir_tasks(app: &mut App, dir: &Path) -> Vec<PathBuf> {
     if dir.as_os_str().is_empty() {
         return fronts(&crate::gallery::data::roots_entries(app));
     }
+    crate::workspace::sidebar::ensure_dir_loaded(app, dir);
     let Some(entries) = crate::gallery::data::entries_under(app, dir) else {
         return Vec::new();
     };
