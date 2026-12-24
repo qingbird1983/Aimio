@@ -1,6 +1,6 @@
 # 会话交接接口
 
-- 更新：2026-12-24 · 会话主题：**Phase-20 编辑器强化：M1/M2 已验收并重建安装版，M3 块手柄/块菜单/上下移动实施中** · 分支 `main`
+- 更新：2026-12-24 · 会话主题：**Phase-20 编辑器强化：M1~M3 已验收并重建安装版，M4 顶层块拖拽排序实施中** · 分支 `main`
 
 ## 当前状态（以 roadmap 为准）
 
@@ -39,7 +39,9 @@
     check-secrets 通过；`cargo xtask selfcheck --perf` 通过（`wysiwyg_200k` steady p95 2.51 /
     scroll 5.77 / type 7.68ms；`wysiwyg_code` type p95 12.04ms；1MB heavy PASS；宫格 p95 1.4ms）；
     无绘制变化，未跑 `--shots`。
-- **M3 块手柄/块菜单/`Alt+↑/↓`：已实现（2026-12-24，待所有者实机验收与安装版重建）**：
+- **M3 块手柄/块菜单/`Alt+↑/↓`：已实现（`bb76bf0`）→ 实机修复悬停保持（`3c52119`）→ 所有者 2026-12-24
+  实机验收通过（「可以点击到了」）→ 已重建安装版 `dist\aimio-md-0.1.0-setup.exe`（8,093,595 B，
+  2026-12-24 12:27，0.1.0 未升；记录 `a7dff23`；验收条见 `CHANGELOG.md`）**：
   - 核心新增 `document/block_ops.rs`（`BlockMove`/`can_move_block`/`move_block`/`move_block_to`/
     `delete_block`/`block_markdown`）与 `RichEditor` façade（`Structure` 一步撤销）；`sync.rs`
     未改仅挪位块复用旧原文切片（重排字节保真）。选区口径：块内选区保持、跨块选区折叠到 caret；
@@ -57,9 +59,9 @@
     Named 编辑键在画布聚焦时被 cpui `.ime()` 占用，由 `richtext/input.rs` 按生效键位消费执行，
     其余键型走全局 `ui.action`。
   - 测试：核心 `tests/phase20_m3.rs` 5 条；app `richtext/tests_phase20_m3.rs` 4 条；结构守卫扩展。
-- 未实施：Phase-20 M4（顶层块拖拽排序 + 收尾报告）。M4 前置核对已完成：cpui 提供
-  `ui.grab(&response)` 指针捕获、`Input.{pointer,pressed,down,released,secondary,cancel}`、
-  `Place::At` 浮层与 `cpui-test` 的 `press_at/move_to/release_at/drag_at`；拖拽方案可按设计稿 §6 落地。
+- **M4 顶层块拖拽排序 + 收尾报告：实施中**。前置核对已完成：cpui 提供 `ui.grab(&response)` 指针捕获、
+  `Input.{pointer,pressed,down,released,secondary,cancel}`、`Place::At` 浮层与 `cpui-test` 的
+  `press_at/move_to/release_at/drag_at`；核心 `move_block_to`（M3 已实现）可直接复用。
 
 ## 证据 / 门禁
 
@@ -72,10 +74,15 @@
 
 ## 下一步
 
-- 提交 M3 实现后请所有者实机验收（编辑页顶层块手柄显隐与位置、菜单四项/禁用态/复制 Markdown/
-  删除/一步撤销、`Alt+↑/↓` 移动与设置页快捷键可录制、窄窗位置）；通过后补 CHANGELOG 验收记录、
-  重建安装版，进入 M4（顶层块拖拽排序：手柄按下拖动、阈值进入、落点指示线、边缘自动滚动、
-  Esc/右键/失焦取消、不可拖进容器；核心 `move_block_to` 已具备）。
+- 实施 Phase-20 M4（设计稿 §6）：手柄按下拖动超阈值进入拖动（`ui.grab` + 固定 widget id，
+  遵守 P-059）→ 指针 y 与顶层块中点得插槽 → 块间水平指示线（正文列宽、accent 2px、theme token）
+  → 边缘自动滚动（`ui.set_scroll_offset` 按帧）→ 松开走核心 `move_block_to` 一步撤销（原位无操作）；
+  Esc/右键/失焦取消无变更；拖拽中阻断选区/块菜单/全局动作；删掉/调整手柄点击与拖拽的区分
+  （未超阈值释放=点开菜单）。
+- 测试：app Harness（阈值/落点/指示线/取消无变更/边缘自动滚动/一步撤销/暗亮主题/手柄不丢）；
+  核心已有 `move_block_to` 往返/字节保真测试；结构守卫加拖拽断言；门禁 + perf（1MB heavy 滚动
+  关注 P-059 固定 key）+ shots 自查；设计稿 §6 实施记录与 `specs/phase-20/report.md` 收尾报告；
+  提交后请所有者实机验收 → 验收通过后补 CHANGELOG/roadmap/方案/设计稿状态并重建安装版。
 - 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）。
 
 ## 风险 / 待留意
