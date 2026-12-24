@@ -492,6 +492,36 @@ impl RichEditor {
         Ok(())
     }
 
+    /// 顶层块上移/下移一步（Phase-20 M3；`Structure` 一步撤销，选区随块保持）。
+    pub fn move_block(
+        &mut self,
+        block: BlockId,
+        dir: crate::document::block_ops::BlockMove,
+    ) -> Result<(), EditError> {
+        let plan = crate::document::block_ops::move_block(&self.doc, &self.selection, block, dir)?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 顶层块重排到最终下标（M4 拖拽复用；`Structure` 一步撤销）。
+    pub fn move_block_to(&mut self, block: BlockId, target_index: usize) -> Result<(), EditError> {
+        let plan = crate::document::block_ops::move_block_to(
+            &self.doc,
+            &self.selection,
+            block,
+            target_index,
+        )?;
+        self.apply(plan);
+        Ok(())
+    }
+
+    /// 删除顶层块（`Structure` 一步撤销；光标落邻块起点，空文档落占位起点）。
+    pub fn delete_block(&mut self, block: BlockId) -> Result<(), EditError> {
+        let plan = crate::document::block_ops::delete_block(&self.doc, block, &self.selection)?;
+        self.apply(plan);
+        Ok(())
+    }
+
     pub fn undo(&mut self) -> bool {
         let changed = self.history.undo(&mut self.doc, &mut self.selection);
         if changed {

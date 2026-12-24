@@ -1,6 +1,6 @@
 # Phase 20 设计稿 00：编辑器强化（输入手感 + 容器与定义编辑 + 块级重排）
 
-- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 实施中；M4 拖拽排序待实施
+- 状态：设计定稿（2026-12-24 grilling 三轮所有者「按推荐」确认）· M1 输入手感已验收通过（2026-12-24，安装版重建）；M2 嵌套容器与 Definition 已验收通过（2026-12-24，安装版重建）；M3 块手柄/块菜单/`Alt+↑/↓` 已实现待所有者验收（2026-12-24）；M4 拖拽排序待实施
 - 日期：2026-12-24
 - 关联：[Phase-20 方案](../../plans/phase-20-editor-strengthening.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -191,6 +191,47 @@
   光标/选区随被移动块保持相对 offset；删除后落邻块起点；落空/单块等边界确定性处理。
 - **验证**：核心事务单测（上下移动/边界/删除/撤销/光标）；app Harness（手柄显隐、菜单位置与
   禁用态、四项动作、一步撤销、快捷键、窄窗钳制、无障碍名、嵌套块不显示）。
+
+### 5.1 M3 实施记录（2026-12-24）
+
+- 核心：新增 `document/block_ops.rs`（`BlockMove`；`can_move_block`；`move_block` 相邻一步；
+  `move_block_to` 最终下标（M4 拖拽复用）；`delete_block`；`block_markdown` 单块规范导出）；
+  `RichEditor` façade 加 `move_block`/`move_block_to`/`delete_block`（`EditKind::Structure`
+  一步撤销）；`sync.rs` 未修改仅重排/挪位的块复用旧原文切片（非规范写法如 `__粗__` 重排后
+  保持块内原文，字节保真）。
+- 语义定稿：
+  - 手柄只挂顶层块（列表/引用整块为单位，嵌套项无独立手柄）；悬停或光标所在顶层块显示，
+    失焦且无悬停隐藏。菜单打开时锚定块固定（即使指针离开）。
+  - 几何只消费基座 `LaidDoc` 顶层块顶/块高 + canvas 窗口坐标：位于正文列左缘外侧 gutter
+    （列左 − 24 − 6）；块顶超出视口时钳制在滚动视口内，块完全离屏隐藏；窄窗贴窗口左缘
+    （cpui 浮层最小边距 4）并按 `列左 − 2 − x` 收窄盒宽（≤24），保证不覆盖正文列首字符。
+  - 手柄为自绘圆气泡按钮（标准 24；窄窗收窄；`GripVertical` 图标 16/12 两档；悬停 6%/按下 10%
+    前景透明底；`Role::Button`、`aria_label`/tooltip、Enter/Space、键盘焦点环由
+    `focusable().keys().rounded()` 提供），对齐 `ui/buttons.rs` 自绘契约。
+  - 菜单复用 `ui::menu_system::dropdown`（锚定手柄下方左对齐）：上移（首块禁用）、下移
+    （末块禁用）、复制 Markdown（`block_markdown` 写剪贴板 + toast，不改文档不进撤销）、
+    删除块（danger）；上移/下移显示当前生效快捷键提示；Esc/外部点击关闭并回焦画布。
+  - 快捷键：DEFS 新增 `block_move_up`/`block_move_down`（Document 组，默认 `alt-up`/`alt-down`，
+    设置 › 快捷键可录制/恢复默认）。cpui 把 Named 编辑键视作编辑键占用，画布聚焦时全局 action
+    收不到，由 `richtext/input.rs` 按生效 Named 键位消费执行并移除对应原始键（避免同时移动光标）；
+    其余录制键型走 `shell::shortcuts::handle_actions` 的 `ui.action` 与同一命令门控。边界静默。
+  - 选区口径：选区两端都在被移动块内保持原样（相对 offset 不变）；跨块选区折叠到 caret；
+    被移动块之外的选区保持。删除后光标落下一块起点，否则上一块起点；空文档落占位起点
+    （删唯一块后空文档可一步撤销）；邻块为源码框（如 Definition）落 `Text` 起点。
+- 测试：核心 `tests/phase20_m3.rs` 5 条（上下移动/边界/一步撤销与重做、跨块选区折叠与
+  `move_block_to` 跨多块、删除邻块落点与空文档、单块 Markdown 导出与嵌套 id 拒绝、重排字节保真）；
+  app `richtext/tests_phase20_m3.rs` 4 条（手柄显隐/gutter 位置/菜单四项/禁用态/Esc 回焦/复制
+  Markdown/删除与一步撤销、`Alt+↑/↓` 移动与边界、嵌套列表整块单手柄与整块移动、窄窗钳制
+  不覆盖正文列）；`structure_guard.rs` 扩展块手柄守卫（只经 `query::block_at`/命令层事务/
+  菜单系统，overlay 顺序在操作按钮之后、右键菜单之前）。
+- 证据（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿：fmt / clippy `-D warnings` /
+  全仓测试全过 / check-size / check-secrets 通过；`wysiwyg_200k` steady p95 2.81ms、scroll 10.06ms、
+  type 9.68ms；`wysiwyg_code` type p95 13.57ms；`wysiwyg_1m` heavy open 2260ms、scroll p95 47.93ms
+  PASS；宫格 p95 1.5ms；10 张标准页自检图 PASS。
+- 已知边界：手柄覆盖层在大文档 heavy 模式（1MB）下使滚动 p95 从约 34ms 升至约 48ms（阈值 50ms）；
+  已通过固定按钮 widget id（不随滚动块变化）+ 菜单仅打开/激活时调用避免 cpui 帧内重建
+  （记 [P-059](../../../.agents/pitfalls/P-059-stable-overlay-widget-id-for-large-doc-scroll.md)），
+  M4 拖拽指示线复用同口径。待所有者实机验收。
 
 ## 6. M4 设计：拖拽排序（B2）
 

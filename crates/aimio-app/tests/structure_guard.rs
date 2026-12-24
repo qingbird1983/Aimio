@@ -484,6 +484,7 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
         "richtext/popup_list.rs",
         "richtext/blocks.rs",
         "richtext/callout_bar.rs",
+        "richtext/block_handle.rs",
     ] {
         let text = read(rel);
         assert_absent(
@@ -499,6 +500,25 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
             ],
         );
     }
+    // Phase-20 M3 块手柄/块菜单：几何只经核心 query::block_at 与 LaidDoc 块顶，动作走命令层事务。
+    let handle = read("richtext/block_handle.rs");
+    assert!(handle.contains("query::block_at("));
+    assert!(handle.contains("can_move_block("));
+    assert!(handle.contains("menu_system::dropdown("));
+    assert!(handle.contains("run_move_block("));
+    assert!(handle.contains("run_delete_block("));
+    assert!(handle.contains("run_copy_block_markdown("));
+    assert_absent(
+        "richtext/block_handle.rs",
+        &handle,
+        &["fn hit_test(", "fn block_rect(", "fn block_at("],
+    );
+    let handle_at = mod_rs.find("block_handle::render(");
+    assert!(
+        hits_at.is_some_and(|at| handle_at.is_some_and(|h| at < h))
+            && handle_at.is_some_and(|h| menu_at.is_some_and(|m| h < m)),
+        "block handle overlay renders after operation buttons and before the context menu"
+    );
 }
 
 /// M4c-2：旧预览回退路径（旧渲染/窗口化/第二套表格/HTML/行内排版/高度表）已删除，

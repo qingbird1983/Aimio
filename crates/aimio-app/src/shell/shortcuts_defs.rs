@@ -39,6 +39,10 @@ cpui::actions! {
         BlockHeading5 = "block-heading-5",
         /// 块转换:标题 6。
         BlockHeading6 = "block-heading-6",
+        /// 当前顶层块上移（Phase-20 M3;Alt+↑）。
+        BlockMoveUp = "block-move-up",
+        /// 当前顶层块下移（Phase-20 M3;Alt+↓）。
+        BlockMoveDown = "block-move-down",
         /// 收起 / 展开侧栏(Ctrl+])。
         ToggleSidebar = "toggle-sidebar",
         /// 打开设置(Ctrl+,)。
@@ -233,6 +237,20 @@ pub(crate) const DEFS: &[Def] = &[
         group: Group::Document,
         default: "",
         action: Action::BlockHeading6,
+    },
+    Def {
+        id: "block_move_up",
+        label: "settings-shortcut-block-move-up",
+        group: Group::Document,
+        default: "alt-up",
+        action: Action::BlockMoveUp,
+    },
+    Def {
+        id: "block_move_down",
+        label: "settings-shortcut-block-move-down",
+        group: Group::Document,
+        default: "alt-down",
+        action: Action::BlockMoveDown,
     },
     Def {
         id: "new_document",

@@ -261,6 +261,14 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
             app.rich_convert_block(target);
         }
     }
+    // 块移动：默认 Alt+↑/↓ 被 cpui 视作编辑键，由编辑页 `input` 消费执行（见 `richtext/input.rs`）；
+    // 这里处理用户改录制为非编辑键（字符组合等）时的全局动作路径。
+    if ui.action(Action::BlockMoveUp) {
+        app.rich_move_block(aimio_markdown::document::BlockMove::Up);
+    }
+    if ui.action(Action::BlockMoveDown) {
+        app.rich_move_block(aimio_markdown::document::BlockMove::Down);
+    }
 }
 
 /// 源码编辑器是否在屏幕上（查找/替换仅对编辑器有效；预览/宫格/主页无查找条）。

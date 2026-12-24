@@ -384,6 +384,11 @@ pub(crate) fn handle_input(
         } else {
             app.rich_editor.last_preedit.clear();
         }
+        // 被 cpui 视作编辑键的块移动快捷键（默认 Alt+↑/↓）由命令层按生效键位消费执行；
+        // 斜杠菜单打开时方向键归菜单导航。
+        if app.rich_editor.slash.is_none() && super::command::consume_move_shortcut(app, ui) {
+            redraw = true;
+        }
         let keys: Vec<Key> = ui.input().keys.clone();
         for key in keys {
             redraw = true;

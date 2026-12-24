@@ -39,20 +39,38 @@
     check-secrets 通过；`cargo xtask selfcheck --perf` 通过（`wysiwyg_200k` steady p95 2.51 /
     scroll 5.77 / type 7.68ms；`wysiwyg_code` type p95 12.04ms；1MB heavy PASS；宫格 p95 1.4ms）；
     无绘制变化，未跑 `--shots`。
-- **M3 块手柄/块菜单/`Alt+↑/↓`：实施中**（仅顶层块；手柄悬停/光标所在块显示于正文列左缘外侧
-  gutter；菜单四项：上移/下移/复制 Markdown/删除块；快捷键可录制）。
-- 未实施：Phase-20 M4（顶层块拖拽排序 + 收尾报告）。
+- **M3 块手柄/块菜单/`Alt+↑/↓`：已实现（2026-12-24，待所有者实机验收与安装版重建）**：
+  - 核心新增 `document/block_ops.rs`（`BlockMove`/`can_move_block`/`move_block`/`move_block_to`/
+    `delete_block`/`block_markdown`）与 `RichEditor` façade（`Structure` 一步撤销）；`sync.rs`
+    未改仅挪位块复用旧原文切片（重排字节保真）。选区口径：块内选区保持、跨块选区折叠到 caret；
+    删除后光标落下一块起点/上一块起点/空文档占位；邻块源码框落 `Text` 起点。
+  - app 新增 `richtext/block_handle.rs`：仅顶层块手柄（悬停或光标块，失焦且无悬停隐藏；
+    gutter 定位，窄窗收窄不覆盖正文列首字符；自绘圆气泡按钮 `GripVertical`、Role/aria/tooltip/
+    Enter·Space）；`menu_system::dropdown` 四项（上移首块禁用、下移末块禁用、复制 Markdown 写
+    剪贴板 + toast、删除块 danger，显示快捷键提示；Esc/外点关闭并回焦画布）。
+  - 快捷键：DEFS 新增 `block_move_up`/`block_move_down` 默认 `alt-up`/`alt-down`（可录制）；
+    Named 编辑键在画布聚焦时被 cpui `.ime()` 占用，由 `richtext/input.rs` 按生效键位消费执行，
+    其余键型走全局 `ui.action`。
+  - 测试：核心 `tests/phase20_m3.rs` 5 条；app `richtext/tests_phase20_m3.rs` 4 条；结构守卫扩展。
+- 未实施：Phase-20 M4（顶层块拖拽排序 + 收尾报告）。M4 前置核对已完成：cpui 提供
+  `ui.grab(&response)` 指针捕获、`Input.{pointer,pressed,down,released,secondary,cancel}`、
+  `Place::At` 浮层与 `cpui-test` 的 `press_at/move_to/release_at/drag_at`；拖拽方案可按设计稿 §6 落地。
 
 ## 证据 / 门禁
 
 - 规划轮、M1/M2 实现与验收记录见 git 历史、`CHANGELOG.md` 与设计稿 §3/§4；M1/M2 安装版均已重建。
+- M3 门禁（2026-12-24）：`cargo xtask selfcheck --perf --shots` 全绿（fmt / clippy / 全仓测试 /
+  check-size / check-secrets；`wysiwyg_200k` steady p95 2.81 / scroll 10.06 / type 9.68ms；
+  `wysiwyg_code` type p95 13.57ms；`wysiwyg_1m` heavy open 2260ms、scroll p95 47.93ms PASS；
+  宫格 p95 1.5ms；10 张标准页自检图 PASS）；pitfalls 新增 P-059（覆盖层按钮 widget id 须固定，
+  否则大文档滚动帧耗翻倍）。CHANGELOG 条目待所有者验收后补。
 
 ## 下一步
 
-- 实施 Phase-20 M3（核心 `document/block_ops.rs` 移动/删除事务与字节保真 + `RichEditor` façade；
-  app `richtext/block_handle.rs` 手柄与菜单；`Alt+↑/↓` 快捷键进 DEFS 可录制；核心与 Harness 测试、
-  结构守卫扩展；门禁 + perf + shot；设计稿 M3 实施记录；提交后请所有者实机验收 → 重建安装版）。
-- M4 开工前按设计稿核对 cpui 指针/拖拽能力（M3 期间一并查清）。
+- 提交 M3 实现后请所有者实机验收（编辑页顶层块手柄显隐与位置、菜单四项/禁用态/复制 Markdown/
+  删除/一步撤销、`Alt+↑/↓` 移动与设置页快捷键可录制、窄窗位置）；通过后补 CHANGELOG 验收记录、
+  重建安装版，进入 M4（顶层块拖拽排序：手柄按下拖动、阈值进入、落点指示线、边缘自动滚动、
+  Esc/右键/失焦取消、不可拖进容器；核心 `move_block_to` 已具备）。
 - 其余 backlog 不变：§3.1 代码卫生剩余 200~450 行函数约 22 个（未指派）。
 
 ## 风险 / 待留意

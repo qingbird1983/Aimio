@@ -8,6 +8,7 @@
 //! 其编辑方式后期重新设计。
 
 mod bar;
+mod block_handle;
 mod blocks;
 mod bridge;
 mod callout_bar;
@@ -113,6 +114,8 @@ pub(crate) struct RichEditorState {
     pub(crate) menu_table: Option<aimio_markdown::document::TableContext>,
     /// 右键菜单打开时的 callout 顶层块上下文。
     pub(crate) menu_callout: Option<BlockId>,
+    /// 顶层块手柄与块菜单（Phase-20 M3）。
+    pub(crate) block_handle: block_handle::BlockHandleState,
 }
 
 impl RichEditorState {
@@ -158,6 +161,7 @@ impl RichEditorState {
         self.menu_object = None;
         self.menu_table = None;
         self.menu_callout = None;
+        self.block_handle = Default::default();
         self.laid = None;
         self.last_origin = None;
         self.unwrapped.clear();
@@ -523,6 +527,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     let scroll_rect = scroll_resp.rect();
     blocks::render_hits(app, ui, &canvas, &scene, scroll_rect);
+    block_handle::render(app, ui, &canvas, &laid, scroll_rect);
     context_menu::render(app, ui, &canvas, &laid, &scene);
     find::render_row(app, ui);
     selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
@@ -566,5 +571,10 @@ impl App {
     /// 块转换快捷键入口（默认未绑定；录制后由快捷键层调用）。
     pub(crate) fn rich_convert_block(&mut self, target: aimio_markdown::document::BlockTarget) {
         command::convert_block_shortcut(self, target);
+    }
+
+    /// 块上下移动快捷键入口（默认 Alt+↑/↓；录制后由快捷键层或编辑页输入调用）。
+    pub(crate) fn rich_move_block(&mut self, dir: aimio_markdown::document::BlockMove) {
+        command::move_block_shortcut(self, dir);
     }
 }

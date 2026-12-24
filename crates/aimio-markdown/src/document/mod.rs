@@ -7,6 +7,7 @@
 //!   + 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。
 
 pub mod activity;
+mod block_ops;
 pub mod callout;
 pub mod clipboard;
 pub mod convert;
@@ -34,6 +35,9 @@ mod table;
 mod text;
 
 pub use activity::{SelectionActivity, selection_activity};
+pub use block_ops::{
+    BlockMove, block_markdown, can_move_block, delete_block, move_block, move_block_to,
+};
 pub use callout::{CalloutKind, format_head, parse_head};
 pub use clipboard::{rich_text_slice_markdown, selection_markdown};
 pub use convert::{

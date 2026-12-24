@@ -406,10 +406,14 @@ pub fn leaf_range_hit(doc: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, u
 
 /// 内容坐标点所在可见块索引。
 pub fn block_at(doc: &LaidDoc, point: Point) -> Option<usize> {
-    doc.blocks.iter().enumerate().find_map(|(index, block)| {
-        let top = *doc.tops.get(index)?;
-        (point.y >= top && point.y <= top + block.height).then_some(index)
-    })
+    // `tops` 随可见块递增：二分定位最后一个顶 ≤ point.y 的块，再核对落在其高度内
+    // （大文档每帧悬停查询避免线性扫描；块间空隙返回 None）。
+    let count = doc.blocks.len().min(doc.tops.len());
+    let end = doc.tops[..count].partition_point(|&top| top <= point.y);
+    let index = end.checked_sub(1)?;
+    let top = doc.tops[index];
+    let block = doc.blocks.get(index)?;
+    (point.y <= top + block.height).then_some(index)
 }
 
 fn interactive_kind(kind: Option<&BlockKind>) -> bool {

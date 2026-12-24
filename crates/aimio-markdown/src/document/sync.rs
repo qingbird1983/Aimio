@@ -65,7 +65,20 @@ fn resync(
         if block.is_blank_paragraph() {
             pieces.push(String::new());
         } else {
-            let piece = serialize_block(block, old.eol)?;
+            // 未修改而仅重排/挪位的块（整块相等：含 id、内容与旧投影）复用旧原文切片，
+            // 避免重排把非规范书写（如 `__粗__`）改成规范形式（Phase-20 M3 字节保真）。
+            let reused = old
+                .blocks
+                .iter()
+                .find(|old_block| *old_block == block)
+                .and_then(|old_block| old.source.get(old_block.source.clone()))
+                .map(|raw| raw.trim_end_matches(['\r', '\n']))
+                .filter(|raw| !raw.is_empty())
+                .map(str::to_owned);
+            let piece = match reused {
+                Some(raw) => raw,
+                None => serialize_block(block, old.eol)?,
+            };
             if piece.trim().is_empty() {
                 return Err(EditError::Serialize("serialized block is empty".into()));
             }
