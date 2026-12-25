@@ -5,6 +5,7 @@ use super::parse::{Element, Node};
 use super::tree::{Block, ImageSpec, InlineStyle, Piece, collect, flush_runs};
 use crate::semantic::Align;
 use crate::semantic::image::ImageSizing;
+use crate::semantic::source::SourcePiece;
 
 #[derive(Clone)]
 pub struct HtmlTable {
@@ -117,7 +118,11 @@ fn cell_pieces(
                 link: None,
                 link_title: None,
                 link_anchor: None,
-                source: Vec::new(),
+                // 合成空格无 raw 对应，占位保持 source 与 text 等长（后续文字映射不退化）。
+                source: vec![SourcePiece {
+                    len: 1,
+                    offset: None,
+                }],
             });
         }
     };

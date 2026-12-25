@@ -567,6 +567,18 @@ pub struct LaidDoc {
     pub key: DisplayKey,
 }
 
+impl LaidDoc {
+    /// 块级 chrome（表外复制/源码图标等）超出内容列右缘的最大距离；
+    /// 绘制画布据此向右扩宽，避免列外按钮被列宽裁剪。
+    pub fn chrome_overhang(&self, column: f32) -> f32 {
+        self.blocks
+            .iter()
+            .flat_map(|block| block.chrome.iter())
+            .map(|chrome| chrome.rect.x + chrome.rect.width - column)
+            .fold(0.0f32, f32::max)
+    }
+}
+
 /// 命中结果：块序、块内字节偏移与模型位置。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {

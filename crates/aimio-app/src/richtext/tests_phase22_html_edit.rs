@@ -250,6 +250,53 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     harness.settle();
     assert_eq!(harness.app.editor, markdown);
 
+    // 1b) 链接之后（`<br>` 分隔、跨行折行）的文字同样可原地编辑。
+    let press_point = {
+        let origin = editor_rect(&harness);
+        let state = &harness.app.rich_editor;
+        let laid = state.laid.as_ref().unwrap();
+        let block = &laid.blocks[0];
+        let (x, baseline_y, size) = block
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Text {
+                    text,
+                    x,
+                    baseline_y,
+                    font,
+                    ..
+                } if text.contains("按下快捷键") => Some((*x, *baseline_y, font.size)),
+                _ => None,
+            })
+            .expect("rendered text after link");
+        (
+            origin.x + x + 2.0,
+            origin.y + laid.tops[0] + baseline_y - size * 0.3,
+        )
+    };
+    harness.click_at(press_point);
+    harness.settle();
+    let press_raw = KESTRAY_TABLE.find("按下快捷键").unwrap();
+    {
+        let editor = harness.app.rich_editor.editor.as_ref().unwrap();
+        assert_eq!(editor.selection.caret.block, block_id);
+        assert_eq!(editor.selection.caret.path, PlacePath::Text);
+        assert!(
+            editor.selection.caret.offset >= press_raw
+                && editor.selection.caret.offset <= press_raw + "按下快捷键".len(),
+            "caret offset={} press_raw={press_raw}",
+            editor.selection.caret.offset
+        );
+    }
+    harness.type_text("试");
+    harness.settle();
+    assert!(harness.app.editor.contains("试"));
+    assert!(harness.app.editor.starts_with("<table>"));
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+
     // 2) 表外复制图标：移出内容列到按钮上仍能悬停并复制 TSV。
     let copy_center = {
         let origin = editor_rect(&harness);
@@ -268,6 +315,34 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     harness.move_to(copy_center);
     harness.settle();
     assert_eq!(harness.app.rich_editor.hover, Some(block_id));
+    // 列外图标必须真实绘制：画布扩宽到页边留白，按钮中心 16×16 内有深色图标像素（不被列宽裁剪）。
+    {
+        let snap = harness.snapshot();
+        let (w, h) = (snap.width as usize, snap.height as usize);
+        let mut dark = 0usize;
+        let (cx, cy) = (copy_center.0.round() as i32, copy_center.1.round() as i32);
+        for dy in -8..=8 {
+            let py = cy + dy;
+            if py < 0 || py as usize >= h {
+                continue;
+            }
+            for dx in -8..=8 {
+                let px = cx + dx;
+                if px < 0 || px as usize >= w {
+                    continue;
+                }
+                let p = snap.pixels[py as usize * w + px as usize];
+                let sum = (p & 0xff) + ((p >> 8) & 0xff) + ((p >> 16) & 0xff);
+                if sum < 0x180 {
+                    dark += 1;
+                }
+            }
+        }
+        assert!(
+            dark > 8,
+            "copy icon draws dark ink outside the content column: {dark}"
+        );
+    }
     let out = harness.click_at(copy_center);
     harness.settle();
     let copied = out.clipboard.unwrap_or_default();

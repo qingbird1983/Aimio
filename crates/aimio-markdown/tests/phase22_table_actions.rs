@@ -304,3 +304,77 @@ fn html_table_cell_text_maps_to_raw_through_nested_links_and_entities() {
         "non-table rendered HTML text stays non-editable"
     );
 }
+
+#[test]
+fn html_table_br_separated_text_keeps_raw_mapping_across_wrapped_lines() {
+    let doc = import(&format!("{KESTRAY}\n\nTail\n")).unwrap();
+    let id = doc.blocks[0].id;
+    let laid = common::lay(&doc, 700.0, true, &UiState::default());
+    let block = &laid.blocks[0];
+    let press = KESTRAY.find("按下快捷键").expect("raw press offset");
+    // `<br>` 分隔的正文跨行折行后，整段 span 仍映射 raw（合成 `<br>` 空格不得让后续文字退化 Synthetic）。
+    let span = block
+        .spans
+        .iter()
+        .find(|span| block.text[span.range.clone()].contains("按下快捷键"))
+        .expect("press text span");
+    assert_eq!(
+        span.model,
+        ModelMap::Consecutive(DocPos {
+            block: id,
+            path: PlacePath::Text,
+            offset: press,
+        }),
+        "br-separated wrapped span maps to raw offset {press}"
+    );
+    assert!(
+        block
+            .lines
+            .iter()
+            .filter(|line| line.html_table)
+            .any(|line| line.range.start <= span.range.start && span.range.start < line.range.end)
+            && block
+                .lines
+                .iter()
+                .filter(|line| line.html_table)
+                .any(|line| line.range.start < span.range.end && span.range.end <= line.range.end),
+        "span crosses wrapped html_table lines"
+    );
+
+    // 点击渲染的链接后正文（分两行）可落光标到 raw 的「按下」附近。
+    let point = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Text {
+                text,
+                x,
+                baseline_y,
+                font,
+                ..
+            } if text.contains("按下快捷键") => Some(Point::new(
+                *x + 2.0,
+                laid.tops[0] + *baseline_y - font.size * 0.3,
+            )),
+            _ => None,
+        })
+        .expect("rendered press text");
+    let hit = query::caret::hit_editable_pos(&laid, &doc, &MockText, point)
+        .expect("text after link/br is directly editable");
+    assert_eq!(hit.block, id);
+    assert_eq!(hit.path, PlacePath::Text);
+    assert!(
+        hit.offset >= press && hit.offset <= press + "按下快捷键".len(),
+        "hit offset={} press={press}",
+        hit.offset
+    );
+
+    // 表外操作列溢出量供绘制画布扩展（列宽 700，复制/源码图标在列右缘外）。
+    let copy = chrome(block, ActionKind::TableCopy);
+    let overhang = laid.chrome_overhang(700.0);
+    assert!(
+        (overhang - (copy.rect.x + copy.rect.width - 700.0)).abs() < 0.01 && overhang > 0.0,
+        "overhang={overhang} copy={:?}",
+        copy.rect
+    );
+}

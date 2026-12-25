@@ -213,6 +213,38 @@ fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
     harness.move_to(table_pt);
     harness.settle();
     let table_copy = aimio_i18n::t!("preview-table-copy").to_string();
+    // 列外图标必须真实绘制（画布扩宽到页边留白）：按钮中心 16×16 内有深色图标像素。
+    {
+        let copy = harness.get(Role::Button, &table_copy).rect();
+        let snap = harness.snapshot();
+        let (w, h) = (snap.width as usize, snap.height as usize);
+        let (cx, cy) = (
+            (copy.x + copy.w * 0.5).round() as i32,
+            (copy.y + copy.h * 0.5).round() as i32,
+        );
+        let mut dark = 0usize;
+        for dy in -8..=8 {
+            let py = cy + dy;
+            if py < 0 || py as usize >= h {
+                continue;
+            }
+            for dx in -8..=8 {
+                let px = cx + dx;
+                if px < 0 || px as usize >= w {
+                    continue;
+                }
+                let p = snap.pixels[py as usize * w + px as usize];
+                let sum = (p & 0xff) + ((p >> 8) & 0xff) + ((p >> 16) & 0xff);
+                if sum < 0x180 {
+                    dark += 1;
+                }
+            }
+        }
+        assert!(
+            dark > 8,
+            "reading table copy icon draws dark ink outside the column: {dark}"
+        );
+    }
     let out = harness.click(Role::Button, &table_copy);
     let copied = out.clipboard.unwrap_or_default();
     assert!(

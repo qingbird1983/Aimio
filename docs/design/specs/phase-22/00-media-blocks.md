@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**十六轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十五轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体；**十三/十五轮**：公式 / 图表环上下外扩 8z → 4z → 2z（与源码卡顶 8z 留 6z 缝）；**十四轮**：展开源码框内源码按语言语法高亮；**十六轮**：所有表格复制图标移到表格右上边外（纯图标；HTML 表格源码按钮在复制图标正下方同列堆叠；编辑/阅读、GFM/HTML 表统一）；HTML 表格内图片带可编辑 `<img>` 标签源码卡，表格单元格文字映射整块 raw 可直接原地编辑；待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十七轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十五轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体；**十三/十五轮**：公式 / 图表环上下外扩 8z → 4z → 2z（与源码卡顶 8z 留 6z 缝）；**十四轮**：展开源码框内源码按语言语法高亮；**十六轮**：所有表格复制图标移到表格右上边外（纯图标；HTML 表格源码按钮在复制图标正下方同列堆叠；编辑/阅读、GFM/HTML 表统一）；HTML 表格内图片带可编辑 `<img>` 标签源码卡，表格单元格文字映射整块 raw 可直接原地编辑；**十七轮（验收反馈修复）**：HTML 表格链接之后 / `<br>` 分隔并跨行折行的文字同样可原地编辑（跨行 span 不再整段退化 `Synthetic`，合成 `<br>` 空格补齐源占位）；表外复制/源码图标按 `chrome_overhang` 扩宽绘制画布到页边留白内，图标真实绘制（不再被内容列宽裁剪）；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -83,7 +83,7 @@
 | 链接命中 / 气泡与 Ctrl+点击 | 能（命中与打开逻辑）/ 否（提示与悬停交互） | `aimio-markdown::scene` + app `hits` | 槽 `MediaSlot.link` → `HitPayload::ImageLinkOpen`；文本 `HitPayload::Link.url`；app `hits::{hit_link_target, link_cursor, open_link_at, render_link_hint}`（i18n `richtext-link-ctrl-hint`） |
 | 行内徽标/图片源码卡（十轮） | 能（源扫描、只读槽源码）/ 否（只读展示与按钮） | `aimio-markdown::typeset` + app `blocks` | `source_scan::markdown_image_sources` + `images::RowSource`；`MediaSlot.source` / `MediaSourceToggle`；`is_source_fold_block` 放行 Paragraph/Table；`toggle_source` 只读槽不落光标 |
 | 源码卡语法高亮（十四轮） | 能（语言词法、token→主题色、带色合成原子与行内排版） | `aimio-markdown::render` + `typeset` | `render::highlight::{resolve_fence, highlight_source}`（语言表新增 `MERMAID`、`LATEX`，`Language.backslash_commands` 支持 `\cmd`）；`typeset/inline_flat.rs::synthetic_highlighted_at`（`FlatInline.color`）；`inline_spans.rs::text_atom_style` 用 `atom.color` 覆盖基础色；`media_card.rs::layout_source_card(..., language, ...)` + `source_language(kind, source)` |
-| 表外操作列 + HTML 表格图片源码/文字原地编辑（十六轮） | 能（HTML raw 字节映射、表格 chrome 几何、悬停命中扩展）/ 否（app 点击分发） | `aimio-markdown::{semantic, typeset, query}` + app `hits/blocks` | `semantic/html/parse.rs::{TextNode, decode_text}` 保留 raw 源片段，`tree.rs::Piece.source` 经空白折叠仍逐字映射；`html_bridge.rs::{table_pieces_to_sourced, html_table_to_layout}` 表单元格 `PlacePath::Text` + `InlineSource::Text`，`LayoutCell.image_tags` 取 `html_image_tag_at`；`blocks_table.rs` 给单元格图片传 `RowSource`（可编辑/整表宽源码卡）并标记 `LaidLine.html_table`、把 `TableCopy` 纯图标放 `border.right + 4z`；`media_card.rs::push_block_source_chrome` 在表复制图标正下方堆叠；`layout_flow.rs` 仅保留 `html_table` 行 spans 非 `Synthetic`；`query/caret.rs::hit_editable_pos` 放行 `source_card || html_table` 行；`query/mod.rs::interactive_block_at_inner` 接受 chrome 右缘外带（编辑/阅读 HTML 表可悬停复制） |
+| 表外操作列绘制扩宽 + `<br>` 跨行文字映射（十七轮） | 能（跨行 span 逐行覆盖、合成空格源占位、`chrome_overhang` 画布扩宽）/ 否（app 画布宽度与像素绘制） | `aimio-markdown::{semantic, typeset}` + app `richtext`/`reading_base`/`panes`/`translate_base` | `semantic/html/table.rs::push_space` 合成 `<br>` 空格带 `SourcePiece { len: 1, offset: None }`；`tree.rs::push_text` 合并前补齐 `last.text.len() - source 总长` 的 `None` 片段（保 text/source 等长，否则整段 `piece_text_source` 退化 Synthetic）；`layout_flow.rs` 对 `out.spans` 按 `html_table` 行逐段覆盖（`at` 前进找覆盖行），跨行折行 span 不再整段置 `Synthetic`；`LaidDoc::chrome_overhang(column)`（types.rs）求块级 chrome 右缘超出列宽最大值；编辑页 `richtext/mod.rs` 与阅读页 `reading_base/mod.rs` 以 `width + overhang.min(side_space)` 扩宽 `PaintConfig.width` / `ui.canvas`，`panes.rs`/`translate_base.rs` 向 `render_document` 传 `geo.side_space()` |\n| 表外操作列 + HTML 表格图片源码/文字原地编辑（十六轮） | 能（HTML raw 字节映射、表格 chrome 几何、悬停命中扩展）/ 否（app 点击分发） | `aimio-markdown::{semantic, typeset, query}` + app `hits/blocks` | `semantic/html/parse.rs::{TextNode, decode_text}` 保留 raw 源片段，`tree.rs::Piece.source` 经空白折叠仍逐字映射；`html_bridge.rs::{table_pieces_to_sourced, html_table_to_layout}` 表单元格 `PlacePath::Text` + `InlineSource::Text`，`LayoutCell.image_tags` 取 `html_image_tag_at`；`blocks_table.rs` 给单元格图片传 `RowSource`（可编辑/整表宽源码卡）并标记 `LaidLine.html_table`、把 `TableCopy` 纯图标放 `border.right + 4z`；`media_card.rs::push_block_source_chrome` 在表复制图标正下方堆叠；`layout_flow.rs` 仅保留 `html_table` 行 spans 非 `Synthetic`；`query/caret.rs::hit_editable_pos` 放行 `source_card || html_table` 行；`query/mod.rs::interactive_block_at_inner` 接受 chrome 右缘外带（编辑/阅读 HTML 表可悬停复制） |
 
 ## 3. 显示态模型与契约
 
@@ -216,7 +216,7 @@ pub struct BlockUiState {
 |---|---|---|---|---|
 | 媒体源码钮 / 收起钮 | 折叠：`AngleBrackets`；展开：`Close` | 24×24 / 6（`radius_sm` 档） | 槽按钮组按 `media_card::button_rects`：默认媒体 `chrome_rect` 右上内缩 8z；放不下时水平 / 垂直居中（避免小图 / 邻图重叠）；有 `source` 的槽有（含 HTML 独占图 `<img>` 可编辑源码） | 底不透明 `code_fill`；悬停不透明 `code_border_hover`（叠在徽标 / 图片上不透底）；图标 `code_header_ink`（16，`ICON_MD`） |
 | HTML 块级源码钮 | `AngleBrackets` / `Close` | 24×24 / 6 | 非表格 HTML 块：行右侧（x = width − 24 − 4z；高块 y = 4z，单行文本垂直居中）；**HTML 表格（十六轮）**：表右上边外 `TableCopy` 图标正下方同列（x = copy.x，y = copy.y + 24 + 4z）；`BlockChrome.visible=false`，`ui.block_hover` 显隐；payload 空（块级目标） | 同上（不透明底，不露媒体透底） |
-| 表格复制图标（十六轮） | `Copy`；`copied` 期 `Check` | 24×24 / 6，**无文字** | 表格右上边外：x = `origin_x + min(total, width) + 4z`、y = 表顶 `origin_y`（所有 GFM / HTML 表，编辑与阅读均如此）；`payload` = 前 `row_limit` 行 TSV；悬停显隐 / 复制反馈常显 | 底 `code_fill` / 悬停 `code_border_hover` / 图标 `code_header_ink`；`copied` 期 `code_copied_fill` + `code_copied_ink` |
+| 表格复制图标（十六轮 / 十七轮绘制） | `Copy`；`copied` 期 `Check` | 24×24 / 6，**无文字** | 表格右上边外：x = `origin_x + min(total, width) + 4z`、y = 表顶 `origin_y`（所有 GFM / HTML 表，编辑与阅读均如此）；`payload` = 前 `row_limit` 行 TSV；悬停显隐 / 复制反馈常显；**十七轮**：编辑页与阅读页绘制画布按 `LaidDoc::chrome_overhang(column).min(side_space)` 向右扩宽，表外图标（含 HTML 表源码钮）画进页边留白而非被列宽 canvas 裁剪 | 底 `code_fill` / 悬停 `code_border_hover` / 图标 `code_header_ink`；`copied` 期 `code_copied_fill` + `code_copied_ink` |
 | 放大钮 | `Expand` | 24×24 / 6 | 槽按钮组左邻（放大在左，间距 4）；仅 `zoomable` 槽有 | 同上 |
 | 链接钮（十轮移除） | — | — | 不再发射：带链接图片/徽标整块供 Ctrl+点击与悬停气泡（`ImageLinkOpen`），槽按钮组只剩放大 / 源码 | — |
 | 徽标链接钮 | `Link` | 24×24 / 6 | 与放大钮共用槽按钮布局（小徽标放不下时居中）；命中区并入该槽 `hit_rect`，不与相邻徽标串 | 同上 |
@@ -273,10 +273,13 @@ pub(crate) source_media: HashMap<BlockId, Option<u32>>, // 展开目标：None=�
 - 点击媒体本体：不展开源码、不弹 viewer（D5）；图片 / 引用图不再弹顶部裸条（`ImageEdit` 移除），点击落光标
   或走对象命中；链接打开走 Ctrl+点击（十轮），链接文字普通点击落光标编辑；`inline_edit::open_at` 仅对行内公式打开锚定浮层。
 - 点击源码框文本进入源码编辑（落光标）；激活态由 `ui_state` 置 `source_active`，边框显示蓝色焦点环；全部源码框都可编辑（不锁只读）。
-  **HTML 表格单元格文字原地编辑（十六轮）**：HTML `<table>` 单元格文字/链接的模型映射直接指向 `HtmlBlock.raw` 字节偏移
+  **HTML 表格单元格文字原地编辑（十六轮 / 十七轮）**：HTML `<table>` 单元格文字/链接的模型映射直接指向 `HtmlBlock.raw` 字节偏移
   （`PlacePath::Text`），`LaidLine.html_table` 标记这些行；点击单元格文字落光标到 raw 对应偏移，键入/删除/撤销经现有
   `source_context` + `edit_source_block` 整体写回整块 raw（嵌套 `<strong>`/`<a>`、实体 `&amp;` 与空白折叠均逐字映射）。
-  **非表格 HTML 渲染外观仍不可落光标**：编辑态 HTML 渲染 spans 模型置 `Synthetic`（仅 `html_table` 行 spans 保留 `Consecutive`），
+  **十七轮**：`<br>` 产生的合成空格带长度占位，`push_text` 合并时补齐缺额，使拼合后的文本 atom 源片段总长等于文本长；
+  折行产生的跨行 span 按 `html_table` 行逐段覆盖判断（不再因整段不落入单行而置 `Synthetic`），链接之后跨行折行的正文
+  同样可落光标写回。
+  **非表格 HTML 渲染外观仍不可落光标**：编辑态 HTML 渲染 spans 模型置 `Synthetic`（仅 `html_table` 行覆盖的 spans 保留 `Consecutive`），
   `hit_editable_pos` 对 HtmlBlock 仅接受 `source_card || html_table` 行，点击非表格预览文本不落光标、不改 raw。
 
 ### 6.3 源码编辑
@@ -354,9 +357,11 @@ enum ViewerContent {
   `source_media=None` 展开完整 raw、`Some(0)` 展开解析后 `<img>` 标签（两者均可编辑：`ModelMap::Consecutive`，标签卡映射整块 raw 偏移）；
   非表格渲染文本点击不落光标；**十六轮** `html_table_text_is_directly_editable_and_block_source_card_stays_editable` 锁定 HTML 表格渲染文字
   直接映射 raw 可落光标且展开 raw 卡后仍可编辑；独立场景标签随当前目标切换；`media_hover_button_tokens_are_opaque` 锁定悬停胶囊不透明底。
-- `phase22_table_actions.rs`（十六轮 3 条）：HTML 表复制/源码图标在表右边外同列上下堆叠（纯图标）、悬停命中可越出内容列且覆盖表外按钮；
+- `phase22_table_actions.rs`（十六轮 3 条 + 十七轮 1 条）：HTML 表复制/源码图标在表右边外同列上下堆叠（纯图标）、悬停命中可越出内容列且覆盖表外按钮；
   GFM 表复制图标同样移到表外右侧、阅读态悬停可命中并保留 copied a11y 名；HTML 表格单元格文字经嵌套 `<strong>`/`<a>`/实体
-  `&amp;` 逐字映射 raw（`caret_rect` ↔ `hit_editable_pos` 往返），非表格 HTML 渲染文字仍不可落光标。
+  `&amp;` 逐字映射 raw（`caret_rect` ↔ `hit_editable_pos` 往返），非表格 HTML 渲染文字仍不可落光标；**十七轮**
+  `html_table_br_separated_text_keeps_raw_mapping_across_wrapped_lines` 锁定 Kestray 表格 `<br>` 后正文（跨行折行 span）映射 raw
+  且可点击命中，并断言 `LaidDoc::chrome_overhang` 等于表外图标右缘超出列宽。
 - `scene` / `build_chrome`：4 个 `ActionKind` 与媒体槽按钮按瞬时 `UiState`（`media_hover` /
   `block_hover` / `*_action_hover`）发射 HitRegion / A11y 与换色；`IconName`（含 `Link`）映射；
   `MediaLinkEdit` 命中为 `HitPayload::ImageLinkEdit { pos, index, name, url }`；代码 / 表格悬停胶囊
@@ -416,8 +421,10 @@ enum ViewerContent {
   `html_image_block_sources_are_editable_including_img_tag`（块级 raw 与 `<img>` 标签卡点击 / 键入写回）与
   `html_table_with_images_expands_editable_raw_and_writes_back`（含图表格块级 raw 可编辑，不锁只读）；**十六轮**
   `kestray_table_text_edits_in_place_and_images_and_outside_buttons_work`（Kestray 表格：表外复制/源码图标悬停与点击、
-  表格文字原地键入写回撤销、头像/徽标图片源码卡按槽切换并落 raw 标签偏移）；`reading_base/tests.rs`
-  `base_html_table_copy_icon_outside_table_still_copies_in_reading`（阅读态 HTML 表外复制图标可悬停点击复制）。
+  表格链接文字及 **十七轮** `<br>` 后跨行正文原地键入写回撤销、头像/徽标图片源码卡按槽切换并落 raw 标签偏移；
+  **十七轮** 悬停表外复制图标后快照断言按钮中心 16×16 有深色图标像素——画布不扩宽时该断言失败）；`reading_base/tests.rs`
+  `base_html_table_copy_icon_outside_table_still_copies_in_reading`（阅读态 HTML 表外复制图标可悬停点击复制 +
+  **十七轮** 同样快照深色图标像素断言）。
 
 ### 9.3 流程与门禁
 
@@ -447,14 +454,14 @@ enum ViewerContent {
    `open_in_browser` 仍只走协议白名单，测试用本地 `.md` 链接跳转、不启动浏览器。
 7. 实施顺序：**核心契约（§3 / §4）→ app 展开与动效（§6.1）→ 悬停 chrome（§5 + §6.2）→ 源码编辑
    （§6.3）→ viewer（§8）→ 链接面板（§7）→ 回归走查**；M1~M4 收口经所有者实机验收（默认重建安装版）。
-8. **HTML / 源码卡限制（十六轮更新）**：行内 Markdown 徽标 / 图片与行内 HTML 徽标源码卡为只读展示/复制（原文片段；源码框内编辑留后续）；HTML 表格内图片**有**可编辑 `<img>` 标签源码卡（整表宽落在表下），GFM 表格内图片仍无源码卡；HTML 块（含独占图）`<img>` 标签源码可编辑；HTML 表格单元格文字可原地编辑，但写入走整块 raw 偏移（在映射文字边界退格 / 跨单元格选择删除可能触及 raw 标签，按源码编辑语义；非表格 HTML 渲染外观仍不可落光标）；链接悬停气泡与 Ctrl+点击对本地/网络统一；占位远程图可 Ctrl+打开/气泡但无放大钮（就绪出现）；行内 RawHtml 链接名称改写仅支持单纯文本 run（嵌套格式仅可改 href）；表外按钮在极窄全宽窗口可能越过右侧页边距 / 被滚动视口裁切（标准列宽两侧留白内正常）。
+8. **HTML / 源码卡限制（十七轮更新）**：行内 Markdown 徽标 / 图片与行内 HTML 徽标源码卡为只读展示/复制（原文片段；源码框内编辑留后续）；HTML 表格内图片**有**可编辑 `<img>` 标签源码卡（整表宽落在表下），GFM 表格内图片仍无源码卡；HTML 块（含独占图）`<img>` 标签源码可编辑；HTML 表格单元格文字可原地编辑（含 `<br>` 后与折行文字），但写入走整块 raw 偏移（在映射文字边界退格 / 跨单元格选择删除可能触及 raw 标签，按源码编辑语义；非表格 HTML 渲染外观仍不可落光标）；链接悬停气泡与 Ctrl+点击对本地/网络统一；占位远程图可 Ctrl+打开/气泡但无放大钮（就绪出现）；行内 RawHtml 链接名称改写仅支持单纯文本 run（嵌套格式仅可改 href）；表外按钮绘制画布按 `chrome_overhang.min(side_space)` 扩宽到页边留白内，极窄全宽窗口（留白小于按钮外溢）仍可能被视口右缘裁掉最右几像素（标准列宽两侧留白内完整显示）。
 9. **多窗口边界（十一轮）**：编辑页 Ctrl+点击相对本地 Markdown 新开独立会话窗口（不按路径去重，每次新窗）；子会话 `config_file=None`，不写配置/「最近打开」、不同步主窗口后续设置变更；子窗口关闭时有未保存确认（复用 `unsaved_dialog` + `ui.request_close`）；主窗口关闭后若仍有子窗口，单实例 IPC 转交仍落主 App（不重开主窗口）；阅读页普通点击本地 Markdown 仍同窗口导航（本轮仅编辑页 Ctrl+点击）；子窗口转场快照的 `App::paint` 仍取主 App 状态（导航转场不画快照，不影响文档渲染）；相对路径仅支持（盘符绝对路径 / `file:` 忽略）。
 9. **悬停瞬态与缓存统计**：`UiState` 悬停字段不入排版键；整窗缓存命中需同步清零 `last_misses`
    并回填 `last_hits`/`last_estimated`（`cache::record_window_hit`），避免旧统计误报重排。
 10. **四~六轮 case 驱动口径（取代原三轮无源码规则）**：ArcMD README 逐块案例先做 Block 1/2——HTML 块默认渲染外观，
     块级 raw 与 HTML 独占图 `<img>` 标签源码卡均默认折叠；**六轮：编辑页全局不锁只读**，全部源码卡（含图 / 表格 HTML 块级 raw、
-    `<img>` 标签源码、公式 / 图表 / 图片）都能在源码框内编辑；**渲染外观 / 所见即所得预览不可落光标编辑**（渲染 spans 置
-    `Synthetic`，仅 `source_card` raw 行可编辑）；媒体悬停按钮底色取不透明 `code_fill` / `code_border_hover` 防徽标透底；
-    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；**九轮**：撤销编辑态顶留，编辑 / 阅读共用同一排版坐标（切页不跳高度，P-062）；未显式 align 时图片流 / 徽标行 / 独占图与题注跟随文档默认 `env.align`（Left），仅显式 `<div align="center">` / `<p align="center">` 继承才居中（P-063）；源码卡激活蓝环用 `source_active`（进缓存键）。**十二轮**：图片 / 徽标 / 表格图蓝色焦点环贴合媒体本体（`ring_rect = chrome_rect`、圆角 = 媒体圆角，不再外扩 8z），悬停命中随之收紧为媒体本体 ∪ 按钮（`media_hover_at` 第 3 步对图片无外扩余量）；公式 / 图表环保持内容列全宽（**十三轮**上下外扩由 8z 收为 4z；**十五轮**再收为 2z，与源码卡顶 8z 留 6z 缝不叠边）。**十四轮**：展开源码框内源码按语言语法高亮（公式 LaTeX、图表 Mermaid、Markdown 图片/徽标源码 Markdown、HTML 块 raw 与 `<img>` 标签 HTML），颜色取主题 `SyntaxColors`，可编辑/选区/写回与模型映射不变；语言表新增 Mermaid/LaTeX，未知语言回退基础色。**十六轮**：所有表格复制图标（纯图标无文字）移到表格右上边外（`border.right + 4z`，编辑/阅读与 GFM/HTML 表统一）；HTML 表格块级源码按钮在复制图标正下方同列堆叠；HTML 表格内图片（头像/徽标）带可编辑 `<img>` 标签源码卡（整表宽落在表下）；HTML 表格单元格文字经 HTML 解析 raw 字节映射（含嵌套标签/链接/实体/空白折叠）直接原地编辑，非表格 HTML 渲染文字仍不可落光标。**五轮**：编辑态文档顶留 8z 防首块焦点环
+    `<img>` 标签源码、公式 / 图表 / 图片）都能在源码框内编辑；**非表格渲染外观 / 所见即所得预览不可落光标编辑**（渲染 spans 置
+    `Synthetic`，仅 `source_card` raw 行与十六轮起的 HTML 表格文字 `html_table` 行可编辑）；媒体悬停按钮底色取不透明 `code_fill` / `code_border_hover` 防徽标透底；
+    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；**九轮**：撤销编辑态顶留，编辑 / 阅读共用同一排版坐标（切页不跳高度，P-062）；未显式 align 时图片流 / 徽标行 / 独占图与题注跟随文档默认 `env.align`（Left），仅显式 `<div align="center">` / `<p align="center">` 继承才居中（P-063）；源码卡激活蓝环用 `source_active`（进缓存键）。**十二轮**：图片 / 徽标 / 表格图蓝色焦点环贴合媒体本体（`ring_rect = chrome_rect`、圆角 = 媒体圆角，不再外扩 8z），悬停命中随之收紧为媒体本体 ∪ 按钮（`media_hover_at` 第 3 步对图片无外扩余量）；公式 / 图表环保持内容列全宽（**十三轮**上下外扩由 8z 收为 4z；**十五轮**再收为 2z，与源码卡顶 8z 留 6z 缝不叠边）。**十四轮**：展开源码框内源码按语言语法高亮（公式 LaTeX、图表 Mermaid、Markdown 图片/徽标源码 Markdown、HTML 块 raw 与 `<img>` 标签 HTML），颜色取主题 `SyntaxColors`，可编辑/选区/写回与模型映射不变；语言表新增 Mermaid/LaTeX，未知语言回退基础色。**十六轮**：所有表格复制图标（纯图标无文字）移到表格右上边外（`border.right + 4z`，编辑/阅读与 GFM/HTML 表统一）；HTML 表格块级源码按钮在复制图标正下方同列堆叠；HTML 表格内图片（头像/徽标）带可编辑 `<img>` 标签源码卡（整表宽落在表下）；HTML 表格单元格文字经 HTML 解析 raw 字节映射（含嵌套标签/链接/实体/空白折叠）直接原地编辑，非表格 HTML 渲染文字仍不可落光标。**十七轮**：`<br>` 合成空格补齐源占位 + 合并补齐 text/source 等长；`html_table` 跨行 span 逐段覆盖不再整段退化 `Synthetic`（Kestray 表格链接之后跨行正文可编辑）；编辑/阅读/译文页按 `LaidDoc::chrome_overhang(column).min(side_space)` 扩宽绘制画布（`PaintConfig.width` / `ui.canvas`），表外复制/源码图标真实绘制不被列宽裁剪。**五轮**：编辑态文档顶留 8z 防首块焦点环
     上裁；源码卡取消固定卡头、按钮居右上与首行同行并让首行避让换行；全页单源码框（换块 / 换目标立即替换，显式关闭保留渐退）；
     所有源码卡统一 `height + 8z * progress` 卡位；后续续块。

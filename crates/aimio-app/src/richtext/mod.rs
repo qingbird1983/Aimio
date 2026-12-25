@@ -33,7 +33,7 @@ mod tests;
 
 use aimio_markdown::document::{DocPos, PlacePath};
 use aimio_markdown::query;
-use cpui::{Sizing, Ui};
+use cpui::Ui;
 
 use crate::app::App;
 
@@ -353,6 +353,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         laid.total_height.max(1.0)
     };
     let scene = crate::md_base::scene(&laid, viewport, &ui_state);
+    // 表外操作图标超出内容列右缘：画布向右扩宽到页边留白内，否则图标被列宽裁剪不可见。
+    let canvas_w = geo.column + laid.chrome_overhang(geo.column).min(geo.side_space());
     let engine = crate::md_base::CpuiText(&fonts);
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
@@ -370,7 +372,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         &fonts,
                         &scene,
                         crate::md_base::PaintConfig {
-                            width: geo.column,
+                            width: canvas_w,
                             height: total_h,
                             offset: (0.0, page_top),
                             still: style.still,
@@ -378,7 +380,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             gifs: Some(&mut gifs),
                         },
                     );
-                    ui.canvas(Sizing::FILL, total_h)
+                    ui.canvas(canvas_w, total_h)
                         .ime()
                         .track_pointer()
                         .aria_role(cpui::accesskit::Role::MultilineTextInput)

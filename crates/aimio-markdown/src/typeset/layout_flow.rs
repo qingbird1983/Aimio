@@ -311,13 +311,24 @@ pub(super) fn layout_html_group(
             .map(|line| line.range.clone())
             .collect();
         for span in &mut out.spans {
-            if table_ranges
-                .iter()
-                .any(|range| span.range.start >= range.start && span.range.end <= range.end)
-            {
-                continue;
+            // 折行会把同一段文本切成跨多行的 span；逐行覆盖判断，不能因跨行整段退化 Synthetic。
+            let mut at = span.range.start;
+            let mut covered = true;
+            while at < span.range.end {
+                match table_ranges
+                    .iter()
+                    .find(|range| at >= range.start && at < range.end)
+                {
+                    Some(range) => at = range.end.min(span.range.end),
+                    None => {
+                        covered = false;
+                        break;
+                    }
+                }
             }
-            span.model = super::types::ModelMap::Synthetic;
+            if !covered {
+                span.model = super::types::ModelMap::Synthetic;
+            }
         }
     }
     out.block_source = block_source;

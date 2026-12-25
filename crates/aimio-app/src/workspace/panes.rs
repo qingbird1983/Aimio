@@ -188,6 +188,7 @@ fn reading_body(
                     &mut remote_images,
                     &mut lightbox,
                     &mut gifs,
+                    geo.side_space(),
                 );
                 jump_y = map.jump;
                 jump_offset = map.jump_offset;

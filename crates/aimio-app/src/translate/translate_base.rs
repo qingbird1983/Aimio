@@ -248,6 +248,7 @@ pub(crate) fn render(
                                     &mut remote_images,
                                     &mut lightbox,
                                     &mut gifs,
+                                    geo.side_space(),
                                 );
                                 if let Some(click) = map.link_action {
                                     match click {

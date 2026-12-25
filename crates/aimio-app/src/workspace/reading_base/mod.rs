@@ -180,6 +180,8 @@ pub(crate) fn render_document(
     remote: &mut crate::md_base::remote::RemoteImages,
     lightbox: &mut Lightbox,
     gifs: &mut GifPlayer,
+    // 内容列两侧实际留白（超出列右缘的块 chrome 只能画到留白内）。
+    side_space: f32,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
     let page_top = top;
@@ -279,6 +281,8 @@ pub(crate) fn render_document(
     state.scroll_anchor = query::scroll_anchor(&laid, offset - page_top);
     let total_h = laid.total_height.max(1.0);
     let scene = md_base::scene(&laid, viewport, &ui_state);
+    // 表外操作图标超出内容列右缘：画布向右扩宽到页边留白内，否则图标被列宽裁剪不可见。
+    let canvas_w = width + laid.chrome_overhang(width).min(side_space.max(0.0));
 
     // 主绘制面（DrawOp + 媒体元素唯一绘制来源由 PaintBackend 适配）。
     let canvas_response = {
@@ -286,7 +290,7 @@ pub(crate) fn render_document(
             ui,
             &fonts,
             md_base::PaintConfig {
-                width,
+                width: canvas_w,
                 height: total_h,
                 offset: (0.0, page_top),
                 still: style.still,
@@ -300,7 +304,7 @@ pub(crate) fn render_document(
             aimio_markdown::scene::Rect::new(
                 0.0,
                 viewport.0,
-                width,
+                canvas_w,
                 (viewport.1 - viewport.0).max(1.0),
             ),
         );

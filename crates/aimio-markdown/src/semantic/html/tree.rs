@@ -290,6 +290,12 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
         && last.link_title == style.link_title
         && last.link_anchor == style.link_anchor
     {
+        // 合成字符（如 `<br>` 产生的空格）先补 None 占位，保持 text 与 source 等长，
+        // 否则整段映射退化为 Synthetic、后续真实文字也不可落光标。
+        let covered: usize = last.source.iter().map(|part| part.len).sum();
+        if last.text.len() > covered {
+            push_source_piece(&mut last.source, last.text.len() - covered, None);
+        }
         last.text.push_str(&flat);
         append_source_pieces(&mut last.source, &flat_source);
         return;
