@@ -484,14 +484,16 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
         }
     }
 
-    // 5) 全宽：两侧页边固定 24（滚动槽另占右侧 14），表外图标落在 24 留白内不压滚动槽。
+    // 5) 全宽：左右页边对称 38（内侧 24 放表外图标 + 外侧 12 滚动条极限 + 2 保险），不为滚动条单独让位。
     harness.app.config.body_width = aimio_config::BodyWidth::Full;
     harness.settle();
     {
+        let margin = aimio_markdown::render::reading::PAGE_MARGIN_X;
+        assert!((margin - 38.0).abs() < 0.01);
         let state = &harness.app.rich_editor;
         assert!(
-            (state.col_x - 24.0).abs() < 0.01,
-            "full-width left page margin is 24: {}",
+            (state.col_x - margin).abs() < 0.01,
+            "full-width left page margin is 38: {}",
             state.col_x
         );
         let laid = state.laid.as_ref().unwrap();
@@ -506,7 +508,7 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
             copy.rect,
             state.col_w
         );
-        // 左右页边对称：列 + 两侧 24 页边 = 整个 pane 宽（不为滚动条让位）。
+        // 左右页边对称：列 + 两侧 38 页边 = 整个 pane 宽（不为滚动条单独让位）。
         let window_w = harness.snapshot().width as f32;
         let rail = if harness.app.sidebar_visible(window_w) {
             harness.app.sidebar_width

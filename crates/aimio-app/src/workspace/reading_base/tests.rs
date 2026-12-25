@@ -251,11 +251,13 @@ fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
         copied.contains("Kestray"),
         "reading HTML table copy icon works outside the table: {copied:?}"
     );
-    // 窄窗口正文压到极限：列在 pane 内左右对称、不为滚动条让位，复制图标不越出窗口右缘。
+    // 窄窗口正文压到极限：左右对称 38（内 24 图标 + 外 12 滚动条极限 + 2 保险），
+    // 复制图标右缘距窗口右 ≥ 14（不碰滚动条 overlay）。
     let window_w = harness.snapshot().width as f32;
+    let overlay = aimio_markdown::render::reading::SCROLLBAR_OVERLAY;
     assert!(
-        copy.x + copy.w <= window_w + 0.5,
-        "copy icon stays inside the window: copy={copy:?} window_w={window_w}"
+        copy.x + copy.w <= window_w - overlay + 0.5,
+        "copy icon stays clear of the right scrollbar overlay: copy={copy:?} window_w={window_w} overlay={overlay}"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
