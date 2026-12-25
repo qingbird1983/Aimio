@@ -259,10 +259,13 @@ pub(super) fn layout_image_block(
     height
 }
 
+/// 图片链接目标：`DocPos`（Markdown run / HTML 块）+ 容器内零基图序。
+type LinkAnchor = (DocPos, u32);
+
 struct RowEntry {
     width: f32,
     height: f32,
-    anchor: Option<DocPos>,
+    anchor: Option<LinkAnchor>,
     kind: RowKind,
 }
 
@@ -287,7 +290,7 @@ pub(super) fn layout_image_row(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     images: &[&ImageNode],
-    anchors: &[Option<DocPos>],
+    anchors: &[Option<LinkAnchor>],
     align: Align,
     available: f32,
     gap: f32,
@@ -380,9 +383,8 @@ pub(super) fn layout_image_row(
             } else {
                 y
             };
-            let media_index = super::media_card::media_index(out);
             let rect = Rect::new(x, top, entry.width, entry.height);
-            match &entry.kind {
+            let (radius, zoomable) = match &entry.kind {
                 RowKind::Image {
                     content,
                     radius,
@@ -395,8 +397,9 @@ pub(super) fn layout_image_row(
                         radius: *radius,
                         alt: label.clone(),
                         source: source.clone(),
-                        anchor: entry.anchor.clone(),
+                        anchor: entry.anchor.as_ref().map(|(pos, _)| pos.clone()),
                     });
+                    (*radius, true)
                 }
                 RowKind::Placeholder { text, a11y } => {
                     let font = body_font;
@@ -415,41 +418,32 @@ pub(super) fn layout_image_row(
                     out.items.push(Item::A11yImage {
                         rect,
                         label: a11y.clone(),
-                        anchor: entry.anchor.clone(),
+                        anchor: entry.anchor.as_ref().map(|(pos, _)| pos.clone()),
                     });
+                    (8.0 * super::media_card::z(ctx), false)
                 }
-            }
-            if ctx.options.editing
-                && let (Some(url), Some(pos)) = (
-                    super::media_card::network_url(images[*from + entry_pos]),
-                    entry.anchor.clone(),
-                )
-            {
-                let ui = ctx.ui.of(out.id);
-                if ui.hover_media == Some(media_index) {
-                    let z = super::media_card::z(ctx);
-                    let btn = Rect::new(
-                        rect.x + rect.width - super::media_card::BTN - 4.0 * z,
-                        rect.y + ((rect.height - super::media_card::BTN) * 0.5).max(0.0),
-                        super::media_card::BTN,
-                        super::media_card::BTN,
-                    );
-                    super::media_card::paint_icon_button(
-                        ctx,
-                        out,
-                        &ui,
-                        btn,
-                        super::types::ActionKind::MediaLinkEdit,
-                        crate::scene::IconName::Link,
-                        false,
-                    );
-                    out.items.push(Item::ImageLinkAction {
-                        rect: btn,
+            };
+            if ctx.options.editing {
+                let original = images[*from + entry_pos];
+                let link = entry
+                    .anchor
+                    .clone()
+                    .zip(super::media_card::network_url(original))
+                    .map(|((pos, index), url)| super::types::MediaLink {
                         pos,
-                        name: images[*from + entry_pos].alt.clone(),
+                        index,
+                        name: original.alt.clone(),
                         url: url.to_owned(),
                     });
-                }
+                let mut spec = super::media_card::MediaSpec::new(
+                    super::types::MediaKind::Image,
+                    rect,
+                    rect,
+                    radius,
+                );
+                spec.zoomable = zoomable;
+                spec.link = link;
+                super::media_card::register_media(ctx, out, spec);
             }
             x += entry.width + gap;
         }

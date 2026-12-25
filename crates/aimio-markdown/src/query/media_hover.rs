@@ -1,18 +1,12 @@
-//! 媒体块悬停命中（Phase-22）：块内媒体项序号、徽标逐项命中与链接按钮命中归属。
+//! 媒体悬停命中（Phase-22 统一媒体域）：所有媒体项都来自 `LaidBlock.media` 槽，
+//! 不再按语法 / Item 类型逐个识别；指针移动直接读已缓存排版几何，不触发布局重排。
 
-use crate::document::{BlockId, BlockKind, DocPos, RichDoc};
-use crate::scene::{Point, Rect};
+use crate::document::{BlockId, BlockKind, RichDoc};
+use crate::scene::Point;
 use crate::typeset::LaidDoc;
-use crate::typeset::types::Item;
 
-fn overlap_area(a: Rect, b: Rect) -> f32 {
-    let w = (a.right().min(b.right()) - a.x.max(b.x)).max(0.0);
-    let h = (a.y + a.height).min(b.y + b.height) - a.y.max(b.y);
-    w * h.max(0.0)
-}
-
-/// 媒体块悬停命中：返回 `(块 id, 块内媒体序号)`。
-/// 块级公式 / 图表 / 图片（及单图段落）按整块行命中；段落内多个徽标按单个徽标 rect 命中。
+/// 媒体悬停命中：返回 `(块 id, 块内媒体序号)`。
+/// 公式 / 图表 / 独立图片块按整块行命中；行内图片 / 徽标 / HTML 图片 / 表格图片按槽几何命中。
 pub fn media_hover_at(
     doc: &LaidDoc,
     rich: &RichDoc,
@@ -26,23 +20,7 @@ pub fn media_hover_at(
         let Some(&top) = doc.tops.get(index) else {
             continue;
         };
-        if point.y < top || point.y > top + block.height {
-            continue;
-        }
-        let mut media: Vec<(Rect, Option<DocPos>)> = Vec::new();
-        for item in &block.items {
-            match item {
-                Item::Math { rect, .. } => media.push((*rect, None)),
-                Item::Mermaid { x, y, vector, .. } => {
-                    media.push((Rect::new(*x, *y, vector.width, vector.height), None))
-                }
-                Item::Image { rect, anchor, .. } | Item::A11yImage { rect, anchor, .. } => {
-                    media.push((*rect, anchor.clone()))
-                }
-                _ => {}
-            }
-        }
-        if media.is_empty() {
+        if point.y < top || point.y > top + block.height || block.media.is_empty() {
             continue;
         }
         let kind = doc
@@ -60,58 +38,36 @@ pub fn media_hover_at(
                     .as_deref()
                     .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
         );
-        let block_row = media.len() == 1
-            && (foldable
-                || (matches!(kind, Some(BlockKind::Paragraph))
-                    && block.text.trim().is_empty()
-                    && block.spans.is_empty()));
-        if block_row {
+        if foldable && block.media.len() == 1 {
             return Some((block.id, 0));
         }
         let point_abs = Point::new(point.x, point.y - top);
-        // 已显示的链接按钮命中归属其所属徽标（按对象锚点定位，保持悬停不闪）。
-        for item in &block.items {
-            if let Item::ImageLinkAction { rect, pos, .. } = item
-                && rect.contains(point_abs)
-            {
-                if let Some(index) = media
-                    .iter()
-                    .position(|(_, anchor)| anchor.as_ref() == Some(pos))
-                {
-                    return Some((block.id, index as u32));
-                }
-                let cx = rect.x + rect.width * 0.5;
-                let cy = rect.y + rect.height * 0.5;
-                let mut best: Option<(usize, f32, f32)> = None;
-                for (index, (media_rect, _)) in media.iter().enumerate() {
-                    let overlap = overlap_area(*media_rect, *rect);
-                    let mx = media_rect.x + media_rect.width * 0.5;
-                    let my = media_rect.y + media_rect.height * 0.5;
-                    let dist = (mx - cx).powi(2) + (my - cy).powi(2);
-                    let better = match best {
-                        None => true,
-                        Some((_, bo, bd)) => {
-                            overlap > bo + 0.5 || ((overlap - bo).abs() <= 0.5 && dist < bd)
-                        }
-                    };
-                    if better {
-                        best = Some((index, overlap, dist));
-                    }
-                }
-                if let Some((index, _, _)) = best {
-                    return Some((block.id, index as u32));
-                }
+        // 1) 媒体本体优先（相邻小徽标中心不被邻槽按钮几何抢走）。
+        for (media_index, slot) in block.media.iter().enumerate() {
+            let slack = 2.0;
+            let body = crate::scene::Rect::new(
+                slot.rect.x - slack,
+                slot.rect.y - slack,
+                slot.rect.width + slack * 2.0,
+                slot.rect.height + slack * 2.0,
+            );
+            if body.contains(point_abs) {
+                return Some((block.id, media_index as u32));
             }
         }
-        for (media_index, (rect, _)) in media.iter().enumerate() {
-            let slack = 4.0;
-            let hit = Rect::new(
-                rect.x - slack,
-                rect.y - slack,
-                rect.width + slack * 2.0,
-                rect.height + slack * 2.0,
-            );
-            if hit.contains(point_abs) {
+        // 2) chrome 按钮（指针从本体移到按钮上不丢槽）。
+        for (media_index, slot) in block.media.iter().enumerate() {
+            if slot
+                .buttons
+                .iter()
+                .any(|button| button.rect.contains(point_abs))
+            {
+                return Some((block.id, media_index as u32));
+            }
+        }
+        // 3) 焦点环 / 源码卡命中盒。
+        for (media_index, slot) in block.media.iter().enumerate() {
+            if slot.hit_rect.contains(point_abs) {
                 return Some((block.id, media_index as u32));
             }
         }

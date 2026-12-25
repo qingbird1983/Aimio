@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**定稿（2026-12-25 所有者确认 D1~D8；M1~M4 已实现，待所有者实机验收）**
+- 状态：**二轮修订已落（2026-12-25 所有者确认 D1~D8；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接，待所有者实机验收）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -71,20 +71,21 @@
   `open_in_browser` 安全协议白名单；移除 / 应用走核心一步撤销事务（名称写回图片 alt，地址写回
   外层链接，保留链接 title）；外点 / Esc 取消回焦；全量回归、性能基准、亮暗 shot、文档与阶段
   报告、所有者实机验收、安装版重建。
+- **二轮修订（2026-12-25，所有者验收反馈）**：详见 §9。统一媒体域（`MediaSlot` / `BlockChrome`）、
+  悬停瞬态化不重排（媒体 + 代码卡 / 表格 / 源码卡胶囊）、HTML `<a><img>` / `<picture>` / 行内
+  `RawHtml` 图片链接编辑、1px 像素对齐发丝焦点环（公式 / 图表全内容列宽）、点击源码 / 放大不跳文首、
+  编辑链接「移除链接」同底色、预览代码块 / 表格复制钮悬停卡顿修复。
 
-### 不做（明确排除）
+### 不做（明确排除；二轮修订后仍排除）
 
 - 阅读态 / 译文 / 缩略图：行为不变（悬停控件、焦点环、放大按钮仅编辑态出现）。
-- 行内公式 `$…$` 与行内图片：保持既有就地浮层 / 顶部条（统一浮层归 Q-201）；本轮只做块级媒体块
-  （`MathBlock`、mermaid 代码块 / `Diagram`、独占 Markdown 图片 `BlockKind::Image`）。
-- HTML 含图片块、图片编辑面板（alt / url 表单、HTML 图片、行内图片）仍随 Q-178 另开版；
-  块级图片源码框是否可编辑见 §6 决策（推荐可编辑 `![alt](url)` 文本）。
-- 链接图片 / 徽标范围：本轮覆盖 **Markdown 链接包图 / 徽标链**（`[![alt](img)](url)` 与
-  `[![a](a.svg)](url)` 徽标行，模型是图片 run 外层 `marks.link`）；**HTML `<a><img></a>` 的
-  链接编辑不纳入**（只读，另记 backlog；如需本轮一起做见 §6 D7）。徽标（段落内行内图）只加
-  `Link` 图标按钮，不加焦点环 / 放大 / 源码；只对 `http://` / `https://` 网络链接出现链接图标。
+- 行内公式 `$…$` 与行内图片编辑面板：保持既有就地浮层 / 顶部条（统一浮层归 Q-201）；行内图片
+  仅有悬停环 + 放大 / `Link` 槽按钮，图片编辑表单仍随 Q-178 另开版。
+- HTML 图片无源码卡（只读渲染）；HTML 表格单元格内的图片暂只有槽 + 环 + 放大，不含链接编辑。
+- 只对 `http://` / `https://` 网络链接出现链接图标（Markdown `marks.link` 与 HTML 外层 `<a href>`）；
+  相对链接、`#anchor`、`mailto:` 等不出现。
 - 不新增渲染器 / 外部依赖、不改 cpui 快照、不改 ADR-0013 模型形状与 ADR-0017 显示层唯一基座；
-  代码块 / 表格既有胶囊行为不变；阅读态图表不提供放大；阅读态链接包图点击行为不变。
+  阅读态图表不提供放大；阅读态链接包图点击行为不变。
 
 ## 3. 方案要点
 
@@ -138,7 +139,7 @@
 | D4 | 键盘进入折叠媒体块 | **自动展开源码并落光标**（↑/↓ 移入即展开；点源码按钮展开后光标落源码框首行） | 必须点源码图标才能展开 / 落光标 |
 | D5 | 点击媒体本体 | **不放大**（只经右上角放大按钮；编辑态点本体不抢编辑/不弹 viewer） | 同阅读态点图片本体也放大 |
 | D6 | 收起时机 | **仅 × / 源码卡关闭 / Esc**；失焦不自动收起；展开态会话内保持，切文档 / 退出编辑恢复默认折叠 | 失焦自动收起 |
-| D7 | 链接图片 / 徽标范围 | **Markdown 链接包图与徽标链**（图片 run 外层 `marks.link`；含单图段落与 `[![a](a.svg)](url)` 徽标行）；HTML `<a><img></a>` 链接编辑不纳入本轮（只读，记 backlog） | 同时支持 HTML `<a><img>` 链接（需新增 HTML 原始属性改写事务，风险与体量更大） |
+| D7 | 链接图片 / 徽标范围 | **Markdown 链接包图与徽标链 + 二轮修订扩展 HTML `<a><img>` / `<picture>` / 行内 `RawHtml`**（HTML 表格内图片仍只环 + 放大，不含链接编辑） | 只做 Markdown（原一轮范围，HTML 另开版） |
 | D8 | 面板「链接名称」映射 | **写回图片 alt**：`[![alt](img)](url)` 的名称即 alt（也是无障碍名）；应用一步同时更新 alt 与外层 URL，保留链接 title | 名称只读展示（只允许改地址 / 移除 / 打开） |
 
 ## 7. 验收方式
@@ -189,5 +190,35 @@
 | 悬停命中用上一帧 `laid` / 只认媒体 rect | 风险（手感） | 命中 = 媒体本体 rect ∪ 展开源码卡 rect；悬停进入 / 离开一帧内稳定，展开态按钮 / 焦点环常显不依赖 hover |
 | 动画期间缓存键与光标编辑交互（进度未满不可编辑） | 风险 | 源码框仅在 `source_reveal == 1000` 后接收光标 / 选区 / 输入；展开点击先展开动画，完成后落光标 |
 | 多徽标共用段落：悬停身份串项 / 面板改错目标 | 风险（交互） | 悬停按块内媒体序号 + 图片锚点 `DocPos` 双键，点击命中携带该图片的 `DocPos`/名称/地址；面板与写回事务只认 `DocPos`，不按块 ID 批量改；补「一排两三个徽标逐个悬停/编辑」Harness 回归 |
-| 图片链接写回破坏同排其它徽标或丢失 title | 风险（数据） | 写回只改目标图片 run 的 `marks.link` 与 alt，不重写整段源文本；保留既有 link title；引用式链接应用转内联；导出往返 + 一步撤销测试 |
-| HTML `<a><img></a>` 徽标未纳入链接面板 | 边界（D7） | 本轮只读显示保持现状；文档/提示不出现不工作的入口；确需支持另立事务 |
+| 图片链接写回破坏同排其它徽标或丢失 title | 风险（数据） | 写回只改目标图片 run / 槽的 `marks.link` 与 alt（或 HTML `<a href>`/`<img alt>`），不重写整段源文本；保留既有 link title；引用式链接应用转内联；导出往返 + 一步撤销测试 |
+| HTML 表格内图片暂不能编辑链接 | 边界（D7） | 只出环 + 放大；表格 `<img>` 序号已从 HTML 块图片序列排除（`skip_tables`），不出现错误入口 |
+
+## 9. 二轮修订记录（2026-12-25，所有者验收反馈）
+
+1. **统一媒体域**：`typeset::media_card::{register_media, finish_block_chrome}` 为每个媒体出现位置登记
+   唯一 `MediaSlot`（种类 / rect / `chrome_rect` / `hit_rect` / `ring_rect` / 按钮 / `zoomable` / source /
+   `MediaLink`）；公式、Mermaid、Markdown 独占 / 单图段落 / 徽标、HTML 块 `<img>`/`<picture>`、行内
+   `RawHtml` `<a><img>`（run 拆分）、表格内图片全部共用；场景按槽统一发射媒体 chrome 命中 / A11y，
+   app `paint_media_chrome` 统一绘制环与按钮（`richtext` 与 `md_base/paint.rs` 在图片之后声明画布）。
+2. **悬停瞬态化（不重排）**：`UiState` 顶层新增 `media_hover` / `media_action_hover` / `block_hover` /
+   `block_hover_action`，从 `BlockUiState` / `BlockCacheKey` 移除 `hovered` / `hover_action`；代码卡 /
+   表格 / 源码卡胶囊改由 `LaidBlock.chrome`（静态 `BlockChrome`）+ `scene/build_chrome.rs::emit_block_chrome`
+   按瞬态显隐 / 换色；媒体 chrome 与代码 / 表格悬停均零重排（`cache.last_misses == 0` 回归）。
+   `LayoutCache` 整窗缓存命中清 `last_misses` 并回填 `last_hits`/`last_estimated`（`record_window_hit`）。
+   主画布 `.track_pointer()` 保证每帧收到 CursorMoved。
+3. **焦点环与按钮规格**：1px 像素对齐发丝线（`StrokeStyle::new(1.0)`，坐标取整 + 0.5）；公式 /
+   图表环横向取内容列全宽（无水平 pad），图片环外扩 8z；`button_rects` 默认右上内缩 8z，放不下时
+   水平 / 垂直居中避免叠到相邻小图；`media_hover_at` 命中顺序 body→buttons→hit_rect；编辑链接「移除
+   链接」改为与「打开链接」同底色。
+4. **滚动与焦点修复**：移除按下时 `ui.focus(canvas)`；仅动作激活且未打开面板时置 `refocus`；
+   `toggle_source` 不再 `follow`；`open_media_zoom(app, scene, block, media_index)` 按槽 rect 找资产
+   （递归 `Clip` / `ImageLightbox`），滚轮缩放保持滚动位置。
+5. **HTML 图片链接编辑**：`document/image_link.rs` 扩 `(DocPos, index)` 与 `_at` API；新增
+   `image_link_html.rs`（原始标签扫描、`skip_tables`、href/alt 写回与实体解码、包裹 / 去 `<a>`）与
+   `image_link_runs.rs`（行内 `RawHtml` run 级配对）；`html_bridge` 把块级图片序号写入
+   `LayoutBlock.object_anchor`；`HitPayload::ImageLinkEdit` 携带 `index`；相对链接仍不出现入口。
+6. **测试**：核心 `phase22_html_media.rs`（行内拆分 run 编辑/移除、`<picture>` 保留 source、裸块
+   `<img>` 序号与槽映射）、`m2_code_table.rs::code_hover_chrome_is_ephemeral_and_recolors_in_scene`、
+   更新 `phase22_media_blocks.rs`（全宽公式环 / 槽命中）；app `richtext/tests_phase22.rs` 增
+   `html_inline_link_panel_edits_html_run_and_removes_link`、`scrolled_media_zoom_keeps_scroll` 与
+   `cache.last_misses == 0` 断言；`workspace/reading_base/tests.rs` 阅读页代码 / 表格悬停不重排断言。

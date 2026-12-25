@@ -79,8 +79,10 @@ fn code_block_edit_scope_actions_and_boundaries() {
     let _ = tail_id;
 
     // 编辑态代码卡：语言胶囊命中常开；悬停显示折行/复制按钮；复制胶囊带源码载荷。
-    let mut ui = UiState::default();
-    ui.block_mut(code_id).hovered = true;
+    let ui = UiState {
+        block_hover: Some(code_id),
+        ..Default::default()
+    };
     let laid = lay_with(&doc, 800.0, true, &ui);
     let scene = scene_of(&laid, &ui);
     let found = actions(&scene);
@@ -130,6 +132,51 @@ fn code_block_edit_scope_actions_and_boundaries() {
             .iter()
             .all(|(kind, _, _)| *kind != ActionKind::CodeLanguage),
         "reading mode keeps language pill inert"
+    );
+}
+
+#[test]
+fn code_hover_chrome_is_ephemeral_and_recolors_in_scene() {
+    use aimio_markdown::scene::{Color, DrawOp};
+    use aimio_markdown::typeset::{Item, RenderStyle};
+    let doc = import("```rust\nfn main() {}\n```\n").unwrap();
+    let code_id = doc.blocks[0].id;
+    let ui = UiState {
+        block_hover: Some(code_id),
+        ..Default::default()
+    };
+    let laid = common::lay(&doc, 800.0, false, &ui);
+    // 悬停胶囊不在 layout items 里（排版期只留静态 chrome 几何/配色）。
+    assert!(
+        laid.blocks[0].items.iter().all(|item| !matches!(
+            item,
+            Item::Action {
+                kind: ActionKind::CodeCopy | ActionKind::CodeWrap,
+                ..
+            }
+        )),
+        "hover pills are block chrome, not layout actions"
+    );
+    let scene = scene_of(&laid, &ui);
+    assert!(
+        actions(&scene)
+            .iter()
+            .any(|(kind, scope, _)| *kind == ActionKind::CodeCopy && *scope == code_id)
+    );
+    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    let hover_fill = style.colors.code_pill_hover;
+    let hovered = UiState {
+        block_hover: Some(code_id),
+        block_hover_action: Some((code_id, ActionKind::CodeCopy)),
+        ..Default::default()
+    };
+    let scene = scene_of(&laid, &hovered);
+    assert!(
+        scene.ops.iter().any(|op| matches!(
+            op,
+            DrawOp::Rect(rect) if rect.fill == Some(hover_fill)
+        )),
+        "scene recolors hovered pill with code_pill_hover"
     );
 }
 

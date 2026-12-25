@@ -221,24 +221,25 @@ pub(super) fn layout_code(
             payload: String::new(),
         });
     }
-    // 卡头右侧操作胶囊：折行切换（悬停或横滚态常显）与复制（悬停/成功反馈期）。
-    let hovered = ui.hovered;
+    // 卡头右侧操作胶囊：几何/文案在排版期算好，悬停显隐与悬停底色由场景按瞬时 UiState 消费。
     let copied = ui.copied;
-    let wrap_visible = hovered || !wrap;
-    let copy_visible = hovered || copied;
     let gap = 6.0;
     let button_font = Font::ui(spec.pill_font);
     let metrics = ctx.engine.font_metrics(button_font);
     let icon_size = spec.pill_font + 2.0;
-    let mut buttons: Vec<(
+    type Pill = (
         ActionKind,
         IconName,
         String,
         f32,
         crate::scene::Color,
         crate::scene::Color,
-    )> = Vec::new();
-    if wrap_visible {
+        Option<crate::scene::Color>,
+        bool,
+    );
+    let mut buttons: Vec<Pill> = Vec::new();
+    {
+        // 折行切换：不折行时常态可见（active）；折行中仅悬停显示（可切回不折行）。
         let (icon, text) = if wrap {
             (
                 IconName::ArrowLeftRight,
@@ -247,63 +248,87 @@ pub(super) fn layout_code(
         } else {
             (IconName::Text, ctx.localizer.text("preview-code-wrap"))
         };
-        let (bg, ink) = if !wrap {
-            (colors.code_active_pill_fill, colors.code_active_pill_ink)
-        } else if ui.hover_action == Some(ActionKind::CodeWrap) {
-            (colors.code_pill_hover, colors.code_header_ink)
+        let (fill, ink, hover_fill, visible) = if !wrap {
+            (
+                colors.code_active_pill_fill,
+                colors.code_active_pill_ink,
+                None,
+                true,
+            )
         } else {
-            (colors.code_pill_fill, colors.code_header_ink)
+            (
+                colors.code_pill_fill,
+                colors.code_header_ink,
+                Some(colors.code_pill_hover),
+                false,
+            )
         };
         let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.engine.width(button_font, &text);
-        buttons.push((ActionKind::CodeWrap, icon, text, w, bg, ink));
+        buttons.push((
+            ActionKind::CodeWrap,
+            icon,
+            text,
+            w,
+            fill,
+            ink,
+            hover_fill,
+            visible,
+        ));
     }
-    if copy_visible {
+    {
+        // 复制：复制反馈期常态可见；否则悬停显示。
         let (icon, text) = if copied {
             (IconName::Check, ctx.localizer.text("preview-code-copied"))
         } else {
             (IconName::Copy, ctx.localizer.text("preview-code-copy"))
         };
-        let (bg, ink) = if copied {
-            (colors.code_copied_fill, colors.code_copied_ink)
-        } else if ui.hover_action == Some(ActionKind::CodeCopy) {
-            (colors.code_pill_hover, colors.code_header_ink)
+        let (fill, ink, hover_fill, visible) = if copied {
+            (colors.code_copied_fill, colors.code_copied_ink, None, true)
         } else {
-            (colors.code_pill_fill, colors.code_header_ink)
+            (
+                colors.code_pill_fill,
+                colors.code_header_ink,
+                Some(colors.code_pill_hover),
+                false,
+            )
         };
         let w = spec.pill_pad_x * 2.0 + icon_size + gap + ctx.engine.width(button_font, &text);
-        buttons.push((ActionKind::CodeCopy, icon, text, w, bg, ink));
+        buttons.push((
+            ActionKind::CodeCopy,
+            icon,
+            text,
+            w,
+            fill,
+            ink,
+            hover_fill,
+            visible,
+        ));
     }
     let total_w: f32 = buttons.iter().map(|b| b.3).sum::<f32>()
         + spec.pill_gap * buttons.len().saturating_sub(1) as f32;
     let mut x = origin_x + width - spec.pill_edge - total_w;
     let button_y = origin_y + (header_h - spec.pill_height) * 0.5;
-    for (kind, icon, text, w, bg, ink) in buttons {
-        out.items.push(Item::Fill {
-            rect: Rect::new(x, button_y, w, spec.pill_height),
-            color: bg,
+    for (kind, icon, text, w, fill, ink, hover_fill, visible) in buttons {
+        let rect = Rect::new(x, button_y, w, spec.pill_height);
+        out.chrome.push(super::types::BlockChrome {
+            kind,
+            rect,
             radius: spec.pill_radius,
-        });
-        out.items.push(Item::Icon {
-            name: icon,
-            rect: Rect::new(
+            icon,
+            icon_rect: Rect::new(
                 x + spec.pill_pad_x,
                 button_y + (spec.pill_height - icon_size) * 0.5,
                 icon_size,
                 icon_size,
             ),
-            color: ink,
-        });
-        let text_baseline = button_y + inline::baseline_in(&metrics, spec.pill_height);
-        out.items.push(Item::Text {
-            x: x + spec.pill_pad_x + icon_size + gap,
-            baseline_y: text_baseline,
             text,
+            text_x: x + spec.pill_pad_x + icon_size + gap,
+            baseline_y: button_y + inline::baseline_in(&metrics, spec.pill_height),
             font: button_font,
-            color: ink,
-        });
-        out.items.push(Item::Action {
-            kind,
-            rect: Rect::new(x, button_y, w, spec.pill_height),
+            fill,
+            hover_fill,
+            ink,
+            visible,
             payload: if kind == ActionKind::CodeCopy {
                 value.to_owned()
             } else {

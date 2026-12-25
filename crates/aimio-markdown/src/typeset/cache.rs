@@ -146,8 +146,8 @@ impl LayoutCache {
         self.window_key = None;
         self.window_laid = None;
         self.skeleton_key = None;
-        self.skeleton_rows.clear();
         self.window_meta = None;
+        self.skeleton_rows.clear();
         self.media_revision = self.media_revision.wrapping_add(1);
     }
 
@@ -288,7 +288,9 @@ impl LayoutCache {
         if let (Some(key), Some(laid)) = (&window_key, &self.window_laid)
             && self.window_key.as_ref() == Some(key)
         {
-            return laid.clone();
+            let laid = laid.clone();
+            self.record_window_hit(&laid);
+            return laid;
         }
         // 视口滚动（文档/风格/交互/媒体未变）：复用块级骨架，只实排新进入视口的块。
         if let (Some((v0, v1)), Some(key)) = (viewport, window_key.clone())
@@ -332,7 +334,11 @@ impl LayoutCache {
         let mut align_stack: Vec<(String, Option<crate::semantic::Align>)> = Vec::new();
         for (index, block) in doc.blocks.iter().enumerate() {
             let inherited = step_align(block, &mut align_stack);
-            let core_align = to_core_align(inherited);
+            let core_align = match inherited {
+                Some(crate::semantic::Align::Center) => Align::Center,
+                Some(crate::semantic::Align::Right) => Align::Right,
+                _ => Align::Left,
+            };
             let block_env = BlockEnv::top(index, env.options, core_align);
             let key = BlockCacheKey {
                 // origin_hash 由文档模型随内容维护（不变量测试保证与 semantic_hash 一致）：
@@ -574,19 +580,13 @@ fn placeholder_for(
     rc
 }
 
-fn to_core_align(align: Option<crate::semantic::Align>) -> Align {
-    match align {
-        Some(crate::semantic::Align::Center) => Align::Center,
-        Some(crate::semantic::Align::Right) => Align::Right,
-        _ => Align::Left,
-    }
-}
-
 fn placeholder(id: BlockId, height: f32) -> LaidBlock {
     LaidBlock {
         id,
         height: height.max(1.0),
         items: Vec::new(),
+        media: Vec::new(),
+        chrome: Vec::new(),
         text: String::new(),
         spans: Vec::new(),
         lines: Vec::new(),

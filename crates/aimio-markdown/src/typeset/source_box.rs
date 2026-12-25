@@ -1,14 +1,16 @@
-//! 编辑显示态源码框与预览（Phase-12 M4a/M4d；Phase-22 折叠源码与媒体悬停 chrome）：
-//! 公式 / Mermaid / 独占图片默认只显示渲染结果；需要时在媒体下方展开统一源码卡。
+//! 编辑显示态源码框与媒体槽登记（Phase-12 M4a/M4d；Phase-22 统一媒体域）：
+//! 公式 / Mermaid / 独占图片默认只显示渲染结果，需要时在媒体下方展开统一源码卡。
+//! 本文件只登记媒体槽（几何 / 能力 / 源码），悬停 chrome 显隐由场景命中 + app 覆盖层即时消费。
 
 use crate::document::{DocPos, PlacePath};
-use crate::scene::{Align, FontSpec as Font, IconName, Rect};
+use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::image::ImageNode;
 use crate::semantic::source::{LayoutBlock, LayoutFamily};
 use crate::typeset::inline_flat::synthetic_text;
 use crate::typeset::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at};
 use crate::typeset::media_card as mc;
-use crate::typeset::types::{ActionKind, Item};
+use crate::typeset::media_card::MediaSpec;
+use crate::typeset::types::{Item, MediaKind, MediaLink};
 
 /// 追加源码框卡片（Definition 等非媒体块沿用）：mono 源码文本 + 卡片底/描边。
 #[allow(clippy::too_many_arguments)]
@@ -91,7 +93,7 @@ fn added_media_rect(out: &BuiltBlock, items_before: usize) -> Option<Rect> {
         })
 }
 
-/// 编辑态公式块：公式渲染（折叠态）＋ 下方统一源码卡（展开态）；悬停外框 + 源码图标。
+/// 编辑态公式块：公式排版 + 登记媒体槽（源码卡与悬停 chrome 由统一收尾/覆盖层负责）。
 #[allow(clippy::too_many_arguments)]
 fn layout_math_editing(
     ctx: &Ctx<'_>,
@@ -104,65 +106,22 @@ fn layout_math_editing(
     env: BlockEnv,
 ) -> f32 {
     let items_before = out.items.len();
-    let index = mc::media_index(out);
     let media_h = super::blocks::layout_math(ctx, out, path, tex, origin_x, origin_y, width, env);
-    let Some(rect) = added_media_rect(out, items_before) else {
-        // 公式渲染失败：沿用错误 + 源码回退卡（不折叠）。
-        return media_h;
-    };
-    let ui = ctx.ui.of(out.id);
-    let reveal = ui.source_reveal;
-    let hovered = ui.hover_media == Some(index);
-    let active = hovered || reveal > 0;
-    if active {
-        mc::push_focus_ring(ctx, out, rect, 8.0 * mc::z(ctx));
-        let z = mc::z(ctx);
-        let btn = Rect::new(
-            origin_x + width - 8.0 * z - mc::BTN,
-            origin_y + 8.0 * z,
-            mc::BTN,
-            mc::BTN,
-        );
-        let icon = source_toggle_icon(reveal);
-        mc::push_icon_button(
-            ctx,
-            out,
-            &ui,
-            btn,
-            ActionKind::MediaSourceToggle,
-            icon,
-            String::new(),
-            reveal == 0 || reveal >= 1000,
-        );
-    }
-    if reveal > 0 {
-        let gap = mc::source_gap(ctx);
-        let vis = mc::layout_source_card(
-            ctx,
-            out,
-            path,
-            tex,
-            origin_x,
-            origin_y + media_h + gap,
-            width,
-            reveal,
-            true,
-            &ui,
-        );
-        return media_h + gap + vis;
+    if let Some(rect) = added_media_rect(out, items_before) {
+        let radius = 8.0 * mc::z(ctx);
+        let spec = MediaSpec::new(
+            MediaKind::Math,
+            rect,
+            Rect::new(origin_x, origin_y, width, media_h),
+            radius,
+        )
+        .source(tex.to_owned(), true, path.clone(), origin_x, width);
+        mc::register_media(ctx, out, spec);
     }
     media_h
 }
 
-fn source_toggle_icon(reveal: u16) -> IconName {
-    if reveal == 0 {
-        IconName::AngleBrackets
-    } else {
-        IconName::Close
-    }
-}
-
-/// 编辑态 Mermaid：图表渲染（折叠态）＋ 下方统一源码卡（展开态）；悬停焦点环 + 放大 / 源码钮。
+/// 编辑态 Mermaid：图表排版 + 登记媒体槽（解析失败保留错误 + 源码回退，无槽）。
 #[allow(clippy::too_many_arguments)]
 fn layout_mermaid_editing(
     ctx: &Ctx<'_>,
@@ -174,61 +133,23 @@ fn layout_mermaid_editing(
     width: f32,
 ) -> f32 {
     let items_before = out.items.len();
-    let index = mc::media_index(out);
     let media_h = super::blocks::layout_mermaid(ctx, out, path, source, origin_x, origin_y, width);
-    let Some(rect) = added_media_rect(out, items_before) else {
-        // 解析失败：错误行 + 源码回退卡（不折叠、无 chrome）。
-        return media_h;
-    };
-    let ui = ctx.ui.of(out.id);
-    let reveal = ui.source_reveal;
-    let hovered = ui.hover_media == Some(index);
-    if hovered || reveal > 0 {
-        let z = mc::z(ctx);
-        mc::push_focus_ring(ctx, out, rect, 8.0 * z);
-        let rects = mc::right_button_rects(rect, 2, 8.0 * z);
-        let interactive = reveal == 0 || reveal >= 1000;
-        mc::push_icon_button(
-            ctx,
-            out,
-            &ui,
-            rects[0],
-            ActionKind::MediaZoom,
-            IconName::Expand,
-            String::new(),
-            interactive,
-        );
-        mc::push_icon_button(
-            ctx,
-            out,
-            &ui,
-            rects[1],
-            ActionKind::MediaSourceToggle,
-            source_toggle_icon(reveal),
-            String::new(),
-            interactive,
-        );
-    }
-    if reveal > 0 {
-        let gap = mc::source_gap(ctx);
-        let vis = mc::layout_source_card(
-            ctx,
-            out,
-            path,
-            source,
-            origin_x,
-            origin_y + media_h + gap,
-            width,
-            reveal,
-            true,
-            &ui,
-        );
-        return media_h + gap + vis;
+    if let Some(rect) = added_media_rect(out, items_before) {
+        let radius = 8.0 * mc::z(ctx);
+        let mut spec = MediaSpec::new(
+            MediaKind::Mermaid,
+            rect,
+            Rect::new(origin_x, origin_y, width, media_h),
+            radius,
+        )
+        .source(source.to_owned(), true, path.clone(), origin_x, width);
+        spec.zoomable = true;
+        mc::register_media(ctx, out, spec);
     }
     media_h
 }
 
-/// 编辑态图片块（独占图片 / 链接单图段落）：图片渲染 + 悬停焦点环 / 放大 / 源码 / 链接钮。
+/// 编辑态图片块（独占图片 / 链接单图段落）：统一图片排版 + 登记媒体槽。
 #[allow(clippy::too_many_arguments)]
 fn layout_image_editing(
     ctx: &Ctx<'_>,
@@ -240,7 +161,6 @@ fn layout_image_editing(
     width: f32,
 ) -> f32 {
     let items_before = out.items.len();
-    let index = mc::media_index(out);
     let align = block.align.unwrap_or(Align::Center);
     let media_h = super::images::layout_image_block(
         ctx,
@@ -253,88 +173,37 @@ fn layout_image_editing(
         origin_y,
         width,
     );
-    let mut media_rect: Option<(Rect, f32)> = None;
-    let mut zoomable = false;
+    let mut info: Option<(Rect, f32, bool)> = None;
     for item in &out.items[items_before..] {
         match item {
-            Item::Image { rect, radius, .. } => {
-                media_rect = Some((*rect, *radius));
-                zoomable = true;
-            }
-            Item::A11yImage { rect, .. } if media_rect.is_none() => {
-                media_rect = Some((*rect, 8.0 * mc::z(ctx)));
+            Item::Image { rect, radius, .. } => info = Some((*rect, *radius, true)),
+            Item::A11yImage { rect, .. } if info.is_none() => {
+                info = Some((*rect, 8.0 * mc::z(ctx), false));
             }
             _ => {}
         }
     }
-    let ui = ctx.ui.of(out.id);
-    let has_source = block.edit_source.is_some();
-    let reveal = if has_source { ui.source_reveal } else { 0 };
-    let hovered = ui.hover_media == Some(index);
-    let link_url = mc::network_url(image).map(str::to_owned);
-    let anchor = block.object_anchor.map(|offset| DocPos {
-        block: out.id,
-        path: block.path.clone(),
-        offset,
-    });
-    if let Some((rect, radius)) = media_rect {
-        let z = mc::z(ctx);
-        let show = hovered || reveal > 0;
-        if show {
-            mc::push_focus_ring(ctx, out, rect, radius);
-            let interactive = reveal == 0 || reveal >= 1000;
-            let mut buttons: Vec<(ActionKind, IconName, bool)> = Vec::new();
-            if zoomable {
-                buttons.push((ActionKind::MediaZoom, IconName::Expand, interactive));
-            }
-            if has_source {
-                buttons.push((
-                    ActionKind::MediaSourceToggle,
-                    source_toggle_icon(reveal),
-                    interactive,
-                ));
-            }
-            let show_link = link_url.is_some() && anchor.is_some();
-            if show_link {
-                buttons.push((ActionKind::MediaLinkEdit, IconName::Link, interactive));
-            }
-            let rects = mc::right_button_rects(rect, buttons.len(), 8.0 * z);
-            for (slot, (kind, icon, interactive)) in buttons.into_iter().enumerate() {
-                let b = rects[slot];
-                if kind == ActionKind::MediaLinkEdit {
-                    mc::paint_icon_button(ctx, out, &ui, b, kind, icon, false);
-                    if interactive
-                        && let (Some(pos), Some(url)) = (anchor.clone(), link_url.clone())
-                    {
-                        out.items.push(Item::ImageLinkAction {
-                            rect: b,
-                            pos,
-                            name: image.alt.clone(),
-                            url,
-                        });
-                    }
-                } else {
-                    mc::push_icon_button(ctx, out, &ui, b, kind, icon, String::new(), interactive);
-                }
-            }
+    if let Some((rect, radius, zoomable)) = info {
+        let link = block
+            .object_anchor
+            .zip(mc::network_url(image))
+            .map(|(offset, url)| MediaLink {
+                pos: DocPos {
+                    block: out.id,
+                    path: block.path.clone(),
+                    offset,
+                },
+                index: 0,
+                name: image.alt.clone(),
+                url: url.to_owned(),
+            });
+        let mut spec = MediaSpec::new(MediaKind::Image, rect, rect, radius);
+        spec.zoomable = zoomable;
+        spec.link = link;
+        if let Some(source) = &block.edit_source {
+            spec = spec.source(source.clone(), true, block.path.clone(), origin_x, width);
         }
-    }
-    if has_source && reveal > 0 {
-        let gap = mc::source_gap(ctx);
-        let source = block.edit_source.as_deref().unwrap_or("");
-        let vis = mc::layout_source_card(
-            ctx,
-            out,
-            &block.path,
-            source,
-            origin_x,
-            origin_y + media_h + gap,
-            width,
-            reveal,
-            true,
-            &ui,
-        );
-        return media_h + gap + vis;
+        mc::register_media(ctx, out, spec);
     }
     media_h
 }

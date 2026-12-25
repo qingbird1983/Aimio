@@ -22,7 +22,7 @@ fn merge_media_requests(requests: &mut Vec<MediaRequest>, incoming: &[MediaReque
         requests.push(request.clone());
     }
 }
-use super::build_items::abs_rect;
+use super::build_items::{abs_rect, action_label_key};
 
 /// 覆盖层交互区/无障碍节点的视口外余量（与旧阅读覆盖层 240px 预声明口径一致）。
 pub const VIEWPORT_OVERSCAN: f32 = 240.0;
@@ -59,6 +59,7 @@ pub fn build(
         // 本块未就绪/失败媒体需求（可见块转发到场景，由适配器决定加载/下载）。
         if hit_visible {
             merge_media_requests(&mut scene.media_requests, &block.media_requests);
+            emit_media_chrome(&mut scene, block, top, ui, localizer);
         }
 
         // 行内文本叶无障碍节点（旧覆盖层按可见块声明 Label/aria_value）。
@@ -87,6 +88,17 @@ pub fn build(
             ui,
             localizer,
         );
+        // 块级悬停胶囊绘制在块背景/文本之上（本轮 ops 末尾），命中在视口附近即登记。
+        if hit_visible {
+            super::build_chrome::emit_block_chrome(
+                &mut scene,
+                block,
+                top,
+                ui,
+                localizer,
+                paint_visible,
+            );
+        }
 
         if hit_visible {
             for region in &block.scrolls {
@@ -103,4 +115,84 @@ pub fn build(
         }
     }
     scene
+}
+
+/// 媒体槽 chrome 命中（瞬时状态）：按钮几何来自排版槽，悬停显隐在此按 `UiState` 决定，
+/// 不依赖重新排版；app 覆盖层按同一槽数据绘制。
+fn emit_media_chrome(
+    scene: &mut Scene,
+    block: &crate::typeset::LaidBlock,
+    top: f32,
+    ui: &UiState,
+    localizer: &dyn Localizer,
+) {
+    if block.media.is_empty() {
+        return;
+    }
+    let state = ui.of(block.id);
+    for (index, slot) in block.media.iter().enumerate() {
+        let hovered = ui.media_hover == Some((block.id, index as u32));
+        let reveal = if slot.source.is_some() {
+            state.source_reveal
+        } else {
+            0
+        };
+        if !hovered && reveal == 0 {
+            continue;
+        }
+        // 源码卡动画中间进度只画不生成按钮命中。
+        if reveal > 0 && reveal < 1000 {
+            continue;
+        }
+        for button in &slot.buttons {
+            let abs = abs_rect(button.rect, top);
+            let a11y = scene.a11y.len();
+            match button.kind {
+                crate::scene::ActionKind::MediaLinkEdit => {
+                    let Some(link) = &slot.link else {
+                        continue;
+                    };
+                    scene.a11y.push(A11yNode {
+                        role: A11yRole::Button,
+                        name: localizer.text("richtext-media-link-edit"),
+                        rect: abs,
+                        children: Vec::new(),
+                    });
+                    scene.hits.push(HitRegion {
+                        rect: abs,
+                        payload: HitPayload::ImageLinkEdit {
+                            pos: link.pos.clone(),
+                            index: link.index,
+                            name: link.name.clone(),
+                            url: link.url.clone(),
+                        },
+                        a11y: Some(a11y),
+                    });
+                }
+                kind => {
+                    let name = localizer.text(action_label_key(kind, &state));
+                    scene.a11y.push(A11yNode {
+                        role: A11yRole::Button,
+                        name,
+                        rect: abs,
+                        children: Vec::new(),
+                    });
+                    let payload = if kind == crate::scene::ActionKind::MediaZoom {
+                        index.to_string()
+                    } else {
+                        String::new()
+                    };
+                    scene.hits.push(HitRegion {
+                        rect: abs,
+                        payload: HitPayload::Action {
+                            kind,
+                            scope: block.id,
+                            payload,
+                        },
+                        a11y: Some(a11y),
+                    });
+                }
+            }
+        }
+    }
 }

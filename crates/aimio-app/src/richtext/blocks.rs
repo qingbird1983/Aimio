@@ -152,12 +152,21 @@ pub(crate) fn ui_state(
         ui.block_mut(id).frontmatter_open = true;
     }
     if let Some(id) = state.hover {
-        let block = ui.block_mut(id);
-        block.hovered = true;
-        block.hover_media = state.hover_media;
+        if let Some(media) = state.hover_media {
+            // 媒体悬停走瞬时通道（不进排版缓存键，场景/覆盖层即时消费）。
+            ui.media_hover = Some((id, media));
+        } else {
+            // 代码块 / 表格块悬停同样瞬时消费，不触发布局重排。
+            ui.block_hover = Some(id);
+        }
     }
     if let Some((id, kind)) = state.action_hover {
-        ui.block_mut(id).hover_action = Some(kind);
+        match kind {
+            ActionKind::MediaZoom | ActionKind::MediaSourceToggle | ActionKind::MediaLinkEdit => {
+                ui.media_action_hover = Some((id, kind));
+            }
+            _ => ui.block_hover_action = Some((id, kind)),
+        }
     }
     for (&id, &until) in &state.copied {
         if until > now {
@@ -224,7 +233,6 @@ fn toggle_source(app: &mut App, block: BlockId) {
         });
     }
     app.rich_editor.preferred_x = None;
-    app.rich_editor.follow = true;
 }
 
 fn apply_action(
@@ -250,7 +258,8 @@ fn apply_action(
         ActionKind::MediaSourceToggle => toggle_source(app, scope),
         ActionKind::MediaSourceClose => close_source(app, scope),
         ActionKind::MediaZoom => {
-            crate::preview::lightbox::open_media_zoom(app, scene, scope);
+            let index = payload.parse::<u32>().unwrap_or(0);
+            crate::preview::lightbox::open_media_zoom(app, scene, scope, index);
         }
         ActionKind::MediaLinkEdit => {}
         ActionKind::CodeLanguage => {
@@ -291,8 +300,7 @@ pub(crate) fn render_hits(
     let previous_hover = app.rich_editor.action_hover;
     let mut next_hover: Option<(BlockId, ActionKind)> = None;
     let mut pending: Option<(ActionKind, BlockId, String)> = None;
-    let mut pending_link: Option<(DocPos, String, String, cpui::Rect)> = None;
-    let mut focus_back = false;
+    let mut pending_link: Option<(DocPos, u32, String, String, cpui::Rect)> = None;
     let mut scroll_updates: Vec<(BlockId, i32)> = Vec::new();
 
     for hit in &scene.hits {
@@ -322,7 +330,6 @@ pub(crate) fn render_hits(
                     .unwrap_or_default();
                 let mut clicked = false;
                 let mut hovered = false;
-                let mut pressed = false;
                 ui.overlay(Place::At(x, y))
                     .style(Style::row().w(w).h(h))
                     .children(|ui| {
@@ -338,9 +345,6 @@ pub(crate) fn render_hits(
                             hovered = true;
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if resp.pressed() {
-                            pressed = true;
-                        }
                         if crate::ui::components::activated(ui, &resp) {
                             clicked = true;
                         }
@@ -349,14 +353,16 @@ pub(crate) fn render_hits(
                 if hovered {
                     next_hover = Some((*scope, *kind));
                 }
-                if pressed {
-                    focus_back = true;
-                }
                 if clicked {
                     pending = Some((*kind, *scope, payload.clone()));
                 }
             }
-            HitPayload::ImageLinkEdit { pos, name, url } => {
+            HitPayload::ImageLinkEdit {
+                pos,
+                index,
+                name,
+                url,
+            } => {
                 let x = canvas_rect.x + rect.x;
                 let y = canvas_rect.y + rect.y;
                 let w = rect.width.max(1.0);
@@ -375,7 +381,6 @@ pub(crate) fn render_hits(
                     .unwrap_or_default();
                 let mut clicked = false;
                 let mut hovered = false;
-                let mut pressed = false;
                 ui.overlay(Place::At(x, y))
                     .style(Style::row().w(w).h(h))
                     .children(|ui| {
@@ -391,9 +396,6 @@ pub(crate) fn render_hits(
                             hovered = true;
                             ui.set_cursor(CursorIcon::Pointer);
                         }
-                        if resp.pressed() {
-                            pressed = true;
-                        }
                         if crate::ui::components::activated(ui, &resp) {
                             clicked = true;
                         }
@@ -402,12 +404,10 @@ pub(crate) fn render_hits(
                 if hovered {
                     next_hover = Some((pos.block, ActionKind::MediaLinkEdit));
                 }
-                if pressed {
-                    focus_back = false;
-                }
                 if clicked {
                     pending_link = Some((
                         pos.clone(),
+                        *index,
                         name.clone(),
                         url.clone(),
                         cpui::Rect::new(x, y, w, h),
@@ -473,18 +473,13 @@ pub(crate) fn render_hits(
                 | ActionKind::MediaLinkEdit
         )
     );
-    if let Some((pos, name, url, rect)) = pending_link {
-        super::media_link::open(app, pos, name, url, rect);
-    } else if focus_back && !opens_panel {
-        ui.focus(canvas);
-        app.rich_editor.refocus = true;
+    if let Some((pos, index, name, url, rect)) = pending_link {
+        super::media_link::open(app, pos, index, name, url, rect);
     }
     if let Some((kind, scope, payload)) = pending {
         apply_action(app, ui, scene, kind, scope, payload, now);
-        if opens_panel {
-            // 顶部条/浮层由面板自己接管焦点，不能把焦点抢回画布。
-        } else {
-            ui.focus(canvas);
+        if !opens_panel {
+            // 点击生效后才回焦（按下时不切焦点，避免滚动视口被回焦拉到顶部）。
             app.rich_editor.refocus = true;
         }
     }

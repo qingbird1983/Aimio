@@ -90,6 +90,11 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
         }
         y
     };
+    let height = if ctx.options.editing {
+        super::media_card::finish_block_chrome(ctx, &mut out, height)
+    } else {
+        height
+    };
     let scroll_x = ctx.ui.of(group.id).scroll_x as f32;
     super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.engine);
     super::scroll_clip::apply_leaves(&mut out.leaves, &out.scrolls, scroll_x);
@@ -107,6 +112,10 @@ pub(super) struct BuiltBlock {
     pub(super) anchors: Vec<(String, f32)>,
     pub(super) scrolls: Vec<ScrollRegion>,
     pub(super) media_requests: Vec<MediaRequest>,
+    /// 媒体槽（统一媒体域；顺序即块内媒体序号）。
+    pub(super) media: Vec<super::types::MediaSlot>,
+    /// 块级悬停操作胶囊（悬停显隐由场景瞬时消费）。
+    pub(super) chrome: Vec<super::types::BlockChrome>,
 }
 
 impl BuiltBlock {
@@ -121,6 +130,8 @@ impl BuiltBlock {
             anchors: Vec::new(),
             scrolls: Vec::new(),
             media_requests: Vec::new(),
+            media: Vec::new(),
+            chrome: Vec::new(),
         }
     }
 
@@ -129,6 +140,8 @@ impl BuiltBlock {
             id: self.id,
             height: height.max(0.0),
             items: self.items,
+            media: self.media,
+            chrome: self.chrome,
             text: self.text,
             spans: self.spans,
             lines: self.lines,

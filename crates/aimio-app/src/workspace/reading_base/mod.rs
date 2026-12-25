@@ -225,11 +225,12 @@ pub(crate) fn render_document(
     for &id in &state.frontmatter_open {
         ui_state.block_mut(id).frontmatter_open = true;
     }
+    // 悬停走瞬时通道（不进排版缓存键）：场景按块悬停 / 按钮悬停即时显隐胶囊与换色。
     if let Some(id) = state.hover {
-        ui_state.block_mut(id).hovered = true;
+        ui_state.block_hover = Some(id);
     }
     if let Some((id, kind)) = state.action_hover {
-        ui_state.block_mut(id).hover_action = Some(kind);
+        ui_state.block_hover_action = Some((id, kind));
     }
     for (&id, &until) in &state.copied {
         if until > now {

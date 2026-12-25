@@ -103,32 +103,65 @@ impl Lightbox {
     }
 }
 
-/// 点击编辑态媒体放大按钮：打开图表矢量 / 图片 viewer（只读，不改文档）。
-pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId) {
-    let Some(laid) = app.rich_editor.laid.as_ref() else {
+fn same_rect(a: aimio_markdown::scene::Rect, b: aimio_markdown::scene::Rect) -> bool {
+    (a.x - b.x).abs() < 1.0
+        && (a.y - b.y).abs() < 1.0
+        && (a.width - b.width).abs() < 1.5
+        && (a.height - b.height).abs() < 1.5
+}
+
+fn find_media_op(
+    ops: &[DrawOp],
+    target: aimio_markdown::scene::Rect,
+    found: &mut Option<(aimio_markdown::scene::AssetId, aimio_markdown::scene::Rect)>,
+) {
+    if found.is_some() {
         return;
-    };
-    let Some(index) = laid.blocks.iter().position(|b| b.id == block) else {
-        return;
-    };
-    let top = laid.tops.get(index).copied().unwrap_or(0.0);
-    let bottom = top + laid.blocks[index].height;
-    let in_block = |y: f32| y >= top - 0.5 && y <= bottom + 0.5;
-    let mut target: Option<(aimio_markdown::scene::AssetId, aimio_markdown::scene::Rect)> = None;
-    for op in &scene.ops {
+    }
+    for op in ops {
         match op {
-            DrawOp::Diagram(diagram) if in_block(diagram.rect.y) => {
-                target = Some((diagram.asset, diagram.rect));
-                break;
+            DrawOp::Diagram(diagram) if same_rect(diagram.rect, target) => {
+                *found = Some((diagram.asset, diagram.rect));
+                return;
             }
-            DrawOp::Image(image) if in_block(image.rect.y) => {
-                target = Some((image.asset, image.rect));
-                break;
+            DrawOp::Image(image) if same_rect(image.rect, target) => {
+                *found = Some((image.asset, image.rect));
+                return;
             }
+            DrawOp::Clip { ops, .. } => find_media_op(ops, target, found),
             _ => {}
         }
     }
-    let Some((asset_id, rect)) = target else {
+}
+
+/// 点击编辑态媒体放大按钮：按媒体槽 rect 定位对应资产，打开图表矢量 / 图片 viewer（只读）。
+pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId, media_index: u32) {
+    let Some(laid) = app.rich_editor.laid.as_ref() else {
+        return;
+    };
+    let Some(bi) = laid.blocks.iter().position(|b| b.id == block) else {
+        return;
+    };
+    let Some(slot) = laid.blocks[bi].media.get(media_index as usize) else {
+        return;
+    };
+    let top = laid.tops.get(bi).copied().unwrap_or(0.0);
+    let target = aimio_markdown::scene::Rect::new(
+        slot.rect.x,
+        top + slot.rect.y,
+        slot.rect.width,
+        slot.rect.height,
+    );
+    let mut target_op = None;
+    find_media_op(&scene.ops, target, &mut target_op);
+    let Some((asset_id, rect)) = target_op.or_else(|| {
+        scene.hits.iter().find_map(|hit| match &hit.payload {
+            HitPayload::ImageLightbox { asset, .. } if same_rect(hit.rect, target) => {
+                Some((*asset, hit.rect))
+            }
+            _ => None,
+        })
+    }) else {
         return;
     };
     match scene.asset(asset_id) {
@@ -136,9 +169,7 @@ pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId) {
             let label = scene
                 .a11y
                 .iter()
-                .find(|node| {
-                    (node.rect.y - rect.y).abs() < 1.0 && (node.rect.x - rect.x).abs() < 1.0
-                })
+                .find(|node| same_rect(node.rect, rect))
                 .map(|node| node.name.clone())
                 .unwrap_or_else(|| "diagram".to_owned());
             app.lightbox.open_diagram(Rc::clone(vector), label);

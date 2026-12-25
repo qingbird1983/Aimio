@@ -1,5 +1,5 @@
-//! Phase-22 媒体块：编辑态默认折叠源码、进度裁剪 / 统一源码卡、悬停 chrome 命中、
-//! 多徽标按媒体序号悬停与 ImageLinkEdit 场景命中。
+//! Phase-22 媒体域：编辑态默认折叠源码、进度裁剪 / 统一源码卡、统一 `MediaSlot` 槽、
+//! 按槽几何悬停与 `ImageLinkEdit` / chrome 按钮场景命中。
 
 use aimio_markdown::document::import;
 use aimio_markdown::query;
@@ -86,17 +86,50 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
         span.model,
         aimio_markdown::typeset::ModelMap::Consecutive(_)
     )));
-    let full_actions = actions(&full.blocks[0]);
-    assert!(full_actions.contains(&(ActionKind::MediaSourceCopy, "E = mc^2")));
     assert!(
-        full_actions
-            .iter()
-            .any(|(kind, _)| *kind == ActionKind::MediaSourceClose)
+        actions(&full.blocks[0]).is_empty(),
+        "source card head buttons are block chrome (scene), not layout actions"
+    );
+    assert!(folded.blocks[0].chrome.is_empty());
+    assert!(
+        half.blocks[0].chrome.is_empty(),
+        "mid-animation is paint-only"
     );
     assert!(
-        full_actions
+        full.blocks[0].chrome.iter().any(
+            |button| button.kind == ActionKind::MediaSourceCopy && button.payload == "E = mc^2"
+        )
+    );
+    assert!(
+        full.blocks[0]
+            .chrome
             .iter()
-            .any(|(kind, _)| *kind == ActionKind::MediaSourceToggle)
+            .any(|button| button.kind == ActionKind::MediaSourceClose)
+    );
+
+    // 统一媒体槽：公式登记 1 槽，源码卡开关按钮在槽的 chrome 按钮里（不靠分类硬编码）。
+    let slot = &folded.blocks[0].media[0];
+    assert_eq!(slot.source.as_deref(), Some("E = mc^2"));
+    assert_eq!(
+        slot.source_path,
+        Some(aimio_markdown::document::PlacePath::Text)
+    );
+    // 公式焦点环水平贴合内容列宽（0..400），只上下外扩。
+    assert!((slot.chrome_rect.x - 0.0).abs() < 0.01);
+    assert!((slot.chrome_rect.width - 400.0).abs() < 0.01);
+    assert!((slot.ring_rect.x - slot.chrome_rect.x).abs() < 0.01);
+    assert!((slot.ring_rect.width - slot.chrome_rect.width).abs() < 0.01);
+    let kinds: Vec<ActionKind> = folded.blocks[0].media[0]
+        .buttons
+        .iter()
+        .map(|button| button.kind)
+        .collect();
+    assert_eq!(kinds, vec![ActionKind::MediaSourceToggle]);
+    assert!(
+        full.blocks[0].media[0]
+            .buttons
+            .iter()
+            .any(|button| button.kind == ActionKind::MediaSourceToggle)
     );
 
     let scene = common::scene_of(&full, &full_ui);
@@ -109,16 +142,43 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
         _ => None,
     });
     assert_eq!(copy_hit, Some("E = mc^2"));
+    assert!(scene.hits.iter().any(|hit| matches!(
+        &hit.payload,
+        HitPayload::Action {
+            kind: ActionKind::MediaSourceClose,
+            ..
+        }
+    )));
+
+    // 悬停才发 chrome 按钮命中（瞬时状态，不进排版缓存键）。
+    let hover_ui = UiState {
+        media_hover: Some((id, 0)),
+        ..Default::default()
+    };
+    let hover_scene = common::scene_of(&folded, &hover_ui);
+    let toggle_hit = hover_scene.hits.iter().find_map(|hit| match &hit.payload {
+        HitPayload::Action {
+            kind: ActionKind::MediaSourceToggle,
+            scope,
+            ..
+        } => Some(*scope),
+        _ => None,
+    });
+    assert_eq!(toggle_hit, Some(id));
+    assert_eq!(common::scene_of(&folded, &UiState::default()).hits.len(), 0);
 }
 
 #[test]
-fn badge_hover_tracks_media_index_and_link_action_rect() {
+fn badge_hover_tracks_media_slot_and_link_action_rect() {
     let doc = import("[![a](a.png)](https://e.com/a) [![b](b.png)](https://e.com/b)\n").unwrap();
     let id = doc.blocks[0].id;
-    let mut ui = UiState::default();
-    ui.block_mut(id).hover_media = Some(1);
+    let ui = UiState {
+        media_hover: Some((id, 1)),
+        ..Default::default()
+    };
     let laid = layout(&doc, &ui);
     let block = &laid.blocks[0];
+    assert_eq!(block.media.len(), 2, "two badge media slots");
     let media: Vec<_> = block
         .items
         .iter()
@@ -128,20 +188,46 @@ fn badge_hover_tracks_media_index_and_link_action_rect() {
         })
         .collect();
     assert_eq!(media.len(), 2);
-    let action = block
-        .items
+    let second = &block.media[1];
+    let link = second.link.as_ref().expect("second badge link slot");
+    assert_eq!(link.name, "b");
+    assert_eq!(link.url, "https://e.com/b");
+    let button = second
+        .buttons
         .iter()
-        .find_map(|item| match item {
-            Item::ImageLinkAction {
-                rect, name, url, ..
-            } => Some((*rect, name, url)),
+        .find(|button| button.kind == ActionKind::MediaLinkEdit)
+        .expect("link button geometry");
+    assert!(second.hit_rect.contains(aimio_markdown::scene::Point::new(
+        button.rect.x + button.rect.width * 0.5,
+        button.rect.y + button.rect.height * 0.5,
+    )));
+
+    // 场景按槽按钮几何发 ImageLinkEdit（仅悬停槽有按钮命中）。
+    let top = laid.tops[0];
+    let scene = common::scene_of(&laid, &ui);
+    let hit = scene
+        .hits
+        .iter()
+        .find_map(|hit| match &hit.payload {
+            HitPayload::ImageLinkEdit { name, url, .. } => Some((hit.rect, name, url)),
             _ => None,
         })
-        .expect("only hovered badge gets link button");
-    assert_eq!(action.1, "b");
-    assert_eq!(action.2, "https://e.com/b");
+        .expect("hovered badge emits link action");
+    assert_eq!(hit.1, "b");
+    assert_eq!(hit.2, "https://e.com/b");
+    assert!((hit.0.x - button.rect.x).abs() < 0.01);
+    assert!((hit.0.y - top - button.rect.y).abs() < 0.01);
+    assert!(
+        !common::scene_of(&laid, &UiState::default())
+            .hits
+            .iter()
+            .any(|hit| matches!(
+                hit.payload,
+                HitPayload::ImageLinkEdit { .. } | HitPayload::Action { .. }
+            )),
+        "no hover, no media chrome button hits"
+    );
 
-    let top = laid.tops[0];
     let second_center = Point::new(
         media[1].x + media[1].width * 0.5,
         top + media[1].y + media[1].height * 0.5,
@@ -151,8 +237,8 @@ fn badge_hover_tracks_media_index_and_link_action_rect() {
         Some((id, 1))
     );
     let button_center = Point::new(
-        action.0.x + action.0.width * 0.5,
-        top + action.0.y + action.0.height * 0.5,
+        button.rect.x + button.rect.width * 0.5,
+        top + button.rect.y + button.rect.height * 0.5,
     );
     assert_eq!(
         query::media_hover_at(&laid, &doc, button_center, 400.0),

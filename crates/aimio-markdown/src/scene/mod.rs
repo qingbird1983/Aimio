@@ -8,6 +8,7 @@ use crate::semantic::image::MediaRequest;
 
 pub use crate::semantic::Align;
 pub mod build;
+mod build_chrome;
 mod build_hits;
 mod build_items;
 pub use build::build;
@@ -405,6 +406,7 @@ pub enum HitPayload {
     /// 链接图片 / 徽标悬停 Link 按钮：携带该徽标的模型位置、名称（alt）与外层链接地址。
     ImageLinkEdit {
         pos: crate::document::DocPos,
+        index: u32,
         name: String,
         url: String,
     },
@@ -495,6 +497,8 @@ mod tests {
         let block = LaidBlock {
             id: 7,
             height: 260.0,
+            media: Vec::new(),
+            chrome: Vec::new(),
             items: vec![Item::Mermaid {
                 vector: layout,
                 x: 10.0,

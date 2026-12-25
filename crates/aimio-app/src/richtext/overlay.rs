@@ -4,10 +4,84 @@
 use aimio_markdown::document::DocSelection;
 use aimio_markdown::query;
 use aimio_markdown::scene::Rect as CoreRect;
-use cpui::{Color, Painter, Rect};
+use cpui::{Color, Painter, Path, Rect, StrokeStyle};
 
 use crate::md_base::CpuiText;
 use crate::preview::document_theme::ReadingStyle;
+
+/// 媒体悬停 chrome（发丝 1px accent 焦点环 + 按钮组）：几何全部来自排版槽，按瞬时状态绘制，
+/// 不触发布局重排；绘制在画布 ops 之上（媒体元素先绘制、画布后绘制）。
+pub(crate) fn paint_media_chrome(
+    p: &mut Painter<'_>,
+    laid: &crate::md_base::LaidDoc,
+    ui: &crate::md_base::UiState,
+    style: &ReadingStyle,
+) {
+    let colors = style.colors;
+    let accent = p.theme().accent;
+    for (bi, block) in laid.blocks.iter().enumerate() {
+        let Some(&top) = laid.tops.get(bi) else {
+            continue;
+        };
+        let state = ui.of(block.id);
+        for (index, slot) in block.media.iter().enumerate() {
+            let hovered = ui.media_hover == Some((block.id, index as u32));
+            let reveal = if slot.source.is_some() {
+                state.source_reveal
+            } else {
+                0
+            };
+            if !hovered && reveal == 0 {
+                continue;
+            }
+            let ring = slot.ring_rect;
+            let (x0, y0) = (ring.x.round(), (top + ring.y).round());
+            let (x1, y1) = (
+                (ring.x + ring.width).round(),
+                (top + ring.y + ring.height).round(),
+            );
+            let (w, h) = ((x1 - x0 - 1.0).max(0.0), (y1 - y0 - 1.0).max(0.0));
+            if w > 0.0 && h > 0.0 {
+                let mut path = Path::new();
+                path.rounded_rect(Rect::new(x0 + 0.5, y0 + 0.5, w, h), slot.ring_radius);
+                p.stroke_path(&path, StrokeStyle::new(1.0), accent);
+            }
+            for button in &slot.buttons {
+                let rect = Rect::new(
+                    button.rect.x,
+                    top + button.rect.y,
+                    button.rect.width,
+                    button.rect.height,
+                );
+                let bg = if ui.media_action_hover == Some((block.id, button.kind)) {
+                    colors.code_pill_hover
+                } else {
+                    colors.code_pill_fill
+                };
+                p.rounded(rect, 6.0, bg);
+                let icon = match button.kind {
+                    aimio_markdown::scene::ActionKind::MediaZoom => cpui::IconName::Expand,
+                    aimio_markdown::scene::ActionKind::MediaSourceToggle => {
+                        if reveal == 0 {
+                            cpui::IconName::AngleBrackets
+                        } else {
+                            cpui::IconName::Close
+                        }
+                    }
+                    aimio_markdown::scene::ActionKind::MediaLinkEdit => cpui::IconName::Link,
+                    _ => continue,
+                };
+                let inset = ((rect.w - 16.0) * 0.5).max(0.0);
+                let top_inset = ((rect.h - 16.0) * 0.5).max(0.0);
+                p.icon(
+                    icon,
+                    Rect::new(rect.x + inset, rect.y + top_inset, 16.0, 16.0),
+                    colors.code_header_ink,
+                );
+            }
+        }
+    }
+}
 
 pub(crate) fn paint_selection(
     p: &mut Painter<'_>,

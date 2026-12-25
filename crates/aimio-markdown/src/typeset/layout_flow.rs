@@ -100,6 +100,8 @@ pub(super) fn layout_paragraph(
     let color = linear_color(ctx, env);
     let mut y = origin_y;
     let mut first = true;
+    // 同一 RawHtml run 内多张 `<img>` 共享锚点：按出现顺序分配图序（Markdown 图各自独立 run，图序恒 0）。
+    let mut inline_links: std::collections::HashMap<usize, u32> = std::collections::HashMap::new();
     for segment in split_paragraph_segments(&atoms) {
         match segment {
             ParagraphSegment::Text(part) => {
@@ -141,11 +143,17 @@ pub(super) fn layout_paragraph(
                 }
                 first = false;
                 let mut images: Vec<&ImageNode> = Vec::new();
-                let mut anchors: Vec<Option<DocPos>> = Vec::new();
+                let mut anchors: Vec<Option<(DocPos, u32)>> = Vec::new();
                 for atom in &group {
                     if let Some(image) = atom.image() {
                         images.push(image);
-                        anchors.push(source_anchor(out.id, &block.path, &atom.source));
+                        let anchor = source_anchor(out.id, &block.path, &atom.source).map(|pos| {
+                            let next = inline_links.entry(pos.offset).or_insert(0);
+                            let index = *next;
+                            *next += 1;
+                            (pos, index)
+                        });
+                        anchors.push(anchor);
                     }
                 }
                 let flow_align = block.align.unwrap_or(Align::Center);
@@ -218,7 +226,20 @@ pub(super) fn layout_html_group(
         let block = &blocks[index];
         if let LayoutFamily::ImageBlock(image) = &block.family {
             let align = block.align.unwrap_or(Align::Center);
+            let html_anchor = |block: &LayoutBlock| {
+                block.object_anchor.map(|ordinal| {
+                    (
+                        crate::document::DocPos {
+                            block: out.id,
+                            path: crate::document::PlacePath::Text,
+                            offset: 0,
+                        },
+                        ordinal as u32,
+                    )
+                })
+            };
             let mut images: Vec<&ImageNode> = vec![image];
+            let mut anchors: Vec<Option<(crate::document::DocPos, u32)>> = vec![html_anchor(block)];
             let mut next = index + 1;
             while next < blocks.len() {
                 match &blocks[next].family {
@@ -226,6 +247,7 @@ pub(super) fn layout_html_group(
                         if blocks[next].align.unwrap_or(Align::Center) == align =>
                     {
                         images.push(next_image);
+                        anchors.push(html_anchor(&blocks[next]));
                         next += 1;
                     }
                     _ => break,
@@ -235,7 +257,6 @@ pub(super) fn layout_html_group(
                 y += gap;
             }
             first = false;
-            let anchors = vec![None; images.len()];
             y += layout_image_row(
                 ctx, out, &images, &anchors, align, ctx.width, image_gap, true, 0.0, y,
             );

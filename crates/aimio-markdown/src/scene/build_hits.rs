@@ -168,6 +168,7 @@ pub(super) fn emit_hit_a11y_items(
                 rect: abs,
                 payload: HitPayload::ImageLinkEdit {
                     pos: pos.clone(),
+                    index: 0,
                     name: name.clone(),
                     url: url.clone(),
                 },

@@ -1,25 +1,15 @@
-//! 编辑态媒体块悬停 chrome（图标按钮 / 焦点环）与统一源码卡（Phase-22）。
+//! 统一媒体域 chrome 几何与源码卡（Phase-22）：
+//! 所有媒体（公式 / 图表 / 全部图片语法）登记 `MediaSlot`，按钮几何在排版期一次算好；
+//! 悬停显隐与悬停色由场景命中 + app 覆盖层按瞬时状态消费，不触发布局重排。
 
 use crate::document::PlacePath;
-use crate::scene::{Align, Color, FontSpec as Font, IconName, Rect};
+use crate::scene::{Align, FontSpec as Font, IconName, Rect};
 use crate::semantic::LinkTarget;
 use crate::semantic::image::ImageNode;
 
 use super::inline_flat::synthetic_text;
 use super::layout::{BuiltBlock, Ctx, append_inline_at};
-use super::types::{ActionKind, BlockUiState, Item};
-
-/// 图片外层网络链接（仅 `http://` / `https://`；D7）。
-pub(super) fn network_url(image: &ImageNode) -> Option<&str> {
-    match image.link.as_ref()? {
-        LinkTarget::Url { url, .. } => {
-            let lowered = url.trim().to_ascii_lowercase();
-            (lowered.starts_with("http://") || lowered.starts_with("https://"))
-                .then_some(url.trim())
-        }
-        LinkTarget::Unresolved { .. } => None,
-    }
-}
+use super::types::{ActionKind, BlockUiState, Item, MediaButton, MediaKind, MediaLink, MediaSlot};
 
 pub(super) const BTN: f32 = 24.0;
 const BTN_RADIUS: f32 = 6.0;
@@ -32,6 +22,18 @@ const CARD_GAP: f32 = 8.0;
 
 pub(super) fn z(ctx: &Ctx<'_>) -> f32 {
     ctx.style.typo.body.size / 16.0
+}
+
+/// 图片外层网络链接（仅 `http://` / `https://`）。
+pub(super) fn network_url(image: &ImageNode) -> Option<&str> {
+    match image.link.as_ref()? {
+        LinkTarget::Url { url, .. } => {
+            let lowered = url.trim().to_ascii_lowercase();
+            (lowered.starts_with("http://") || lowered.starts_with("https://"))
+                .then_some(url.trim())
+        }
+        LinkTarget::Unresolved { .. } => None,
+    }
 }
 
 /// 无模型映射的纯装饰文本（图片 alt 题注等；不参与可编辑光标映射）。
@@ -47,116 +49,186 @@ pub(super) fn plain_text(text: &str) -> Vec<super::inline_flat::FlatInline> {
     atoms
 }
 
-/// 块内媒体项序号（`Item::Math/Mermaid/Image/A11yImage` 的发射顺序）。
-pub(super) fn media_index(out: &BuiltBlock) -> u32 {
-    out.items.iter().filter(|item| is_media(item)).count() as u32
+#[derive(Default)]
+pub(super) struct MediaSpec {
+    pub kind: Option<MediaKind>,
+    pub rect: Rect,
+    pub chrome_rect: Rect,
+    pub radius: f32,
+    pub zoomable: bool,
+    pub source: Option<String>,
+    pub source_editable: bool,
+    pub source_path: Option<PlacePath>,
+    pub source_x: f32,
+    pub source_width: f32,
+    pub link: Option<MediaLink>,
 }
 
-pub(super) fn is_media(item: &Item) -> bool {
-    matches!(
-        item,
-        Item::Math { .. } | Item::Mermaid { .. } | Item::Image { .. } | Item::A11yImage { .. }
-    )
-}
-
-pub(super) fn button_bg_ink(
-    ctx: &Ctx<'_>,
-    ui: &BlockUiState,
-    kind: ActionKind,
-    copied: bool,
-) -> (Color, Color) {
-    let colors = ctx.style.colors;
-    if copied && kind == ActionKind::MediaSourceCopy {
-        (colors.code_copied_fill, colors.code_copied_ink)
-    } else if ui.hover_action == Some(kind) {
-        (colors.code_pill_hover, colors.code_header_ink)
-    } else {
-        (colors.code_pill_fill, colors.code_header_ink)
-    }
-}
-
-/// 画图标按钮的底色与图标（不生成命中）。
-pub(super) fn paint_icon_button(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    ui: &BlockUiState,
-    rect: Rect,
-    kind: ActionKind,
-    icon: IconName,
-    copied: bool,
-) {
-    let (bg, ink) = button_bg_ink(ctx, ui, kind, copied);
-    out.items.push(Item::Fill {
-        rect,
-        color: bg,
-        radius: BTN_RADIUS,
-    });
-    let inset = ((rect.width - ICON) * 0.5).max(0.0);
-    let top = ((rect.height - ICON) * 0.5).max(0.0);
-    out.items.push(Item::Icon {
-        name: icon,
-        rect: Rect::new(rect.x + inset, rect.y + top, ICON, ICON),
-        color: ink,
-    });
-}
-
-/// 画图标按钮并生成 `Item::Action` 命中。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn push_icon_button(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    ui: &BlockUiState,
-    rect: Rect,
-    kind: ActionKind,
-    icon: IconName,
-    payload: String,
-    interactive: bool,
-) {
-    paint_icon_button(ctx, out, ui, rect, kind, icon, false);
-    if interactive {
-        out.items.push(Item::Action {
-            kind,
+impl MediaSpec {
+    pub(super) fn new(kind: MediaKind, rect: Rect, chrome_rect: Rect, radius: f32) -> Self {
+        Self {
+            kind: Some(kind),
             rect,
-            payload,
-        });
+            chrome_rect,
+            radius,
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn source(
+        mut self,
+        text: String,
+        editable: bool,
+        path: PlacePath,
+        x: f32,
+        width: f32,
+    ) -> Self {
+        self.source = Some(text);
+        self.source_editable = editable;
+        self.source_path = Some(path);
+        self.source_x = x;
+        self.source_width = width;
+        self
     }
 }
 
-/// 1px accent 发丝焦点环（围绕媒体本体，圆角跟随媒体）。
-pub(super) fn push_focus_ring(ctx: &Ctx<'_>, out: &mut BuiltBlock, media: Rect, radius: f32) {
-    let pad = RING_PAD * z(ctx);
-    out.items.push(Item::Border {
-        rect: Rect::new(
-            media.x - pad,
-            media.y - pad,
-            media.width + pad * 2.0,
-            media.height + pad * 2.0,
+fn union_rect(a: Rect, b: Rect) -> Rect {
+    let x0 = a.x.min(b.x);
+    let y0 = a.y.min(b.y);
+    let x1 = (a.x + a.width).max(b.x + b.width);
+    let y1 = (a.y + a.height).max(b.y + b.height);
+    Rect::new(x0, y0, x1 - x0, y1 - y0)
+}
+
+/// 登记一个媒体槽（唯一入口：公式 / 图表 / 全部图片语法共用）。
+pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpec) {
+    let z = z(ctx);
+    let pad = RING_PAD * z;
+    // 公式 / 图表焦点环水平贴合内容列宽；图片环围绕媒体本体外扩。
+    let ring_rect = match spec.kind {
+        Some(MediaKind::Math | MediaKind::Mermaid) => Rect::new(
+            spec.chrome_rect.x,
+            spec.chrome_rect.y - pad,
+            spec.chrome_rect.width,
+            spec.chrome_rect.height + pad * 2.0,
         ),
-        color: ctx.style.ui_accent,
-        width: 1.0,
-        radius: radius.max(RING_RADIUS * z(ctx)),
-        inside: false,
+        _ => Rect::new(
+            spec.chrome_rect.x - pad,
+            spec.chrome_rect.y - pad,
+            spec.chrome_rect.width + pad * 2.0,
+            spec.chrome_rect.height + pad * 2.0,
+        ),
+    };
+    let hit_rect = union_rect(spec.rect, ring_rect);
+    out.media.push(MediaSlot {
+        kind: spec.kind.unwrap_or(MediaKind::Image),
+        rect: spec.rect,
+        chrome_rect: spec.chrome_rect,
+        hit_rect,
+        ring_rect,
+        ring_radius: spec.radius.max(RING_RADIUS * z),
+        buttons: Vec::new(),
+        zoomable: spec.zoomable,
+        source: spec.source,
+        source_editable: spec.source_editable,
+        source_path: spec.source_path,
+        source_x: spec.source_x,
+        source_width: spec.source_width,
+        link: spec.link,
     });
 }
 
-/// 媒体右上角按钮组（按传入顺序从左到右排；距右/顶各 `inset`）。
-/// 返回各按钮 rect。
-pub(super) fn right_button_rects(media: Rect, count: usize, inset: f32) -> Vec<Rect> {
+/// 按钮组（按传入顺序从左到右排）：放得下时靠右上内缩 `inset`；
+/// 小图 / 徽标放不下时水平 / 垂直居中，避免外溢叠到相邻媒体项造成悬停串项。
+fn button_rects(anchor: Rect, count: usize, inset: f32) -> Vec<Rect> {
     if count == 0 {
         return Vec::new();
     }
     let total = count as f32 * BTN + (count - 1) as f32 * BTN_GAP;
-    let start = media.right() - inset - total;
+    let start = if anchor.width >= total + inset * 2.0 {
+        anchor.x + anchor.width - inset - total
+    } else {
+        anchor.x + (anchor.width - total) * 0.5
+    };
+    let top = if anchor.height >= BTN + inset * 2.0 {
+        anchor.y + inset
+    } else {
+        anchor.y + (anchor.height - BTN) * 0.5
+    };
     (0..count)
-        .map(|i| {
-            Rect::new(
-                start + i as f32 * (BTN + BTN_GAP),
-                media.y + inset,
-                BTN,
-                BTN,
-            )
-        })
+        .map(|i| Rect::new(start + i as f32 * (BTN + BTN_GAP), top, BTN, BTN))
         .collect()
+}
+
+/// 每块排版收尾：为全部媒体槽预计算按钮几何 / 命中盒，并在展开态追加统一源码卡。
+pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) -> f32 {
+    if out.media.is_empty() {
+        return height;
+    }
+    let ui = ctx.ui.of(out.id);
+    let z = z(ctx);
+    let mut total_h = height;
+    let slot_count = out.media.len();
+    for index in 0..slot_count {
+        let (chrome_rect, zoomable, has_source, has_link) = {
+            let slot = &out.media[index];
+            (
+                slot.chrome_rect,
+                slot.zoomable,
+                slot.source.is_some(),
+                slot.link.is_some(),
+            )
+        };
+        let mut kinds = Vec::new();
+        if zoomable {
+            kinds.push(ActionKind::MediaZoom);
+        }
+        if has_source {
+            kinds.push(ActionKind::MediaSourceToggle);
+        }
+        if has_link {
+            kinds.push(ActionKind::MediaLinkEdit);
+        }
+        let rects = button_rects(chrome_rect, kinds.len(), RING_PAD * z);
+        let buttons: Vec<MediaButton> = kinds
+            .into_iter()
+            .zip(rects)
+            .map(|(kind, rect)| MediaButton { kind, rect })
+            .collect();
+        let mut hit_rect = out.media[index].hit_rect;
+        for button in &buttons {
+            hit_rect = union_rect(hit_rect, button.rect);
+        }
+        out.media[index].buttons = buttons;
+        out.media[index].hit_rect = hit_rect;
+
+        let reveal = if has_source { ui.source_reveal } else { 0 };
+        if reveal == 0 {
+            continue;
+        }
+        let (source, editable, path, x, width) = {
+            let slot = &out.media[index];
+            (
+                slot.source.clone().unwrap_or_default(),
+                slot.source_editable,
+                slot.source_path.clone().unwrap_or(PlacePath::Text),
+                slot.source_x,
+                slot.source_width,
+            )
+        };
+        let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
+        let gap = source_gap(ctx) * progress;
+        let card_y = total_h + gap;
+        let visible = layout_source_card(
+            ctx, out, &path, &source, x, card_y, width, reveal, editable, &ui,
+        );
+        if visible > 0.0 {
+            let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
+            out.media[index].hit_rect = union_rect(out.media[index].hit_rect, card_rect);
+            total_h = card_y + visible;
+        }
+    }
+    total_h
 }
 
 fn item_bottom(item: &Item) -> f32 {
@@ -178,18 +250,55 @@ fn item_bottom(item: &Item) -> f32 {
         | Item::ImageLinkAction { rect, .. } => rect.y + rect.height,
         Item::Math {
             baseline_y, rect, ..
-        } => (*baseline_y + font_est(rect.height)).max(rect.y + rect.height),
+        } => (*baseline_y + rect.height * 0.5).max(rect.y + rect.height),
         Item::Mermaid { y, vector, .. } => *y + vector.height,
         Item::Image { rect, .. } => rect.y + rect.height,
         Item::Ring { center, radius, .. } => center.1 + radius,
     }
 }
 
-fn font_est(height: f32) -> f32 {
-    height * 0.5
+/// 登记源码卡头图标按钮（几何/配色在排版期算好，悬停显隐与底色由场景瞬时消费）。
+#[allow(clippy::too_many_arguments)]
+fn push_source_button(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    rect: Rect,
+    kind: ActionKind,
+    icon: IconName,
+    copied: bool,
+    payload: String,
+) {
+    let colors = ctx.style.colors;
+    let (fill, ink, hover_fill) = if copied {
+        (colors.code_copied_fill, colors.code_copied_ink, None)
+    } else {
+        (
+            colors.code_pill_fill,
+            colors.code_header_ink,
+            Some(colors.code_pill_hover),
+        )
+    };
+    let inset = ((rect.width - ICON) * 0.5).max(0.0);
+    let top = ((rect.height - ICON) * 0.5).max(0.0);
+    out.chrome.push(super::types::BlockChrome {
+        kind,
+        rect,
+        radius: BTN_RADIUS,
+        icon,
+        icon_rect: Rect::new(rect.x + inset, rect.y + top, ICON, ICON),
+        text: String::new(),
+        text_x: 0.0,
+        baseline_y: 0.0,
+        font: Font::ui(ctx.style.typo.code.pill_font),
+        fill,
+        hover_fill,
+        ink,
+        visible: true,
+        payload,
+    });
 }
 
-/// 统一源码卡（公式 / Mermaid / 图片共用）：卡头（复制 / 关闭）+ mono 源码正文。
+/// 统一源码卡（公式 / Mermaid / 独占图片）：卡头（复制 / 关闭）+ mono 源码正文。
 ///
 /// `reveal` 为 0..=1000 展开进度；返回当前可见卡高（含进度裁剪）。
 #[allow(clippy::too_many_arguments)]
@@ -243,7 +352,6 @@ pub(super) fn layout_source_card(
         full_h * progress
     };
     let bottom = origin_y + visible_h;
-    // 卡片底与描边（高度随进度裁剪）。
     out.items.push(Item::Fill {
         rect: Rect::new(origin_x, origin_y, card_w, visible_h),
         color: colors.code_fill,
@@ -268,48 +376,35 @@ pub(super) fn layout_source_card(
             radius: 0.0,
         });
     }
-    // 卡头右侧：复制（左）+ 关闭（右），距右 4z。
     let (copy_rect, close_rect) =
         header_button_rects(Rect::new(origin_x, origin_y, card_w, full_h), z);
-    if visible_h >= (close_rect.y - origin_y + BTN).max(copy_rect.y - origin_y + BTN) {
-        let interactive = reveal >= 1000;
+    if reveal >= 1000
+        && visible_h >= (close_rect.y - origin_y + BTN).max(copy_rect.y - origin_y + BTN)
+    {
         let (copy_icon, copied) = if ui.copied {
             (IconName::Check, true)
         } else {
             (IconName::Copy, false)
         };
-        paint_icon_button(
+        push_source_button(
             ctx,
             out,
-            ui,
             copy_rect,
             ActionKind::MediaSourceCopy,
             copy_icon,
             copied,
+            source.to_owned(),
         );
-        paint_icon_button(
+        push_source_button(
             ctx,
             out,
-            ui,
             close_rect,
             ActionKind::MediaSourceClose,
             IconName::Close,
             false,
+            String::new(),
         );
-        if interactive {
-            out.items.push(Item::Action {
-                kind: ActionKind::MediaSourceCopy,
-                rect: copy_rect,
-                payload: source.to_owned(),
-            });
-            out.items.push(Item::Action {
-                kind: ActionKind::MediaSourceClose,
-                rect: close_rect,
-                payload: String::new(),
-            });
-        }
     }
-    // 正文逐行显现：仅保留底边不超过可见高度的文本项（进度到位后完整保留）。
     let full = reveal >= 1000;
     let body_items: Vec<Item> = temp
         .items
@@ -317,7 +412,6 @@ pub(super) fn layout_source_card(
         .filter(|item| full || item_bottom(item) <= bottom + 0.5)
         .collect();
     out.items.extend(body_items);
-    // 可编辑映射只在高进度完整态合并（动画期间只读）。
     if full && editable && !temp.text.is_empty() {
         if !out.text.is_empty() {
             out.text.push('\n');
@@ -344,7 +438,7 @@ pub(super) fn source_gap(ctx: &Ctx<'_>) -> f32 {
     CARD_GAP * z(ctx)
 }
 
-/// 源码卡头图标按钮几何（供测试/布局断言复用）。
+/// 源码卡头图标按钮几何（供测试/卡片排版复用）。
 pub(super) fn header_button_rects(card: Rect, z: f32) -> (Rect, Rect) {
     let header_h = CARD_HEADER * z;
     let btn_y = card.y + (header_h - BTN) * 0.5;

@@ -4,6 +4,8 @@
 use std::ops::Range;
 
 use crate::document::edit::{EditError, EditKind, EditPlan, finish_plan, validate_pos};
+use crate::document::image_link_html as html_link;
+use crate::document::image_link_runs as runs;
 use crate::document::meta::{doc_meta, normalize_label};
 use crate::document::model::*;
 
@@ -66,7 +68,35 @@ fn target_pos(doc: &RichDoc, pos: &DocPos) -> Result<(Range<usize>, String), Edi
 
 /// 读取图片对象的外层链接（`marks.link`）；引用式链接按文档定义解析为 URL。
 pub fn image_link_context(doc: &RichDoc, pos: &DocPos) -> Result<ImageLinkContext, EditError> {
+    image_link_context_at(doc, pos, 0)
+}
+
+/// 同 [`image_link_context`]，并指定 HTML 容器内图序（HTML 块 / RawHtml run 第 `index` 张图）。
+pub fn image_link_context_at(
+    doc: &RichDoc,
+    pos: &DocPos,
+    index: u32,
+) -> Result<ImageLinkContext, EditError> {
     validate_pos(doc, pos)?;
+    if let Some(raw) = runs::block_raw(doc, pos) {
+        let (name, url) = html_link::info(raw, index as usize, true)
+            .ok_or_else(|| EditError::Unsupported("html image target missing".into()))?;
+        let url = url.ok_or_else(|| EditError::Unsupported("image has no link".into()))?;
+        return Ok(ImageLinkContext {
+            name,
+            url,
+            title: None,
+            ref_target: None,
+        });
+    }
+    if let Some((name, url)) = runs::inline_context(doc, pos, index)? {
+        return Ok(ImageLinkContext {
+            name,
+            url,
+            title: None,
+            ref_target: None,
+        });
+    }
     let (range, name) = target_pos(doc, pos)?;
     let text = doc
         .text_at(pos)
@@ -117,6 +147,17 @@ pub fn set_image_link(
     name: &str,
     url: &str,
 ) -> Result<EditPlan, EditError> {
+    set_image_link_at(doc, pos, 0, name, url)
+}
+
+/// 同 [`set_image_link`]，并指定 HTML 容器内图序（HTML 块 / RawHtml run 第 `index` 张图）。
+pub fn set_image_link_at(
+    doc: &RichDoc,
+    pos: &DocPos,
+    index: u32,
+    name: &str,
+    url: &str,
+) -> Result<EditPlan, EditError> {
     let name = name.trim();
     let url = url.trim();
     if name.is_empty() || url.is_empty() {
@@ -130,6 +171,37 @@ pub fn set_image_link(
         ));
     }
     validate_pos(doc, pos)?;
+    if let Some(raw) = runs::block_raw(doc, pos) {
+        let next = html_link::edit(
+            raw,
+            index as usize,
+            true,
+            Some(name),
+            html_link::LinkChange::Set(url),
+        )?;
+        let mut work = doc.clone();
+        runs::replace_block_raw(&mut work, pos.block, next)?;
+        return finish_plan(
+            doc,
+            work,
+            EditKind::Format,
+            DocSelection::caret(pos.clone()),
+        );
+    }
+    if runs::inline_raw(doc, pos).is_some() {
+        let mut work = doc.clone();
+        let start = runs::set_inline_link(&mut work, pos, index, Some(name), url)?;
+        return finish_plan(
+            doc,
+            work,
+            EditKind::Format,
+            DocSelection::caret(DocPos {
+                block: pos.block,
+                path: pos.path.clone(),
+                offset: start,
+            }),
+        );
+    }
     let (range, _) = target_pos(doc, pos)?;
     let mut work = doc.clone();
     let text = work
@@ -171,7 +243,47 @@ pub fn set_image_link(
 
 /// 移除图片外层链接，保留图片本体与 alt；同段其它徽标不动。
 pub fn remove_image_link(doc: &RichDoc, pos: &DocPos) -> Result<EditPlan, EditError> {
+    remove_image_link_at(doc, pos, 0)
+}
+
+/// 同 [`remove_image_link`]，并指定 HTML 容器内图序（HTML 块 / RawHtml run 第 `index` 张图）。
+pub fn remove_image_link_at(
+    doc: &RichDoc,
+    pos: &DocPos,
+    index: u32,
+) -> Result<EditPlan, EditError> {
     validate_pos(doc, pos)?;
+    if let Some(raw) = runs::block_raw(doc, pos) {
+        let next = html_link::edit(
+            raw,
+            index as usize,
+            true,
+            None,
+            html_link::LinkChange::Remove,
+        )?;
+        let mut work = doc.clone();
+        runs::replace_block_raw(&mut work, pos.block, next)?;
+        return finish_plan(
+            doc,
+            work,
+            EditKind::Format,
+            DocSelection::caret(pos.clone()),
+        );
+    }
+    if runs::inline_raw(doc, pos).is_some() {
+        let mut work = doc.clone();
+        let start = runs::remove_inline_link(&mut work, pos, index)?;
+        return finish_plan(
+            doc,
+            work,
+            EditKind::Format,
+            DocSelection::caret(DocPos {
+                block: pos.block,
+                path: pos.path.clone(),
+                offset: start,
+            }),
+        );
+    }
     let (range, _) = target_pos(doc, pos)?;
     let mut work = doc.clone();
     let text = work
@@ -199,14 +311,30 @@ pub fn remove_image_link(doc: &RichDoc, pos: &DocPos) -> Result<EditPlan, EditEr
 impl crate::document::RichEditor {
     /// 写回链接图片 / 徽标的名称（alt）与外层链接地址（一步撤销，Phase-22）。
     pub fn set_image_link(&mut self, pos: &DocPos, name: &str, url: &str) -> Result<(), EditError> {
-        let plan = set_image_link(&self.doc, pos, name, url)?;
+        self.set_image_link_at(pos, 0, name, url)
+    }
+
+    /// 写回链接图片 / 徽标的名称与外层链接（HTML 容器内第 `index` 张图）。
+    pub fn set_image_link_at(
+        &mut self,
+        pos: &DocPos,
+        index: u32,
+        name: &str,
+        url: &str,
+    ) -> Result<(), EditError> {
+        let plan = set_image_link_at(&self.doc, pos, index, name, url)?;
         self.apply(plan);
         Ok(())
     }
 
     /// 移除链接图片 / 徽标的外层链接（一步撤销，Phase-22）。
     pub fn remove_image_link(&mut self, pos: &DocPos) -> Result<(), EditError> {
-        let plan = remove_image_link(&self.doc, pos)?;
+        self.remove_image_link_at(pos, 0)
+    }
+
+    /// 移除链接图片 / 徽标的外层链接（HTML 容器内第 `index` 张图）。
+    pub fn remove_image_link_at(&mut self, pos: &DocPos, index: u32) -> Result<(), EditError> {
+        let plan = remove_image_link_at(&self.doc, pos, index)?;
         self.apply(plan);
         Ok(())
     }

@@ -165,6 +165,10 @@ fn base_code_and_table_actions_work() {
     let code_pt = block_point(&harness, is_code).expect("code block");
     let height_wrapped = block_height(&harness, is_code);
     harness.move_to(code_pt);
+    assert_eq!(
+        harness.app.base_reading.cache.last_misses, 0,
+        "hovering code must reuse cached layout (ephemeral chrome)"
+    );
     harness.settle();
     let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
     let scroll_label = aimio_i18n::t!("preview-code-scroll").to_string();
@@ -186,6 +190,10 @@ fn base_code_and_table_actions_work() {
     let table_pt = block_point(&harness, is_table).expect("table block");
     harness.move_to(table_pt);
     harness.settle();
+    assert_eq!(
+        harness.app.base_reading.cache.last_misses, 0,
+        "hovering table must reuse cached layout (ephemeral chrome)"
+    );
     let table_copy = aimio_i18n::t!("preview-table-copy").to_string();
     let out = harness.click(Role::Button, &table_copy);
     let tsv = out.clipboard.unwrap_or_default();
@@ -259,6 +267,12 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
     harness.settle();
     let expected =
         crate::md_base::core_color(harness.app.reading_style(false).colors.code_pill_hover);
+    // 悬停胶囊为静态 chrome：排版期算好几何/hover_fill，悬停瞬时换色由场景消费（不重排）。
+    assert_eq!(
+        harness.app.base_reading.action_hover.map(|(_, kind)| kind),
+        Some(aimio_markdown::scene::ActionKind::CodeCopy),
+        "button hover state captured"
+    );
     let laid = harness
         .app
         .base_reading
@@ -266,21 +280,15 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
         .as_ref()
         .expect("layout");
     let hovered = laid.blocks.iter().any(|block| {
-        let action = block.items.iter().find_map(|item| match item {
-            crate::md_base::Item::Action {
-                kind: crate::md_base::ActionKind::CodeCopy,
-                rect,
-                ..
-            } => Some(*rect),
-            _ => None,
-        });
-        action.is_some_and(|rect| {
-            block.items.iter().any(|item| {
-                matches!(item, crate::md_base::Item::Fill { rect: fill, color, .. } if *fill == rect && *color == expected)
-            })
+        block.chrome.iter().any(|chrome| {
+            chrome.kind == aimio_markdown::scene::ActionKind::CodeCopy
+                && chrome.hover_fill == Some(expected)
         })
     });
-    assert!(hovered, "hovered code pill should use code_pill_hover fill");
+    assert!(
+        hovered,
+        "code copy chrome should carry code_pill_hover fill"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

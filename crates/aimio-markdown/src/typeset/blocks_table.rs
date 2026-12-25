@@ -69,8 +69,22 @@ struct LaidCell {
     x: f32,
     pieces: Option<InlineLayout>,
     image_items: Vec<Item>,
+    media_slots: Vec<super::types::MediaSlot>,
     images_h: f32,
     content_h: f32,
+}
+
+fn shift_slot_y(slot: &mut super::types::MediaSlot, delta: f32) {
+    if delta == 0.0 {
+        return;
+    }
+    slot.rect.y += delta;
+    slot.chrome_rect.y += delta;
+    slot.hit_rect.y += delta;
+    slot.ring_rect.y += delta;
+    for button in &mut slot.buttons {
+        button.rect.y += delta;
+    }
 }
 
 /// 统一表格排版：GFM 与 HTML `<table>` 共用列宽/行高/单元格图文/复制胶囊。
@@ -123,8 +137,8 @@ pub(super) fn layout_table(
                     .filter_map(|atom| atom.image().cloned())
                     .collect();
                 let align = cell.align.unwrap_or(Align::Left);
-                let (images_h, image_items) = if images.is_empty() {
-                    (0.0, Vec::new())
+                let (images_h, image_items, media_slots) = if images.is_empty() {
+                    (0.0, Vec::new(), Vec::new())
                 } else {
                     let mut tmp = BuiltBlock::new(out.id);
                     let refs: Vec<&ImageNode> = images.iter().collect();
@@ -142,7 +156,7 @@ pub(super) fn layout_table(
                         0.0,
                     );
                     super::images::extend_requests(out, tmp.media_requests);
-                    (h, tmp.items)
+                    (h, tmp.items, tmp.media)
                 };
                 let text_atoms: Vec<FlatInline> =
                     atoms.into_iter().filter(|atom| !atom.is_image()).collect();
@@ -201,6 +215,7 @@ pub(super) fn layout_table(
                     x: col_x + spec.pad_x,
                     pieces,
                     image_items,
+                    media_slots,
                     images_h,
                     content_h,
                 }
@@ -248,6 +263,10 @@ pub(super) fn layout_table(
                 shift_item_y(&mut item, content_top);
                 out.items.push(item);
             }
+            for mut slot in cell.media_slots {
+                shift_slot_y(&mut slot, content_top);
+                out.media.push(slot);
+            }
             if let Some(laid) = &cell.pieces {
                 let text_y = if cell.images_h <= 0.0 {
                     content_top
@@ -277,7 +296,8 @@ pub(super) fn layout_table(
         radius: spec.radius,
         inside: true,
     });
-    if ui.hovered || ui.copied {
+    // 表格复制胶囊：几何/文案在排版期预生成，悬停显隐与悬停底色由场景按瞬时 UiState 消费。
+    {
         let code_spec = &typo.code;
         let pill_font = Font::ui(code_spec.pill_font);
         let text = if ui.copied {
@@ -290,12 +310,14 @@ pub(super) fn layout_table(
         } else {
             crate::scene::IconName::Copy
         };
-        let (bg, ink) = if ui.copied {
-            (colors.code_copied_fill, colors.code_copied_ink)
-        } else if ui.hover_action == Some(super::types::ActionKind::TableCopy) {
-            (colors.code_pill_hover, colors.code_header_ink)
+        let (fill, ink, hover_fill) = if ui.copied {
+            (colors.code_copied_fill, colors.code_copied_ink, None)
         } else {
-            (colors.code_pill_fill, colors.code_header_ink)
+            (
+                colors.code_pill_fill,
+                colors.code_header_ink,
+                Some(colors.code_pill_hover),
+            )
         };
         let icon_size = code_spec.pill_font + 2.0;
         let pill_gap = 6.0;
@@ -304,32 +326,25 @@ pub(super) fn layout_table(
         let pill_h = code_spec.pill_height;
         let pill_x = origin_x + total - 8.0 - pill_w;
         let pill_y = origin_y + 6.0;
-        out.items.push(Item::Fill {
+        out.chrome.push(super::types::BlockChrome {
+            kind: super::types::ActionKind::TableCopy,
             rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
-            color: bg,
             radius: code_spec.pill_radius,
-        });
-        out.items.push(Item::Icon {
-            name: icon,
-            rect: Rect::new(
+            icon,
+            icon_rect: Rect::new(
                 pill_x + code_spec.pill_pad_x,
                 pill_y + (pill_h - icon_size) * 0.5,
                 icon_size,
                 icon_size,
             ),
-            color: ink,
-        });
-        let baseline = pill_y + inline::baseline_in(&ctx.engine.font_metrics(pill_font), pill_h);
-        out.items.push(Item::Text {
-            x: pill_x + code_spec.pill_pad_x + icon_size + pill_gap,
-            baseline_y: baseline,
             text,
+            text_x: pill_x + code_spec.pill_pad_x + icon_size + pill_gap,
+            baseline_y: pill_y + inline::baseline_in(&ctx.engine.font_metrics(pill_font), pill_h),
             font: pill_font,
-            color: ink,
-        });
-        out.items.push(Item::Action {
-            kind: super::types::ActionKind::TableCopy,
-            rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
+            fill,
+            hover_fill,
+            ink,
+            visible: ui.copied,
             payload: table_tsv(table, row_limit),
         });
     }

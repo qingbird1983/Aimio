@@ -14,6 +14,8 @@ pub(crate) struct ImageLinkEdit {
     pub(crate) block: BlockId,
     pub(crate) path: PlacePath,
     pub(crate) offset: usize,
+    /// HTML 容器内的零基图序（Markdown 图恒 0）。
+    pub(crate) index: u32,
     pub(crate) name: String,
     pub(crate) url: String,
     /// 点击的 Link 按钮窗口坐标 rect（锚定与翻转）。
@@ -49,12 +51,20 @@ fn close_other_panels(app: &mut App) {
 }
 
 /// 打开链接图片 / 徽标浮层（点击某个徽标的 Link 按钮）。
-pub(crate) fn open(app: &mut App, pos: DocPos, name: String, url: String, anchor: Rect) {
+pub(crate) fn open(
+    app: &mut App,
+    pos: DocPos,
+    index: u32,
+    name: String,
+    url: String,
+    anchor: Rect,
+) {
     close_other_panels(app);
     app.rich_editor.image_link_edit = Some(ImageLinkEdit {
         block: pos.block,
         path: pos.path,
         offset: pos.offset,
+        index,
         name,
         url,
         anchor,
@@ -68,7 +78,7 @@ fn hit_link_button(
     scene: &Scene,
     canvas: &cpui::Response,
     pointer: (f32, f32),
-) -> Option<(DocPos, String, String, Rect)> {
+) -> Option<(DocPos, u32, String, String, Rect)> {
     let origin = canvas.rect();
     let point = aimio_markdown::scene::Point::new(pointer.0 - origin.x, pointer.1 - origin.y);
     scene.hits.iter().find_map(|hit| {
@@ -76,8 +86,14 @@ fn hit_link_button(
             return None;
         }
         match &hit.payload {
-            HitPayload::ImageLinkEdit { pos, name, url } => Some((
+            HitPayload::ImageLinkEdit {
+                pos,
+                index,
+                name,
+                url,
+            } => Some((
                 pos.clone(),
+                *index,
                 name.clone(),
                 url.clone(),
                 Rect::new(
@@ -131,7 +147,7 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
     let mut submit = false;
     let mut remove = false;
     let mut open_link = false;
-    let mut switch: Option<(DocPos, String, String, Rect)> = None;
+    let mut switch: Option<(DocPos, u32, String, String, Rect)> = None;
     // 全窗透明遮罩：点外部取消；若命中另一个徽标的 Link 按钮则切换目标。
     let mut outside = false;
     ui.overlay(Place::Fill)
@@ -153,8 +169,8 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
             cancel = true;
         }
     }
-    if let Some((pos, name, url, anchor)) = switch {
-        open(app, pos, name, url, anchor);
+    if let Some((pos, index, name, url, anchor)) = switch {
+        open(app, pos, index, name, url, anchor);
         return;
     }
     if cancel {
@@ -215,7 +231,7 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
                 {
                     open_link = true;
                 }
-                if ui.button(remove_label.as_str()).ghost().small().clicked() {
+                if ui.button(remove_label.as_str()).small().clicked() {
                     remove = true;
                 }
                 if ui.button(apply_label.as_str()).primary().small().clicked() {
@@ -232,7 +248,7 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
             .rich_editor
             .editor
             .as_mut()
-            .is_some_and(|editor| editor.remove_image_link(&pos).is_ok());
+            .is_some_and(|editor| editor.remove_image_link_at(&pos, edit.index).is_ok());
         if ok {
             after_edit(app, true);
             app.rich_editor.refocus = true;
@@ -247,11 +263,11 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
             edit.error = Some(required);
             edit.focus = false;
         } else {
-            let ok = app
-                .rich_editor
-                .editor
-                .as_mut()
-                .is_some_and(|editor| editor.set_image_link(&pos, &name, &url).is_ok());
+            let ok = app.rich_editor.editor.as_mut().is_some_and(|editor| {
+                editor
+                    .set_image_link_at(&pos, edit.index, &name, &url)
+                    .is_ok()
+            });
             if ok {
                 after_edit(app, true);
                 app.rich_editor.refocus = true;

@@ -21,6 +21,7 @@ pub(super) fn html_blocks_to_layout(
     dark: bool,
 ) -> Vec<LayoutBlock> {
     let mut out = Vec::new();
+    let mut image_ordinal = 0usize;
     for block in html::blocks_of(raw, dark) {
         match block {
             HtmlBlock::Rich { pieces, align } => {
@@ -65,12 +66,16 @@ pub(super) fn html_blocks_to_layout(
                     width.unwrap_or(ImageSizing::Natural),
                     link,
                 );
-                out.push(LayoutBlock::empty(
+                let mut laid = LayoutBlock::empty(
                     PlacePath::Text,
                     LayoutFamily::ImageBlock(node),
                     align.or(inherited),
                     0..0,
-                ));
+                );
+                // HTML 图序（与 raw 中有效 `<img>` 顺序一致）：链接编辑据此定位原始标签。
+                laid.object_anchor = Some(image_ordinal);
+                image_ordinal += 1;
+                out.push(laid);
             }
             HtmlBlock::Divider => out.push(LayoutBlock::empty(
                 PlacePath::Text,

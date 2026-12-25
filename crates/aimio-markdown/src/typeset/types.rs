@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use crate::document::{BlockId, DocPos};
+use crate::document::{BlockId, DocPos, PlacePath};
 use crate::scene::{Color, Corners, FontSpec as Font, IconName, Rect};
 
 use super::style::RenderStyle;
@@ -35,15 +35,12 @@ pub struct DisplayOptions {
     pub max_table_rows: Option<usize>,
 }
 
-/// 覆盖层交互状态（按顶层块记录；只影响对应块的排版变体与命中项）。
+/// 覆盖层交互状态（按顶层块记录；只含影响排版变体的持久态）。
+/// 悬停一律走 [`UiState`] 的瞬时字段，不进入排版缓存键。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct BlockUiState {
     /// 代码块横向滚动（不折行）态；默认折行。
     pub code_unwrapped: bool,
-    /// 指针悬停在块上（代码/表格显示操作胶囊）。
-    pub hovered: bool,
-    /// 悬停的胶囊按钮（逐按钮悬停底色：代码折行/复制、表格复制）。
-    pub hover_action: Option<ActionKind>,
     /// 复制成功反馈期内。
     pub copied: bool,
     /// frontmatter 展开态。
@@ -54,14 +51,21 @@ pub struct BlockUiState {
     pub caret: Option<DocPos>,
     /// 媒体块源码块展开进度（0..=1000 量化；0 折叠、1000 展开、中间值为动画帧）。
     pub source_reveal: u16,
-    /// 当前悬停的媒体项序号（0-based，按块内 `Item::Math/Mermaid/Image` 发射顺序）。
-    pub hover_media: Option<u32>,
 }
 
-/// 当前帧的交互状态表（覆盖层维护并传入基座，进入块级缓存键）。
+/// 当前帧的交互状态表（覆盖层维护并传入基座）；块表进入排版缓存键，
+/// 悬停瞬时字段不进入缓存键（场景/覆盖层直接消费，悬停不触发重排）。
 #[derive(Clone, Debug, Default)]
 pub struct UiState {
     pub blocks: std::collections::HashMap<BlockId, BlockUiState>,
+    /// 媒体悬停（瞬时交互层：不进入排版缓存键，场景/覆盖层直接消费）。
+    pub media_hover: Option<(BlockId, u32)>,
+    /// 媒体 chrome 按钮悬停（同上，不触发布局重排）。
+    pub media_action_hover: Option<(BlockId, ActionKind)>,
+    /// 块级悬停（代码块 / 表格 / frontmatter 显示操作胶囊；不入缓存键）。
+    pub block_hover: Option<BlockId>,
+    /// 块级 chrome 按钮悬停（逐按钮悬停底色；不入缓存键）。
+    pub block_hover_action: Option<(BlockId, ActionKind)>,
 }
 
 impl UiState {
@@ -404,6 +408,81 @@ pub struct LeafBox {
     pub range: Range<usize>,
 }
 
+/// 媒体类型（Phase-22 统一媒体域；所有语法入口最终都登记为同一 `MediaSlot`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKind {
+    Math,
+    Mermaid,
+    Image,
+}
+
+/// 链接图片 / 徽标的目标信息（写回只认 `DocPos` 指向的单个对象 / RawHtml run）。
+/// `index` 为零基图序：同一 HTML 块 / 同一 RawHtml run 内的第几张 `<img>`（Markdown 图恒 0）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaLink {
+    pub pos: DocPos,
+    pub index: u32,
+    pub name: String,
+    pub url: String,
+}
+
+/// 媒体 chrome 的一个按钮（几何在排版期算好；显隐与悬停色由场景/覆盖层按瞬时状态决定）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MediaButton {
+    pub kind: ActionKind,
+    pub rect: Rect,
+}
+
+/// 块级操作胶囊（代码折行/复制、表格复制、媒体源码卡头按钮）的排版事实：
+/// 几何/文案/配色在排版期算好，悬停显隐与悬停底色由场景按瞬时 `UiState` 消费（不重排）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockChrome {
+    pub kind: ActionKind,
+    pub rect: Rect,
+    pub radius: f32,
+    pub icon: IconName,
+    /// 图标绘制盒（块内坐标）。
+    pub icon_rect: Rect,
+    /// 胶囊文本；空 = 纯图标按钮。
+    pub text: String,
+    pub text_x: f32,
+    pub baseline_y: f32,
+    pub font: Font,
+    /// 常态底色。
+    pub fill: Color,
+    /// 悬停时替换底色（`None` = 保持 `fill`，如已折行 / 已复制反馈）。
+    pub hover_fill: Option<Color>,
+    pub ink: Color,
+    /// 无需悬停即显示（已折行切换 / 复制反馈 / 源码卡内按钮）。
+    pub visible: bool,
+    pub payload: String,
+}
+
+/// 媒体块内一个媒体项的排版事实（悬停命中 / chrome / 源码卡 / 链接动作共用）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct MediaSlot {
+    pub kind: MediaKind,
+    /// 媒体本体 rect（块内坐标）。
+    pub rect: Rect,
+    /// 焦点环 / 按钮组参照框（公式 / 图表为整列宽，图片为图片本体）。
+    pub chrome_rect: Rect,
+    /// 悬停命中盒（媒体本体 ∪ 焦点环 ∪ 按钮；排版期算好）。
+    pub hit_rect: Rect,
+    /// 焦点环外框（已含 8z 外扩）与圆角。
+    pub ring_rect: Rect,
+    pub ring_radius: f32,
+    /// 全部可用按钮（左→右：放大 / 源码 / 链接）。
+    pub buttons: Vec<MediaButton>,
+    pub zoomable: bool,
+    pub source: Option<String>,
+    pub source_editable: bool,
+    pub source_path: Option<PlacePath>,
+    /// 源码卡所在内容列（x 与宽；媒体下方展开卡用）。
+    pub source_x: f32,
+    pub source_width: f32,
+    pub link: Option<MediaLink>,
+}
+
 /// 一个顶层块（方框）的排版结果。
 #[derive(Clone, Debug)]
 pub struct LaidBlock {
@@ -411,6 +490,10 @@ pub struct LaidBlock {
     pub id: BlockId,
     pub height: f32,
     pub items: Vec<Item>,
+    /// 本块全部媒体项（唯一媒体域登记表；顺序即块内媒体序号）。
+    pub media: Vec<MediaSlot>,
+    /// 块级悬停操作胶囊（代码折行/复制、表格复制、源码卡头按钮；悬停显隐由场景瞬时消费）。
+    pub chrome: Vec<BlockChrome>,
     /// 块内可选中文字（容器/表格各叶以换行衔接）；范围为 `spans`/`lines` 的坐标系。
     pub text: String,
     pub spans: Vec<Span>,

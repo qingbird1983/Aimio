@@ -80,8 +80,10 @@ fn scene_exposes_draw_ops_hits_a11y_and_media_assets() {
         .find(|block| matches!(block.kind, BlockKind::CodeBlock { .. }))
         .expect("code block id")
         .id;
-    let mut ui = UiState::default();
-    ui.block_mut(code_id).hovered = true;
+    let ui = UiState {
+        block_hover: Some(code_id),
+        ..Default::default()
+    };
     let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, 520.0), None, &ui);
     let scene = aimio_markdown::scene::build(&laid, (0.0, 10_000.0), &ui, &KeyLocalizer);
 

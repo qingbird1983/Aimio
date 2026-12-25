@@ -251,4 +251,11 @@ impl LayoutCache {
         self.window_key = Some(request_key);
         Some(laid)
     }
+
+    pub(super) fn record_window_hit(&mut self, laid: &LaidDoc) {
+        // 整窗缓存命中也要反映本帧统计，不能残留上一次实排的 misses。
+        self.last_hits = laid.blocks.len();
+        self.last_misses = 0;
+        self.last_estimated = laid.estimated.iter().filter(|&&value| value).count();
+    }
 }

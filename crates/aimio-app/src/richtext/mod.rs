@@ -364,9 +364,23 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .pt(page_top)
                 .pb(page.bottom)
                 .children(|ui| {
-                    let canvas = ui
-                        .canvas(Sizing::FILL, total_h)
+                    // 媒体元素先绘制、画布后绘制：画布上的焦点环 / 按钮 / 选区显示在图片之上。
+                    crate::md_base::paint_media(
+                        ui,
+                        &fonts,
+                        &scene,
+                        crate::md_base::PaintConfig {
+                            width: geo.column,
+                            height: total_h,
+                            offset: (0.0, page_top),
+                            still: style.still,
+                            passive: false,
+                            gifs: Some(&mut gifs),
+                        },
+                    );
+                    ui.canvas(Sizing::FILL, total_h)
                         .ime()
+                        .track_pointer()
                         .aria_role(cpui::accesskit::Role::MultilineTextInput)
                         .aria_label(label)
                         .aria_value(&*aria_value)
@@ -384,6 +398,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 );
                             }
                             crate::md_base::paint_ops(p, &fonts, &scene);
+                            overlay::paint_media_chrome(p, &laid, &ui_state, &style);
                             if focused && let Some(selection) = selection.as_ref() {
                                 overlay::paint_caret(
                                     p,
@@ -396,21 +411,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     ink,
                                 );
                             }
-                        });
-                    crate::md_base::paint_media(
-                        ui,
-                        &fonts,
-                        &scene,
-                        crate::md_base::PaintConfig {
-                            width: geo.column,
-                            height: total_h,
-                            offset: (0.0, page_top),
-                            still: style.still,
-                            passive: false,
-                            gifs: Some(&mut gifs),
-                        },
-                    );
-                    canvas
+                        })
                 })
         })
     });

@@ -132,15 +132,17 @@ impl PaintBackend for CpuiPaint<'_, '_> {
         let fonts = self.fonts;
         let width = self.config.width;
         let height = self.config.height;
+        // 媒体元素先声明、主画布后声明：画布上的 chrome（悬停胶囊等）绘制在图片之上。
+        self.paint_images(scene);
         let canvas = self.ui.canvas(width, height);
         let canvas = if self.config.passive {
             canvas.pointer_events_none()
         } else {
-            canvas
+            // 指针在画布内移动每次都重绘，悬停命中即时更新（否则 cpui 只在 hover 节点变化时重绘）。
+            canvas.track_pointer()
         };
         let response = canvas.paint(move |p| paint_ops(p, fonts, scene));
         self.canvas = Some(response);
-        self.paint_images(scene);
     }
 }
 

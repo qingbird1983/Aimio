@@ -135,6 +135,85 @@ fn math_folds_by_default_and_hover_chrome_toggles_copy_and_escape() {
 }
 
 #[test]
+fn scrolled_media_hover_and_action_click_keeps_scroll() {
+    let mut markdown = String::new();
+    for i in 0..40 {
+        markdown.push_str(&format!("Paragraph {i} filler line.\n\n"));
+    }
+    markdown.push_str("$$\nE = mc^2\n$$\n\n");
+    for i in 0..40 {
+        markdown.push_str(&format!("Tail {i} filler line.\n\n"));
+    }
+    let (mut harness, root) = open_document("phase22-scrolled", &markdown);
+    unlock(&mut harness);
+    harness.app.rich_editor.scroll_to = Some(1200.0);
+    harness.settle();
+    let before = harness.app.rich_editor.view_offset;
+    assert!(before > 300.0, "scrolled down: {before}");
+    let media = media_points(&harness);
+    assert_eq!(media.len(), 1);
+    harness.move_to(media[0]);
+    harness.settle();
+    let toggle =
+        action_point(&harness, ActionKind::MediaSourceToggle).expect("hover source button");
+    let button = harness.find(Role::Button, tr("richtext-media-source-open"));
+    eprintln!(
+        "media={:?} toggle={toggle:?} button={:?} editor={:?} origin={:?}",
+        media[0],
+        button.as_ref().map(|b| b.rect()),
+        editor_rect(&harness),
+        harness.app.rich_editor.last_origin
+    );
+    harness.click_at(toggle);
+    for i in 0..8 {
+        eprintln!(
+            "frame {i}: offset={} scroll_to={:?} follow={} source_open={:?} focused={}",
+            harness.app.rich_editor.view_offset,
+            harness.app.rich_editor.scroll_to,
+            harness.app.rich_editor.follow,
+            harness.app.rich_editor.source_open,
+            harness.app.rich_editor.focused,
+        );
+        harness.frame();
+    }
+    let after = harness.app.rich_editor.view_offset;
+    assert!(
+        (after - before).abs() < 2.0,
+        "action click keeps scroll: before={before} after={after}"
+    );
+    let math_id = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .doc
+        .blocks
+        .iter()
+        .find(|block| {
+            matches!(
+                block.kind,
+                aimio_markdown::document::BlockKind::MathBlock { .. }
+            )
+        })
+        .unwrap()
+        .id;
+    assert!(harness.app.rich_editor.source_open.contains(&math_id));
+    let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[harness
+        .app
+        .rich_editor
+        .laid
+        .as_ref()
+        .unwrap()
+        .blocks
+        .iter()
+        .position(|b| b.id == math_id)
+        .unwrap()];
+    assert_eq!(block.text, "E = mc^2");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn keyboard_entering_folded_media_auto_expands_and_places_caret_at_source_start() {
     let (mut harness, root) =
         open_document("phase22-keyboard", "Tail\n\n$$\nE = mc^2\n$$\n\nEnd\n");
@@ -185,6 +264,10 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     let media = media_points(&harness);
     assert_eq!(media.len(), 1);
     harness.move_to(media[0]);
+    assert_eq!(
+        harness.app.rich_editor.cache.last_misses, 0,
+        "media hover must not re-layout"
+    );
     harness.settle();
     let zoom = action_point(&harness, ActionKind::MediaZoom).expect("zoom button");
     assert!(action_point(&harness, ActionKind::MediaSourceToggle).is_some());
@@ -238,6 +321,100 @@ fn image_block_source_card_is_editable() {
         "image source edits markdown: {:?}",
         harness.app.editor
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn html_inline_link_panel_edits_html_run_and_removes_link() {
+    let markdown = "<a href=\"https://e.com/a\"><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"a\"></a>\n\nTail\n";
+    let (mut harness, root) = open_document("phase22-html-link", markdown);
+    unlock(&mut harness);
+    let media = media_points(&harness);
+    assert_eq!(media.len(), 1, "inline html img must become a media slot");
+    // move_to 本身是一帧：悬停后同帧就应有 Link 按钮命中（不等动画/重排）。
+    harness.move_to(media[0]);
+    assert_eq!(
+        harness.app.rich_editor.cache.last_misses, 0,
+        "media hover must not re-layout"
+    );
+    let btn = link_hit_point(&harness, "a").expect("one-frame hover link button");
+    harness.settle();
+    harness.click_at(btn);
+    harness.settle();
+    let edit = harness
+        .app
+        .rich_editor
+        .image_link_edit
+        .as_ref()
+        .expect("html link panel");
+    assert_eq!(edit.name, "a");
+    assert_eq!(edit.url, "https://e.com/a");
+
+    harness.click(Role::TextInput, tr("richtext-link-url-label"));
+    harness.settle();
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("https://e.com/new");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("href=\"https://e.com/new\""),
+        "html link updated: {:?}",
+        harness.app.editor
+    );
+    assert!(harness.app.editor.contains("alt=\"a\""));
+    assert!(!harness.app.editor.contains("https://e.com/a"));
+
+    // 再次悬停打开面板 → 移除链接只去外层 <a>，图片保留。
+    harness.move_to(media[0]);
+    harness.settle();
+    let btn = link_hit_point(&harness, "a").expect("link button after apply");
+    harness.click_at(btn);
+    harness.settle();
+    harness.click(Role::Button, tr("richtext-link-remove-action"));
+    harness.settle();
+    assert!(
+        !harness.app.editor.contains("<a href"),
+        "{:?}",
+        harness.app.editor
+    );
+    assert!(harness.app.editor.contains("alt=\"a\""));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn scrolled_media_zoom_keeps_scroll() {
+    let mut markdown = String::new();
+    for i in 0..40 {
+        markdown.push_str(&format!("Paragraph {i} filler line.\n\n"));
+    }
+    markdown.push_str("```mermaid\ngraph TD\nA-->B\n```\n\n");
+    for i in 0..40 {
+        markdown.push_str(&format!("Tail {i} filler line.\n\n"));
+    }
+    let (mut harness, root) = open_document("phase22-scrolled-zoom", &markdown);
+    unlock(&mut harness);
+    harness.app.rich_editor.scroll_to = Some(1200.0);
+    harness.settle();
+    let before = harness.app.rich_editor.view_offset;
+    assert!(before > 300.0, "scrolled down: {before}");
+    let media = media_points(&harness);
+    assert_eq!(media.len(), 1);
+    harness.move_to(media[0]);
+    let zoom = action_point(&harness, ActionKind::MediaZoom).expect("one-frame zoom button");
+    harness.settle();
+    harness.click_at(zoom);
+    harness.settle();
+    assert!(harness.app.lightbox.is_open());
+    let after = harness.app.rich_editor.view_offset;
+    assert!(
+        (after - before).abs() < 2.0,
+        "zoom keeps scroll: before={before} after={after}"
+    );
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(!harness.app.lightbox.is_open());
     let _ = std::fs::remove_dir_all(&root);
 }
 
