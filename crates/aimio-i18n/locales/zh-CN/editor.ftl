@@ -117,3 +117,5 @@ richtext-media-link-name-label = 链接名称
 richtext-media-link-apply = 应用链接
 richtext-media-link-required = 请填写链接名称和链接地址
 richtext-media-link-open = 打开链接
+
+richtext-link-ctrl-hint = 按住 Ctrl 键可点击进入链接的地址

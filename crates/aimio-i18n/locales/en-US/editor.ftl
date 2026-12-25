@@ -117,3 +117,5 @@ richtext-media-link-name-label = Link name
 richtext-media-link-apply = Apply link
 richtext-media-link-required = Enter link name and URL
 richtext-media-link-open = Open link
+
+richtext-link-ctrl-hint = Hold Ctrl and click to open the link address

@@ -6,8 +6,8 @@ use std::time::Duration;
 use aimio_markdown::document::{BlockId, BlockKind, DocPos, RichDoc};
 
 use super::{
-    block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, media_link,
-    selection_toolbar, slash_menu,
+    block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, selection_toolbar,
+    slash_menu,
 };
 
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
@@ -49,8 +49,6 @@ pub(crate) struct RichEditorState {
     /// 展开源码卡的目标（`None` = 块级源码/唯一媒体源码；`Some(i)` = 第 i 个媒体槽）；
     /// 收起后保留以覆盖收起动画帧。
     pub(crate) source_media: HashMap<BlockId, Option<u32>>,
-    /// 链接图片 / 徽标浮层状态（Phase-22）。
-    pub(crate) image_link_edit: Option<media_link::ImageLinkEdit>,
     pub(crate) scroll_x: HashMap<BlockId, i32>,
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,

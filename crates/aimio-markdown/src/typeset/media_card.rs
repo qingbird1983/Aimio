@@ -214,14 +214,9 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
     }
     let slot_count = out.media.len();
     for index in 0..slot_count {
-        let (chrome_rect, zoomable, has_source, has_link) = {
+        let (chrome_rect, zoomable, has_source) = {
             let slot = &out.media[index];
-            (
-                slot.chrome_rect,
-                slot.zoomable,
-                slot.source.is_some(),
-                slot.link.is_some(),
-            )
+            (slot.chrome_rect, slot.zoomable, slot.source.is_some())
         };
         let mut kinds = Vec::new();
         if zoomable {
@@ -229,9 +224,6 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         }
         if has_source {
             kinds.push(ActionKind::MediaSourceToggle);
-        }
-        if has_link {
-            kinds.push(ActionKind::MediaLinkEdit);
         }
         let rects = button_rects(chrome_rect, kinds.len(), RING_PAD * z);
         let buttons: Vec<MediaButton> = kinds

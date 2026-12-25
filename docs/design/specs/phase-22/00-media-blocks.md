@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**九轮修订已落（2026-12-25；统一媒体域 / 瞬时悬停 / HTML 图片链接 / 源码卡与图片裸条 + ArcMD README Block 1/2 + 五轮：焦点环顶部余量 / 源码卡自适应按钮 / 单源码框 / 统一卡位 + 六轮：全局源码框内可编辑不锁只读、渲染外观不可落光标、媒体悬停胶囊不透明底色 + 七轮：统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮：编辑态独占图片恢复 alt 题注与预览一致 + 九轮：撤销编辑态顶留（两页同坐标）、图片/徽标默认跟随文档对齐，待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十轮修订已落（2026-12-25；二~九轮见下 + **十轮**：移除链接浮层（P-064）→ 普通点击落光标编辑、悬停气泡（地址 + Ctrl 提示）、按住 Ctrl/Command 变手型点击打开；行内徽标/图片只读源码按钮与源码卡（原文片段、一行多徽标共用卡位按槽切换、HTML `<img>` 标签保持可编辑），待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -45,7 +45,7 @@
 | 3. 图表悬停外围蓝色发丝焦点环；右上角放大（`Expand`）+ 源码（`AngleBrackets`）按钮；放大类似图片；源码逻辑同公式；展开动效同上 | 图表媒体 rect 外围 1px `ui_accent` 圆角描边；`MediaZoom` 打开 lightbox（矢量）；源码同公式 | A3 / A5 |
 | 4. 图片类逻辑同图表类 | `LayoutFamily::ImageBlock`（`BlockKind::Image` 独占 Markdown 图片）同图表：焦点环 + 放大 + 源码；源码卡展示 / 编辑 `![alt](url)`（D2）；放大接既有图片 lightbox | A4 |
 | 5. 所有加的图标有悬停说明气泡 | 所有新按钮由 `Localizer` 出 a11y 名，app 覆盖层 `ui.tooltip(&resp, name)` | A7 |
-| 6. 带链接的图片 / 徽标 / 文字（七轮统一标准）：点击文字链接、图片或徽标本体弹同一「编辑链接」浮层（标题 / 链接名称 / 链接地址 / 右对齐「打开链接 / 移除链接 / 应用链接」；本地相对与网络链接一视同仁）；悬停图片/徽标另保留胶囊 `Link` 按钮 → 同一浮层 | `LinkEditTarget::{Text(DocPos), InlineHtml(DocPos), HtmlText { block, ordinal }}` → `HitPayload::Link { edit }`；`HitPayload::ImageLinkOpen { pos, index, name, url }`（图片本体）；主画布 `hits::{hit_link_target, link_cursor, handle_link_click}` 统一消费（`Action` 钮优先）；`media_link` 浮层 `LinkPanelTarget` 分发到 `image_link_*_at` / `apply_link` / `inline_html_link_*` / `html_text_link_*`；`MediaLink` 槽按 `(DocPos, index)` 只改目标图片 | A8 |
+| 6. 带链接的图片 / 徽标 / 文字（十轮）：普通点击照常落光标编辑（不弹面板）；悬停显示气泡（链接地址 + 小字「按住 Ctrl 键可点击进入链接的地址」）；按住 Ctrl/Command 悬停变手型、点击打开链接（本地/网络统一）；所有行内徽标/图片带源码按钮与只读源码卡（一行多徽标共用卡位、按槽切内容） | `HitPayload::Link.url` / `ImageLinkOpen.url` → `hits::{hit_link_target, link_cursor, open_link_at, render_link_hint}`；`source_scan::markdown_image_sources` + `images::RowSource`；`MediaSlot.source` + `MediaSourceToggle`；`BlockUiState.source_media` 按槽切换 | A8 |
 
 **边界**：
 - 仅编辑态（`DisplayOptions.editing == true`）；阅读 / 译文 / 缩略图不生成源码卡、悬停 chrome、
@@ -58,8 +58,8 @@
   `<img>` 标签源码；**六轮**编辑页全局不锁只读：HTML 块级 raw（含含图 / 表格块）与 `<img>` 标签源码均可编辑（标签卡映射
   整块 raw 偏移），仅渲染外观（所见即所得预览）不可落光标编辑；行内图 / 表格图仍无媒体源码卡；行内公式保持锚定浮层，
   行内图片 / 引用图不弹顶部裸条（`ImageEdit` 移除）。
-- **七轮统一链接标准**：编辑页点击文字链接 / 图片徽标 / HTML 表格徽标 / 行内 HTML 文本链接都弹同一「编辑链接」浮层；本地相对、`#anchor` 与网络链接一视同仁（非空 `LinkTarget::Url` 即识别，`media_card::linked_url`；「打开链接」本地走 `LinkClick::Link`，网络仅 http(s)/mailto 安全白名单）。
-- 点击由主画布 `richtext/hits.rs::{hit_link_target, link_cursor, handle_link_click}` 消费（`Action` 放大/源码钮优先；胶囊 Link 钮区域与图片本体同为弹浮层）；不盖透明 overlay，右键菜单/选区不受遮挡；`Ctrl+K` 顶部条保留且链接浮层打开时可用。
+- **十轮链接交互标准**：链接浮层已整体移除；普通点击文字链接 / 图片 / 徽标照常落光标、选字、编辑（不弹面板）；悬停链接显示气泡（完整地址 + 小字 `richtext-link-ctrl-hint`「按住 Ctrl 键可点击进入链接的地址」）；按住 Ctrl/Command 悬停光标变手型，Ctrl+点击打开链接（`http(s)/mailto` 走 `open_in_browser` 白名单，本地相对/`#anchor` 走 `handle_link_click(LinkClick::Link)`；非空 `LinkTarget::Url` 全识别，`media_card::linked_url`）。
+- 点击由主画布 `richtext/hits.rs::{hit_link_target, link_cursor, open_link_at}` 与 `render_link_hint` 消费（`Action` 放大/源码钮优先；不盖透明 overlay，右键菜单/选区不受遮挡）；文字链接编辑保留 `Ctrl+K` / 右键顶部条（`links.rs`），不再有胶囊 `Link` 按钮。
 - 不新增依赖、不改 cpui 快照、不改模型形状（仅新增纯事务与查询）；代码卡 / 表格 / 源码卡悬停胶囊
   一并改走同一瞬时 chrome 路径（修既有悬停重排卡顿）。
 
@@ -76,8 +76,8 @@
 | 源码编辑纯逻辑（`BlockKind::Image` 纳入；关闭源码移出光标；折叠块上下导航落点） | 能 | `aimio-editor` / `aimio-markdown::query::caret` | `source_context`、`editable_pos`、`block_is_editable_area`；`query::caret` 新纯函数；`document::source::edit_source_block` 已支持 `source_text(Image)` |
 | 放大 viewer、矢量缩放绘制 | 否（绘制 / 交互） | app `preview/lightbox.rs`、`md_base/paint.rs` | `Lightbox` 内容枚举扩 `Diagram`；`paint_vector_asset` 加 scale；资产仍是核心 `VectorAsset` |
 | 图片链接查询 / 写回 / 移除（Markdown + HTML，名称 ↔ alt、URL、保留 title、引用转内联、校验） | 能 | `aimio-markdown::document` | `image_link_{context,set,remove}_at(doc, pos, index)`（旧无 index 委托 0；`image_link.rs` + `image_link_html.rs` 标签扫描 / 写回 + `image_link_runs.rs` 行内 `RawHtml` run 配对；自带实体解码不依赖 `semantic`）；`RichEditor::*_at`（`history`）；只改目标图片槽，一步撤销 |
-| 链接按钮 / 块级胶囊命中与场景发射 | 能 | `aimio-markdown::scene` | 槽 `MediaSlot.buttons` + `MediaLink { pos, index, name, url }`；`scene::emit_media_chrome`（绘制 + `HitPayload::ImageLinkEdit { pos, index, name, url }` / `Action`）与 `scene/build_chrome.rs::emit_block_chrome`（按 `ui.block_hover*` 换色显隐 + `HitPayload::Action` + A11y） |
-| 链接编辑浮层（锚定 / 翻转 / 外点 Esc / 输入框 / 三按钮 / 打开浏览器） | 否（UI 交互与瞬态状态） | app `richtext` | 新增 `richtext/media_link.rs`（`ImageLinkEdit` 状态 + `render_panel`，锚定/翻转/clamp 复用行内公式浮层做法）；输入框 `ui::input::TextField`；打开复用 `workspace::reading_base::action::open_in_browser`（http/https/mailto 白名单）；i18n 新 key |
+| 链接命中 / 气泡与 Ctrl+点击 | 能（命中与打开逻辑）/ 否（提示与悬停交互） | `aimio-markdown::scene` + app `hits` | 槽 `MediaSlot.link` → `HitPayload::ImageLinkOpen`；文本 `HitPayload::Link.url`；app `hits::{hit_link_target, link_cursor, open_link_at, render_link_hint}`（i18n `richtext-link-ctrl-hint`） |
+| 行内徽标/图片源码卡（十轮） | 能（源扫描、只读槽源码）/ 否（只读展示与按钮） | `aimio-markdown::typeset` + app `blocks` | `source_scan::markdown_image_sources` + `images::RowSource`；`MediaSlot.source` / `MediaSourceToggle`；`is_source_fold_block` 放行 Paragraph/Table；`toggle_source` 只读槽不落光标 |
 
 ## 3. 显示态模型与契约
 
@@ -124,10 +124,11 @@ pub struct BlockUiState {
   `md_base/paint.rs::cpui_icon` 一一映射 cpui 同名（`third_party/cpui` 均含）。
 - 阅读覆盖层 `reading_base/overlay.rs` 的 `ActionKind` match 补空分支（阅读态不生成这些 Action）。
 - **链接图片 / 徽标 / 文本命中（槽统一产出，不走 `ActionKind` 字符串 payload）**：
-  - 槽 `MediaLink { pos, index, name, url }` 在编辑态 + 任意非空链接（本地/网络/锚点）登记；`finish_block_chrome` 在 `MediaLinkEdit` 按钮几何上带出链接；`scene::emit_media_chrome` 发射 `HitPayload::ImageLinkEdit { pos, index, name, url }`（胶囊 Link 钮）+ A11y，并为同一槽本体发射 `HitPayload::ImageLinkOpen { pos, index, name, url }`（`slot.rect`，点击图片弹浮层）。
-  - app `hits::render_hits` 对 `ImageLinkEdit` 渲染透明按钮（`.focusable().keys(Enter/Space)` + aria + `ui.tooltip(&resp, "编辑链接")`）；`hits::{hit_link_target, link_cursor, handle_link_click}` 被主画布 `input.rs` 调用消费 `ImageLinkOpen` 与 `HitPayload::Link { edit: Some(..) }`（文字链接）；`Action` 按钮优先，胶囊 Link 钮覆盖区结果同为弹浮层；不落光标 / 不拖选。
-- **新增文案 key（`zh-CN` / `en-US` `editor.ftl` + `Strings::text`）**：
-  `richtext-media-link-edit = 编辑链接`（tooltip / aria / 浮层标题）、
+  - 槽 `MediaLink { pos, index, name, url }` 在编辑态 + 任意非空链接（本地/网络/锚点）登记；`scene::emit_media_chrome` 为槽本体发射 `HitPayload::ImageLinkOpen { pos, index, name, url }`（`slot.rect`，a11y Link 名 = 徽标 alt/URL）；**十轮不再发射胶囊 `Link` 按钮 / `ImageLinkEdit`**。
+  - app `hits::{hit_link_target, link_cursor, open_link_at, render_link_hint}` 被主画布 `input.rs` 调用：悬停显示地址 + Ctrl 提示气泡，Ctrl+点击打开链接；普通点击照常落光标 / 选字；`Action` 按钮优先；不盖 overlay。
+- **文案 key（`zh-CN` / `en-US` `editor.ftl` + `Strings::text`）**：十轮新增
+  `richtext-link-ctrl-hint = 按住 Ctrl 键可点击进入链接的地址`（悬停气泡第二行；旧 `richtext-media-link-*` 保留未用）；
+  `richtext-media-link-edit = 编辑链接`（历史 tooltip / aria；十轮起无胶囊按钮）、
   `richtext-media-link-name-label = 链接名称`、`richtext-media-link-apply = 应用链接`、
   `richtext-media-link-required = 请填写链接名称和链接地址`；
   复用既有 `richtext-link-url-label = 链接地址`、`richtext-link-remove-action = 移除链接`、
@@ -209,14 +210,14 @@ pub struct BlockUiState {
 | 媒体源码钮 / 收起钮 | 折叠：`AngleBrackets`；展开：`Close` | 24×24 / 6（`radius_sm` 档） | 槽按钮组按 `media_card::button_rects`：默认媒体 `chrome_rect` 右上内缩 8z；放不下时水平 / 垂直居中（避免小图 / 邻图重叠）；有 `source` 的槽有（含 HTML 独占图 `<img>` 可编辑源码） | 底不透明 `code_fill`；悬停不透明 `code_border_hover`（叠在徽标 / 图片上不透底）；图标 `code_header_ink`（16，`ICON_MD`） |
 | HTML 块级源码钮 | `AngleBrackets` / `Close` | 24×24 / 6 | HTML 块行右侧（x = width − 24 − 4z；高块 y = 4z，单行文本垂直居中）；`BlockChrome.visible=false`，`ui.block_hover` 显隐；payload 空（块级目标） | 同上（不透明底，不露媒体透底） |
 | 放大钮 | `Expand` | 24×24 / 6 | 槽按钮组左邻（放大在左，间距 4）；仅 `zoomable` 槽有 | 同上 |
-| 链接钮（新增） | `Link` | 24×24 / 6 | 按钮组最右（放大 / 源码 / 链接；徽标与表格外图片同样参与统一布局） | 同上；tooltip / aria =「编辑链接」 |
+| 链接钮（十轮移除） | — | — | 不再发射：带链接图片/徽标整块供 Ctrl+点击与悬停气泡（`ImageLinkOpen`），槽按钮组只剩放大 / 源码 | — |
 | 徽标链接钮 | `Link` | 24×24 / 6 | 与放大钮共用槽按钮布局（小徽标放不下时居中）；命中区并入该槽 `hit_rect`，不与相邻徽标串 | 同上 |
 | 源码卡复制钮 | `Copy`；`copied` 期 `Check` | 24×24 / 6 | 卡片右上角与首行源码同行（关闭钮左邻，间距 4）；首行正文让出按钮列，换行恢复全宽；完整展开后由 `BlockChrome` 常显 | 底 `code_pill_fill` / 悬停 `code_pill_hover`；`copied` 期 `code_copied_fill` + `code_copied_ink` |
 | 源码卡关闭钮 | `Close` | 24×24 / 6 | 卡片右上角最右（距右 4，与复制钮同行）；由 `BlockChrome` 常显 | 同上（非 copied 态） |
 | 焦点环 | — | 1px 像素对齐发丝线（`StrokeStyle::new(1.0)`，坐标取整 + 0.5，宽高减 1） | 公式 / 图表 `ring_rect` 横向 = 内容列全宽（仅上下外扩 8z）；图片 / 徽标 / 表格图围绕 `chrome_rect` 外扩 8z、圆角 `max(radius, 8z)` | app `overlay::paint_media_chrome` 用 `p.theme().accent` 描边（画在图片之上；非 `Item::Border`） |
 
 - 媒体槽按钮由 `scene::emit_media_chrome` 按瞬时 `UiState` 生成 `HitRegion`（`HitPayload::Action`
-  `{ MediaZoom / MediaSourceToggle / MediaLinkEdit }` 或 `HitPayload::ImageLinkEdit`）与
+  `{ MediaZoom / MediaSourceToggle }`，十轮起无 `MediaLinkEdit`）与
   `A11yRole::Button` + `Localizer` 名称；视觉由 app `paint_media_chrome` 画在图片之上。app
   `blocks.rs` 用透明 canvas 代理（`.focusable().keys(&[Key::Enter, Key::Space]).aria_role(Button)
   .aria_label(name)`）+ 悬停 `CursorIcon::Pointer` + `ui.tooltip(&resp, name)`；点击不落光标 /
@@ -255,14 +256,14 @@ pub(crate) source_media: HashMap<BlockId, Option<u32>>, // 展开目标：None=�
     HTML `<img>` 标签卡 = `MediaSlot.source_offset` 整块 raw 标签偏移）；收起时若光标在该块内，核心纯函数移到块后最近可编辑位置。
   - `MediaSourceClose`：同收起逻辑；`MediaSourceCopy`：`ui.copy_text(payload)` + `copied.insert(scope, now +
     COPY_FEEDBACK)` + `request_repaint_after`；`MediaZoom`：打开 viewer（§8），不改文档 / 选区。
-  - 按下不抢焦 `ui.focus(canvas)`：仅动作激活且未打开面板（`MathEdit`/`ImageLinkEdit` 等）时置 `refocus` 回焦；
+  - 按下不抢焦 `ui.focus(canvas)`：仅动作激活且未打开面板（`MathEdit`/`link_edit` 等）时置 `refocus` 回焦；
     `MediaSourceToggle` 不改 `follow`，修复点击源码 / 放大导致页面跳回文首。
 - 键盘进入折叠媒体块：`query::caret` 上下导航落该块 `Path::Text offset 0`；`input.rs` 检测折叠媒体块自动插入
   `source_open` + `source_media=Some(0)`（动画到位后可编辑）；HTML 块不自动展开（保持默认折叠）。原
   `html_head_at`（点击渲染 HTML 落块首自动显源码）删除：点击渲染文本不展开、不落光标。
 - `Esc`：光标在该块 `Path::Text` 且无浮层 / 菜单 / 斜杠时收起源码并移出光标（保持既有浮层 Esc 优先）。
 - 点击媒体本体：不展开源码、不弹 viewer（D5）；图片 / 引用图不再弹顶部裸条（`ImageEdit` 移除），点击落光标
-  或走对象命中；链接编辑走锚定「编辑链接」浮层；`inline_edit::open_at` 仅对行内公式打开锚定浮层。
+  或走对象命中；链接打开走 Ctrl+点击（十轮），链接文字普通点击落光标编辑；`inline_edit::open_at` 仅对行内公式打开锚定浮层。
 - 点击源码框文本进入源码编辑（落光标）；激活态由 `ui_state` 置 `source_active`，边框显示蓝色焦点环；全部源码框都可编辑（不锁只读）。
   **渲染外观（所见即所得预览）不可落光标**：编辑态 HTML 渲染 spans 模型置 `Synthetic`、仅源码卡 raw 行 `source_card` 有模型映射，
   `hit_editable_pos` 对 HtmlBlock 拒绝渲染行，点击预览文本 / 表格 / 图片不落光标、不改 raw。
@@ -278,67 +279,20 @@ pub(crate) source_media: HashMap<BlockId, Option<u32>>, // 展开目标：None=�
   `hit_editable_pos` 仅接受 `source_card` 行）；导出 / 重导入往返一致，一步撤销。
 - Mermaid 源码卡不再显示语言 pill / 代码卡头；源码原文复制不含围栏；图片 / 图表重渲染走既有 `LayoutCache` 媒体缓存与 `media_requests`。
 
-## 7. 统一链接浮层（七轮；含图片 / 徽标 / 文本链接）
+## 7. 链接交互与徽标源码卡（十轮取代七轮链接浮层）
 
-### 7.1 模型事实与范围
+### 7.1 编辑页链接标准（十轮）
 
-- **七轮统一标准**：编辑页点击文字链接 / 图片徽标 / 表格徽标 / 行内 HTML 文本链接统一弹 `media_link`「编辑链接」浮层；本地相对、`#anchor` 与网络链接一视同仁；公开对象支持 `LinkPanelTarget::{Image, Text, InlineHtml, HtmlText}`。
-- 模型事实与定位：Markdown 链接包图/徽标 = 图片对象 run 外层 `marks.link`（`Inline`/`Ref` 按定义解析）；HTML `<a><img></a>` = HtmlBlock raw 或行内 `RawHtml` run（`<a>`/`<img>`/`</a>` 可拆多 run）；HTML 表格内图片按整块 raw **全图序**（`LayoutCell.image_ordinals`，`image_link_html::{images,info,edit}` 不再 `skip_tables`）；Markdown 混合段落 / 表格徽标把 `FlatInline.link` 补回 `ImageNode.link`。
-- `Link` 按钮条件：编辑态 + 槽链接解析为非空 `LinkTarget::Url`（本地相对/绝对、网络、锚点全识别；`media_card::linked_url(image)`）；槽按钮布局同放大 / 源码。能力集：槽先有 hover 环与统一按钮（`zoomable` 出放大、有 `source` 出源码、有链接出 `Link`）；`BlockKind::Image` 可展开编辑源码（D2）；HTML 独占图 `<img>` 标签源码可编辑；行内图 / 徽标 / 表格图无媒体源码卡。
-- **多徽标共用同一段落 / 源码块**：悬停、命中、面板字段与写回全部以单个徽标 `(DocPos, index)` 为键；`media_hover` 序号只决定在哪个槽画按钮；只改目标槽，不动同段其它徽标。
+- **链接浮层已整体移除**（删除 `richtext/media_link.rs`、`RichEditorState.image_link_edit`、胶囊 `Link` 按钮与 `ImageLinkEdit` 发射）：普通点击带链接文字 / 图片 / 徽标照常落光标、选字、编辑，不再弹任何面板；文字链接编辑保留 Ctrl+K / 右键顶部条（`links.rs`）。多目标浮层（文字 / 徽标 / 图片）的全窗遮罩与主画布 early-return 在同帧争抢点击、吞点击与 `refocus` 旧光标是根因（P-064）。
+- **悬停气泡**：悬停链接文字或带链接图片/徽标 → `hits::render_link_hint` 在链接下方 8px 显示气泡（放不下翻上方、clamp 窗口、无响应不挡点击）：第一行链接地址（13px 单行截断），第二行小字 `richtext-link-ctrl-hint`（「按住 Ctrl 键可点击进入链接的地址」，11px 次要色）。地址取 `HitPayload::Link.url` / `HitPayload::ImageLinkOpen.url`。
+- **Ctrl/Command + 点击打开**：`ui.input().command` 按住时悬停链接光标变 `Pointer`；按下帧不落光标/不拖选（`input.rs` `ctrl_on_link`），点击帧 `hits::open_link_at`：`http(s)/mailto` 走 `open_in_browser` 安全白名单，本地相对 / `#anchor` 走 `App::handle_link_click(LinkClick::Link)`；命中链接消费点击（不落光标）。不支持协议静默忽略。
+- 识别范围不变：非空 `LinkTarget::Url`（本地相对/绝对、网络、锚点，`media_card::linked_url`）；HTML 表格/混合段落徽标补 `FlatInline.link`；`HitPayload::ImageLinkOpen { pos, index, name, url }` 编辑态每槽始终发射（整块图片 rect，a11y Link 名 = 徽标 alt/URL）；`HitPayload::Link` 所有文本链接（含 `edit: None` 系统链接）都可气泡 / Ctrl 打开。
 
-### 7.2 核心查询与事务（`aimio-markdown::document`）
+### 7.2 行内徽标 / 图片源码卡（十轮）
 
-- `image_link_context_at(doc, pos, index) -> Result<ImageLinkContext, EditError>`：`ImageLinkContext { name: 图片 alt, url, title（面板不暴露，写回时保留）, ref_target }`；Markdown 校验 `pos` 落在 `InlineObject::Image` / `ImageRef` 对象 run、`url/title` 取 `marks.link`（`Ref` 按定义解析）；HTML 走 `image_link_html` 标签扫描（块级 `<img>`/`<picture>` 按整块 raw 全图序**含表格内图片**；`image_link_runs` 行内 run 配对及同 run 图序）；无 link 由调用方筛选不出按钮。
-- `set_image_link_at(doc, pos, name, url) -> Result<EditPlan, EditError>`（`EditKind::Format`）：url 去空白非空、无非法字符（与 `apply_link` 共用 `invalid_link_field`），name 去空白非空；Markdown 名称写 `alt`、地址写该 run `marks.link`（Inline 并保留既有 title，Ref 转 Inline），只改目标 run、caret 落对象起点；HTML 改写外层 `<a href>` + `<img alt>`（转义 `& " < >`、读回解实体；自带 `decode_entities`，不依赖 `semantic`）；表格内图片同全图序写回（`skip_tables=false`）；`object_run_at` 边界 `< end`。
-- `remove_image_link_at(doc, pos, index)`：Markdown 清目标 run `marks.link = None`；HTML 去外层 `<a>` 保留 `<img>`/`<picture>` 其它 source；表格内图片同；保留图片 / alt / 其它 run；旧无 index 版本委托 index 0；`RichEditor::*_at` 包装（`history`），一步撤销。
-- **HTML 文本链接（七轮）**：`html_text_link_context / set_html_text_link / remove_html_text_link(doc, block, ordinal)`——HtmlBlock raw 按出现顺序扫描带 href 的 `<a>`（无 href 的参与嵌套配对；ordinal 含空文本 `<a>` 占位），读名称/href/title、改 href 与纯文本内文、移除标签保留文字与邻居；`inline_html_link_context / set_inline_html_link / remove_inline_html_link(doc, pos)`——行内 RawHtml `<a href>` 包裹 Markdown 文本（`image_link_runs` 扫描 RawHtml run 配对开/闭 `<a>`），改 href、替换单一纯文本 run 名称、移除标签；`RichEditor::*` 一步撤销；app `LinkPanelTarget::{Image, Text, InlineHtml, HtmlText}` 分发（Text 走 `select_caret + apply_link`）。
-- 布局编辑元数据：`Span.link_anchor` / `Span.inline_html_link` 与 `InlineNode::Link.{anchor, raw_html}` 经 `inline_flat` 展平传递，`inline_query` 生成 `LinkEditTarget`（偏移取链接文字首字符后的 UTF-8 字符边界）；`LayoutBlock::to_semantic` 剥离 `anchor/raw_html` 保持语义归一。
-
-### 7.3 浮层面板（`richtext/media_link.rs`）
-
-- 状态：`RichEditorState.image_link_edit: Option<ImageLinkEdit>`；`ImageLinkEdit` 字段 =
-  `block/path/offset`（该徽标 `DocPos`）、`index`（槽内图片序号）、`name`（alt）、`url`、`title`、
-  `anchor: (x,y,w,h)`（点击的 `Link` 按钮窗口坐标）、`focus: bool`（首帧/切换目标时地址框取焦）。
-- 打开：`blocks::render_hits` 收到 `HitPayload::ImageLinkEdit { pos, index, name, url }` 点击 → 关闭互斥
-  面板（`math_edit`/`link_edit` 同现有口径）→ 预填该徽标 `name`/`url`（`title` 从
-  `image_link_context` 取，`anchor` = canvas 原点 + hit rect，`focus = true`）；不修改文档、不落
-  画布光标。`richtext::render` 在 canvas 之后调用 `media_link::render_panel(app, ui, &canvas)`
-  （与 `render_math_panel` 同级；之后才处理画布输入）。
-- 面板布局（自上而下，按需求）：
-  1. 标题「编辑链接」（`richtext-media-link-edit`；13 前景色，左对齐）。
-  2. 「链接名称」标签（标签在上）+ 全宽 `ui::input::TextField`（`aria_label = 链接名称`，预填
-     该徽标 alt；`richtext-media-link-name-label`）。
-  3. 「链接地址」标签 + 全宽 `ui::input::TextField`（`aria_label = 链接地址`，预填该徽标外层 URL；
-     `richtext-link-url-label`；`.autofocus()` 在 `focus` 帧取焦）。**默认光标落在链接地址输入框
-     里**。输入框聚焦态由 `TextField` / `ui::input::frame` 的 `focus_within` 提供 1px `theme.accent`
-     蓝色发丝线边框，不手写 `Style::ring`（结构守卫）。
-  4. 底部按钮行**右对齐**（`row().justify_end().gap(8)`），并排三个按钮，左→右：
-     「打开链接」「移除链接」「应用链接」；「应用链接」为唯一主按钮（primary，`small`），
-     其余为同底色次按钮（`small`；「移除链接」不再用 ghost，与「打开链接」一致）。
-  - 面板：锚定浮层，宽 `360.0.min(win_w - 16.0).max(240.0)`，内边距 12，gap 10/8，圆角 `theme.radius_lg`(12)，
-    底色 `surface`，1px `border`，`shadow(16, 4, theme.shadow)`；位置锚定 `anchor`：优先按钮下方 6px，放不下翻到
-    按钮上方 6px；水平以按钮右缘对齐并 clamp 到窗口左右 8px 内（复用行内公式浮层做法；后续随 Q-201 统一宿主）。
-    全窗透明遮罩接住外部点击（不穿透）。
-- 交互：
-  - 任一输入框 Enter（`.submitted()`）→ 应用链接。
-  - **打开链接**：对地址输入去空白，仅 `http://` / `https://` / `mailto:`（复用 `open_in_browser`
-    的白名单）可点击；调用既有 `open_in_browser` 打开系统默认浏览器；不改文档、不关闭面板；
-    不合法 / 空地址时按钮禁用（不传任意字符串给系统）。
-  - **移除链接**：`editor.remove_image_link_at(&pos, edit.index)` → 成功 `after_edit(app, true)`
-    + 关闭面板 + `refocus = true` 回焦编辑页；失败保留面板并提示（现有 toast/unsupported 口径）。
-    移除后该徽标失去网络链接 → 重排后不再有 `Link` 钮。
-  - **应用链接**：名称 / 地址去空白后校验非空（空 → 面板内行内错误 `richtext-media-link-required`
-    并保持面板，不写模型）；`editor.set_image_link_at(&pos, edit.index, &name, &url)` → 成功
-    `after_edit` + 关闭面板 + 回焦；失败（非法字符等）保持面板 + toast。写回只改该槽。
-  - **Esc**：取消不写模型，关闭面板 + 回焦，丢弃输入草稿。**点面板外**：若命中另一个徽标的
-    `ImageLinkEdit` 按钮 → 直接切换目标（重新预填新徽标 `name`/`url`/`title`/`pos`/`index`，
-    `focus = true` 光标回地址框），不关闭；否则取消关闭 + 回焦。面板内空白点击不关闭。
-  - 面板打开期间编辑页仍每帧排版并 `refresh_hover`（悬停新徽标时其 `Link` 钮照常出现），所以
-    「悬停在哪个徽标上就编辑哪个徽标」在面板已开时同样成立；生命周期：`focus_reset` / `clear` /
-    `blur` 清空 `image_link_edit`（切文档 / 退出编辑关闭面板）。
-  - 无障碍 / 提示：按钮均 Tab 可达、Enter/Space 激活，有 aria label / 名称；`Link` 图标 tooltip /
-    aria 为「编辑链接」（`richtext-media-link-edit`）。
+- 每个行内徽标 / 图片槽带源码按钮 `MediaSourceToggle` 与源码卡：`typeset/source_scan::markdown_image_sources(raw)` 从段落原文（`LayoutBlock.source` 范围）按出现顺序提取 Markdown 图片、链接包图 `[![alt](src)](url)`、引用式与行内 HTML `<a><img></a>` / `<img>` 片段；`images::RowSource { text, offset, editable }` 传入槽。Markdown 行内源 `editable = false`（只读展示 / 复制，不落光标、不进源码框 spans）；HTML 块 `<img>` 标签源码保持 `editable = true`（映射整块 raw 偏移，可编辑）。
+- **一行多徽标共用卡位、按槽切内容**：同段/同块多槽共用 `finish_block_chrome` 的块下卡位 `height + 8z * progress` 与 `BlockUiState.source_media = Some(index)`；点不同徽标源码按钮只切换卡内容（位置、块高不变，不重播展开动画；`media_reveals` 单一 `media-source` key 保持展开进度），同目标再点收起；`is_source_fold_block` / `media_reveals` 放行 `Paragraph` / `Table`；`toggle_source` 对只读槽不 `select_caret`。
+- 核心事务（七轮保留，CLI / 将来入口）：`image_link_context_at/set_image_link_at/remove_image_link_at`、`html_text_link_context/set_html_text_link/remove_html_text_link`、`inline_html_link_context/set_inline_html_link/remove_inline_html_link` 与 `LinkEditTarget` 元数据保留；行内徽标源码卡编辑（原文子串写回）留后续，GFM / HTML 表格内图片暂无源码卡（边界）。
 
 ## 8. 放大查看 viewer（`preview::lightbox`）
 
@@ -427,16 +381,13 @@ enum ViewerContent {
   英文）；Tab 可达、Enter / Space 激活；`reading_base/overlay.rs` 分支不 panic。
 - viewer：`Lightbox` 打开图表后绘制 scale 变化不 panic；`paint_vector_asset(scale)` 像素/几何断言
   （1× 与 2× 尺寸关系）。
-- 链接图片 / 徽标：悬停链接单图出 `Link` 钮 + tooltip；一排多徽标只有鼠标所在徽标出 `Link` 钮，
-  移过另一个徽标按钮跟着切、画面不闪烁；点击后锚定浮层出现：标题「编辑链接」、名称/地址预填该
-  徽标值、光标落在地址输入框且聚焦边框为 1px accent 蓝色发丝线（几何/像素断言）；三按钮右对齐
-  （打开 / 移除 / 应用）；打开链接不调用真实浏览器（测试注入或仅断言协议门控 / 按钮禁用态）；
-  移除 / 应用一步撤销并关闭面板 + 回焦；Esc / 外点取消不改文档；面板开着点另一徽标 `Link` 钮切换
-  目标并预填新值、应用 / 移除只改该徽标；同排其它徽标不变；HTML 行内 / 块链接图可编辑（只改目标
-  run，`html_inline_link_panel_edits_html_run_and_removes_link`）；七轮 `tests_phase22_links.rs` 4 条：
-  第 3 块文字链接（本地 `/` 相对地址与 `https://` 网络链接）点击弹同一浮层并改写/移除、图片徽标与 HTML
-  表格徽标点击弹层并写回、`<sub>` 行内 HTML 链接改名/移除、普通文本点击仍落光标；HTML 表格内图片有 `Link`
-  钮且可编辑；
+- 链接与徽标源码卡（十轮；旧七轮浮层用例已删除，核心链接事务单测保留）：`tests_phase22_links.rs`
+  3 条——悬停文字 / 徽标 / HTML 图片链接显示地址 + `richtext-link-ctrl-hint` 气泡、移出消失；普通点击
+  链接文字落光标可编辑且 `Ctrl+K` 顶部条仍打开；普通点击徽标不打开链接；Ctrl+点击本地徽标打开目标文档
+  （`hold_command`）；`badge_source_buttons_expand_shared_card_and_switch_by_badge` 悬停出源码按钮、
+  同段两徽标切换源码卡位置不变/内容切换、同目标再点收起；核心 `phase22_badge_sources.rs` 2 条 +
+  `source_scan` 单测 1 条（Markdown 链接包图/引用式/行内 `<a><img></a>` 原文源码只读、HTML 块 `<img>`
+  标签仍可编辑；同段两徽标卡位与块高一致、内容按 `source_media` 切换）；
   点击行内图片 / 引用图不弹顶部裸条（`inline_image_click_no_longer_opens_bare_edit_bar`），行内公式浮层保留；
   HTML 块（四轮）：`phase22_html` 用例覆盖 ArcMD Block 1（行悬停右侧块级钮展开完整 raw、图片悬停按钮展开
   `<img>` 标签、切回与再点收起、悬停 `last_misses == 0`）与 Block 2（默认渲染、点渲染文本不展开、块级钮展开可
@@ -450,7 +401,7 @@ enum ViewerContent {
 - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked`、
   `cargo xtask selfcheck --perf --shots`、`bash scripts/check-size`、`bash scripts/check-secrets` 全通过。
 - 视觉走查（standards/10 L2）：亮 / 暗两套主题下悬停按钮、焦点环、源码卡、复制对号、viewer、
-  链接浮层（含输入框蓝色发丝线聚焦与三按钮右对齐）；
+  链接悬停气泡（地址 + Ctrl 提示小字）与 Ctrl+点击手型光标、徽标只读源码卡；
   所有者在真实渲染目测（A1~A9 验收清单见方案 §7）。
 - 性能：长文档（现有 200KB / 1MB 基准 + 多公式 / 多图表文档）滚动与展开动效帧耗、缓存键数量
   检查；结构守卫保持（无自造 Motion / 排版 / 裸输入框）。
@@ -466,13 +417,14 @@ enum ViewerContent {
    认为逐行显现生硬，再评估给 `Painter` 补裁剪并登记上游候选（先不改快照）。
 4. **光标可达性**：折叠态媒体块无 spans，`query::caret` 显式处理上下导航落点与关闭移出；图片源码
    （D2）已扩 `editable_pos` / `source_context` + 往返测试。
-5. **多徽标悬停身份**：一排徽标共用段落 → 槽序号仅定位悬停 / 绘制，命中 / 面板 / 写回按
-   `(DocPos, index)`；小徽标按钮居中（`button_rects`）避免外溢串项；核心命中 + 事务单测覆盖。
-6. **链接浮层与遮罩**：面板打开时支持点另一徽标 `Link` 钮直接切换与点外部取消（遮罩 pressed 先查
-   `ImageLinkEdit` 命中）；`open_in_browser` 仅既有协议白名单，测试不启动真实浏览器。
+5. **多徽标悬停身份**：一排徽标共用段落 → 槽序号仅定位悬停 / 绘制与源码卡按槽切换（`source_media`）；
+   小徽标按钮居中（`button_rects`）避免外溢串项；核心命中 + 源码卡切换单测覆盖。
+6. **链接浮层移除（十轮 / P-064）**：多目标浮层（文字 / 徽标 / 图片）的全窗遮罩与主画布 early-return
+   同帧竞态、吞点击与 refocus 旧光标；改为普通点击落光标编辑 + 悬停气泡 + Ctrl/Command 点击打开；
+   `open_in_browser` 仍只走协议白名单，测试用本地 `.md` 链接跳转、不启动浏览器。
 7. 实施顺序：**核心契约（§3 / §4）→ app 展开与动效（§6.1）→ 悬停 chrome（§5 + §6.2）→ 源码编辑
    （§6.3）→ viewer（§8）→ 链接面板（§7）→ 回归走查**；M1~M4 收口经所有者实机验收（默认重建安装版）。
-8. **HTML 限制（七轮更新）**：表格单元格图片有槽 / 环 / 放大 / 链接编辑（无媒体源码卡）；GFM 表无源码卡；行内 HTML 图 / 徽标无媒体源码卡；HTML 块（含独占图）有块级 raw 与 `<img>` 标签源码卡且可编辑；本地相对与网络链接统一浮层（打开链接按协议分流）；占位远程图可点弹链接浮层但无放大钮（就绪出现）；行内 RawHtml 链接名称改写仅支持单纯文本 run（嵌套格式仅可改 href）。
+8. **HTML / 源码卡限制（十轮更新）**：行内 Markdown 徽标 / 图片与行内 HTML 徽标源码卡为只读展示/复制（原文片段；源码框内编辑留后续）；GFM / HTML 表格内图片暂无源码卡；HTML 块（含独占图）`<img>` 标签源码可编辑；链接悬停气泡与 Ctrl+点击对本地/网络统一；占位远程图可 Ctrl+打开/气泡但无放大钮（就绪出现）；行内 RawHtml 链接名称改写仅支持单纯文本 run（嵌套格式仅可改 href）。
 9. **悬停瞬态与缓存统计**：`UiState` 悬停字段不入排版键；整窗缓存命中需同步清零 `last_misses`
    并回填 `last_hits`/`last_estimated`（`cache::record_window_hit`），避免旧统计误报重排。
 10. **四~六轮 case 驱动口径（取代原三轮无源码规则）**：ArcMD README 逐块案例先做 Block 1/2——HTML 块默认渲染外观，

@@ -19,6 +19,7 @@ mod math_inline_source;
 mod media_card;
 mod scroll_clip;
 mod source_box;
+mod source_scan;
 mod table_width;
 
 pub mod cache;

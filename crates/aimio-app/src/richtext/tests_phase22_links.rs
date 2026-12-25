@@ -1,10 +1,13 @@
-//! Phase-22 统一链接标准（编辑页）：点击文字链接 / 图片徽标 / HTML 表格徽标 / 行内 HTML
-//! 文本链接都弹同一「编辑链接」浮层；本地相对与网络链接一视同仁，写回与移除都只改目标。
+//! Phase-22 编辑页链接交互（链接浮层已移除）：普通点击链接文字/图片照常落光标可编辑；
+//! 悬停链接文字或带链接图片/徽标显示气泡（链接地址 + 按住 Ctrl 键提示）；
+//! 按住 Ctrl 悬停变手型，Ctrl+点击打开链接（网络外开 / 本地相对与锚点走文档链接解析）。
+
+use std::time::{Duration, Instant};
 
 use aimio_i18n::tr;
-use aimio_markdown::document::PlacePath;
+use aimio_markdown::scene::{ActionKind, HitPayload};
 use aimio_markdown::typeset::Item;
-use cpui::Shortcut;
+use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 
 use crate::app::App;
@@ -33,296 +36,286 @@ fn media_point(harness: &Harness<App>, block_index: usize, media_index: usize) -
     let origin = editor_rect(harness);
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
     let rect = laid.blocks[block_index].media[media_index].rect;
-    // 点在图片本体左侧 1/4 处：避开右上角悬浮胶囊按钮区域（按钮本身仍可点击）。
     (
         origin.x + rect.x + rect.width * 0.25,
         origin.y + laid.tops[block_index] + rect.y + rect.height * 0.5,
     )
 }
 
-fn set_field(harness: &mut Harness<App>, label: &str, value: &str) {
-    harness.click(Role::TextInput, label);
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text(value);
+fn labels(harness: &Harness<App>) -> Vec<String> {
+    harness
+        .all(Role::Label)
+        .into_iter()
+        .filter_map(|element| element.name().map(str::to_owned))
+        .collect()
+}
+
+fn source_toggle_point(harness: &Harness<App>, slot: u32) -> Option<(f32, f32)> {
+    let origin = editor_rect(harness);
+    harness
+        .app
+        .rich_editor
+        .scene_hits
+        .iter()
+        .find_map(|hit| match &hit.payload {
+            HitPayload::Action {
+                kind: ActionKind::MediaSourceToggle,
+                payload,
+                ..
+            } if payload == &slot.to_string() => Some((
+                origin.x + hit.rect.x + hit.rect.width * 0.5,
+                origin.y + hit.rect.y + hit.rect.height * 0.5,
+            )),
+            _ => None,
+        })
+}
+
+fn card_top(harness: &Harness<App>) -> Option<f32> {
+    let laid = harness.app.rich_editor.laid.as_ref()?;
+    laid.blocks[0].items.iter().find_map(|item| match item {
+        Item::Border { rect, .. } => Some(rect.y),
+        _ => None,
+    })
+}
+
+fn source_text(harness: &Harness<App>) -> String {
+    let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
+    laid.blocks[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn wait_for_document(harness: &mut Harness<App>, file_name: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !harness
+        .app
+        .document_path
+        .as_ref()
+        .is_some_and(|path| path.file_name().is_some_and(|name| name == file_name))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "document navigation to {file_name} timed out"
+        );
+        harness.frame();
+        std::thread::sleep(Duration::from_millis(2));
+    }
     harness.settle();
 }
 
 #[test]
-fn arcmd_third_block_text_links_open_uniform_panel_local_and_web() {
-    let markdown = "简体中文 · [English](README.en.md) · [官网](https://arcmd.wl.do/) · \
-                    [CLI 文档](https://arcmd.wl.do/cli/) · \
-                    [路线图](https://github.com/Ciao1019/ArcMD/issues/80)\n\nTail\n";
-    let (mut harness, root) = open_document("phase22-links-text", markdown);
+fn link_hover_hint_ctrl_click_open_and_plain_click_caret_on_text_badges_and_images() {
+    let markdown = "Tail\n\n\
+简体中文 · [English](target.md) · [官网](https://arcmd.wl.do/)\n\n\
+[![徽标](https://e.com/b.svg)](target.md)\n\n\
+<a href=\"target.md\"><img src=\"https://e.com/v.png\" alt=\"版本\"></a>\n";
+    let (mut harness, root) = open_document("phase22-links-ctrl", markdown);
+    std::fs::write(root.join("target.md"), "Target doc\n").unwrap();
     unlock(&mut harness);
+    let hint = tr("richtext-link-ctrl-hint");
 
-    // 本地相对链接：点击文字弹统一浮层（名称 = 链接文字，地址 = 本地路径）。
-    let (x, y) = link_point(&harness, "English");
-    harness.click_at((x, y));
+    // 文字链接悬停：气泡显示网址 + 按住 Ctrl 键提示；移到普通文本即消失。
+    let (web_x, web_y) = link_point(&harness, "官网");
+    harness.move_to((web_x, web_y));
     harness.settle();
-    {
-        let edit = harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("text link panel");
-        assert_eq!(edit.name, "English");
-        assert_eq!(edit.url, "README.en.md");
-    }
-    assert!(harness.app.rich_editor.link_edit.is_none());
-    set_field(&mut harness, tr("richtext-media-link-name-label"), "英文");
-    set_field(&mut harness, tr("richtext-link-url-label"), "README.zh.md");
-    harness.click(Role::Button, tr("richtext-media-link-apply"));
+    let names = labels(&harness);
+    assert!(
+        names
+            .iter()
+            .any(|label| label.contains("https://arcmd.wl.do/")),
+        "hover shows link url: {names:?}"
+    );
+    assert!(
+        names.iter().any(|label| label.contains(hint)),
+        "hover shows ctrl-click hint: {names:?}"
+    );
+    let (tail_x, tail_y) = super::paragraph_screen_point(&harness, "Tail");
+    harness.move_to((tail_x, tail_y));
     harness.settle();
     assert!(
-        harness.app.editor.contains("[英文](README.zh.md)"),
-        "local link edited: {:?}",
-        harness.app.editor
+        !labels(&harness).iter().any(|label| label.contains(hint)),
+        "hint hides when pointer leaves the link"
     );
 
-    // 网络链接同样弹统一浮层；移除链接只保留文字。
-    let (x, y) = link_point(&harness, "官网");
-    harness.click_at((x, y));
-    harness.settle();
-    {
-        let edit = harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("web link panel");
-        assert_eq!(edit.name, "官网");
-        assert_eq!(edit.url, "https://arcmd.wl.do/");
-    }
-    harness.click(Role::Button, tr("richtext-link-remove-action"));
+    // 徽标与 HTML 图片链接悬停同样显示各自地址。
+    let (badge_x, badge_y) = media_point(&harness, 2, 0);
+    harness.move_to((badge_x, badge_y));
     harness.settle();
     assert!(
-        harness.app.editor.contains("· 官网 ·") && !harness.app.editor.contains("arcmd.wl.do/)"),
-        "web link removed but text kept: {:?}",
+        labels(&harness)
+            .iter()
+            .any(|label| label.contains("target.md")),
+        "linked badge hover shows url: {:?}",
+        labels(&harness)
+    );
+    let (image_x, image_y) = media_point(&harness, 3, 0);
+    harness.move_to((image_x, image_y));
+    harness.settle();
+    assert!(
+        labels(&harness)
+            .iter()
+            .any(|label| label.contains("target.md")),
+        "linked html image hover shows url: {:?}",
+        labels(&harness)
+    );
+
+    // 普通点击链接文字：不弹任何面板，直接落光标进入编辑；Ctrl+K 顶部条仍可编辑链接。
+    let (en_x, en_y) = link_point(&harness, "English");
+    harness.click_at((en_x, en_y));
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.focused,
+        "plain click focuses editor"
+    );
+    {
+        let editor = harness.app.rich_editor.editor.as_ref().unwrap();
+        let paragraph = editor.doc.blocks.get(1).unwrap().id;
+        assert_eq!(
+            editor.selection.caret.block, paragraph,
+            "plain click places caret inside the link paragraph"
+        );
+    }
+    harness.shortcut(Shortcut::command('k'));
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.link_edit.is_some(),
+        "Ctrl+K still edits the text link via the top bar"
+    );
+    harness.key(Key::Escape);
+    harness.settle();
+
+    // 普通点击徽标/图片本体：不打开链接、不跳转文档。
+    let (badge_x, badge_y) = media_point(&harness, 2, 0);
+    harness.click_at((badge_x, badge_y));
+    harness.settle();
+    assert!(
+        harness
+            .app
+            .document_path
+            .as_ref()
+            .is_some_and(|path| path.ends_with("doc.md")),
+        "plain click on a linked badge does not open its link"
+    );
+
+    // Ctrl+点击本地图片徽标：打开 target.md 文档。
+    harness.hold_command(true);
+    let (image_x, image_y) = media_point(&harness, 3, 0);
+    harness.move_to((image_x, image_y));
+    harness.settle();
+    harness.click_at((image_x, image_y));
+    harness.settle();
+    harness.hold_command(false);
+    wait_for_document(&mut harness, "target.md");
+    assert!(
+        harness.app.editor.contains("Target doc"),
+        "ctrl+click opened the local document: {:?}",
         harness.app.editor
     );
-    assert!(harness.app.rich_editor.image_link_edit.is_none());
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn badge_and_table_link_clicks_open_same_panel_and_write_back() {
-    let markdown = "<a href=\"mygo.json\"><img src=\"https://e.com/v.png\" alt=\"版本 0.9.5\"></a>\n\n\
-                    [![本地徽标](https://e.com/local.svg)](LICENSE)\n\n\
-                    <table>\n  <tr>\n    <td><a href=\"https://kestray.wl.do\"><img src=\"https://e.com/k.png\" alt=\"Kestray\" /></a></td>\n    <td><strong>支持 <a href=\"https://kestray.wl.do\">Kestray</a></strong></td>\n  </tr>\n</table>\n\n\
-                    Tail\n";
-    let (mut harness, root) = open_document("phase22-links-badges", markdown);
+fn badge_source_buttons_expand_shared_card_and_switch_by_badge() {
+    let markdown = "[![Build](https://e.com/ci.svg)](https://ci.example) \
+[![Docs](https://e.com/docs.svg)](https://docs.example)\n\nTail\n";
+    let (mut harness, root) = open_document("phase22-badge-sources", markdown);
     unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
 
-    // HTML 本地链接徽标：点击图片本体直接弹面板（不再只依赖悬停胶囊按钮）。
+    // 悬停徽标 0 → 出现源码按钮；点击展开源码卡（只读）。
     let (x, y) = media_point(&harness, 0, 0);
-    harness.click_at((x, y));
+    harness.move_to((x, y));
     harness.settle();
-    {
-        let edit = harness
+    let toggle0 = source_toggle_point(&harness, 0).expect("badge 0 source button on hover");
+    harness.click_at(toggle0);
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(
+        harness
             .app
             .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("local badge panel");
-        assert_eq!(edit.name, "版本 0.9.5");
-        assert_eq!(edit.url, "mygo.json");
-    }
-    set_field(
-        &mut harness,
-        tr("richtext-link-url-label"),
-        "mygo.json?raw=1",
+            .source_media
+            .get(&block_id)
+            .copied()
+            .flatten(),
+        Some(0)
     );
-    harness.click(Role::Button, tr("richtext-media-link-apply"));
-    harness.settle();
+    let top0 = card_top(&harness).expect("source card visible for badge 0");
+    let text0 = source_text(&harness);
     assert!(
-        harness.app.editor.contains("href=\"mygo.json?raw=1\""),
-        "local badge link updated: {:?}",
-        harness.app.editor
+        text0.contains("Build") && text0.contains("ci.example"),
+        "badge 0 source shown: {text0:?}"
+    );
+    assert!(
+        !text0.contains("docs.example"),
+        "card shows only target badge: {text0:?}"
     );
 
-    // Markdown 本地链接徽标：同样弹面板并可写回。
-    let (x, y) = media_point(&harness, 1, 0);
-    harness.click_at((x, y));
+    // 悬停同排徽标 1 → 点源码按钮：卡位不变，内容切到徽标 1 的源码。
+    let (x1, y1) = media_point(&harness, 0, 1);
+    harness.move_to((x1, y1));
     harness.settle();
-    {
-        let edit = harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("markdown badge panel");
-        assert_eq!(edit.name, "本地徽标");
-        assert_eq!(edit.url, "LICENSE");
-    }
-    set_field(&mut harness, tr("richtext-link-url-label"), "LICENSE.md");
-    harness.click(Role::Button, tr("richtext-media-link-apply"));
+    let toggle1 = source_toggle_point(&harness, 1).expect("badge 1 source button on hover");
+    harness.click_at(toggle1);
     harness.settle();
-    assert!(
+    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(
         harness
             .app
-            .editor
-            .contains("[![本地徽标](https://e.com/local.svg)](LICENSE.md)"),
-        "markdown badge link updated: {:?}",
-        harness.app.editor
+            .rich_editor
+            .source_media
+            .get(&block_id)
+            .copied()
+            .flatten(),
+        Some(1)
+    );
+    let top1 = card_top(&harness).expect("source card visible for badge 1");
+    assert!(
+        (top0 - top1).abs() < 0.01,
+        "source card position stays fixed: {top0} vs {top1}"
+    );
+    let text1 = source_text(&harness);
+    assert!(
+        text1.contains("Docs") && text1.contains("docs.example"),
+        "badge 1 source shown: {text1:?}"
+    );
+    assert!(
+        !text1.contains("ci.example"),
+        "card switched content: {text1:?}"
     );
 
-    // HTML 表格内徽标：点击表格图片也弹同一面板并写回图片外层 `<a>`。
-    let (x, y) = media_point(&harness, 2, 0);
-    harness.click_at((x, y));
+    // 同目标再点收起。
+    let (x1, y1) = media_point(&harness, 0, 1);
+    harness.move_to((x1, y1));
     harness.settle();
-    {
-        let edit = harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("table badge panel");
-        assert_eq!(edit.name, "Kestray");
-        assert_eq!(edit.url, "https://kestray.wl.do");
-    }
-    set_field(
-        &mut harness,
-        tr("richtext-link-url-label"),
-        "https://kestray.wl.do/new",
-    );
-    harness.click(Role::Button, tr("richtext-media-link-apply"));
+    let toggle1 = source_toggle_point(&harness, 1).expect("badge 1 source button available");
+    harness.click_at(toggle1);
     harness.settle();
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("<a href=\"https://kestray.wl.do/new\"><img src=\"https://e.com/k.png\" alt=\"Kestray\" /></a>"),
-        "table badge link updated: {:?}",
-        harness.app.editor
-    );
-
-    // HTML 表格内文字链接：点击文字也弹同一面板，只改文字链接不改图片链接。
-    let (x, y) = link_point(&harness, "Kestray");
-    harness.click_at((x, y));
-    harness.settle();
-    {
-        let edit = harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("table text link panel");
-        assert_eq!(edit.name, "Kestray");
-        assert_eq!(edit.url, "https://kestray.wl.do");
-    }
-    set_field(
-        &mut harness,
-        tr("richtext-media-link-name-label"),
-        "Kestray 官网",
-    );
-    set_field(
-        &mut harness,
-        tr("richtext-link-url-label"),
-        "https://kestray.wl.do/home",
-    );
-    harness.click(Role::Button, tr("richtext-media-link-apply"));
-    harness.settle();
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("<a href=\"https://kestray.wl.do/home\">Kestray 官网</a>"),
-        "table text link updated: {:?}",
-        harness.app.editor
-    );
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("<a href=\"https://kestray.wl.do/new\"><img src=\"https://e.com/k.png\" alt=\"Kestray\" /></a>"),
-        "table badge link untouched by text link edit: {:?}",
-        harness.app.editor
-    );
+    assert_eq!(harness.app.rich_editor.source_open, None);
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn inline_html_sub_link_click_opens_panel_and_removes_anchor_only() {
-    let markdown = "<sub>当前版本 0.9.5 · <a href=\"https://github.com/Ciao1019/ArcMD/releases\">全部安装包</a> · <a href=\"docs/building.md\">从源码构建</a></sub>\n\nTail\n";
-    let (mut harness, root) = open_document("phase22-links-sub", markdown);
-    unlock(&mut harness);
-
-    let (x, y) = link_point(&harness, "从源码构建");
-    harness.click_at((x, y));
-    harness.settle();
-    {
-        let edit = harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .expect("inline html link panel");
-        assert_eq!(edit.name, "从源码构建");
-        assert_eq!(edit.url, "docs/building.md");
-    }
-    set_field(
-        &mut harness,
-        tr("richtext-media-link-name-label"),
-        "构建指南",
-    );
-    set_field(&mut harness, tr("richtext-link-url-label"), "docs/build.md");
-    harness.click(Role::Button, tr("richtext-media-link-apply"));
-    harness.settle();
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("<a href=\"docs/build.md\">构建指南</a>"),
-        "inline html link updated: {:?}",
-        harness.app.editor
-    );
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("https://github.com/Ciao1019/ArcMD/releases"),
-        "neighbor inline html link untouched: {:?}",
-        harness.app.editor
-    );
-
-    // 再次点击改名后的链接 → 移除链接：只去 `<a>`，文字留下，邻居链接保留。
-    let (x, y) = link_point(&harness, "构建指南");
-    harness.click_at((x, y));
-    harness.settle();
-    assert!(harness.app.rich_editor.image_link_edit.is_some());
-    harness.click(Role::Button, tr("richtext-link-remove-action"));
-    harness.settle();
-    assert!(
-        !harness.app.editor.contains("docs/build.md"),
-        "inline html anchor removed: {:?}",
-        harness.app.editor
-    );
-    assert!(
-        harness.app.editor.contains("构建指南"),
-        "link text kept after removal: {:?}",
-        harness.app.editor
-    );
-    assert!(
-        harness.app.editor.contains("全部安装包"),
-        "neighbor link untouched after removal: {:?}",
-        harness.app.editor
-    );
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn clicking_plain_text_after_link_click_still_places_caret() {
+fn clicking_plain_text_after_link_hover_places_caret() {
     let (mut harness, root) =
         open_document("phase22-links-caret", "Tail\n\n[English](README.en.md)\n");
     unlock(&mut harness);
-    let (x, y) = super::paragraph_screen_point(&harness, "Tail");
-    harness.click_at((x, y));
+    let (x, y) = link_point(&harness, "English");
+    harness.move_to((x, y));
     harness.settle();
-    assert!(harness.app.rich_editor.image_link_edit.is_none());
+    let (tail_x, tail_y) = super::paragraph_screen_point(&harness, "Tail");
+    harness.click_at((tail_x, tail_y));
+    harness.settle();
     let editor = harness.app.rich_editor.editor.as_ref().unwrap();
-    assert_eq!(editor.selection.caret.path, PlacePath::Text);
+    assert_eq!(editor.selection.caret.block, editor.doc.blocks[0].id);
+    assert!(
+        editor.selection.caret.path == aimio_markdown::document::PlacePath::Text,
+        "plain text click still places caret"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

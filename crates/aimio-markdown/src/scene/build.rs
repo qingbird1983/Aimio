@@ -129,7 +129,7 @@ fn emit_media_chrome(
     if block.media.is_empty() {
         return;
     }
-    // 带链接图片/徽标：图片本体整块可点，编辑页点击弹统一链接浮层（本地/网络一视同仁）。
+    // 带链接图片/徽标：图片本体整块可命中（编辑页 Ctrl+点击打开、悬停气泡显示地址）。
     for slot in &block.media {
         let Some(link) = &slot.link else {
             continue;
@@ -138,10 +138,15 @@ fn emit_media_chrome(
             continue;
         }
         let abs = abs_rect(slot.rect, top);
+        let name = if link.name.trim().is_empty() {
+            link.url.clone()
+        } else {
+            link.name.clone()
+        };
         let a11y = scene.a11y.len();
         scene.a11y.push(A11yNode {
             role: A11yRole::Link,
-            name: localizer.text("richtext-media-link-edit"),
+            name,
             rect: abs,
             children: Vec::new(),
         });

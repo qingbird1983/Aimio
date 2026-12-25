@@ -169,7 +169,7 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
 }
 
 #[test]
-fn badge_hover_tracks_media_slot_and_link_action_rect() {
+fn badge_hover_tracks_media_slot_and_link_targets_whole_badge() {
     let doc = import("[![a](a.png)](https://e.com/a) [![b](b.png)](https://e.com/b)\n").unwrap();
     let id = doc.blocks[0].id;
     let ui = UiState {
@@ -192,31 +192,38 @@ fn badge_hover_tracks_media_slot_and_link_action_rect() {
     let link = second.link.as_ref().expect("second badge link slot");
     assert_eq!(link.name, "b");
     assert_eq!(link.url, "https://e.com/b");
-    let button = second
-        .buttons
-        .iter()
-        .find(|button| button.kind == ActionKind::MediaLinkEdit)
-        .expect("link button geometry");
-    assert!(second.hit_rect.contains(aimio_markdown::scene::Point::new(
-        button.rect.x + button.rect.width * 0.5,
-        button.rect.y + button.rect.height * 0.5,
-    )));
+    // 链接编辑浮层与胶囊 Link 按钮已移除：槽按钮不再含 MediaLinkEdit。
+    assert!(
+        second
+            .buttons
+            .iter()
+            .all(|button| button.kind != ActionKind::MediaLinkEdit),
+        "link capsule button is gone"
+    );
 
-    // 场景按槽按钮几何发 ImageLinkEdit（仅悬停槽有按钮命中）。
+    // 场景为每个带链接槽的图片本体发 ImageLinkOpen（整块图片可命中，不依赖 hover）。
     let top = laid.tops[0];
     let scene = common::scene_of(&laid, &ui);
     let hit = scene
         .hits
         .iter()
         .find_map(|hit| match &hit.payload {
-            HitPayload::ImageLinkEdit { name, url, .. } => Some((hit.rect, name, url)),
+            HitPayload::ImageLinkOpen { name, url, .. } if name == "b" => {
+                Some((hit.rect, name.as_str(), url.as_str()))
+            }
             _ => None,
         })
-        .expect("hovered badge emits link action");
+        .expect("linked badge emits open-link target");
     assert_eq!(hit.1, "b");
     assert_eq!(hit.2, "https://e.com/b");
-    assert!((hit.0.x - button.rect.x).abs() < 0.01);
-    assert!((hit.0.y - top - button.rect.y).abs() < 0.01);
+    assert!((hit.0.x - second.rect.x).abs() < 0.01);
+    assert!((hit.0.y - top - second.rect.y).abs() < 0.01);
+    assert!(
+        scene.hits.iter().any(
+            |hit| matches!(&hit.payload, HitPayload::ImageLinkOpen { name, .. } if name == "a")
+        ),
+        "both linked badges expose targets"
+    );
     assert!(
         !common::scene_of(&laid, &UiState::default())
             .hits
@@ -235,15 +242,6 @@ fn badge_hover_tracks_media_slot_and_link_action_rect() {
     assert_eq!(
         query::media_hover_at(&laid, &doc, second_center, 400.0),
         Some((id, 1))
-    );
-    let button_center = Point::new(
-        button.rect.x + button.rect.width * 0.5,
-        top + button.rect.y + button.rect.height * 0.5,
-    );
-    assert_eq!(
-        query::media_hover_at(&laid, &doc, button_center, 400.0),
-        Some((id, 1)),
-        "pointer on the link button keeps the same badge"
     );
     let away = Point::new(400.0, top + block.height + 40.0);
     assert_eq!(query::media_hover_at(&laid, &doc, away, 400.0), None);

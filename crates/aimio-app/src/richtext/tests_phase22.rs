@@ -5,7 +5,7 @@ use aimio_i18n::tr;
 use aimio_markdown::document::PlacePath;
 use aimio_markdown::scene::{ActionKind, HitPayload};
 use aimio_markdown::typeset::Item;
-use cpui::{Key, Shortcut};
+use cpui::Key;
 use cpui_test::{Harness, Role};
 
 use crate::app::App;
@@ -50,22 +50,6 @@ fn action_point(harness: &Harness<App>, kind: ActionKind) -> Option<(f32, f32)> 
         .iter()
         .find_map(|hit| match &hit.payload {
             HitPayload::Action { kind: k, .. } if *k == kind => Some((
-                origin.x + hit.rect.x + hit.rect.width * 0.5,
-                origin.y + hit.rect.y + hit.rect.height * 0.5,
-            )),
-            _ => None,
-        })
-}
-
-fn link_hit_point(harness: &Harness<App>, name: &str) -> Option<(f32, f32)> {
-    let origin = editor_rect(harness);
-    harness
-        .app
-        .rich_editor
-        .scene_hits
-        .iter()
-        .find_map(|hit| match &hit.payload {
-            HitPayload::ImageLinkEdit { name: n, .. } if n == name => Some((
                 origin.x + hit.rect.x + hit.rect.width * 0.5,
                 origin.y + hit.rect.y + hit.rect.height * 0.5,
             )),
@@ -353,65 +337,6 @@ fn image_block_source_card_is_editable() {
 }
 
 #[test]
-fn html_inline_link_panel_edits_html_run_and_removes_link() {
-    let markdown = "<a href=\"https://e.com/a\"><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"a\"></a>\n\nTail\n";
-    let (mut harness, root) = open_document("phase22-html-link", markdown);
-    unlock(&mut harness);
-    let media = media_points(&harness);
-    assert_eq!(media.len(), 1, "inline html img must become a media slot");
-    // move_to 本身是一帧：悬停后同帧就应有 Link 按钮命中（不等动画/重排）。
-    harness.move_to(media[0]);
-    assert_eq!(
-        harness.app.rich_editor.cache.last_misses, 0,
-        "media hover must not re-layout"
-    );
-    let btn = link_hit_point(&harness, "a").expect("one-frame hover link button");
-    harness.settle();
-    harness.click_at(btn);
-    harness.settle();
-    let edit = harness
-        .app
-        .rich_editor
-        .image_link_edit
-        .as_ref()
-        .expect("html link panel");
-    assert_eq!(edit.name, "a");
-    assert_eq!(edit.url, "https://e.com/a");
-
-    harness.click(Role::TextInput, tr("richtext-link-url-label"));
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("https://e.com/new");
-    harness.settle();
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness.app.editor.contains("href=\"https://e.com/new\""),
-        "html link updated: {:?}",
-        harness.app.editor
-    );
-    assert!(harness.app.editor.contains("alt=\"a\""));
-    assert!(!harness.app.editor.contains("https://e.com/a"));
-
-    // 再次悬停打开面板 → 移除链接只去外层 <a>，图片保留。
-    harness.move_to(media[0]);
-    harness.settle();
-    let btn = link_hit_point(&harness, "a").expect("link button after apply");
-    harness.click_at(btn);
-    harness.settle();
-    harness.click(Role::Button, tr("richtext-link-remove-action"));
-    harness.settle();
-    assert!(
-        !harness.app.editor.contains("<a href"),
-        "{:?}",
-        harness.app.editor
-    );
-    assert!(harness.app.editor.contains("alt=\"a\""));
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn scrolled_media_zoom_keeps_scroll() {
     let mut markdown = String::new();
     for i in 0..40 {
@@ -443,120 +368,5 @@ fn scrolled_media_zoom_keeps_scroll() {
     harness.key(Key::Escape);
     harness.settle();
     assert!(!harness.app.lightbox.is_open());
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn badge_link_buttons_and_panel_only_touch_the_target_badge() {
-    let markdown = "[![a](pic.png)](https://e.com/a) [![b](pic.png)](https://e.com/b)\n\nTail\n";
-    let (mut harness, root) = open_document("phase22-badges", markdown);
-    unlock(&mut harness);
-    let media = media_points(&harness);
-    assert!(media.len() >= 2, "two badge media items: {media:?}");
-
-    // 悬停第一个徽标 → 只有它的 Link 按钮出现（外层 URL 正确）。
-    harness.move_to(media[0]);
-    harness.settle();
-    let first = link_hit_point(&harness, "a").expect("first badge link button");
-    assert!(link_hit_point(&harness, "b").is_none());
-    harness.click_at(first);
-    harness.settle();
-    let edit = harness
-        .app
-        .rich_editor
-        .image_link_edit
-        .as_ref()
-        .expect("image link panel");
-    assert_eq!(edit.name, "a");
-    assert_eq!(edit.url, "https://e.com/a");
-    assert_eq!(harness.all(Role::TextInput).len(), 2, "name + url inputs");
-
-    // 改地址应用：只写目标徽标，另一徽标不动，面板关闭。
-    harness.click(Role::TextInput, tr("richtext-link-url-label"));
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("https://e.com/new");
-    harness.settle();
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("[![a](pic.png)](https://e.com/new)")
-    );
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("[![b](pic.png)](https://e.com/b)")
-    );
-    assert!(harness.app.rich_editor.image_link_edit.is_none());
-
-    // 悬停第二个徽标 → 打开它自己的链接，移除只影响它。
-    harness.move_to(media[1]);
-    harness.settle();
-    let second = link_hit_point(&harness, "b").expect("second badge link button");
-    assert!(link_hit_point(&harness, "a").is_none());
-    harness.click_at(second);
-    harness.settle();
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .image_link_edit
-            .as_ref()
-            .unwrap()
-            .url,
-        "https://e.com/b"
-    );
-    harness.click(Role::Button, tr("richtext-link-remove-action"));
-    harness.settle();
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("[![a](pic.png)](https://e.com/new)")
-    );
-    assert!(harness.app.editor.contains("![b](pic.png)"));
-    assert!(!harness.app.editor.contains("https://e.com/b"));
-    assert!(harness.app.rich_editor.image_link_edit.is_none());
-
-    // 移除后该徽标不再出现 Link 按钮；再开第一个徽标，清空名称校验失败保留面板。
-    harness.move_to(media[1]);
-    harness.settle();
-    assert!(link_hit_point(&harness, "b").is_none());
-    harness.move_to(media[0]);
-    harness.settle();
-    let first = link_hit_point(&harness, "a").expect("linked badge still has button");
-    harness.click_at(first);
-    harness.settle();
-    harness.click(Role::TextInput, tr("richtext-media-link-name-label"));
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.key(Key::Backspace);
-    harness.settle();
-    let apply = harness
-        .get(Role::Button, tr("richtext-media-link-apply"))
-        .center();
-    harness.click_at(apply);
-    harness.settle();
-    assert_eq!(
-        harness.all(Role::TextInput).len(),
-        2,
-        "validation error keeps panel open"
-    );
-    assert!(harness.app.rich_editor.image_link_edit.is_some());
-    assert!(
-        harness
-            .app
-            .editor
-            .contains("[![a](pic.png)](https://e.com/new)")
-    );
-    harness.key(Key::Escape);
-    harness.settle();
-    assert!(harness.app.rich_editor.image_link_edit.is_none());
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -102,6 +102,13 @@ pub(super) fn layout_paragraph(
     let mut first = true;
     // 同一 RawHtml run 内多张 `<img>` 共享锚点：按出现顺序分配图序（Markdown 图各自独立 run，图序恒 0）。
     let mut inline_links: std::collections::HashMap<usize, u32> = std::collections::HashMap::new();
+    // 段落原文中的图片片段按出现顺序映射到图片槽（行内徽标/图片只读源码卡）。
+    let paragraph_sources = ctx
+        .source
+        .get(block.source.clone())
+        .map(super::source_scan::markdown_image_sources)
+        .unwrap_or_default();
+    let mut source_cursor = 0usize;
     for segment in split_paragraph_segments(&atoms) {
         match segment {
             ParagraphSegment::Text(part) => {
@@ -167,12 +174,23 @@ pub(super) fn layout_paragraph(
                     }
                 }
                 let images: Vec<&ImageNode> = owned.iter().collect();
+                let image_sources: Vec<Option<super::images::RowSource>> = (0..images.len())
+                    .map(|_| {
+                        let source = paragraph_sources.get(source_cursor).cloned();
+                        source_cursor += 1;
+                        source.map(|text| super::images::RowSource {
+                            text,
+                            offset: 0,
+                            editable: false,
+                        })
+                    })
+                    .collect();
                 y += layout_image_row(
                     ctx,
                     out,
                     &images,
                     &anchors,
-                    &[],
+                    &image_sources,
                     align,
                     width,
                     8.0 * z,
@@ -234,10 +252,11 @@ pub(super) fn layout_html_group(
             let mut images: Vec<&ImageNode> = vec![image];
             let mut anchors: Vec<Option<(crate::document::DocPos, u32)>> = vec![html_anchor(block)];
             let tag_source = |block: &LayoutBlock| {
-                block
-                    .image_tag
-                    .clone()
-                    .map(|tag| (tag, block.image_tag_offset.unwrap_or(0)))
+                block.image_tag.clone().map(|tag| super::images::RowSource {
+                    text: tag,
+                    offset: block.image_tag_offset.unwrap_or(0),
+                    editable: true,
+                })
             };
             let mut image_sources = vec![tag_source(block)];
             let mut next = index + 1;

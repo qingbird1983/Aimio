@@ -263,12 +263,20 @@ pub(super) fn layout_image_block(
 /// 图片链接目标：`DocPos`（Markdown run / HTML 块）+ 容器内零基图序。
 type LinkAnchor = (DocPos, u32);
 
+/// 图片槽源码：文本、整块 raw 内起始偏移与是否可编辑（HTML `<img>` 标签映射整块 raw；
+/// 行内徽标/图片只读展示）。
+#[derive(Clone)]
+pub(super) struct RowSource {
+    pub(super) text: String,
+    pub(super) offset: usize,
+    pub(super) editable: bool,
+}
+
 struct RowEntry {
     width: f32,
     height: f32,
     anchor: Option<LinkAnchor>,
-    /// HTML 独占图 `<img>` 标签源码与其在整块 raw 中的起始偏移。
-    source: Option<(String, usize)>,
+    source: Option<RowSource>,
     kind: RowKind,
 }
 
@@ -294,7 +302,7 @@ pub(super) fn layout_image_row(
     out: &mut BuiltBlock,
     images: &[&ImageNode],
     anchors: &[Option<LinkAnchor>],
-    sources: &[Option<(String, usize)>],
+    sources: &[Option<RowSource>],
     align: Align,
     available: f32,
     gap: f32,
@@ -450,13 +458,13 @@ pub(super) fn layout_image_row(
                 );
                 spec.zoomable = zoomable;
                 spec.link = link;
-                if let Some((source, offset)) = &entry.source {
-                    // HTML 独占图片的 `<img>` 标签源码：可编辑，光标/编辑映射回整块 raw 的标签偏移。
+                if let Some(source) = &entry.source {
+                    // HTML `<img>` 标签源码可编辑并映射回整块 raw；行内徽标/图片源码只读展示。
                     spec = spec.source(
-                        source.clone(),
-                        true,
+                        source.text.clone(),
+                        source.editable,
                         crate::document::PlacePath::Text,
-                        *offset,
+                        source.offset,
                         origin_x,
                         available,
                     );

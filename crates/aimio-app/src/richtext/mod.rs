@@ -24,7 +24,6 @@ mod input;
 mod input_source;
 mod lang_bar;
 mod links;
-mod media_link;
 mod overlay;
 mod popup_list;
 mod selection_toolbar;
@@ -98,7 +97,6 @@ impl RichEditorState {
         self.source_open = None;
         self.source_fading = None;
         self.source_media.clear();
-        self.image_link_edit = None;
         self.scroll_x.clear();
         if let Some(editor) = self.editor.as_mut() {
             editor.clear_pending();
@@ -126,7 +124,6 @@ impl RichEditorState {
         self.source_open = None;
         self.source_fading = None;
         self.source_media.clear();
-        self.image_link_edit = None;
         self.hover = None;
         self.hover_media = None;
     }
@@ -453,7 +450,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     slash_menu::validate(&mut app.rich_editor);
     selection_toolbar::sync(&mut app.rich_editor);
     inline_edit::render_math_panel(app, ui, &scene, &canvas);
-    media_link::render_panel(app, ui, &scene, &canvas);
     input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts, &scene);
     if app.rich_editor.refocus {
         // 程序回焦画布会让 cpui 把整块画布滚入视口（视作超大目标对齐顶部）；用 scroll_to
@@ -464,6 +460,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.refocus = false;
     }
     let scroll_rect = scroll_resp.rect();
+    hits::render_link_hint(app, ui, &scene, &canvas);
     hits::render_hits(app, ui, &canvas, &scene, scroll_rect);
     let drag_poll = block_handle::render(app, ui, &canvas, &laid, scroll_rect, &scroll_resp);
     if !drag_poll.inhibit_context {

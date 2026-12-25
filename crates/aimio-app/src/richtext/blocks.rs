@@ -52,10 +52,14 @@ pub(crate) fn is_media_source_block(
         .is_some_and(|block| is_media_source_kind(&block.kind))
 }
 
-/// 可折叠源码卡的块：媒体块（公式/图表/独占图片）+ HTML 属性块（块级源码）。
+/// 可折叠源码卡的块：媒体块（公式/图表/独占图片）+ HTML 属性块 + 行内徽标/图片所在段落与表格。
 fn is_source_fold_block(doc: &aimio_markdown::document::RichDoc, block: BlockId) -> bool {
     doc.find_block(block).is_some_and(|block| {
-        is_media_source_kind(&block.kind) || matches!(block.kind, BlockKind::HtmlBlock { .. })
+        is_media_source_kind(&block.kind)
+            || matches!(
+                block.kind,
+                BlockKind::HtmlBlock { .. } | BlockKind::Paragraph | BlockKind::Table { .. }
+            )
     })
 }
 
@@ -69,10 +73,7 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
                 .doc
                 .blocks
                 .iter()
-                .filter(|block| {
-                    is_media_source_kind(&block.kind)
-                        || matches!(block.kind, BlockKind::HtmlBlock { .. })
-                })
+                .filter(|block| is_source_fold_block(&editor.doc, block.id))
                 .map(|block| block.id)
                 .collect()
         })
@@ -227,16 +228,10 @@ pub(crate) fn ui_state(
 
 /// 指针是否落在块级操作按钮 / 可编辑链接命中上（点击不落光标/不选词，由 overlay 消费）。
 pub(crate) fn point_on_action(scene: &Scene, point: Point) -> bool {
-    scene.hits.iter().any(|hit| {
-        hit.rect.contains(point)
-            && matches!(
-                &hit.payload,
-                HitPayload::Action { .. }
-                    | HitPayload::ImageLinkEdit { .. }
-                    | HitPayload::ImageLinkOpen { .. }
-                    | HitPayload::Link { edit: Some(_), .. }
-            )
-    })
+    scene
+        .hits
+        .iter()
+        .any(|hit| hit.rect.contains(point) && matches!(&hit.payload, HitPayload::Action { .. }))
 }
 
 fn caret_in_block(app: &App, block: BlockId) -> bool {
@@ -277,20 +272,20 @@ fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
     app.rich_editor.source_open = Some(block);
     app.rich_editor.source_media.retain(|id, _| *id == block);
     app.rich_editor.source_media.insert(block, target);
-    // 所有源码卡都可编辑：光标落到目标源码起点（HTML `<img>` 标签卡映射到整块 raw 的标签偏移）。
-    let offset = app
+    // 可编辑源码槽（HTML `<img>` 标签映射整块 raw）光标落到源码起点；只读槽（行内徽标/图片）不落光标。
+    let target_slot = app
         .rich_editor
         .laid
         .as_ref()
         .and_then(|laid| laid.blocks.iter().find(|item| item.id == block))
-        .map_or(0, |item| match target {
-            Some(index) => item
-                .media
-                .get(index as usize)
-                .map_or(0, |slot| slot.source_offset),
-            None => 0,
-        });
-    if let Some(editor) = app.rich_editor.editor.as_mut() {
+        .and_then(|item| match target {
+            Some(index) => item.media.get(index as usize),
+            None => None,
+        })
+        .map(|slot| (slot.source_editable, slot.source_offset));
+    let editable = target_slot.is_none_or(|(editable, _)| editable);
+    if editable && let Some(editor) = app.rich_editor.editor.as_mut() {
+        let offset = target_slot.map_or(0, |(_, offset)| offset);
         editor.select_caret(DocPos {
             block,
             path: PlacePath::Text,

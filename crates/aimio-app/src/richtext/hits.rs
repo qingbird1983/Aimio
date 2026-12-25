@@ -1,31 +1,23 @@
 //! 编辑页命中消费（自 `blocks.rs` 拆出守单文件上限）：块级操作按钮、媒体胶囊与横向
-//! 滚动代理；链接文字 / 带链接图片本体的点击命中由 `input.rs` 的主画布消费（保证右键
-//! 菜单与文本选区不受遮挡），本模块提供统一命中查询。
+//! 滚动代理；带链接文字 / 图片 / 徽标的悬停气泡与 Ctrl+点击打开由主画布消费
+//! （普通点击照常落光标 / 选字；链接编辑浮层已移除，文字链接用 Ctrl+K / 右键编辑）。
 
-use aimio_markdown::document::{BlockId, DocPos};
+use aimio_i18n::t;
+use aimio_markdown::document::BlockId;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
-use aimio_markdown::typeset::LinkEditTarget;
 use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Place, Style, Ui};
 
 use crate::app::App;
+use crate::workspace::reading_base::{LinkClick, open_in_browser};
 
 use super::blocks::apply_action;
-use super::media_link;
 
-/// 编辑页链接命中：带链接图片/徽标本体或文字链接。
-pub(crate) enum HitLink {
-    Image {
-        pos: DocPos,
-        index: u32,
-        name: String,
-        url: String,
-        rect: cpui::Rect,
-    },
-    Text {
-        target: LinkEditTarget,
-        rect: cpui::Rect,
-    },
+/// 可打开的链接目标（文字链接、带链接图片/徽标整块）。
+pub(crate) struct HitLink {
+    pub(crate) url: String,
+    /// 命中区窗口坐标（气泡锚定）。
+    pub(crate) rect: cpui::Rect,
 }
 
 fn window_rect(origin: (f32, f32), rect: aimio_markdown::scene::Rect) -> cpui::Rect {
@@ -37,8 +29,15 @@ fn window_rect(origin: (f32, f32), rect: aimio_markdown::scene::Rect) -> cpui::R
     )
 }
 
-/// 主画布点击/悬停查询：块级操作钮 / 媒体放大·源码钮优先（由 overlay 处理）；
-/// 带链接图片本体与文字链接（含胶囊 Link 钮覆盖区，结果同为打开同一链接浮层）。
+fn hit_url(hit: &aimio_markdown::scene::HitRegion) -> Option<String> {
+    match &hit.payload {
+        HitPayload::ImageLinkOpen { url, .. } => Some(url.clone()),
+        HitPayload::Link { url, .. } => Some(url.clone()),
+        _ => None,
+    }
+}
+
+/// 主画布悬停 / Ctrl+点击查询：块级操作钮（放大 / 源码等）优先，其次图片整块与文字链接。
 pub(crate) fn hit_link_target(scene: &Scene, origin: (f32, f32), local: Point) -> Option<HitLink> {
     if scene
         .hits
@@ -51,67 +50,131 @@ pub(crate) fn hit_link_target(scene: &Scene, origin: (f32, f32), local: Point) -
         if !hit.rect.contains(local) {
             return None;
         }
-        match &hit.payload {
-            HitPayload::ImageLinkOpen {
-                pos,
-                index,
-                name,
-                url,
-            } => Some(HitLink::Image {
-                pos: pos.clone(),
-                index: *index,
-                name: name.clone(),
-                url: url.clone(),
-                rect: window_rect(origin, hit.rect),
-            }),
-            HitPayload::Link {
-                edit: Some(target), ..
-            } => Some(HitLink::Text {
-                target: target.clone(),
-                rect: window_rect(origin, hit.rect),
-            }),
-            _ => None,
-        }
+        let url = hit_url(hit)?;
+        Some(HitLink {
+            url,
+            rect: window_rect(origin, hit.rect),
+        })
     })
 }
 
-/// 指针悬停是否在可弹链接浮层的目标上（文字链接或带链接图片本体）。
+/// 指针是否在可打开链接的目标上（文字链接或带链接图片/徽标）。
 pub(crate) fn link_cursor(scene: &Scene, origin: (f32, f32), local: Point) -> bool {
     hit_link_target(scene, origin, local).is_some()
 }
 
-/// 编辑页统一链接标准：点击文字链接 / 带链接图片本体弹浮层面板；返回是否消费点击。
-pub(crate) fn handle_link_click(
-    app: &mut App,
+/// 悬停光标：仅按住 Ctrl/Command 且指向链接时变手型，普通点击仍落光标编辑。
+pub(crate) fn hover_cursor(
+    ui: &Ui<'_>,
     scene: &Scene,
     origin: (f32, f32),
-    local: Point,
-) -> bool {
+    pointer: Option<(f32, f32)>,
+) -> CursorIcon {
+    let over_link = pointer
+        .is_some_and(|pt| link_cursor(scene, origin, Point::new(pt.0 - origin.0, pt.1 - origin.1)));
+    if ui.input().command && over_link {
+        CursorIcon::Pointer
+    } else {
+        CursorIcon::Text
+    }
+}
+
+fn browser_url(url: &str) -> bool {
+    let lower = url.trim().to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+}
+
+/// 无协议的本地面包屑/相对链接与文内锚点（拒绝 `javascript:` / `file:` 等任意协议）。
+fn local_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || browser_url(trimmed) {
+        return false;
+    }
+    let Some(colon) = trimmed.find(':') else {
+        return true;
+    };
+    trimmed
+        .find(['/', '?', '#'])
+        .is_some_and(|delimiter| delimiter < colon)
+}
+
+/// Ctrl/Command + 点击链接：网络走安全协议白名单外部打开，本地相对 / 锚点走文档链接解析；
+/// 命中链接即消费点击（不落光标），无法打开的协议静默忽略。
+pub(crate) fn open_link_at(app: &mut App, scene: &Scene, origin: (f32, f32), local: Point) -> bool {
     let Some(link) = hit_link_target(scene, origin, local) else {
         return false;
     };
-    match link {
-        HitLink::Image {
-            pos,
-            index,
-            name,
-            url,
-            rect,
-        } => media_link::open(app, pos, index, name, url, rect),
-        HitLink::Text { target, rect } => match target {
-            LinkEditTarget::Text(pos) => {
-                if let Some(editor) = app.rich_editor.editor.as_mut() {
-                    editor.select_caret(pos.clone());
-                }
-                media_link::open_text(app, pos, rect);
-            }
-            LinkEditTarget::InlineHtml(pos) => media_link::open_inline_html(app, pos, rect),
-            LinkEditTarget::HtmlText { block, ordinal } => {
-                media_link::open_html_text(app, block, ordinal, rect);
-            }
-        },
+    let url = link.url.trim().to_owned();
+    if browser_url(&url) {
+        open_in_browser(&url);
+    } else if local_url(&url) {
+        app.handle_link_click(LinkClick::Link(url));
     }
     true
+}
+
+/// 悬停链接气泡：链接地址 + 小字「按住 Ctrl 键可点击进入链接的地址」，锚定链接下方。
+pub(crate) fn render_link_hint(app: &App, ui: &mut Ui<'_>, scene: &Scene, canvas: &cpui::Response) {
+    if app.rich_editor.dragging.is_some() {
+        return;
+    }
+    let origin = canvas.rect();
+    let Some((px, py)) = ui.pointer() else {
+        return;
+    };
+    if px < origin.x || px > origin.right() || py < origin.y || py > origin.bottom() {
+        return;
+    }
+    let local = Point::new(px - origin.x, py - origin.y);
+    let Some(link) = hit_link_target(scene, (origin.x, origin.y), local) else {
+        return;
+    };
+    let (win_w, win_h) = ui.window_size();
+    let theme = ui.theme();
+    let (surface, border, radius, shadow, muted, font_size) = (
+        theme.surface,
+        theme.border,
+        theme.radius_lg,
+        theme.shadow,
+        theme.muted_foreground,
+        theme.font_size,
+    );
+    let hint = t!("richtext-link-ctrl-hint").to_string();
+    let url_w: f32 = link
+        .url
+        .chars()
+        .map(|ch| if ch.is_ascii() { 7.2 } else { 12.0 })
+        .sum();
+    let width = (url_w + 32.0)
+        .clamp(280.0, 420.0)
+        .min((win_w - 16.0).max(200.0));
+    let x = link.rect.x.clamp(8.0, (win_w - width - 8.0).max(8.0));
+    let est_h = 54.0f32;
+    let below = link.rect.y + link.rect.h + 8.0;
+    let y = if below + est_h <= win_h - 8.0 {
+        below
+    } else {
+        (link.rect.y - 8.0 - est_h).max(8.0)
+    };
+    ui.overlay(Place::At(x, y))
+        .style(
+            Style::column()
+                .w(width)
+                .p(8)
+                .gap(2)
+                .bg(surface)
+                .border(1, border)
+                .rounded(radius)
+                .shadow(16, 4, shadow),
+        )
+        .children(|ui| {
+            ui.text(link.url.as_str()).text_size(font_size).truncate();
+            ui.text(hint.as_str())
+                .text_size((font_size - 2.0).max(11.0))
+                .text_color(muted);
+        });
 }
 
 pub(crate) fn render_hits(
@@ -126,7 +189,6 @@ pub(crate) fn render_hits(
     let previous_hover = app.rich_editor.action_hover;
     let mut next_hover: Option<(BlockId, ActionKind)> = None;
     let mut pending: Option<(ActionKind, BlockId, String)> = None;
-    let mut pending_link: Option<(DocPos, u32, String, String, cpui::Rect)> = None;
     let mut scroll_updates: Vec<(BlockId, i32)> = Vec::new();
 
     for hit in &scene.hits {
@@ -183,63 +245,6 @@ pub(crate) fn render_hits(
                     pending = Some((*kind, *scope, payload.clone()));
                 }
             }
-            HitPayload::ImageLinkEdit {
-                pos,
-                index,
-                name,
-                url,
-            } => {
-                let x = canvas_rect.x + rect.x;
-                let y = canvas_rect.y + rect.y;
-                let w = rect.width.max(1.0);
-                let h = rect.height.max(1.0);
-                if x < scroll_rect.x
-                    || y < scroll_rect.y
-                    || x + w > scroll_rect.right() + 0.5
-                    || y + h > scroll_rect.bottom() + 0.5
-                {
-                    continue;
-                }
-                let label = hit
-                    .a11y
-                    .and_then(|index| scene.a11y.get(index))
-                    .map(|node| node.name.clone())
-                    .unwrap_or_default();
-                let mut clicked = false;
-                let mut hovered = false;
-                ui.overlay(Place::At(x, y))
-                    .style(Style::row().w(w).h(h))
-                    .children(|ui| {
-                        let aria = label.clone();
-                        let resp = ui
-                            .canvas(w, h)
-                            .focusable()
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(Role::Button)
-                            .aria_label(aria)
-                            .paint(|_| {});
-                        if resp.hovered() {
-                            hovered = true;
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if crate::ui::components::activated(ui, &resp) {
-                            clicked = true;
-                        }
-                        ui.tooltip(&resp, label.as_str());
-                    });
-                if hovered {
-                    next_hover = Some((pos.block, ActionKind::MediaLinkEdit));
-                }
-                if clicked {
-                    pending_link = Some((
-                        pos.clone(),
-                        *index,
-                        name.clone(),
-                        url.clone(),
-                        cpui::Rect::new(x, y, w, h),
-                    ));
-                }
-            }
             HitPayload::ScrollRegion {
                 scope, content_w, ..
             } => {
@@ -292,16 +297,8 @@ pub(crate) fn render_hits(
     }
     let opens_panel = matches!(
         pending.as_ref().map(|(kind, _, _)| *kind),
-        Some(
-            ActionKind::CodeLanguage
-                | ActionKind::CalloutEdit
-                | ActionKind::MediaZoom
-                | ActionKind::MediaLinkEdit
-        )
+        Some(ActionKind::CodeLanguage | ActionKind::CalloutEdit | ActionKind::MediaZoom)
     );
-    if let Some((pos, index, name, url, rect)) = pending_link {
-        media_link::open(app, pos, index, name, url, rect);
-    }
     if let Some((kind, scope, payload)) = pending {
         apply_action(app, ui, scene, kind, scope, payload, now);
         if !opens_panel {

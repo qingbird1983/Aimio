@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**九轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色 + 七轮统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮编辑态独占图片恢复 alt 题注与预览一致 + 九轮撤销编辑态顶留（两页同坐标）/ 图片与徽标默认跟随文档对齐，待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十轮修订已落（2026-12-25；二~九轮见下 + **十轮**：移除链接浮层（P-064）→ 普通点击落光标编辑、悬停气泡（地址 + Ctrl 提示）、Ctrl/Command 点击打开；行内徽标/图片只读源码按钮与源码卡（原文片段、一行多徽标共用卡位按槽切换、HTML `<img>` 标签保持可编辑），待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -352,3 +352,12 @@
 4. **记坑**：`.agents/pitfalls/P-062-editing-reading-must-share-layout-coordinates.md`（含守卫测试）、`P-063-default-alignment-follows-document-not-hardcoded-center.md`。
 5. **统一基座边界复查**：确认八轮 `layout_image_editing` 覆盖 `show_caption=false` 与九轮编辑态 `top_inset` 是两处编辑页专用破口，均已收敛；其余 `editing` 分支只加命中区/模型映射（callout 标题、代码语言胶囊、空段/空单元格零宽锚点、`keep_trailing`）或走同一阅读媒体函数；`show_markup` 默认关，开启后仅光标所在元素 Smart 显示标记（既有编辑功能）。
 6. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1173 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿保持在 500 行内；待所有者复验，验收前不重建安装版。
+
+## 16. 十轮修订记录（2026-12-25，移除链接浮层 + Ctrl 点击/气泡 + 行内徽标源码卡）
+
+1. **移除链接浮层（P-064）**：所有者反馈文字链接 → 徽标 → 图片反复点击时浮层乱跳/不显示、光标滞留在旧文字链接（多目标浮层全窗遮罩只认胶囊 `ImageLinkEdit`、主画布 `handle_input` 在浮层打开时 early-return、外点取消 `refocus` 旧光标、七轮 `handle_link_click` 主动 `select_caret`）。确认难治后按要求整体去掉：删除 `richtext/media_link.rs`、`RichEditorState.image_link_edit`、胶囊 `Link` 按钮（`media_card` 不再 push `MediaLinkEdit`）、`hits.rs` 的 `ImageLinkEdit` 渲染与 `pending_link`；`blocks::point_on_action` 只保留 `Action`（链接文字/图片普通点击照常落光标、拖选、双击选词）；`HitPayload::ImageLinkOpen`/`Link.url` 保留供新交互。
+2. **新链接交互**：`hits::{hit_link_target, link_cursor, open_link_at, render_link_hint}`——普通点击链接文字/图片/徽标直接编辑不弹面板；悬停链接文字或带链接图片/徽标显示气泡（链接地址 13px 单行截断 + 小字 `richtext-link-ctrl-hint`「按住 Ctrl 键可点击进入链接的地址」，锚定链接下方 8px，放不下翻上方，clamp 窗口，无响应不挡点击）；按住 Ctrl/Command（`ui.input().command`）悬停变 `Pointer`、按下不落光标，Ctrl+点击打开链接（`http(s)/mailto` 走 `open_in_browser` 白名单，本地相对/`#anchor` 走 `handle_link_click(LinkClick::Link)`，不支持协议静默消费）；`Ctrl+K`/右键顶部条继续编辑文字链接；`input.rs` `ctrl_on_link` 跳过按下落光标，`opened_link` 跳过普通点击处理；`render_link_hint` 在 `handle_input` 后每帧调用。
+3. **行内徽标 / 图片源码卡**：新增 `typeset/source_scan.rs::markdown_image_sources`（扫描段落原文的 Markdown 图片、链接包图 `[![alt](src)](url)`、引用式、行内 HTML `<a><img></a>`/`<img>` 片段，跳过 code span）；`images::RowSource { text, offset, editable }` 取代 `(String, usize)`；`layout_paragraph` 用 `LayoutBlock.source` 原文扫描给每图只读源码（`editable=false`，不进源码框 spans、不可落光标），`layout_html_group` 的 `<img>` 标签源保持 `editable=true`（映射整块 raw 可编辑）；`blocks::{is_source_fold_block, media_reveals}` 放行 `Paragraph`/`Table` 以允许行内槽折叠；`toggle_source` 对只读槽不 `select_caret`。同段多徽标共用块下卡位（`height + 8z * progress`）与 `source_media = Some(index)`：切徽标只换源码内容、位置与块高不变，同目标再点收起。仅 `MediaSourceToggle` 源码按钮随悬停显示（`Slot.link` 仍在但不再出 `Link` 按钮）。行内源码编辑（原文子串写回）与表格内图片源码卡留后续。
+4. **i18n**：`editor.ftl` 中英新增 `richtext-link-ctrl-hint`（`按住 Ctrl 键可点击进入链接的地址` / `Hold Ctrl and click to open the link address`）；旧 `richtext-media-link-*` 保留未用。
+5. **测试**：核心新增 `tests/phase22_badge_sources.rs` 2 条（两 Markdown 徽标 + 行内 HTML 徽标源码原文/只读/源码按钮/同段卡位与内容切换；HTML 块 `<img>` 标签仍可编辑）、`source_scan` 单测 1 条；`phase22_media_blocks` 徽标测试改为无胶囊按钮 + 整块 `ImageLinkOpen`；app `tests_phase22_links.rs` 重写 3 条（悬停气泡 + 普通点击编辑 + `Ctrl+K` 顶部条 + 普通点击徽标不跳转 + Ctrl+点击本地徽标打开目标文档；徽标源码按钮/共用卡位/按槽切换/再点收起；普通文本点击落光标），删除 `tests_phase22.rs` 两条旧浮层胶囊测试；全量 **1173 通过 0 失败 1 ignored**。
+6. **记坑**：`.agents/pitfalls/P-064-multi-target-link-popover-conflicts-removed.md`。验证：fmt / clippy `-D warnings` / 全量测试 / `check-size` / `check-secrets` 全通过；设计稿 438 行；待所有者复验八~十轮，未重建安装版。

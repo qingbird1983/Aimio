@@ -377,10 +377,10 @@ pub enum HitPayload {
         url: String,
         title: Option<String>,
         underline: Option<LinkUnderline>,
-        /// 编辑页点击链接弹统一浮层的编辑目标（系统链接/阅读态可忽略）。
+        /// 文本链接编辑目标（核心事务元数据；编辑页普通点击落光标编辑、Ctrl+点击打开链接）。
         edit: Option<crate::typeset::LinkEditTarget>,
     },
-    /// 编辑页带链接图片/徽标本体命中：点击图片弹统一链接浮层（胶囊 Link 钮保留）。
+    /// 编辑页带链接图片/徽标命中：整块图片供 Ctrl+点击打开链接与悬停气泡显示地址。
     ImageLinkOpen {
         pos: crate::document::DocPos,
         index: u32,

@@ -8,7 +8,7 @@ use aimio_markdown::document::{
 };
 use aimio_markdown::query;
 use aimio_markdown::scene::{Point, Scene};
-use cpui::{CursorIcon, FontSystem, Key, Response, Ui};
+use cpui::{FontSystem, Key, Response, Ui};
 
 use crate::app::App;
 use crate::md_base::{CpuiText, LaidDoc};
@@ -187,7 +187,6 @@ pub(crate) fn handle_input(
     }
     if app.rich_editor.link_edit.is_some()
         || app.rich_editor.math_edit.is_some()
-        || app.rich_editor.image_link_edit.is_some()
         || app.rich_editor.lang_edit.is_some()
         || app.rich_editor.callout_edit.is_some()
     {
@@ -227,9 +226,11 @@ pub(crate) fn handle_input(
         let local_x = pt.0 - rect.x;
         let local_y = pt.1 - rect.y;
         let on_action = super::blocks::point_on_action(scene, Point::new(local_x, local_y));
+        let ctrl_on_link = ui.input().command
+            && super::hits::link_cursor(scene, (rect.x, rect.y), Point::new(local_x, local_y));
         if pressed && canvas.pressed() && inside {
-            if on_action {
-                // 代码卡/表格操作按钮：不落光标、不开始拖选（按钮层自己处理点击）。
+            if on_action || ctrl_on_link {
+                // 代码卡/表格操作按钮或 Ctrl+点击链接：不落光标、不开始拖选。
             } else if let Some(pos) = super::inline_edit::object_pos_at(scene, local_x, local_y)
                 && super::inline_edit::open_at(app, pos)
             {
@@ -291,36 +292,34 @@ pub(crate) fn handle_input(
         }
     }
     if canvas.hovered() {
-        let on_link = pointer.is_some_and(|pt| {
-            super::hits::link_cursor(
-                scene,
-                (rect.x, rect.y),
-                Point::new(pt.0 - rect.x, pt.1 - rect.y),
-            )
-        });
-        ui.set_cursor(if on_link {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Text
-        });
+        ui.set_cursor(super::hits::hover_cursor(
+            ui,
+            scene,
+            (rect.x, rect.y),
+            pointer,
+        ));
     }
-    // 编辑页统一链接标准：点击文字链接 / 带链接图片本体弹浮层面板（不落光标，右键仍走菜单）。
+    // 链接打开统一走 Ctrl/Command + 点击（网络外开 / 本地相对与锚点走文档链接解析）；
+    // 普通点击链接文字/图片照常落光标与选字，不再弹链接浮层。
+    let mut opened_link = false;
     if canvas.clicked()
         && !empty_doc
+        && ui.input().command
         && let Some(pt) = pointer
-        && super::hits::handle_link_click(
+        && super::hits::open_link_at(
             app,
             scene,
             (rect.x, rect.y),
             Point::new(pt.0 - rect.x, pt.1 - rect.y),
         )
     {
+        opened_link = true;
         redraw = true;
     }
     let clicked_on_action = pointer.is_some_and(|pt| {
         super::blocks::point_on_action(scene, Point::new(pt.0 - rect.x, pt.1 - rect.y))
     });
-    if canvas.clicked() && !empty_doc && !clicked_on_action {
+    if canvas.clicked() && !empty_doc && !clicked_on_action && !opened_link {
         if let Some(pt) = pointer
             && let Some(pos) = hit_at(app, pt.0 - rect.x, pt.1 - rect.y)
         {
