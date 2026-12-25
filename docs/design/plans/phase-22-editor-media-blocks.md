@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**十四轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十三轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体（不再外扩 8z，圆角跟随图片圆角）；**十三轮**：公式 / 图表环上下外扩由 8z 收为 4z，与源码卡顶（内容下 8z）留 4z 缝不叠边；**十四轮**：展开源码框内源码按语言语法高亮（公式 LaTeX / 图表 Mermaid / Markdown 图与徽标 / HTML raw 与 `<img>` 标签，主题语法色，可编辑映射不变）；待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十五轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十四轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体；**十三轮**：公式 / 图表环上下外扩 8z → 4z；**十四轮**：展开源码框内源码按语言语法高亮；**十五轮**：公式 / 图表环上下外扩 4z → 2z（与源码卡顶 8z 留 6z 缝）；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -394,3 +394,9 @@
 4. **源码卡接入**：`media_card.rs::layout_source_card` 新增 `language: Option<&'static Language>` 参数，内部改用 `synthetic_highlighted_at(..., &colors.syntax, colors.code_text)`；`source_language(kind, source)` 判定：公式 → `latex`、Mermaid → `mermaid`、图片槽源码 trim 开头 `<` → `html`（`<img>` / 行内 `<a><img>`）否则 `markdown`（`![alt](url)` / 徽标源码）；HTML 块级 raw（`block_source`）固定 `html`。颜色随 `DocumentColors.syntax` 亮/暗主题；高亮只改 `Item::Text` 颜色，`temp.text`/spans/leaves/模型偏移/源码编辑、选区、撤销、写回全部不变。
 5. **测试**：新增 `phase22_media_blocks::source_cards_highlight_syntax_with_theme_colors`（公式 `\frac` = keyword 色、`% note` = comment 色且原文完整；Mermaid `graph` = keyword 色、`%% note` = comment 色；HTML 块 raw 含 `<div` 且出现非 `code_text` 语法色）；`phase22_source_card` 展开态断言 Markdown 图片源码卡出现非 `code_text` 语法色；`render::highlight::common_languages_produce_tokens` 更新为断言 Mermaid/LaTeX 词法、`\%` 转义不成注释、未知语言仍 `None`。全量 **1176 通过 0 失败 1 ignored**；fmt / clippy `-D warnings` / `check-size` / `check-secrets` 通过。
 6. **文档**：设计稿 §1/§2/§6.3/§9/§10、方案 §20、roadmap、checklist D06/D07/D08/D09/D14、CHANGELOG、CONTEXT、`crates/aimio-markdown/README.md` 同步；待所有者复验十二~十四轮，验收后再重建安装版（`dist` 仍为十一轮包 8,321,305 B）。
+
+## 21. 十五轮修订记录（2026-12-25，公式 / 图表焦点环上下外扩 4z → 2z）
+
+1. **调整**：所有者要求公式 / 图表环再改小到 2。`typeset/media_card.rs` 的 `FORMULA_RING_PAD` 由 `4.0` 改为 `2.0`（z 尺度）；公式 / 图表 `ring_rect` 上下各外扩 2z（环顶 = 内容顶 - 2z、环底 = 内容底 + 2z），横向仍内容列全宽、圆角仍 8z；源码卡顶仍内容底 + 8z → 环底与卡顶留 6z 缝不叠边；图片 / 徽标环（十二轮）仍贴合本体；按钮组 / 源码卡最小高仍用 `RING_PAD = 8.0`；`media_hover_at` 第 3 步对公式 / 图表上下容差随之 2z。
+2. **测试**：`phase22_media_blocks` 公式槽断言改 `ring_rect.y = chrome_rect.y - 2`、`ring_rect.height = chrome_rect.height + 4`；源码卡测试改 `ring_bottom = math_bottom + 2` 且 `border.y - ring_bottom = 6`；全量仍 **1176 通过 0 失败 1 ignored**。
+3. **文档**：设计稿 §1/§3/§9/§10、方案 §21、roadmap、checklist D06/D07、CHANGELOG、CONTEXT 同步；待所有者复验十二~十五轮，验收后再重建安装版（`dist` 仍为十一轮包 8,321,305 B）。

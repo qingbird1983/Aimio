@@ -17,8 +17,8 @@ const ICON: f32 = 16.0;
 const BTN_GAP: f32 = 4.0;
 /// 焦点环 / 按钮组外扩与编辑态文档顶留白（同一 z 尺度）。
 pub(super) const RING_PAD: f32 = 8.0;
-/// 公式 / 图表焦点环上下外扩（z 尺度）：比源码卡间距 8z 少 4z，环底与卡顶留 4z 缝不叠边。
-const FORMULA_RING_PAD: f32 = 4.0;
+/// 公式 / 图表焦点环上下外扩（z 尺度）：比源码卡间距 8z 少 6z，环底与卡顶留 6z 缝不叠边。
+const FORMULA_RING_PAD: f32 = 2.0;
 const CARD_GAP: f32 = 8.0;
 
 pub(super) fn z(ctx: &Ctx<'_>) -> f32 {
@@ -107,7 +107,7 @@ fn union_rect(a: Rect, b: Rect) -> Rect {
 pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpec) {
     let z = z(ctx);
     let pad = FORMULA_RING_PAD * z;
-    // 公式 / 图表焦点环水平贴合内容列宽、上下外扩 4z（与源码卡顶留 4z 缝防叠边变粗）；
+    // 公式 / 图表焦点环水平贴合内容列宽、上下外扩 2z（与源码卡顶留 6z 缝防叠边变粗）；
     // 图片 / 徽标焦点环贴合媒体本体（不外扩）。
     let ring_rect = match spec.kind {
         Some(MediaKind::Math | MediaKind::Mermaid) => Rect::new(
