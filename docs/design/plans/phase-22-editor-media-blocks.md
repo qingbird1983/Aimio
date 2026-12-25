@@ -324,4 +324,4 @@
    `phase22_media_blocks::media_hover_button_tokens_are_opaque`；更新 `m2_containers` / `m4_edit_display` /
    `phase22_html_source` / `phase22_html_media`；app 新增 `tests_phase22_html_edit.rs::html_table_with_images_expands_editable_raw_and_writes_back`，
    `tests_phase22_html::html_image_block_sources_are_editable_including_img_tag` 替换旧只读测试。
-6. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1157 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；待所有者复验，未验收不重建安装版。
+6. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1158 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；待所有者复验，未验收不重建安装版。

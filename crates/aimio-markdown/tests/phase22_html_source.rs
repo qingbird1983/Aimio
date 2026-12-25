@@ -255,6 +255,52 @@ impl Localizer for LocalizerStub {
 }
 
 #[test]
+fn html_text_block_smart_markup_never_turns_rendered_appearance_into_markdown_stars() {
+    let doc = import(&format!("{TEXT_RAW}\n\nTail\n")).unwrap();
+    let id = doc.blocks[0].id;
+    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    let env = LayoutEnv {
+        style: &style,
+        text: &MockText,
+        codec: &SizedCodec,
+        localizer: &LocalizerStub,
+        width: 700.0,
+        options: DisplayOptions {
+            editing: true,
+            mark_visibility: aimio_markdown::typeset::MarkVisibility::Smart,
+            ..Default::default()
+        },
+        base_path: None,
+        scale_factor: 1.0,
+    };
+    let mut ui = UiState::default();
+    ui.block_mut(id).source_reveal = 1000;
+    // 光标在展开的 HTML 源码卡内（raw 中 `<strong>` 内容起点），等价编辑页点击源码卡文字。
+    ui.block_mut(id).caret = Some(DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: TEXT_RAW.find("Arc 风格").expect("strong text offset"),
+    });
+    let laid = LayoutCache::default().layout(&doc, &env, None, &ui);
+    let block = &laid.blocks[0];
+    let drawn = drawn_text(block);
+    assert!(
+        drawn.contains("Arc 风格的本地 Markdown 编辑器"),
+        "rendered HTML text stays visible: {drawn:?}"
+    );
+    assert!(
+        !block.text.contains("**"),
+        "HTML rendered appearance must not show Markdown ** markers: {:?}",
+        block.text
+    );
+    assert!(
+        block.text.contains(TEXT_RAW),
+        "source card keeps the raw HTML: {:?}",
+        block.text
+    );
+}
+
+#[test]
 fn html_table_with_images_keeps_preview_non_editable_and_source_card_editable() {
     let raw = r#"<table><tr><td width="76" align="center" valign="middle"><a href="https://kestray.wl.do"><img src="https://kestray.wl.do/media/kestray-64.png" width="52" height="52" alt="Kestray" /></a></td><td><strong>✨ 如果觉得产品不错，也可以支持下我的其他产品：<a href="https://kestray.wl.do">Kestray</a></strong></td></tr></table>"#;
     let doc = import(&format!("{raw}\n\nTail\n")).unwrap();
