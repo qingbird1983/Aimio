@@ -475,7 +475,10 @@ fn roots_view_loads_only_workspace_root_summaries_and_front_thumbs() {
     let entries = &harness.app.gallery_roots.as_ref().expect("roots cache").3;
     assert_eq!(entries.len(), 2);
     for entry in entries {
-        assert_eq!(entry.child_count, 2, "direct item count only");
+        assert_eq!(
+            entry.child_count, 1,
+            "current-level support-format file count only"
+        );
         assert!(entry.summary_loaded);
         assert!(
             entry

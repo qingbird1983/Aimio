@@ -51,6 +51,10 @@ fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
     );
     assert_eq!(front.title, "a");
     assert_eq!(sub_card.layers, 3);
+    assert_eq!(
+        sub_card.child_count, 4,
+        "direct support-format file count only"
+    );
 
     let only_deep = tree
         .iter()
@@ -59,6 +63,10 @@ fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
     let deep_card = GalleryEntry::from(only_deep);
     assert!(deep_card.front.is_none());
     assert_eq!(deep_card.layers, 0);
+    assert_eq!(
+        deep_card.child_count, 0,
+        "no direct file: deeper docs are not counted"
+    );
 
     std::fs::remove_dir_all(&root).ok();
 }
@@ -134,10 +142,12 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     std::fs::create_dir_all(root.join("sub/deep")).expect("tree");
     std::fs::create_dir_all(root.join("empty")).expect("tree");
     std::fs::create_dir_all(root.join("notes")).expect("tree");
+    std::fs::create_dir_all(root.join("deeponly/deep")).expect("tree");
     std::fs::write(root.join("a.md"), "# a").expect("write");
     std::fs::write(root.join("sub/one.md"), "# one").expect("write");
     std::fs::write(root.join("sub/two.md"), "# two").expect("write");
     std::fs::write(root.join("sub/deep/x.md"), "# x").expect("write");
+    std::fs::write(root.join("deeponly/deep/only.md"), "# only").expect("write");
     std::fs::write(root.join("notes/note.txt"), "plain").expect("write");
 
     let mut listing = aimio_workspace::load_dir_listing(None, &root, &root);
@@ -148,7 +158,7 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
         .iter()
         .map(|entry| entry.name.as_str())
         .collect();
-    assert_eq!(pending_names, ["empty", "notes", "sub", "a.md"]);
+    assert_eq!(pending_names, ["deeponly", "empty", "notes", "sub", "a.md"]);
     let pending_sub = pending_entries
         .iter()
         .find(|entry| entry.name == "sub")
@@ -166,14 +176,29 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     }
     let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[]);
     let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
-    assert_eq!(names, ["sub", "a.md"], "empty/support-less dirs are hidden");
+    assert_eq!(
+        names,
+        ["deeponly", "sub", "a.md"],
+        "empty/support-less dirs are hidden"
+    );
 
     let sub = entries.iter().find(|entry| entry.name == "sub").unwrap();
-    assert_eq!(sub.child_count, 3, "deep dir + one.md + two.md");
+    assert_eq!(sub.child_count, 2, "one.md + two.md direct files only");
     assert_eq!(sub.layers, 2, "two direct markdown docs");
     let front = sub.front.as_ref().expect("first doc from summary");
     assert!(front.path.ends_with("sub/one.md"));
     assert_eq!(front.title, "one");
+
+    // 当前层没有文件、只有子目录（子目录里有文件）→ 卡片仍显示，项数为 0。
+    let deeponly = entries
+        .iter()
+        .find(|entry| entry.name == "deeponly")
+        .unwrap();
+    assert_eq!(deeponly.child_count, 0, "deeper docs are not counted");
+    assert_eq!(
+        card_data(deeponly).count_label,
+        t!("workspace-gallery-item-count", count = 0).to_string()
+    );
 
     // 审计 35·5:本会话新建目录例外(keep)——摘要回填判空后卡片不能消失,
     // 否则新建空文件夹"出现几秒后消失",回归 Q-052。
@@ -183,7 +208,11 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
         .iter()
         .map(|entry| entry.name.as_str())
         .collect();
-    assert_eq!(kept_names, ["empty", "sub", "a.md"], "kept empty dir stays");
+    assert_eq!(
+        kept_names,
+        ["deeponly", "empty", "sub", "a.md"],
+        "kept empty dir stays"
+    );
     let empty = kept_entries
         .iter()
         .find(|entry| entry.name == "empty")

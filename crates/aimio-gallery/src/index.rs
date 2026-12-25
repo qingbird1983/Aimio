@@ -16,6 +16,7 @@ pub struct GalleryEntry {
     pub path: PathBuf,
     pub name: String,
     pub kind: Kind,
+    /// 当前层直接子项里的支持格式文件数（不含子目录、不递归更深层）。
     pub child_count: usize,
     /// 文件夹卡的唯一前纸（直接子项当前排序第一份 `.md`）与纸叠层数（直接 `.md` 数，≤3）。
     pub front: Option<FolderDoc>,
@@ -36,7 +37,11 @@ impl GalleryEntry {
             path: entry.path.clone(),
             name: entry.name.clone(),
             kind: entry.kind,
-            child_count: entry.children.len(),
+            child_count: entry
+                .children
+                .iter()
+                .filter(|child| matches!(child.kind, Kind::File))
+                .count(),
             front: None,
             layers: 0,
             modified: entry.modified,
@@ -114,7 +119,7 @@ pub struct Card {
     pub dir: bool,
     /// 显示名(文件去掉 `.md`)。
     pub name: String,
-    /// 目录项数("N 项",i18n 已在数据层填好)。
+    /// 目录当前层支持格式文件数("N 项",i18n 已在数据层填好)。
     pub count_label: String,
     /// 文件夹卡的唯一前纸（直接子项当前排序第一份 `.md`）。
     pub front: Option<FolderDoc>,
@@ -190,7 +195,7 @@ pub fn entries_from_listing(
             path: folder_path.clone(),
             name: folder.name.clone(),
             kind: Kind::Directory,
-            child_count: if loaded { folder.child_count() } else { 0 },
+            child_count: if loaded { folder.file_count } else { 0 },
             front,
             layers,
             modified: folder.modified,
@@ -255,7 +260,7 @@ fn docs_front(
     )
 }
 
-/// 工作区根的两层目录视图 → 根视图工作区卡片条目（直接项计数 + 直接文档前纸/层数）。
+/// 工作区根的两层目录视图 → 根视图工作区卡片条目（当前层直接文档数 + 直接文档前纸/层数）。
 pub fn workspace_entry_from_listing(
     root: &Path,
     listing: &DirListing,
@@ -281,7 +286,7 @@ pub fn workspace_entry_from_listing(
         path: root.to_path_buf(),
         name: aimio_workspace::root_label(root),
         kind: Kind::Directory,
-        child_count: listing.folders.len() + listing.files.len(),
+        child_count: listing.files.len(),
         front,
         layers,
         modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
@@ -291,7 +296,7 @@ pub fn workspace_entry_from_listing(
     }
 }
 
-/// 工作区根轻摘要 → 根视图工作区卡片条目（直接项计数 + 直接文档前纸/层数；不读子目录）。
+/// 工作区根轻摘要 → 根视图工作区卡片条目（当前层直接文档数 + 直接文档前纸/层数；不读子目录）。
 pub fn workspace_entry_from_root_summary(
     root: &Path,
     summary: &RootSummary,
@@ -308,7 +313,7 @@ pub fn workspace_entry_from_root_summary(
         path: root.to_path_buf(),
         name: aimio_workspace::root_label(root),
         kind: Kind::Directory,
-        child_count: summary.item_count,
+        child_count: summary.docs.len(),
         front,
         layers,
         modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),

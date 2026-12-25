@@ -1,22 +1,25 @@
 # 会话交接接口
 
-- 更新：2026-12-25 · 会话主题：**Q-215 审计 35 修复轮闭环——所有者实机验收通过，安装版已重建（0.1.0 未升），已封存** · 分支 `main`
+- 更新：2026-12-25 · 会话主题：**Q-216 宫格文件夹卡「N 项」改为当前层直接支持格式文件数——修复完成，待所有者实机验收** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-215 已验收封存（2026-12-25）**：审计 35 全部发现（5 Must + 15 Should 含 1 条未编号 + 13 Nice）修复（提交 `99d4f50`）→ 所有者实机验收通过 → 安装版重建：`cargo build --release -p aimio --locked`（4m00s）→ `ISCC.exe installer\aimio-md.iss`（4.84s）→ `dist\aimio-md-0.1.0-setup.exe` **8,288,378 B**（2026-12-25 06:31，0.1.0 未升）。修复明细见 CHANGELOG Q-215 条目。
-- **已验收封存链**：Q-194~198、Phase-20 M1~M4、Q-200~204、Phase-21、Q-211~215（细节见 roadmap/CHANGELOG）。全量测试基线 **1124 通过 0 失败**（Q-215 后，较 1110 +14 回归）。门禁全绿（fmt/clippy -D warnings/check-size/check-secrets）；check-size 常驻提醒 briefs（82>30）与 tmp（237>20）。无超 600 行文件（dir_cache/cache 测试拆出、unsaved_dialog 拆出）。研究账本已到 35（审计报告），下一份 36。
+- **Q-216 修复完成（2026-12-25，待所有者实机验收）**：宫格/资料库根视图文件夹卡项数只统计当前文件夹**直接一层**的支持格式文件数（不含子目录、不递归更深层）；当前层无文件即使子目录里有文件也显示 0 项（空目录隐藏条件仍按直接子目录+文件总数，只含子目录的文件夹保留卡片显示 0 项）。改动：`aimio-gallery` `index.rs`/`workspace_view.rs` 计数口径 + `index_tests`/`workspace_view`/`prefetch_tests` 断言；`gallery-cards.md` §2.4、`pages.md`、`q-156` 方案同步。明细见 CHANGELOG Q-216 条目。
+- **Q-215 已验收封存（2026-12-25）**：审计 35 全部发现修复（提交 `99d4f50`）→ 所有者实机验收通过 → 安装版重建：`cargo build --release -p aimio --locked`（4m00s）→ `ISCC.exe installer\aimio-md.iss`（4.84s）→ `dist\aimio-md-0.1.0-setup.exe` **8,288,378 B**（2026-12-25 06:31，0.1.0 未升）。
+- **已验收封存链**：Q-194~198、Q-200~204、Phase-20 M1~M4、Phase-21、Q-211~215（细节见 roadmap/CHANGELOG）。全量测试基线 **1124 通过 0 失败**（Q-216 只更新断言、未新增测试函数）。门禁全绿（fmt/clippy -D warnings/check-size/check-secrets）；check-size 常驻提醒 briefs（82>30）与 tmp（237>20）。无超 600 行文件。研究账本已到 35，下一份 36。
 - **结构与口径备忘（Q-215 引入，后续改动的直接上下文）**：
   - 后台化统一模式：`DIR_LOAD_SYNC_WAIT`/`ROOTS_SYNC_WAIT`/`STORAGE_SYNC_WAIT` = 100ms——首帧短暂等待等效同步、超时骨架先行、后续帧收割回填（`harvest_dir_load`/`apply_dir_load`/`wait_roots_load`/`harvest_roots_load`/`StorageUi.inflight`）。
   - 节点文件 v4：`DirNode.dir_mtime`（目录自身 mtime 基线），命中校验不一致走 live 重读；目录重写走 `write_dir_node_pruning_gone_children`（剪除消失子目录节点文件）。
   - 路径归一唯一真源 `aimio-translate::normalized_path_text`（剥 `\\?\`、`\\?\UNC\`→`\\`、Unicode 折叠）；译文域判定默认免费源回退 `FreeSource::ALL[0]`（见 `aimio-workspace/src/document.rs`）。
   - `InputAssistHit` enum（`Plan{Box<EditPlan>,…}`/`Selection(DocSelection)`）；`REMOTE_INFLIGHT_LIMIT=8`；`t!("errors-load-interrupted")` 为死读盘线程文案。
+  - 宫格文件夹卡「N 项」口径（Q-216）：`GalleryEntry.child_count` = 当前层直接支持格式文件数（`entries_from_listing` 取摘要 `file_count`、扫描树路径只计直接 `Kind::File`、根视图取本层文件/直接文档数）；不统计子目录与更深层，当前层无文件显示 0 项。
 
 ## 下一步
 
-1. 无 Q-215 遗留。既有 backlog：Q-201 统一浮层宿主（首项）、Q-205 动作注册表与 CLI 主命令、`settings-models.md` 草案收口等，见 roadmap §3。
-2. 研究账本下一份 36（新的调研/审计按需立项）。
+1. Q-216 等待所有者实机验收（宫格文件夹卡项数 = 本层文件数，深层不计）；验收通过后主动重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`，0.1.0 不升）。
+2. 既有 backlog：Q-201 统一浮层宿主（首项）、Q-205 动作注册表与 CLI 主命令、`settings-models.md` 草案收口等，见 roadmap §3。
+3. 研究账本下一份 36（新的调研/审计按需立项）。
 
 ## 风险 / 待留意
 

@@ -3,8 +3,8 @@
 //! 每个已添加工作区 = 一条 `GalleryEntry`（kind = 目录），**完整复用现有管线**：
 //! 前纸与纸叠层数与目录卡同一算法（`front_paper`），排序走共用 [`sort_entries`]，
 //! 卡片经 [`card_data`]、列表行经 [`list_rows`] 派生——不另写一套视觉/排序/转换。
-//! 「N 项」计数统一为**根目录直接项数**（目录 + 支持格式文档；与懒加载缓存版
-//! `workspace_entry_from_listing`/`workspace_entry_from_root_summary` 同口径，
+//! 「N 项」计数统一为**根目录当前层直接支持格式文件数**（不含子目录、不递归更深层；
+//! 与懒加载缓存版 `workspace_entry_from_listing`/`workspace_entry_from_root_summary` 同口径，
 //! 审计 35 Nice：此前本模块旧入口用子树文档数，根视图数字随加载阶段跳变）；
 //! 修改/创建时间取根目录元数据（装配期 IO，与 `aimio-workspace::scan` 同性质）。
 
@@ -59,7 +59,7 @@ pub fn workspace_entries_from_root_summaries(
 /// 路径同一性（复用 [`crate::index::same_path`] 语义）。
 use crate::index::same_path;
 
-/// 每个工作区一条已排序条目（`kind = Directory`；`child_count` = 根目录**直接项数**，
+/// 每个工作区一条已排序条目（`kind = Directory`；`child_count` = 根目录**当前层支持格式文件数**，
 /// 与懒加载缓存版同口径（审计 35 Nice）；`front`/`layers` = 直接子项前纸与纸叠 ≤3 档；
 /// 时间 = 根目录元数据，读不到时留空）。排序与工作区宫格同一真源（调用方传生效 `SortSpec`）。
 pub fn workspace_entries(
@@ -89,7 +89,10 @@ pub fn workspace_entries(
                 path: root.clone(),
                 name: root_label(root),
                 kind: Kind::Directory,
-                child_count: children.len(),
+                child_count: children
+                    .iter()
+                    .filter(|child| matches!(child.kind, Kind::File))
+                    .count(),
                 front,
                 layers,
                 modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
@@ -152,7 +155,7 @@ mod tests {
             vec!["alpha", "Beta"],
             "name ascending, case-folded"
         );
-        // 完整文件夹卡视觉:前纸 + 纸叠层数 + 子树计数。
+        // 完整文件夹卡视觉:前纸 + 纸叠层数 + 当前层支持格式文件数。
         let beta_entry = &entries[1];
         let front = beta_entry.front.as_ref().expect("front paper");
         assert!(front.path.ends_with("b1.md"), "front = first sorted .md");
@@ -162,8 +165,8 @@ mod tests {
             "two direct .md files = two paper layers"
         );
         assert_eq!(
-            beta_entry.child_count, 3,
-            "direct item count (2 docs + 1 dir)"
+            beta_entry.child_count, 2,
+            "direct support-format file count only (deep dir not counted)"
         );
         let alpha_entry = &entries[0];
         assert_eq!(alpha_entry.layers, 1, "one direct .md = one paper layer");
@@ -177,7 +180,7 @@ mod tests {
         assert!(cards.iter().all(|card| card.dir && card.front.is_some()));
         assert_eq!(
             cards[1].count_label,
-            t!("workspace-gallery-item-count", count = 3)
+            t!("workspace-gallery-item-count", count = 2)
         );
         let rows = list_rows(&entries);
         assert_eq!(
