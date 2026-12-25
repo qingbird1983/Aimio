@@ -33,7 +33,7 @@ impl Localizer for KeyLocalizer {
     }
 }
 
-fn layout(markdown: &str) -> LaidDoc {
+fn layout_with(markdown: &str, editing: bool) -> LaidDoc {
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let codec = SmallCodec;
     let doc = import(markdown).expect("import");
@@ -43,11 +43,18 @@ fn layout(markdown: &str) -> LaidDoc {
         codec: &codec,
         localizer: &KeyLocalizer,
         width: 400.0,
-        options: DisplayOptions::default(),
+        options: DisplayOptions {
+            editing,
+            ..DisplayOptions::default()
+        },
         base_path: None,
         scale_factor: 1.0,
     };
     LayoutCache::default().layout(&doc, &env, None, &UiState::default())
+}
+
+fn layout(markdown: &str) -> LaidDoc {
+    layout_with(markdown, false)
 }
 
 fn image_x(laid: &LaidDoc, alt: &str) -> f32 {
@@ -144,5 +151,53 @@ fn centered_html_block_stays_centered_without_leaking_to_following_markdown() {
     assert!(
         build.abs() < 1.0,
         "closed `<p align=center>` does not leak to following badges: x={build}"
+    );
+}
+
+/// 统一基座守卫：无展开源码卡 / 无光标 / 无标记时，编辑态与阅读态逐块同高同顶（ADR-0017）。
+#[test]
+fn editing_and_reading_share_block_heights_for_baseline_blocks() {
+    let markdown = format!(
+        "Para one\n\n\
+## Heading\n\n\
+- item one\n- item two\n\n\
+> quote line\n\n\
+```rust\nfn main() {{}}\n```\n\n\
+| a | b |\n| --- | --- |\n|   |   |\n| c |   |\n\n\
+<div align=\"center\">centered</div>\n\n\
+<p align=\"center\"><strong>Bold</strong></p>\n\n\
+$$\nE = mc^2\n$$\n\n\
+```mermaid\ngraph LR\nA --> B\n```\n\n\
+<img src=\"{DATA_PNG}\" alt=\"HtmlImg\">\n\n\
+![Alt]({DATA_PNG})\n\n\
+[![Badge]({DATA_PNG})](https://e.com)\n\n\
+> [!NOTE]\n> hi there\n\n\
+- [ ] task a\n- [x] task b\n\n\
+Footnote[^1].\n\n\
+[^1]: note body\n\n\
+Tail paragraph\n"
+    );
+    let read = layout_with(&markdown, false);
+    let edit = layout_with(&markdown, true);
+    assert_eq!(read.blocks.len(), edit.blocks.len());
+    for (i, (r, e)) in read.blocks.iter().zip(edit.blocks.iter()).enumerate() {
+        assert!(
+            (r.height - e.height).abs() < 0.01,
+            "block {i} height differs: read={} edit={}",
+            r.height,
+            e.height
+        );
+        assert!(
+            (read.tops[i] - edit.tops[i]).abs() < 0.01,
+            "block {i} top differs: read={} edit={}",
+            read.tops[i],
+            edit.tops[i]
+        );
+    }
+    assert!(
+        (read.total_height - edit.total_height).abs() < 0.01,
+        "total height differs: read={} edit={}",
+        read.total_height,
+        edit.total_height
     );
 }

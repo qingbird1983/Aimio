@@ -382,7 +382,7 @@ enum ViewerContent {
   `image_source_card_is_8px_below_image_...`）；1000 时源码卡完整含复制 / 关闭 chrome（payload = 源码原文）
   与可编辑 spans、`source_active` 时边框 1px accent；进度中间值只读；失败回退；`source_reveal` 进缓存键；五轮新增
   `source_card_buttons_share_first_line_and_text_wraps_before_them`（单行同行按钮 / 首行避让 / 次行全宽）与
-  `editing_and_reading_share_same_top_without_ring_inset`（九轮：两态 `tops[0]=0`、`total_height` 相等，环上溢仍由 `page.top` 容纳）；新增 `tests/phase22_align.rs` 3 条（无 align 文档段落徽标 / HTML 徽标 / 独占徽标左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown；P-063）。
+  `editing_and_reading_share_same_top_without_ring_inset`（九轮：两态 `tops[0]=0`、`total_height` 相等，环上溢仍由 `page.top` 容纳）；新增 `tests/phase22_align.rs` 4 条（无 align 文档段落徽标 / HTML 徽标 / 独占徽标左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown；`editing_and_reading_share_block_heights_for_baseline_blocks` 编辑 / 阅读逐块同高同顶守卫；P-063）。
 - `phase22_html_source.rs`（四轮 / 六轮 Block 1/2）：HTML 块默认绑定渲染外观；块级按钮在行右侧、媒体按钮在放大旁；
   `source_media=None` 展开完整 raw、`Some(0)` 展开解析后 `<img>` 标签（两者均可编辑：`ModelMap::Consecutive`，标签卡映射整块 raw 偏移）；
   折叠 / 展开渲染外观（含图片表格预览）点击不落光标；`html_table_with_images_...` 锁定含图表格不锁只读；独立场景标签随当前目标切换；

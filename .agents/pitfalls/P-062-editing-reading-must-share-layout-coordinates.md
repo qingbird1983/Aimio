@@ -18,3 +18,5 @@ Phase-22 五轮后切换预览 / 编辑，整页内容高度不一致（编辑�
 
 - 瞬时 chrome（焦点环 / 按钮 / 选区 / 工具栏）只进绘制与命中，**不进** `LayoutCache` 排版起点；编辑与预览必须走同一套 `tops`。
 - 遇到 chrome 溢出先核对页面外层 `page.top` 与祖先 clip（P-015），不要用布局留白补。
+- 同源复发（八轮 `layout_image_editing` 传 `show_caption=false`）一并收敛：编辑态与阅读态调用同一媒体布局函数时必须传同一显示参数。
+- 回归守卫：`tests/phase22_align.rs::editing_and_reading_share_block_heights_for_baseline_blocks` 逐块断言编辑态与阅读态 `height` / `top` / `total_height` 一致（无展开源码卡 / 无光标 / 无标记时）。新增编辑态分支先跑这条。
