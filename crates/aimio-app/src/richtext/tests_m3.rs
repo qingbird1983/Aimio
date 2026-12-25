@@ -265,6 +265,7 @@ fn structured_plain_and_source_box_paste() {
     let markdown = "$$\nE = mc^2\n$$\n\nTail\n";
     let (mut harness, root) = open_document("m3-paste-source", markdown);
     unlock(&mut harness);
+    super::reveal_source_containing(&mut harness, "E = mc^2");
     let (x, y) = paragraph_screen_point(&harness, "E = mc^2");
     harness.click_at((x, y));
     harness.settle();

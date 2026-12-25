@@ -16,6 +16,8 @@ use crate::typeset::types::{Item, LaidDoc, LaidLine};
 pub use crate::typeset::types::Hit;
 
 pub mod caret;
+mod media_hover;
+pub use media_hover::media_hover_at;
 fn as_inline_line(line: &LaidLine) -> InlineLine {
     InlineLine {
         range: line.range.clone(),

@@ -254,7 +254,28 @@ fn headless_pipeline_editing_shows_source_and_preview() {
         base_path: None,
         scale_factor: 1.0,
     };
-    let laid = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
+    // Phase-22：编辑态默认折叠源码，只显示渲染结果。
+    let folded = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
+    let items: Vec<&Item> = folded
+        .blocks
+        .iter()
+        .flat_map(|block| block.items.iter())
+        .collect();
+    assert!(!items.iter().any(|item| matches!(item, Item::Border { .. })));
+    assert!(items.iter().any(|item| matches!(item, Item::Math { .. })));
+    assert!(
+        items
+            .iter()
+            .any(|item| matches!(item, Item::Mermaid { .. }))
+    );
+    assert!(folded.blocks.iter().all(|block| block.text.is_empty()));
+
+    // 展开源码卡后：公式 / 图表与源码同显（源码卡在媒体下方）。
+    let mut open = UiState::default();
+    for block in &doc.blocks {
+        open.block_mut(block.id).source_reveal = 1000;
+    }
+    let laid = LayoutCache::default().layout(&doc, &env, None, &open);
     let items: Vec<&Item> = laid
         .blocks
         .iter()

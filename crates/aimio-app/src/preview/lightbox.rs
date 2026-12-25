@@ -5,10 +5,13 @@ use aimio_i18n::t;
 use cpui::{Color, CursorIcon, IconName, Key, Sizing, Ui, accesskit::Role};
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use crate::app::App;
+use aimio_markdown::document::BlockId;
 use aimio_markdown::media::image::decode::{self, DecodedImage, ScaleTo};
 use aimio_markdown::media::image::{ImageContent, ImageError};
+use aimio_markdown::scene::{DrawOp, HitPayload, Scene, SceneAsset, VectorAsset};
 
 use crate::md_base::{CpuiCodec, cpui_bitmap};
 
@@ -31,8 +34,22 @@ const FIT_MARGIN: f32 = 48.0;
 /// lightbox 按需补解码的高清上限（长边像素）：3× 放大仍清晰，单张 ≤ 约 26 MB。
 const HI_RES_MAX_EDGE: u32 = 2560;
 
+enum ViewerContent {
+    Image(ImageContent),
+    Diagram(Rc<VectorAsset>),
+}
+
+impl ViewerContent {
+    fn size(&self) -> (f32, f32) {
+        match self {
+            Self::Image(content) => content.size(),
+            Self::Diagram(vector) => (vector.width.max(1.0), vector.height.max(1.0)),
+        }
+    }
+}
+
 struct Item {
-    content: ImageContent,
+    content: ViewerContent,
     alt: String,
     zoom: f32,
     pan: (f32, f32),
@@ -57,7 +74,7 @@ impl Lightbox {
 
     pub(crate) fn open(&mut self, content: ImageContent, alt: String, source: Option<PathBuf>) {
         self.open = Some(Item {
-            content,
+            content: ViewerContent::Image(content),
             alt,
             zoom: MIN_ZOOM,
             pan: (0.0, 0.0),
@@ -68,8 +85,81 @@ impl Lightbox {
         });
     }
 
+    pub(crate) fn open_diagram(&mut self, vector: Rc<VectorAsset>, label: String) {
+        self.open = Some(Item {
+            content: ViewerContent::Diagram(vector),
+            alt: label,
+            zoom: MIN_ZOOM,
+            pan: (0.0, 0.0),
+            drag: None,
+            source: None,
+            hi_res: None,
+            hi_res_started: false,
+        });
+    }
+
     pub(crate) fn close(&mut self) {
         self.open = None;
+    }
+}
+
+/// 点击编辑态媒体放大按钮：打开图表矢量 / 图片 viewer（只读，不改文档）。
+pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId) {
+    let Some(laid) = app.rich_editor.laid.as_ref() else {
+        return;
+    };
+    let Some(index) = laid.blocks.iter().position(|b| b.id == block) else {
+        return;
+    };
+    let top = laid.tops.get(index).copied().unwrap_or(0.0);
+    let bottom = top + laid.blocks[index].height;
+    let in_block = |y: f32| y >= top - 0.5 && y <= bottom + 0.5;
+    let mut target: Option<(aimio_markdown::scene::AssetId, aimio_markdown::scene::Rect)> = None;
+    for op in &scene.ops {
+        match op {
+            DrawOp::Diagram(diagram) if in_block(diagram.rect.y) => {
+                target = Some((diagram.asset, diagram.rect));
+                break;
+            }
+            DrawOp::Image(image) if in_block(image.rect.y) => {
+                target = Some((image.asset, image.rect));
+                break;
+            }
+            _ => {}
+        }
+    }
+    let Some((asset_id, rect)) = target else {
+        return;
+    };
+    match scene.asset(asset_id) {
+        Some(SceneAsset::Vector(vector)) => {
+            let label = scene
+                .a11y
+                .iter()
+                .find(|node| {
+                    (node.rect.y - rect.y).abs() < 1.0 && (node.rect.x - rect.x).abs() < 1.0
+                })
+                .map(|node| node.name.clone())
+                .unwrap_or_else(|| "diagram".to_owned());
+            app.lightbox.open_diagram(Rc::clone(vector), label);
+        }
+        Some(SceneAsset::Raster(_)) | Some(SceneAsset::Gif(_)) => {
+            if let Some(HitPayload::ImageLightbox {
+                asset, alt, source, ..
+            }) = scene.hits.iter().find_map(|hit| {
+                matches!(hit.payload, HitPayload::ImageLightbox { asset, .. } if asset == asset_id)
+                    .then_some(&hit.payload)
+            }) {
+                crate::md_base::open_image_lightbox(
+                    scene,
+                    *asset,
+                    alt,
+                    source.clone(),
+                    &mut app.lightbox,
+                );
+            }
+        }
+        None => {}
     }
 }
 
@@ -113,7 +203,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     poll_hi_res(&mut item);
     if !item.hi_res_started
         && item.source.is_some()
-        && matches!(&item.content, ImageContent::Bitmap(raster) if raster.is_downscaled())
+        && matches!(&item.content, ViewerContent::Image(ImageContent::Bitmap(raster)) if raster.is_downscaled())
     {
         item.hi_res_started = true;
         if let Some(path) = item.source.clone() {
@@ -140,6 +230,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     let (img_w, img_h) = item.content.size();
     let scale = draw_scale((img_w, img_h), (ww, wh), item.zoom);
+    let fonts = ui.font_system().clone();
     let draw_w = (img_w * scale).max(1.0);
     let draw_h = (img_h * scale).max(1.0);
     item.pan = clamp_pan(item.pan, (draw_w, draw_h), (ww, wh));
@@ -162,7 +253,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .top(top)
                 .w(draw_w)
                 .h(draw_h)
-                .children_with_response(|ui| draw_item(ui, &item, draw_w, draw_h));
+                .children_with_response(|ui| draw_item(ui, &item, draw_w, draw_h, &fonts));
             if image.pressed()
                 && item.drag.is_none()
                 && let Some(pointer) = ui.pointer()
@@ -308,7 +399,7 @@ fn poll_hi_res(item: &mut Item) {
     };
     match rx.try_recv() {
         Ok(Ok(decoded)) => {
-            item.content = decoded.into_content();
+            item.content = ViewerContent::Image(decoded.into_content());
             item.hi_res = None;
         }
         Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => item.hi_res = None,
@@ -316,19 +407,35 @@ fn poll_hi_res(item: &mut Item) {
     }
 }
 
-fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32) {
+fn draw_item(ui: &mut Ui<'_>, item: &Item, draw_w: f32, draw_h: f32, fonts: &cpui::FontSystem) {
     match &item.content {
-        ImageContent::Bitmap(raster) => {
+        ViewerContent::Image(ImageContent::Bitmap(raster)) => {
             if let Some(bitmap) = cpui_bitmap(raster) {
                 ui.image(&bitmap).size(draw_w, draw_h).alt(item.alt.clone());
             }
         }
-        ImageContent::Gif(animation) => {
+        ViewerContent::Image(ImageContent::Gif(animation)) => {
             if let Some(frame) = animation.frames.first()
                 && let Some(bitmap) = cpui_bitmap(&frame.pixels)
             {
                 ui.image(&bitmap).size(draw_w, draw_h).alt(item.alt.clone());
             }
+        }
+        ViewerContent::Diagram(vector) => {
+            let scale = if vector.width > 0.0 {
+                draw_w / vector.width
+            } else {
+                1.0
+            };
+            let alt = item.alt.clone();
+            let vector = Rc::clone(vector);
+            let fonts = fonts.clone();
+            ui.canvas(draw_w, draw_h)
+                .aria_role(Role::Image)
+                .aria_label(alt)
+                .paint(move |p| {
+                    crate::md_base::paint_vector_asset(&mut *p, &fonts, &vector, 0.0, 0.0, scale);
+                });
         }
     }
 }

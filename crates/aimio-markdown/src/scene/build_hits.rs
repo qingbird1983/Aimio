@@ -147,6 +147,33 @@ pub(super) fn emit_hit_a11y_items(
                 a11y: Some(a11y),
             });
         }
+        Item::ImageLinkAction {
+            rect,
+            pos,
+            name,
+            url,
+        } => {
+            if !hit_visible {
+                return;
+            }
+            let abs = abs_rect(*rect, top);
+            let a11y = scene.a11y.len();
+            scene.a11y.push(A11yNode {
+                role: A11yRole::Button,
+                name: localizer.text("richtext-media-link-edit"),
+                rect: abs,
+                children: Vec::new(),
+            });
+            scene.hits.push(HitRegion {
+                rect: abs,
+                payload: HitPayload::ImageLinkEdit {
+                    pos: pos.clone(),
+                    name: name.clone(),
+                    url: url.clone(),
+                },
+                a11y: Some(a11y),
+            });
+        }
         _ => {}
     }
 }

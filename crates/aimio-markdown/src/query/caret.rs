@@ -3,7 +3,7 @@
 //! 导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；含图片的 HTML 块与
 //! 独占图片暂不开放编辑（图片类编辑另开版）。
 
-use crate::document::{Block, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
+use crate::document::{Block, BlockId, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
 use crate::scene::Point;
 use crate::typeset::inline::InlineLine;
@@ -54,7 +54,8 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
                     | BlockKind::CodeBlock { .. }
                     | BlockKind::Frontmatter { .. }
                     | BlockKind::Raw { .. }
-                    | BlockKind::Definition { .. } => true,
+                    | BlockKind::Definition { .. }
+                    | BlockKind::Image { .. } => true,
                     _ => false,
                 };
             }
@@ -82,6 +83,7 @@ fn block_is_editable_area(block: &Block) -> bool {
         | BlockKind::Table { .. }
         | BlockKind::Frontmatter { .. }
         | BlockKind::Definition { .. }
+        | BlockKind::Image { .. }
         | BlockKind::Raw { .. } => block.children.is_empty(),
         BlockKind::HtmlBlock { raw } => {
             block.children.is_empty() && !crate::semantic::html_block_has_image(raw)
@@ -382,6 +384,59 @@ pub fn move_vertical(
     let (index, offset) = locate_display(doc, pos)?;
     let block = &doc.blocks[index];
     let line_index = line_at_offset(block, offset)?;
+    let folded_media = |neighbor: usize| {
+        doc.blocks.get(neighbor).and_then(|b| {
+            if !b.lines.is_empty() {
+                return None;
+            }
+            let top = doc
+                .sources
+                .get(neighbor)
+                .and_then(|&source| rich.blocks.get(source))?;
+            let foldable = matches!(
+                top.kind,
+                BlockKind::MathBlock { .. } | BlockKind::Image { .. }
+            ) || matches!(
+                &top.kind,
+                BlockKind::CodeBlock { lang }
+                    if lang
+                        .as_deref()
+                        .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+            );
+            if !foldable {
+                return None;
+            }
+            let target = DocPos {
+                block: b.id,
+                path: PlacePath::Text,
+                offset: 0,
+            };
+            editable_pos(rich, &target).then_some(target)
+        })
+    };
+    // 折叠媒体块（公式 / Mermaid / 独占图片）没有文本行：跨块边界进入时先停在源码起点
+    // （由 app 自动展开源码框），不跳过它。
+    if (down && line_index + 1 == block.lines.len()) || (!down && line_index == 0) {
+        let mut neighbor = if down {
+            Some(index + 1)
+        } else {
+            index.checked_sub(1)
+        };
+        while let Some(bi) = neighbor {
+            if doc.blocks.get(bi).is_none_or(|b| !b.lines.is_empty()) {
+                break;
+            }
+            if let Some(target) = folded_media(bi) {
+                let current_x = caret_rect(doc, engine, pos).map(|r| r.x).unwrap_or(0.0);
+                return Some((target, preferred_x.unwrap_or(current_x)));
+            }
+            neighbor = if down {
+                Some(bi + 1)
+            } else {
+                bi.checked_sub(1)
+            };
+        }
+    }
     let line = block.lines.get(line_index)?;
     let top = doc.tops.get(index).copied()?;
     let current_top = top + line.top;
@@ -477,6 +532,22 @@ pub fn move_vertical(
             }
         }
     }
+}
+
+/// 收起源码框后若光标仍在块内：移到块后最近可编辑位置（无则块前）。
+pub fn leave_media_block(doc: &LaidDoc, rich: &RichDoc, block: BlockId) -> Option<DocPos> {
+    let index = doc.blocks.iter().position(|b| b.id == block)?;
+    for b in &doc.blocks[index + 1..] {
+        if let Some(target) = first_editable_in_block(b, rich) {
+            return Some(target);
+        }
+    }
+    for b in doc.blocks[..index].iter().rev() {
+        if let Some(target) = last_editable_in_block(b, rich) {
+            return Some(target);
+        }
+    }
+    initial_pos(doc, rich)
 }
 
 /// 点在只读/空白处时返回 `Ok(None)`，可编辑时返回规范化光标位置。

@@ -17,6 +17,7 @@ pub mod flow;
 pub mod footnote;
 mod hash;
 mod history;
+mod image_link;
 mod import;
 mod inline;
 mod inline_rules;
@@ -51,6 +52,7 @@ pub use edit::{
 };
 pub use export::{ExportError, export_markdown, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
+pub use image_link::{ImageLinkContext, image_link_context, remove_image_link, set_image_link};
 pub use import::{import, import_document};
 pub use inline::inline_markdown;
 pub use inline_rules::{InputAssistHit, apply_input_assist};

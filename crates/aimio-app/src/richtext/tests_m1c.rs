@@ -230,6 +230,7 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
     // 源码框内选区不显示浮动工具栏。
     let (mut harness, root) = open_document("m1c-toolbar-source", "$$\nx = 1\n$$\n");
     unlock(&mut harness);
+    super::reveal_source_containing(&mut harness, "x = 1");
     select_line(&mut harness, "x = 1");
     assert!(
         harness

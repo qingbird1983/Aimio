@@ -59,7 +59,8 @@ fn shift_item_y(item: &mut Item, delta: f32) {
         | Item::Icon { rect, .. }
         | Item::NativeIcon { rect, .. }
         | Item::Label { rect, .. }
-        | Item::Action { rect, .. } => rect.y += delta,
+        | Item::Action { rect, .. }
+        | Item::ImageLinkAction { rect, .. } => rect.y += delta,
         Item::Ring { center, .. } => center.1 += delta,
     }
 }

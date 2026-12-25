@@ -49,6 +49,32 @@ pub(super) fn editor_rect(harness: &Harness<App>) -> cpui::Rect {
         .rect()
 }
 
+/// 展开包含指定源码文本的媒体块源码卡（Phase-22 默认折叠）。
+pub(super) fn reveal_source_containing(harness: &mut Harness<App>, needle: &str) {
+    let ids: Vec<_> = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich editor")
+        .doc
+        .blocks
+        .iter()
+        .filter(|block| match &block.kind {
+            aimio_markdown::document::BlockKind::MathBlock { tex } => tex.contains(needle),
+            aimio_markdown::document::BlockKind::Image { source } => source.contains(needle),
+            aimio_markdown::document::BlockKind::CodeBlock { .. } => {
+                block.text.text.contains(needle)
+            }
+            _ => false,
+        })
+        .map(|block| block.id)
+        .collect();
+    assert!(!ids.is_empty(), "media source containing {needle:?}");
+    harness.app.rich_editor.source_open.extend(ids);
+    harness.settle();
+}
+
 /// 含关键字段落的内容坐标点击点（canvas 局部坐标，取自基座 `LaidDoc` 行几何）。
 pub(super) fn paragraph_point(harness: &Harness<App>, needle: &str) -> (f32, f32) {
     let laid = harness.app.rich_editor.laid.as_ref().expect("base layout");
@@ -463,7 +489,15 @@ fn image_renders_like_preview_and_formula_source_stays_editable() {
         "image keeps preview accessibility/caption semantics"
     );
 
-    // 公式保留源码框 + 渲染同显，源码框可编辑。
+    // 公式默认折叠源码，展开后源码卡可编辑。
+    reveal_source_containing(&mut harness, "E = mc^2");
+    let laid = harness
+        .app
+        .rich_editor
+        .laid
+        .as_ref()
+        .expect("base layout")
+        .clone();
     let (bi, math_block) = laid
         .blocks
         .iter()
@@ -531,3 +565,6 @@ mod phase20_m3;
 
 #[path = "tests_phase20_m4.rs"]
 mod phase20_m4;
+
+#[path = "tests_phase22.rs"]
+mod phase22;

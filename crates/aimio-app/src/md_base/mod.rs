@@ -23,6 +23,7 @@ pub(crate) use adapters::{CpuiCodec, CpuiText, build_scene as scene, cpui_bitmap
 pub(crate) use cache::{LayoutCache, LocalImageWant};
 pub(crate) use paint::{
     CpuiPaint, PaintConfig, a11y_role, open_image_lightbox, paint_math_box, paint_media, paint_ops,
+    paint_vector_asset,
 };
 
 use crate::preview::document_theme::ReadingStyle;

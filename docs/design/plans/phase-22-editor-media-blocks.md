@@ -1,0 +1,193 @@
+# 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
+
+- 状态：**定稿（2026-12-25 所有者确认 D1~D8；M1~M4 已实现，待所有者实机验收）**
+- 日期：2026-12-25
+- 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
+  [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
+  [Phase-20 方案](phase-20-editor-strengthening.md) ·
+  [Phase-13 设计稿 01 §3.4](../specs/phase-13/01-attribute-block-editing.md) ·
+  [编辑功能闭环总表](../ui/editing-flow-checklist.md) ·
+  [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) ·
+  [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
+  [ADR-0017](../adr/ADR-0017-editor-display-uses-base.md) ·
+  [standards/10](../standards/10-ui-delivery.md) · [standards/11](../standards/11-backend-first.md) ·
+  [standards/12](../standards/12-interaction-first.md) ·
+  [component-standards](../ui/component-standards.md) ·
+  [motion-standards](../ui/motion-standards.md) · [icon-system](../ui/icon-system.md) ·
+  [typography](../ui/typography.md) · [visual-baseline](../ui/visual-baseline.md)
+- 何时读：确认下一轮范围 / 排期，或实现 Phase-22 任一里程碑前。
+
+## 1. 目标
+
+把编辑器内三类媒体块（块级公式、Mermaid 图表、块级图片）的编辑态交互收成一套统一形态：
+
+1. **默认折叠源码**：进入编辑模式后，公式与图表的源码块不显示，只显示渲染结果（图片原本只显示图）；
+   需要改源码时再显式展开。
+2. **悬停轻量控件**：公式悬停右上角源码图标（`IconName::AngleBrackets` + 圆角方型高亮底）；
+   图表 / 图片悬停外围加 1px 蓝色 accent 发丝焦点环，右上角显出放大（`IconName::Expand`）与源码图标。
+   点击源码图标在当前媒体块**下方**展开源码块，图标变 `IconName::Close`（×），再点收起；
+   源码块右上角带复制与关闭图标（复制点击变对号，1.5s 反馈）。
+3. **展开动效**：源码块展开/收起走统一 `motion::fold` 动效；展开时媒体本体不变、不动，
+   块高度向下展开、下方内容跟着滑动让位。
+4. **放大查看**：图表 / 图片点击放大按钮，全窗放大查看，交互与既有图片 lightbox 一致
+   （遮罩 / 缩放 / 平移 / Esc 或遮罩关闭）；图表用矢量按缩放重绘。
+5. **悬停说明气泡**：本轮新增的所有图标按钮都有 tooltip（并同步作为无障碍名称）。
+6. **链接图片 / 徽标（追加）**：带网络跳转链接（`http(s)://`）的图片或徽标，悬停右上角加
+   `IconName::Link` 图标按钮；点击就地弹出锚定浮层面板——自上而下：标题「编辑链接」、
+   链接名称输入框、链接地址输入框、底部右对齐三个并排按钮「打开链接 / 移除链接 / 应用链接」；
+   默认弹出面板后光标落在「链接地址」输入框里；输入框统一复用 `ui::input::TextField`
+   （聚焦 1px accent 蓝色发丝线边框）；所有链接图标带 tooltip。
+
+- 给谁用：在所见即所得编辑页写作、需要改公式 / 图表 / 图片源码、查看大图，或编辑图片 / 徽标
+  外层网络链接的用户。
+- 解决什么问题：当前编辑页公式与 Mermaid 长期「源码卡 + 渲染」同显，占版面、干扰写作
+  （backlog 顺延的「公式/图表编辑显示态细化」）；图表与图片在编辑页没有放大入口；
+  三类媒体块缺少统一的悬停操作入口与焦点态；带链接的图片 / 徽标（如 README 徽章）没有就地
+  编辑链接的入口。
+
+## 2. 范围
+
+### 做
+
+- **M1 折叠显示态与源码块（核心排版 + 编辑页最小接线）**：公式 / Mermaid / 图片三类块在
+  `editing=true` 下默认折叠源码（`source_reveal = 0`，不排源码卡、不产源码 spans），媒体渲染复用
+  阅读态唯一路径；展开态在媒体下方追加统一源码卡（头部复制 / 关闭按钮 + mono 源码正文），
+  媒体 rect 与位置不变，块高随 `source_reveal` 变化、下方块 tops 自然下移 / 上移；渲染失败保持
+  错误 + 源码回退；核心单测 + 几何断言。
+- **M2 悬停控件、焦点环与源码编辑闭环（编辑页覆盖层 + 核心场景）**：媒体悬停命中（只认媒体本体
+  + 展开后的源码卡）；公式右上角源码图标按钮（展开后变 × 常显）；图表 / 图片外围 1px accent
+  发丝焦点环 + 放大 / 源码按钮组；统一源码卡头部复制（对号 1.5s）与关闭；全部按钮走 `Item::Action`
+  → `Scene.hits` 透明按钮 + `ui.tooltip` + aria 名；点击展开后光标落源码框首行、键盘上下进入折叠
+  媒体块自动展开、关闭 / Esc 移出光标、切文档 / 退出编辑恢复默认折叠；展开进度经 `motion::fold`
+  写入 `UiState`，可打断反向，`reduce_motion` 直达终态。
+- **M3 放大查看**：`preview::lightbox` 扩为图片 / 图表共用 viewer（图表取
+  `SceneAsset::Vector`，`paint_vector_asset` 支持缩放重绘）；图表放大按钮打开 viewer（遮罩 / 1x
+  适配 / 滚轮与按钮缩放 / 拖动平移 / Esc·遮罩·关闭按钮退出 / tooltip）；图片放大按钮复用既有
+  图片 lightbox。
+- **M4 链接图片 / 徽标面板与收尾（追加）**：给带网络链接（`http(s)://`）的图片块与徽标在悬停
+  右上角加 `IconName::Link` 按钮（如已有放大 / 源码按钮则并列；徽标只加链接钮）；点击就地弹出
+  锚定浮层「编辑链接」面板：链接名称 / 链接地址两输入框 + 右对齐「打开链接 / 移除链接 / 应用链接」
+  三按钮；默认光标落链接地址输入框；输入框走 `ui::input::TextField` 蓝色发丝线聚焦；打开走既有
+  `open_in_browser` 安全协议白名单；移除 / 应用走核心一步撤销事务（名称写回图片 alt，地址写回
+  外层链接，保留链接 title）；外点 / Esc 取消回焦；全量回归、性能基准、亮暗 shot、文档与阶段
+  报告、所有者实机验收、安装版重建。
+
+### 不做（明确排除）
+
+- 阅读态 / 译文 / 缩略图：行为不变（悬停控件、焦点环、放大按钮仅编辑态出现）。
+- 行内公式 `$…$` 与行内图片：保持既有就地浮层 / 顶部条（统一浮层归 Q-201）；本轮只做块级媒体块
+  （`MathBlock`、mermaid 代码块 / `Diagram`、独占 Markdown 图片 `BlockKind::Image`）。
+- HTML 含图片块、图片编辑面板（alt / url 表单、HTML 图片、行内图片）仍随 Q-178 另开版；
+  块级图片源码框是否可编辑见 §6 决策（推荐可编辑 `![alt](url)` 文本）。
+- 链接图片 / 徽标范围：本轮覆盖 **Markdown 链接包图 / 徽标链**（`[![alt](img)](url)` 与
+  `[![a](a.svg)](url)` 徽标行，模型是图片 run 外层 `marks.link`）；**HTML `<a><img></a>` 的
+  链接编辑不纳入**（只读，另记 backlog；如需本轮一起做见 §6 D7）。徽标（段落内行内图）只加
+  `Link` 图标按钮，不加焦点环 / 放大 / 源码；只对 `http://` / `https://` 网络链接出现链接图标。
+- 不新增渲染器 / 外部依赖、不改 cpui 快照、不改 ADR-0013 模型形状与 ADR-0017 显示层唯一基座；
+  代码块 / 表格既有胶囊行为不变；阅读态图表不提供放大；阅读态链接包图点击行为不变。
+
+## 3. 方案要点
+
+| 要点 | 做法 | 为什么 |
+|---|---|---|
+| 显示态统一走基座（ADR-0017） | 折叠 / 展开源码卡 / 悬停按钮 / 焦点环全部由核心 `typeset` 产出 `Item`（`UiState` 驱动），app 只在 `Scene.hits` 上叠透明按钮代理 + tooltip + 动作分发 | 不造第二套排版 / 几何；块级缓存可复用；与阅读态渲染一比一 |
+| 默认折叠即阅读态媒体布局 | `layout_editing_block` 的公式 / Mermaid / 图片分支改为「复用阅读态媒体排版 + 可选下方源码卡」；`source_reveal = 0` 不排源码卡、不生成源码 spans | 折叠态公式 / 图表 / 图片外观与预览一致；正文不再被源码卡撑长 |
+| 展开动效走 `UiState` 进度 | app 每帧对媒体块调用 `motion::fold(ui, ("media-source", id), open)` 取 0..1 进度，量化写入 `BlockUiState.source_reveal`（u16，0..=1000）；核心按进度裁剪源码卡高度并逐行显现文本、媒体 rect 不动、块高变化让后续 tops 位移；`reduce_motion` 直达终态 | 真相仍只有一份排版（G01）；不手写 Motion；可中途反向；无需 cpui 裁剪 API（`Painter` 无 clip，按进度裁 items） |
+| 按钮 / 复制 / 焦点环复用既有 Action 管线 | `ActionKind` 新增 `MediaSourceToggle` / `MediaSourceClose` / `MediaSourceCopy` / `MediaZoom`；`IconName` 新增 `AngleBrackets` / `Expand` / `Close`（映射 cpui 同名图标）；`RenderStyle` 注入 `ui_accent`（`theme.accent`）画 1px 焦点环；复制复用 `copied` 1.5s 反馈 | 复用 `build_hits`、a11y、tooltip、`blocks.rs` 动作分发；颜色走主题 token，不写裸值 |
+| 悬停命中只认媒体本体 | `query` 扩媒体块悬停命中（`Item::Math/Mermaid/Image` 的 rect；展开时并上源码卡 rect）；`refresh_hover` 不再只认代码 / 表格 | 图表 / 图片的整行空白不触发焦点环与按钮 |
+| 源码编辑复用既有源码框 | 展开态复用 `append_source_card` 映射与 `input_source` → `edit_source_block` 事务；`source_context` / `editable_pos` 视 §6 决策扩到 `BlockKind::Image`；折叠态键盘进入自动展开并落光标，关闭时纯函数移出光标 | 一步撤销 / IME / 剪贴板不重造；图片源码事务 `edit_source_block` 已支持 `source_text(Image)` |
+| 放大查看复用 lightbox | `preview::lightbox` 内容扩为 `Image | Diagram`；图表取当前 `Scene` 的 `SceneAsset::Vector`（Rc clone），`paint_vector_asset` 加 scale 参数按缩放重绘；遮罩 / 缩放 / 平移 / Esc / 关闭按钮与图片完全一致 | 一套 viewer 两用；矢量 3× 内保持清晰；不新开窗口 |
+| 链接图片 / 徽标：模型 run 外层链接 + 就地锚定浮层 | 模型事实：链接包图是图片 run 的 `marks.link`（单图段落与徽标链同源）；核心新增 `image_link_context` / `set_image_link` / `remove_image_link` 纯事务（名称 = 图片 alt；保留链接 title；引用式链接应用转内联）；排版按「块内媒体序号」定位悬停的单个图片/徽标，只对带 `http(s)://` 链接的媒体生成 `Link` 按钮（`Item` 携带 `DocPos`/名称/地址 → `HitPayload::ImageLinkEdit`）；app 弹出锚定浮层（复用行内公式浮层样式与 `TextField`），三个按钮：打开走既有 `open_in_browser` 安全协议白名单、移除 / 应用走一步撤销事务 | 不在字符串上硬改 Markdown；链接名称与图片 alt 同源；沿用既有链接校验与安全外链口径；浮层不占正文流 |
+
+## 4. 后端归属判定（standards/11）
+
+| 能力 | 判定 | 归属 / 入口 |
+|---|---|---|
+| 编辑态媒体块显示态排版（折叠 / 展开源码卡高度与逐行显现、悬停 chrome 几何、焦点环 / 按钮绘制、`source_reveal` 进度裁剪） | 能脱离 UI 单测 → 后端 | `aimio-markdown::typeset`（`source_box.rs` / `blocks.rs` / `images.rs` / `types.rs`：`BlockUiState.source_reveal`）；公开入口为 `LayoutCache` 排版结果 `LaidDoc`/`Item` |
+| 媒体块悬停命中（媒体本体 rect、展开态源码卡 rect） | 纯几何 → 后端 | `aimio-markdown::query`（扩 `interactive_block_at` 或新增 `media_block_at`） |
+| 动作枚举 / a11y 文案 key / 语义图标 | 场景契约 → 后端 | `aimio-markdown::scene`（`ActionKind`、`IconName`；`action_label_key`/`build_hits`）；app `md_base/paint.rs::cpui_icon` 映射 cpui 与 `Strings::text` 本地化 |
+| 渲染风格注入焦点环色 `ui_accent` | 主题适配 → app 注入、核心消费 | core `typeset::RenderStyle.ui_accent`；app `md_base/adapters.rs::render_style` 取 `ui::tokens::app_theme(...).accent` |
+| 展开集合 / 动效进度采集 / hover / 复制反馈 / 动作分发 / 光标落入与移出 | 瞬态界面状态 + 编排 → App | `aimio-app::richtext`（`RichEditorState.source_open`、`blocks.rs`、`input.rs`、`mod.rs`）；动效只经 `ui::motion::fold` |
+| 源码编辑纯逻辑（`BlockKind::Image` 纳入 `source_context`/`editable_pos`；关闭源码移出光标；折叠块上下导航落点） | 模型 + 几何纯逻辑 → 后端 | `aimio-editor::source_box`；`aimio-markdown::query::caret`；`aimio-markdown::document::source`（`edit_source_block` 已支持 `source_text(Image)`） |
+| 放大 viewer（图表 / 图片统一遮罩、缩放、平移、关闭） | UI 绘制 / 交互 → App | `aimio-app::preview::lightbox`；`md_base/paint.rs::paint_vector_asset` 加 scale 重绘；图表资产仍是核心 `VectorAsset` |
+| 链接图片 / 徽标查询与写回（名称、URL、移除、引用转内联、校验） | 模型纯逻辑 → 后端 | `aimio-markdown::document`（新增 `image_link_context` / `set_image_link` / `remove_image_link`；`RichEditor` 事务封装；复用 `apply_link` 的字段校验口径）；`aimio-editor` 源码框不涉及 |
+| 链接按钮命中与悬停媒体身份（块内媒体序号 / `DocPos`） | 几何 / 场景契约 → 后端 | `aimio-markdown::typeset`（`BlockUiState.hover_media`、`Item::ImageLinkAction`）；`aimio-markdown::scene`（`HitPayload::ImageLinkEdit { pos, name, url }`、`IconName::Link`）；`query` 按块内媒体序号返回悬停命中 |
+| 链接面板（锚定浮层 / 输入框 / 三按钮 / 外点 Esc / 打开浏览器） | UI 瞬态与交互 → App | `aimio-app::richtext`（新增 `media_link` 面板状态与渲染；`ui::input::TextField`；锚定/翻转/clamp 复用行内公式浮层做法）；打开浏览器复用既有 `workspace::reading_base::action::open_in_browser`（安全协议白名单） |
+| 文案 key（展开源码 / 收起源码 / 复制源码 / 已复制 / 放大查看 / 编辑链接 / 链接名称 / 应用链接） | 文案 → i18n | `aimio-i18n` 双语 ftl + `Strings::text` 分支 |
+
+## 5. 里程碑与任务
+
+| 编号 | 交付形态 | 自验方式 | 看板 |
+|---|---|---|---|
+| M1 折叠显示态与源码块 | 核心编辑态排版改造（三类块默认折叠、媒体下方统一源码卡、`source_reveal` 进度高度与逐行显现、失败回退）+ 编辑页接线 | 核心单测（折叠无源码 items/spans、媒体 rect 不变、展开后下方块 tops 下移、进度中间值、失败回退）；app Harness 几何与截断断言 | [roadmap §1](../roadmap/00-roadmap.md) |
+| M2 悬停控件与源码编辑闭环 | 媒体悬停命中 + 公式 / 图表 / 图片按钮与焦点环 + 源码卡复制（对号）/关闭 + tooltip/aria + `motion::fold` 动画 + 光标进入自动展开 / 关闭移出 / Esc / 生命周期；图片源码可编辑（按 §6 决策） | 核心命中 / 动作 / 光标纯函数单测；app Harness（悬停显隐、按钮点击切换、复制 1.5s 对号、动效进度与中途反向、`reduce_motion` 直切、tooltip/aria、键盘闭环、一步撤销）；亮暗走查 | 同上 |
+| M3 放大查看 | 图表矢量 viewer + 图片放大按钮接既有 lightbox + `paint_vector_asset` 缩放 | 核心矢量缩放单测；app Harness（图表 / 图片放大打开、缩放平移、Esc/遮罩关闭、a11y 名称）；亮暗走查 | 同上 |
+| M4 链接图片 / 徽标面板与收尾 | 核心图片链接查询 / 写回事务 + 悬停媒体身份与 `Link` 按钮（图片块与徽标链）+ 锚定「编辑链接」浮层（名称 / 地址 / 打开·移除·应用）+ 多徽标按悬停目标切换 + 全量回归 / 性能 / 文档 / 阶段报告 / 安装版 | 核心事务单测（名称→alt、URL、保留 title、移除、引用转内联、一步撤销、往返导出）；app Harness（悬停单徽标出钮、多徽标切换、面板预填/光标落地址/蓝色发丝聚焦、打开链接白名单、移除/应用、Esc/外点取消、tooltip/aria、不影响同排其它徽标）；全门禁 + 所有者实机验收 | 同上 |
+
+- 节奏：按 **M1 → M2 → M3 → M4** 顺序，每批所有者实机验收后重建安装版（默认不升版本号，沿用 0.1.0）。
+- 每批按「核心契约 / 单测 → app 接线 + Harness → 守卫 → 全门禁」收口；设计细则见
+  [设计稿 00](../specs/phase-22/00-media-blocks.md)。
+
+## 6. 决策点（所有者已确认，D1~D8 按推荐执行）
+
+| # | 决策 | 推荐（默认） | 备选 |
+|---|---|---|---|
+| D1 | 任务轨 | **Phase-22（四里程碑）**：跨核心排版 / 场景 / 查询 + 编辑覆盖层 + lightbox + 链接浮层，值得设计稿与分批验收 | Q-217 单轮快迭代 |
+| D2 | 块级图片源码框是否可编辑 | **可编辑**：展开后改 `![alt](url)` 文本，与公式 / 图表一致（`BlockKind::Image` 进 `source_context` / `editable_pos`；HTML 图片块仍只读） | 只读展示 + 复制（图片编辑完整面板仍随 Q-178 顺延） |
+| D3 | 公式悬停是否加 1px accent 焦点环 | **统一加**：公式 / 图表 / 图片三类悬停外围一致 | 按字面仅图表 / 图片加，公式只出源码图标 |
+| D4 | 键盘进入折叠媒体块 | **自动展开源码并落光标**（↑/↓ 移入即展开；点源码按钮展开后光标落源码框首行） | 必须点源码图标才能展开 / 落光标 |
+| D5 | 点击媒体本体 | **不放大**（只经右上角放大按钮；编辑态点本体不抢编辑/不弹 viewer） | 同阅读态点图片本体也放大 |
+| D6 | 收起时机 | **仅 × / 源码卡关闭 / Esc**；失焦不自动收起；展开态会话内保持，切文档 / 退出编辑恢复默认折叠 | 失焦自动收起 |
+| D7 | 链接图片 / 徽标范围 | **Markdown 链接包图与徽标链**（图片 run 外层 `marks.link`；含单图段落与 `[![a](a.svg)](url)` 徽标行）；HTML `<a><img></a>` 链接编辑不纳入本轮（只读，记 backlog） | 同时支持 HTML `<a><img>` 链接（需新增 HTML 原始属性改写事务，风险与体量更大） |
+| D8 | 面板「链接名称」映射 | **写回图片 alt**：`[![alt](img)](url)` 的名称即 alt（也是无障碍名）；应用一步同时更新 alt 与外层 URL，保留链接 title | 名称只读展示（只允许改地址 / 移除 / 打开） |
+
+## 7. 验收方式
+
+> 逐条可执行；验收结果如实记录（passed / failed / skipped / not run，不混用）。详见设计稿 §9。
+
+- [ ] A1 **默认折叠**：进入编辑模式，公式 / Mermaid 源码不显示；三类块渲染与阅读态一比一；
+      阅读 / 译文 / 缩略图零变化；空公式 / 非法公式等失败态仍可见错误与源码回退。
+- [ ] A2 **公式交互**：悬停块右上角显源码图标（`AngleBrackets`，圆角方型高亮底）；点击在公式下方
+      展开源码块、图标变 ×；再点收起；展开时公式位置尺寸不变、下方内容动效让位；源码块头复制点击
+      变对号 1.5s、关闭按钮收起；悬停说明气泡出现；亮暗主题一致。
+- [ ] A3 **图表交互**：悬停外围现 1px 蓝色发丝焦点环与右上角放大 / 源码两按钮；点源码逻辑同 A2；
+      点放大打开全窗 viewer（遮罩 / 1x 适配 / 滚轮与按钮缩放 / 拖动平移 / Esc·遮罩·关闭退出）；
+      图表渲染图展开时不动。
+- [ ] A4 **图片交互**：悬停焦点环 + 放大 / 源码按钮；源码展开逻辑同 A2/A3；放大按钮接既有图片
+      lightbox（本地大图高清补解码仍生效）。
+- [ ] A5 **动效与减少动画**：展开 / 收起 0.2s fold 档；中途反向可打断；媒体不动、下方内容滑动；
+      设置开「减少动画」时直达终态。
+- [ ] A6 **源码编辑闭环**（按 D2 / D4 定稿）：点源码按钮展开后可直接输入并一步撤销；↑/↓ 进入折叠
+      媒体块自动展开；关闭 / Esc 移出光标且不丢文档；切文档 / 退出编辑再进入恢复默认折叠；
+      图片源码（若可编辑）保存往返一致；复制内容是源码框原文。
+- [ ] A7 **气泡与无障碍**：所有新图标按钮 Tab 可达、Enter/Space 激活、tooltip 文案与 aria 名一致；
+      按钮命中不落光标 / 不触发拖选。
+- [ ] A8 **链接图片 / 徽标面板**：带 `http(s)://` 外层链接的图片块 / 徽标悬停右上角显 `Link` 图标
+      （圆角方型高亮底 + 悬停说明气泡）；点击就地弹出锚定浮层「编辑链接」：自上而下标题、链接名称
+      输入框（预填该图片 alt）、链接地址输入框（预填该图片外层 URL）、底部右对齐三按钮
+      「打开链接 / 移除链接 / 应用链接」；默认光标落在链接地址输入框里、聚焦为蓝色 1px 发丝线；
+      打开链接走系统浏览器（仅 http/https/mailto，面板保持）；移除链接清掉外层链接并关闭面板；
+      应用链接同时写回名称与地址（一步撤销）并关闭面板；外点 / Esc 取消回焦且不改文档；
+      **一排多徽标共用同一段落源码块时**：悬停命中按单个徽标走，只有鼠标所在那个徽标显示 `Link`
+      图标；点击后浮层的名称 / 地址是该徽标的，应用 / 移除只改该徽标，同排其它徽标不变；面板打开后
+      点另一个徽标的 `Link` 图标切换目标并预填新徽标字段；鼠标离开徽标行图标消失。
+- [ ] A9 **门禁与验收**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets
+      --locked -- -D warnings`、`cargo test --workspace --locked`、`cargo xtask selfcheck --perf --shots`、
+      `bash scripts/check-size`、`bash scripts/check-secrets` 全通过；长文档无性能劣化；亮暗走查；
+      所有者实机验收通过并重建安装版。
+
+## 8. 风险与开放问题
+
+| 项 | 类型 | 应对 |
+|---|---|---|
+| 动效期间每帧 `UiState` 变化触发窗口化骨架重建（完整 `layout` 遍历） | 风险（性能） | 3000 块文档实测动画帧耗；超预算则把 `source_reveal` 从骨架签名拆出，只重排变化块并重算后续 tops（设计稿 §10 备选） |
+| 动画中间进度生成多组 `BlockCacheKey` 变体 | 风险（内存） | 动画结束清理中间键或只保留当前进度键；`CACHE_LIMIT` 兜底；长文档连续开关回归 |
+| cpui `Painter` 无裁剪 API，源码卡展开不能靠 clip | 风险（视觉） | 核心按进度裁剪卡片高度 + 逐行显现文本（不溢出、不压下方）；动画期间只读、进度到位后才可编辑 |
+| 折叠后键盘光标落点（源码块未排版 → 无 spans） | 风险（交互） | 核心 `query::caret` 把折叠媒体块当可停留点并定向到源码 `offset 0`；app 自动展开；补上下导航与边界测试 |
+| 放开 `BlockKind::Image` 源码编辑动摇原「独占图片只读」口径 | 风险（回归） | 只放开 `BlockKind::Image` 的源码框编辑（HTML 含图片仍只读）；补保存往返 / 撤销 / 导航回归；D2 由所有者裁定 |
+| 图表矢量缩放绘制（字体 / 线宽 / 圆角 / 虚线） | 风险（清晰度） | `paint_vector_asset` 统一乘 scale（含 FontSpec 字号）；1x–3x 实机走查，不达标再评估预光栅化 |
+| 悬停命中用上一帧 `laid` / 只认媒体 rect | 风险（手感） | 命中 = 媒体本体 rect ∪ 展开源码卡 rect；悬停进入 / 离开一帧内稳定，展开态按钮 / 焦点环常显不依赖 hover |
+| 动画期间缓存键与光标编辑交互（进度未满不可编辑） | 风险 | 源码框仅在 `source_reveal == 1000` 后接收光标 / 选区 / 输入；展开点击先展开动画，完成后落光标 |
+| 多徽标共用段落：悬停身份串项 / 面板改错目标 | 风险（交互） | 悬停按块内媒体序号 + 图片锚点 `DocPos` 双键，点击命中携带该图片的 `DocPos`/名称/地址；面板与写回事务只认 `DocPos`，不按块 ID 批量改；补「一排两三个徽标逐个悬停/编辑」Harness 回归 |
+| 图片链接写回破坏同排其它徽标或丢失 title | 风险（数据） | 写回只改目标图片 run 的 `marks.link` 与 alt，不重写整段源文本；保留既有 link title；引用式链接应用转内联；导出往返 + 一步撤销测试 |
+| HTML `<a><img></a>` 徽标未纳入链接面板 | 边界（D7） | 本轮只读显示保持现状；文档/提示不出现不工作的入口；确需支持另立事务 |

@@ -61,6 +61,7 @@ pub(crate) fn render_style(style: &ReadingStyle) -> RenderStyle {
         strike: style.strike,
         still: style.still,
         ui_foreground: to_core_color(crate::ui::tokens::app_theme(is_dark, false).foreground),
+        ui_accent: to_core_color(crate::ui::tokens::app_theme(is_dark, false).accent),
     }
 }
 
@@ -125,6 +126,12 @@ impl Localizer for Strings {
             "richtext-frontmatter-expand" => t!("richtext-frontmatter-expand").to_string(),
             "richtext-callout-edit" => t!("richtext-callout-edit").to_string(),
             "richtext-frontmatter-fold" => t!("richtext-frontmatter-fold").to_string(),
+            "richtext-media-source-open" => t!("richtext-media-source-open").to_string(),
+            "richtext-media-source-close" => t!("richtext-media-source-close").to_string(),
+            "richtext-media-source-copy" => t!("richtext-media-source-copy").to_string(),
+            "richtext-media-source-copied" => t!("richtext-media-source-copied").to_string(),
+            "richtext-media-zoom" => t!("richtext-media-zoom").to_string(),
+            "richtext-media-link-edit" => t!("richtext-media-link-edit").to_string(),
             "richtext-image-remote" => t!("richtext-image-remote").to_string(),
             "richtext-image-failed" => t!("richtext-image-failed").to_string(),
             "preview-image-loading" => t!("preview-image-loading").to_string(),

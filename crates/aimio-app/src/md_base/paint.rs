@@ -175,6 +175,10 @@ fn cpui_icon(name: CoreIcon) -> cpui::IconName {
         CoreIcon::Alert => cpui::IconName::Alert,
         CoreIcon::Warning => cpui::IconName::Warning,
         CoreIcon::Stop => cpui::IconName::Stop,
+        CoreIcon::AngleBrackets => cpui::IconName::AngleBrackets,
+        CoreIcon::Expand => cpui::IconName::Expand,
+        CoreIcon::Close => cpui::IconName::Close,
+        CoreIcon::Link => cpui::IconName::Link,
     }
 }
 
@@ -368,17 +372,25 @@ fn paint_vector_op(
     } else {
         origin_y
     };
-    paint_vector_asset(p, fonts, asset, origin_x, origin_y);
+    paint_vector_asset(p, fonts, asset, origin_x, origin_y, 1.0);
 }
 
-/// 通用 `VectorAsset` 图元绘制（公式/Mermaid/SVG 统一口径；坐标相对资产左上）。
+/// 通用 `VectorAsset` 图元绘制（公式/Mermaid/SVG 统一口径；坐标相对资产左上，`scale` 用于放大 viewer）。
 pub(crate) fn paint_vector_asset(
     p: &mut Painter<'_>,
     fonts: &FontSystem,
     asset: &VectorAsset,
     origin_x: f32,
     origin_y: f32,
+    scale: f32,
 ) {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let px = |value: f32| origin_x + value * scale;
+    let py = |value: f32| origin_y + value * scale;
     for item in &asset.ops {
         match item {
             VectorItem::Fill {
@@ -388,12 +400,12 @@ pub(crate) fn paint_vector_asset(
             } => {
                 p.rounded(
                     Rect::new(
-                        origin_x + rect.x,
-                        origin_y + rect.y,
-                        rect.width,
-                        rect.height,
+                        px(rect.x),
+                        py(rect.y),
+                        rect.width * scale,
+                        rect.height * scale,
                     ),
-                    *radius,
+                    radius * scale,
                     cpui_color(*color),
                 );
             }
@@ -406,23 +418,23 @@ pub(crate) fn paint_vector_asset(
                 let mut path = Path::new();
                 path.rounded_rect(
                     Rect::new(
-                        origin_x + rect.x,
-                        origin_y + rect.y,
-                        rect.width,
-                        rect.height,
+                        px(rect.x),
+                        py(rect.y),
+                        rect.width * scale,
+                        rect.height * scale,
                     ),
-                    *radius,
+                    radius * scale,
                 );
-                p.stroke_path(&path, StrokeStyle::new(*width), cpui_color(*color));
+                p.stroke_path(&path, StrokeStyle::new(width * scale), cpui_color(*color));
             }
             VectorItem::Polygon { points, color } => {
                 if points.len() < 3 {
                     continue;
                 }
                 let mut path = Path::new();
-                path.move_to(origin_x + points[0].x, origin_y + points[0].y);
+                path.move_to(px(points[0].x), py(points[0].y));
                 for point in &points[1..] {
-                    path.line_to(origin_x + point.x, origin_y + point.y);
+                    path.line_to(px(point.x), py(point.y));
                 }
                 path.close();
                 p.fill_path(&path, cpui::FillRule::NonZero, cpui_color(*color));
@@ -437,10 +449,9 @@ pub(crate) fn paint_vector_asset(
                 }
                 let mut path = Path::new();
                 for (a, b) in lines {
-                    path.move_to(origin_x + a.x, origin_y + a.y)
-                        .line_to(origin_x + b.x, origin_y + b.y);
+                    path.move_to(px(a.x), py(a.y)).line_to(px(b.x), py(b.y));
                 }
-                p.stroke_path(&path, StrokeStyle::new(*width), cpui_color(*color));
+                p.stroke_path(&path, StrokeStyle::new(width * scale), cpui_color(*color));
             }
             VectorItem::Polyline {
                 points,
@@ -453,30 +464,30 @@ pub(crate) fn paint_vector_asset(
                     continue;
                 }
                 let mut path = Path::new();
-                path.move_to(origin_x + points[0].x, origin_y + points[0].y);
+                path.move_to(px(points[0].x), py(points[0].y));
                 for i in 1..points.len() - 1 {
                     let (prev, cur, next) = (points[i - 1], points[i], points[i + 1]);
                     let (d1, u1) = unit((prev.x, prev.y), (cur.x, cur.y));
                     let (d2, u2) = unit((cur.x, cur.y), (next.x, next.y));
                     if d1 >= 2.0 && d2 >= 2.0 && *radius > 0.0 {
                         let r = radius.min(d1.min(d2) * 0.35);
-                        path.line_to(origin_x + (cur.x - u1.0 * r), origin_y + (cur.y - u1.1 * r));
+                        path.line_to(px(cur.x - u1.0 * r), py(cur.y - u1.1 * r));
                         path.quad_to(
-                            origin_x + cur.x,
-                            origin_y + cur.y,
-                            origin_x + (cur.x + u2.0 * r),
-                            origin_y + (cur.y + u2.1 * r),
+                            px(cur.x),
+                            py(cur.y),
+                            px(cur.x + u2.0 * r),
+                            py(cur.y + u2.1 * r),
                         );
                     } else {
-                        path.line_to(origin_x + cur.x, origin_y + cur.y);
+                        path.line_to(px(cur.x), py(cur.y));
                     }
                 }
                 let last = points[points.len() - 1];
-                path.line_to(origin_x + last.x, origin_y + last.y);
-                let stroke = StrokeStyle::new(*width);
+                path.line_to(px(last.x), py(last.y));
+                let stroke = StrokeStyle::new(width * scale);
                 match dash {
                     Some((d, g)) => {
-                        let dashes = [*d, *g];
+                        let dashes = [*d * scale, *g * scale];
                         p.stroke_path(&path, stroke.dash(&dashes, 0.0), cpui_color(*color));
                     }
                     None => p.stroke_path(&path, stroke, cpui_color(*color)),
@@ -489,11 +500,13 @@ pub(crate) fn paint_vector_asset(
                 font,
                 color,
             } => {
-                let font = cpui_font(font);
+                let mut scaled = *font;
+                scaled.size *= scale;
+                let font = cpui_font(&scaled);
                 let ascent = fonts.metrics(font).ascent;
                 p.text(
                     font,
-                    (origin_x + x, origin_y + baseline - ascent),
+                    (px(*x), py(*baseline) - ascent),
                     text.as_str(),
                     cpui_color(*color),
                 );
@@ -511,5 +524,5 @@ pub(crate) fn paint_math_box(
     fonts: &FontSystem,
 ) {
     let asset = aimio_markdown::media::math::to_vector_asset(math);
-    paint_vector_asset(p, fonts, &asset, origin_x, baseline_y - asset.baseline);
+    paint_vector_asset(p, fonts, &asset, origin_x, baseline_y - asset.baseline, 1.0);
 }

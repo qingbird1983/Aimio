@@ -18,7 +18,7 @@ use aimio_markdown::media::image::GifPlayer;
 use aimio_markdown::semantic::footnote::FootnoteIndex;
 
 mod action;
-pub(crate) use action::{LinkClick, OutlineMap, click_link};
+pub(crate) use action::{LinkClick, OutlineMap, click_link, open_in_browser};
 mod shell;
 pub(crate) use shell::{advance_jump, maybe_start_jump, reading_scroll_shell};
 

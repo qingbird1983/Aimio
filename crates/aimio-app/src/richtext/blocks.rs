@@ -2,9 +2,10 @@
 //! 代码卡/表格/源码框的按钮与横滚区全部来自基座 `Scene.hits`（`Action`/`ScrollRegion`），
 //! 本模块只渲染透明可访问按钮/滚动代理并转发到模型事务，不自算块几何。
 
+use std::collections::HashMap;
 use std::time::Duration;
 
-use aimio_markdown::document::{BlockId, BlockKind};
+use aimio_markdown::document::{BlockId, BlockKind, DocPos, PlacePath};
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
 use cpui::accesskit::Role;
@@ -32,21 +33,105 @@ pub(crate) fn expire_copied(state: &mut RichEditorState, now: Duration) -> Optio
     wake
 }
 
-/// 用上一帧排版与画布原点更新悬停块（仅代码/表格）；变化返回 true。
-pub(crate) fn refresh_hover(state: &mut RichEditorState, pointer: Option<(f32, f32)>) -> bool {
-    let next = match (&state.laid, state.last_origin, pointer) {
-        (Some(laid), Some(origin), Some(pointer)) => state.editor.as_ref().and_then(|editor| {
-            query::interactive_block_at(
-                laid,
-                &editor.doc,
-                Point::new(pointer.0 - origin.0, pointer.1 - origin.1),
-                state.col_w,
-            )
-        }),
-        _ => None,
+/// 可折叠源码卡的媒体模型块（公式 / Mermaid / 独占图片）。
+pub(crate) fn is_media_source_kind(kind: &BlockKind) -> bool {
+    matches!(kind, BlockKind::MathBlock { .. } | BlockKind::Image { .. })
+        || matches!(
+            kind,
+            BlockKind::CodeBlock { lang }
+                if lang
+                    .as_deref()
+                    .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+        )
+}
+
+pub(crate) fn is_media_source_block(
+    doc: &aimio_markdown::document::RichDoc,
+    block: BlockId,
+) -> bool {
+    doc.find_block(block)
+        .is_some_and(|block| is_media_source_kind(&block.kind))
+}
+
+/// 每帧为媒体块登记 fold key 并量化源码卡展开进度（0..1000）。
+pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> HashMap<BlockId, u16> {
+    let fold_ids: Vec<BlockId> = state
+        .editor
+        .as_ref()
+        .map(|editor| {
+            editor
+                .doc
+                .blocks
+                .iter()
+                .filter(|block| is_media_source_kind(&block.kind))
+                .map(|block| block.id)
+                .collect()
+        })
+        .unwrap_or_default();
+    state.source_open.retain(|id| fold_ids.contains(id));
+    let mut reveals = HashMap::new();
+    for id in fold_ids {
+        let progress =
+            crate::ui::motion::fold(ui, ("media-source", id), state.source_open.contains(&id));
+        let reveal = (progress.clamp(0.0, 1.0) * 1000.0).round() as u16;
+        if reveal > 0 {
+            reveals.insert(id, reveal);
+        }
+    }
+    reveals
+}
+
+/// 键盘导航进入折叠媒体块时自动展开源码卡。
+pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
+    let open = app.rich_editor.editor.as_ref().is_some_and(|editor| {
+        is_media_source_block(&editor.doc, block) && !app.rich_editor.source_open.contains(&block)
+    });
+    if open {
+        app.rich_editor.source_open.insert(block);
+    }
+}
+
+/// Esc 优先收起光标所在媒体块的源码卡并回焦；处理则返回 true。
+pub(crate) fn escape_close_source(app: &mut App) -> bool {
+    let source_block = app.rich_editor.editor.as_ref().and_then(|editor| {
+        let block = editor.selection.caret.block;
+        (app.rich_editor.source_open.contains(&block) && is_media_source_block(&editor.doc, block))
+            .then_some(block)
+    });
+    let Some(block) = source_block else {
+        return false;
     };
-    if next != state.hover {
+    close_source(app, block);
+    app.rich_editor.refocus = true;
+    true
+}
+
+/// 用上一帧排版与画布原点更新悬停块（媒体块按媒体序号；代码/表格整块）；变化返回 true。
+pub(crate) fn refresh_hover(state: &mut RichEditorState, pointer: Option<(f32, f32)>) -> bool {
+    let (next, next_media) = match (&state.laid, state.last_origin, pointer) {
+        (Some(laid), Some(origin), Some(pointer)) => state
+            .editor
+            .as_ref()
+            .map(|editor| {
+                let point = Point::new(pointer.0 - origin.0, pointer.1 - origin.1);
+                if let Some((id, media)) =
+                    query::media_hover_at(laid, &editor.doc, point, state.col_w)
+                {
+                    (Some(id), Some(media))
+                } else {
+                    (
+                        query::interactive_block_at(laid, &editor.doc, point, state.col_w),
+                        None,
+                    )
+                }
+            })
+            .unwrap_or((None, None)),
+        _ => (None, None),
+    };
+    if next != state.hover || next_media != state.hover_media {
+        // 媒体悬停只对编辑态布局生效；代码/表格保持旧口径。
         state.hover = next;
+        state.hover_media = next_media;
         true
     } else {
         false
@@ -54,7 +139,11 @@ pub(crate) fn refresh_hover(state: &mut RichEditorState, pointer: Option<(f32, f
 }
 
 /// 本帧交互态（传给基座排版与场景生成）。
-pub(crate) fn ui_state(state: &RichEditorState, now: Duration) -> UiState {
+pub(crate) fn ui_state(
+    state: &RichEditorState,
+    now: Duration,
+    reveals: &HashMap<BlockId, u16>,
+) -> UiState {
     let mut ui = UiState::default();
     for &id in &state.unwrapped {
         ui.block_mut(id).code_unwrapped = true;
@@ -63,7 +152,9 @@ pub(crate) fn ui_state(state: &RichEditorState, now: Duration) -> UiState {
         ui.block_mut(id).frontmatter_open = true;
     }
     if let Some(id) = state.hover {
-        ui.block_mut(id).hovered = true;
+        let block = ui.block_mut(id);
+        block.hovered = true;
+        block.hover_media = state.hover_media;
     }
     if let Some((id, kind)) = state.action_hover {
         ui.block_mut(id).hover_action = Some(kind);
@@ -71,6 +162,11 @@ pub(crate) fn ui_state(state: &RichEditorState, now: Duration) -> UiState {
     for (&id, &until) in &state.copied {
         if until > now {
             ui.block_mut(id).copied = true;
+        }
+    }
+    for (&id, &reveal) in reveals {
+        if reveal > 0 {
+            ui.block_mut(id).source_reveal = reveal;
         }
     }
     for (&id, &x) in &state.scroll_x {
@@ -83,15 +179,58 @@ pub(crate) fn ui_state(state: &RichEditorState, now: Duration) -> UiState {
 
 /// 指针是否落在块级操作按钮上（点击不落光标/不选词）。
 pub(crate) fn point_on_action(scene: &Scene, point: Point) -> bool {
-    scene
-        .hits
-        .iter()
-        .any(|hit| matches!(hit.payload, HitPayload::Action { .. }) && hit.rect.contains(point))
+    scene.hits.iter().any(|hit| {
+        matches!(
+            hit.payload,
+            HitPayload::Action { .. } | HitPayload::ImageLinkEdit { .. }
+        ) && hit.rect.contains(point)
+    })
+}
+
+fn caret_in_block(app: &App, block: BlockId) -> bool {
+    app.rich_editor
+        .editor
+        .as_ref()
+        .is_some_and(|editor| editor.selection.caret.block == block)
+}
+
+pub(crate) fn close_source(app: &mut App, block: BlockId) {
+    app.rich_editor.source_open.remove(&block);
+    if caret_in_block(app, block) {
+        let target = app.rich_editor.editor.as_ref().and_then(|editor| {
+            app.rich_editor
+                .laid
+                .as_ref()
+                .and_then(|laid| query::caret::leave_media_block(laid, &editor.doc, block))
+        });
+        if let (Some(target), Some(editor)) = (target, app.rich_editor.editor.as_mut()) {
+            editor.select_caret(target);
+        }
+    }
+    app.rich_editor.preferred_x = None;
+}
+
+fn toggle_source(app: &mut App, block: BlockId) {
+    if app.rich_editor.source_open.remove(&block) {
+        close_source(app, block);
+        return;
+    }
+    app.rich_editor.source_open.insert(block);
+    if let Some(editor) = app.rich_editor.editor.as_mut() {
+        editor.select_caret(DocPos {
+            block,
+            path: PlacePath::Text,
+            offset: 0,
+        });
+    }
+    app.rich_editor.preferred_x = None;
+    app.rich_editor.follow = true;
 }
 
 fn apply_action(
     app: &mut App,
     ui: &mut Ui<'_>,
+    scene: &Scene,
     kind: ActionKind,
     scope: BlockId,
     payload: String,
@@ -103,11 +242,17 @@ fn apply_action(
                 app.rich_editor.unwrapped.insert(scope);
             }
         }
-        ActionKind::CodeCopy | ActionKind::TableCopy => {
+        ActionKind::CodeCopy | ActionKind::TableCopy | ActionKind::MediaSourceCopy => {
             ui.copy_text(payload);
             app.rich_editor.copied.insert(scope, now + COPY_FEEDBACK);
             ui.request_repaint_after(COPY_FEEDBACK);
         }
+        ActionKind::MediaSourceToggle => toggle_source(app, scope),
+        ActionKind::MediaSourceClose => close_source(app, scope),
+        ActionKind::MediaZoom => {
+            crate::preview::lightbox::open_media_zoom(app, scene, scope);
+        }
+        ActionKind::MediaLinkEdit => {}
         ActionKind::CodeLanguage => {
             let value = app
                 .rich_editor
@@ -146,6 +291,7 @@ pub(crate) fn render_hits(
     let previous_hover = app.rich_editor.action_hover;
     let mut next_hover: Option<(BlockId, ActionKind)> = None;
     let mut pending: Option<(ActionKind, BlockId, String)> = None;
+    let mut pending_link: Option<(DocPos, String, String, cpui::Rect)> = None;
     let mut focus_back = false;
     let mut scroll_updates: Vec<(BlockId, i32)> = Vec::new();
 
@@ -210,6 +356,64 @@ pub(crate) fn render_hits(
                     pending = Some((*kind, *scope, payload.clone()));
                 }
             }
+            HitPayload::ImageLinkEdit { pos, name, url } => {
+                let x = canvas_rect.x + rect.x;
+                let y = canvas_rect.y + rect.y;
+                let w = rect.width.max(1.0);
+                let h = rect.height.max(1.0);
+                if x < scroll_rect.x
+                    || y < scroll_rect.y
+                    || x + w > scroll_rect.right() + 0.5
+                    || y + h > scroll_rect.bottom() + 0.5
+                {
+                    continue;
+                }
+                let label = hit
+                    .a11y
+                    .and_then(|index| scene.a11y.get(index))
+                    .map(|node| node.name.clone())
+                    .unwrap_or_default();
+                let mut clicked = false;
+                let mut hovered = false;
+                let mut pressed = false;
+                ui.overlay(Place::At(x, y))
+                    .style(Style::row().w(w).h(h))
+                    .children(|ui| {
+                        let aria = label.clone();
+                        let resp = ui
+                            .canvas(w, h)
+                            .focusable()
+                            .keys(&[Key::Enter, Key::Space])
+                            .aria_role(Role::Button)
+                            .aria_label(aria)
+                            .paint(|_| {});
+                        if resp.hovered() {
+                            hovered = true;
+                            ui.set_cursor(CursorIcon::Pointer);
+                        }
+                        if resp.pressed() {
+                            pressed = true;
+                        }
+                        if crate::ui::components::activated(ui, &resp) {
+                            clicked = true;
+                        }
+                        ui.tooltip(&resp, label.as_str());
+                    });
+                if hovered {
+                    next_hover = Some((pos.block, ActionKind::MediaLinkEdit));
+                }
+                if pressed {
+                    focus_back = false;
+                }
+                if clicked {
+                    pending_link = Some((
+                        pos.clone(),
+                        name.clone(),
+                        url.clone(),
+                        cpui::Rect::new(x, y, w, h),
+                    ));
+                }
+            }
             HitPayload::ScrollRegion {
                 scope, content_w, ..
             } => {
@@ -262,14 +466,21 @@ pub(crate) fn render_hits(
     }
     let opens_panel = matches!(
         pending.as_ref().map(|(kind, _, _)| *kind),
-        Some(ActionKind::CodeLanguage | ActionKind::CalloutEdit)
+        Some(
+            ActionKind::CodeLanguage
+                | ActionKind::CalloutEdit
+                | ActionKind::MediaZoom
+                | ActionKind::MediaLinkEdit
+        )
     );
-    if focus_back && !opens_panel {
+    if let Some((pos, name, url, rect)) = pending_link {
+        super::media_link::open(app, pos, name, url, rect);
+    } else if focus_back && !opens_panel {
         ui.focus(canvas);
         app.rich_editor.refocus = true;
     }
     if let Some((kind, scope, payload)) = pending {
-        apply_action(app, ui, kind, scope, payload, now);
+        apply_action(app, ui, scene, kind, scope, payload, now);
         if opens_panel {
             // 顶部条/浮层由面板自己接管焦点，不能把焦点抢回画布。
         } else {

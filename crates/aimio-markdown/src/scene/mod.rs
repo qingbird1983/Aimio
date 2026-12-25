@@ -21,6 +21,11 @@ pub enum ActionKind {
     FrontmatterToggle,
     TableCopy,
     CalloutEdit,
+    MediaSourceToggle,
+    MediaSourceClose,
+    MediaSourceCopy,
+    MediaZoom,
+    MediaLinkEdit,
 }
 
 /// 逻辑像素坐标。
@@ -239,6 +244,10 @@ pub enum IconName {
     Alert,
     Warning,
     Stop,
+    AngleBrackets,
+    Expand,
+    Close,
+    Link,
 }
 
 /// 绘制原语。
@@ -392,6 +401,12 @@ pub enum HitPayload {
         kind: ActionKind,
         scope: u64,
         payload: String,
+    },
+    /// 链接图片 / 徽标悬停 Link 按钮：携带该徽标的模型位置、名称（alt）与外层链接地址。
+    ImageLinkEdit {
+        pos: crate::document::DocPos,
+        name: String,
+        url: String,
     },
     ScrollRegion {
         axis: ScrollAxis,

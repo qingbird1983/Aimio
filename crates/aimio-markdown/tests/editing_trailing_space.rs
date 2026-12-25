@@ -17,6 +17,18 @@ fn caret_xy(editor: &RichEditor, width: f32, editing: bool) -> (f32, f32) {
     (rect.x, rect.y)
 }
 
+/// 展开全部媒体源码卡后的编辑态光标位置（Phase-22 源码卡默认折叠）。
+fn caret_xy_revealed(editor: &RichEditor, width: f32) -> (f32, f32) {
+    let mut ui = UiState::default();
+    for block in &editor.doc.blocks {
+        ui.block_mut(block.id).source_reveal = 1000;
+    }
+    let laid = common::lay(&editor.doc, width, true, &ui);
+    let rect = query::caret_rect(&laid, &MockText, &editor.selection.caret)
+        .unwrap_or_else(|| panic!("caret rect for {:?}", editor.selection.caret));
+    (rect.x, rect.y)
+}
+
 fn caret_at(editor: &mut RichEditor, block: usize, path: PlacePath, offset: usize) {
     let id = editor.doc.blocks[block].id;
     editor.select_caret(DocPos {
@@ -110,12 +122,12 @@ fn trailing_spaces_advance_caret_in_code_table_and_source_boxes() {
         path: PlacePath::Text,
         offset: len,
     });
-    let (x0, _) = caret_xy(&editor, 700.0, true);
+    let (x0, _) = caret_xy_revealed(&editor, 700.0);
     let source = format!("{tex} ");
     editor
         .edit_source_block(id, &source, source.len(), EditKind::Typing)
         .expect("append space to math source");
-    let (x1, _) = caret_xy(&editor, 700.0, true);
+    let (x1, _) = caret_xy_revealed(&editor, 700.0);
     assert!(
         x1 > x0 + 1.0,
         "math source box trailing space advances caret: {x0} -> {x1}"

@@ -105,3 +105,15 @@ richtext-block-copy-markdown = Copy Markdown
 richtext-block-delete = Delete block
 richtext-block-copied = Block Markdown copied
 richtext-block-drop-target = Drop target
+
+## Phase-22 media blocks (source toggle / zoom / image link panel).
+richtext-media-source-open = View source
+richtext-media-source-close = Collapse source
+richtext-media-source-copy = Copy source
+richtext-media-source-copied = Copied
+richtext-media-zoom = Zoom in
+richtext-media-link-edit = Edit link
+richtext-media-link-name-label = Link name
+richtext-media-link-apply = Apply link
+richtext-media-link-required = Enter link name and URL
+richtext-media-link-open = Open link

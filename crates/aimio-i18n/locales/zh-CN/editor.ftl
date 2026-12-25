@@ -105,3 +105,15 @@ richtext-block-copy-markdown = 复制 Markdown
 richtext-block-delete = 删除块
 richtext-block-copied = 已复制块 Markdown
 richtext-block-drop-target = 拖放落点
+
+## Phase-22 media blocks (source toggle / zoom / image link panel).
+richtext-media-source-open = 查看源码
+richtext-media-source-close = 收起源码
+richtext-media-source-copy = 复制源码
+richtext-media-source-copied = 已复制
+richtext-media-zoom = 放大查看
+richtext-media-link-edit = 编辑链接
+richtext-media-link-name-label = 链接名称
+richtext-media-link-apply = 应用链接
+richtext-media-link-required = 请填写链接名称和链接地址
+richtext-media-link-open = 打开链接

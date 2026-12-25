@@ -1,18 +1,16 @@
-//! 编辑显示态源码框与预览（Phase-12 M4a/M4d）：仅保留公式与 Mermaid 的「源码 + 渲染同显」
-//! （编辑页暂定保留）；图片/HTML/frontmatter 与其余块族一律走阅读态唯一排版路径。
+//! 编辑显示态源码框与预览（Phase-12 M4a/M4d；Phase-22 折叠源码与媒体悬停 chrome）：
+//! 公式 / Mermaid / 独占图片默认只显示渲染结果；需要时在媒体下方展开统一源码卡。
 
-use crate::document::PlacePath;
-use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::document::{DocPos, PlacePath};
+use crate::scene::{Align, FontSpec as Font, IconName, Rect};
+use crate::semantic::image::ImageNode;
 use crate::semantic::source::{LayoutBlock, LayoutFamily};
-use crate::typeset::inline;
-use crate::typeset::inline::Leaf;
 use crate::typeset::inline_flat::synthetic_text;
-use crate::typeset::inline_query;
 use crate::typeset::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at};
-use crate::typeset::quote::quoted_head;
-use crate::typeset::types::Item;
+use crate::typeset::media_card as mc;
+use crate::typeset::types::{ActionKind, Item};
 
-/// 追加源码框卡片（mono 源码文本 + 卡片底/描边）；返回卡片高（不含下方预览）。
+/// 追加源码框卡片（Definition 等非媒体块沿用）：mono 源码文本 + 卡片底/描边。
 #[allow(clippy::too_many_arguments)]
 fn append_source_card(
     ctx: &Ctx<'_>,
@@ -66,8 +64,7 @@ fn append_source_card(
     card_h
 }
 
-/// 编辑态源码框（HTML/frontmatter 展开等）：可定位模型文本的源码卡片（`synthetic_text`
-/// 自 offset 0 连续映射整段源文本）。
+/// 编辑态源码框（Definition）：可定位模型文本的源码卡片。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_editable_source(
     ctx: &Ctx<'_>,
@@ -81,8 +78,22 @@ pub(super) fn layout_editable_source(
     append_source_card(ctx, out, path, source, origin_x, origin_y, width.max(40.0))
 }
 
-/// 编辑态公式块：源码框 + 下方公式预览（无公式结果时只有源码框）。
-pub(super) fn layout_math_source(
+fn added_media_rect(out: &BuiltBlock, items_before: usize) -> Option<Rect> {
+    out.items[items_before..]
+        .iter()
+        .find_map(|item| match item {
+            Item::Math { rect, .. } => Some(*rect),
+            Item::Mermaid { x, y, vector, .. } => {
+                Some(Rect::new(*x, *y, vector.width, vector.height))
+            }
+            Item::Image { rect, .. } | Item::A11yImage { rect, .. } => Some(*rect),
+            _ => None,
+        })
+}
+
+/// 编辑态公式块：公式渲染（折叠态）＋ 下方统一源码卡（展开态）；悬停外框 + 源码图标。
+#[allow(clippy::too_many_arguments)]
+fn layout_math_editing(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     path: &PlacePath,
@@ -90,39 +101,248 @@ pub(super) fn layout_math_source(
     origin_x: f32,
     origin_y: f32,
     width: f32,
+    env: BlockEnv,
 ) -> f32 {
-    let card_w = width.max(40.0);
-    let card_h = append_source_card(ctx, out, path, tex, origin_x, origin_y, card_w);
-    let math_spec = ctx.style.typo.math;
-    let Some(math) = ctx.media.layout_math(
-        tex,
-        true,
-        math_spec.display_size,
-        ctx.style.colors.text,
-        ctx.engine,
-    ) else {
-        return card_h;
+    let items_before = out.items.len();
+    let index = mc::media_index(out);
+    let media_h = super::blocks::layout_math(ctx, out, path, tex, origin_x, origin_y, width, env);
+    let Some(rect) = added_media_rect(out, items_before) else {
+        // 公式渲染失败：沿用错误 + 源码回退卡（不折叠）。
+        return media_h;
     };
-    let preview_h = math.asc + math.desc + math_spec.pad_y * 2.0;
-    let math_w = math.w.ceil().max(1.0);
-    let x = origin_x + ((card_w - math_w) * 0.5).max(0.0);
-    let baseline_y = origin_y + card_h + math_spec.pad_y + math.asc;
-    let rect = Rect::new(x, origin_y + card_h, math_w, preview_h);
-    let label = format!("formula: {}", quoted_head(tex));
-    out.items.push(Item::Math {
-        vector: std::rc::Rc::new(crate::media::math::to_vector_asset(&math)),
-        x,
-        baseline_y,
-        rect,
-        label,
-        anchor: None,
-    });
-    card_h + preview_h
+    let ui = ctx.ui.of(out.id);
+    let reveal = ui.source_reveal;
+    let hovered = ui.hover_media == Some(index);
+    let active = hovered || reveal > 0;
+    if active {
+        mc::push_focus_ring(ctx, out, rect, 8.0 * mc::z(ctx));
+        let z = mc::z(ctx);
+        let btn = Rect::new(
+            origin_x + width - 8.0 * z - mc::BTN,
+            origin_y + 8.0 * z,
+            mc::BTN,
+            mc::BTN,
+        );
+        let icon = source_toggle_icon(reveal);
+        mc::push_icon_button(
+            ctx,
+            out,
+            &ui,
+            btn,
+            ActionKind::MediaSourceToggle,
+            icon,
+            String::new(),
+            reveal == 0 || reveal >= 1000,
+        );
+    }
+    if reveal > 0 {
+        let gap = mc::source_gap(ctx);
+        let vis = mc::layout_source_card(
+            ctx,
+            out,
+            path,
+            tex,
+            origin_x,
+            origin_y + media_h + gap,
+            width,
+            reveal,
+            true,
+            &ui,
+        );
+        return media_h + gap + vis;
+    }
+    media_h
 }
 
-/// 编辑显示态块分派（`editing=true`）：公式与 Mermaid 保留「源码 + 渲染同显」，
-/// `Definition`（Phase-20 M2）按原文位置显示可编辑源码框；其余块族（含图片/HTML/frontmatter/
-/// 普通代码卡）返回 `None`，统一走阅读态唯一排版路径。
+fn source_toggle_icon(reveal: u16) -> IconName {
+    if reveal == 0 {
+        IconName::AngleBrackets
+    } else {
+        IconName::Close
+    }
+}
+
+/// 编辑态 Mermaid：图表渲染（折叠态）＋ 下方统一源码卡（展开态）；悬停焦点环 + 放大 / 源码钮。
+#[allow(clippy::too_many_arguments)]
+fn layout_mermaid_editing(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    source: &str,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let items_before = out.items.len();
+    let index = mc::media_index(out);
+    let media_h = super::blocks::layout_mermaid(ctx, out, path, source, origin_x, origin_y, width);
+    let Some(rect) = added_media_rect(out, items_before) else {
+        // 解析失败：错误行 + 源码回退卡（不折叠、无 chrome）。
+        return media_h;
+    };
+    let ui = ctx.ui.of(out.id);
+    let reveal = ui.source_reveal;
+    let hovered = ui.hover_media == Some(index);
+    if hovered || reveal > 0 {
+        let z = mc::z(ctx);
+        mc::push_focus_ring(ctx, out, rect, 8.0 * z);
+        let rects = mc::right_button_rects(rect, 2, 8.0 * z);
+        let interactive = reveal == 0 || reveal >= 1000;
+        mc::push_icon_button(
+            ctx,
+            out,
+            &ui,
+            rects[0],
+            ActionKind::MediaZoom,
+            IconName::Expand,
+            String::new(),
+            interactive,
+        );
+        mc::push_icon_button(
+            ctx,
+            out,
+            &ui,
+            rects[1],
+            ActionKind::MediaSourceToggle,
+            source_toggle_icon(reveal),
+            String::new(),
+            interactive,
+        );
+    }
+    if reveal > 0 {
+        let gap = mc::source_gap(ctx);
+        let vis = mc::layout_source_card(
+            ctx,
+            out,
+            path,
+            source,
+            origin_x,
+            origin_y + media_h + gap,
+            width,
+            reveal,
+            true,
+            &ui,
+        );
+        return media_h + gap + vis;
+    }
+    media_h
+}
+
+/// 编辑态图片块（独占图片 / 链接单图段落）：图片渲染 + 悬停焦点环 / 放大 / 源码 / 链接钮。
+#[allow(clippy::too_many_arguments)]
+fn layout_image_editing(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    block: &LayoutBlock,
+    image: &ImageNode,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let items_before = out.items.len();
+    let index = mc::media_index(out);
+    let align = block.align.unwrap_or(Align::Center);
+    let media_h = super::images::layout_image_block(
+        ctx,
+        out,
+        &block.path,
+        image,
+        block.object_anchor,
+        align,
+        origin_x,
+        origin_y,
+        width,
+    );
+    let mut media_rect: Option<(Rect, f32)> = None;
+    let mut zoomable = false;
+    for item in &out.items[items_before..] {
+        match item {
+            Item::Image { rect, radius, .. } => {
+                media_rect = Some((*rect, *radius));
+                zoomable = true;
+            }
+            Item::A11yImage { rect, .. } if media_rect.is_none() => {
+                media_rect = Some((*rect, 8.0 * mc::z(ctx)));
+            }
+            _ => {}
+        }
+    }
+    let ui = ctx.ui.of(out.id);
+    let has_source = block.edit_source.is_some();
+    let reveal = if has_source { ui.source_reveal } else { 0 };
+    let hovered = ui.hover_media == Some(index);
+    let link_url = mc::network_url(image).map(str::to_owned);
+    let anchor = block.object_anchor.map(|offset| DocPos {
+        block: out.id,
+        path: block.path.clone(),
+        offset,
+    });
+    if let Some((rect, radius)) = media_rect {
+        let z = mc::z(ctx);
+        let show = hovered || reveal > 0;
+        if show {
+            mc::push_focus_ring(ctx, out, rect, radius);
+            let interactive = reveal == 0 || reveal >= 1000;
+            let mut buttons: Vec<(ActionKind, IconName, bool)> = Vec::new();
+            if zoomable {
+                buttons.push((ActionKind::MediaZoom, IconName::Expand, interactive));
+            }
+            if has_source {
+                buttons.push((
+                    ActionKind::MediaSourceToggle,
+                    source_toggle_icon(reveal),
+                    interactive,
+                ));
+            }
+            let show_link = link_url.is_some() && anchor.is_some();
+            if show_link {
+                buttons.push((ActionKind::MediaLinkEdit, IconName::Link, interactive));
+            }
+            let rects = mc::right_button_rects(rect, buttons.len(), 8.0 * z);
+            for (slot, (kind, icon, interactive)) in buttons.into_iter().enumerate() {
+                let b = rects[slot];
+                if kind == ActionKind::MediaLinkEdit {
+                    mc::paint_icon_button(ctx, out, &ui, b, kind, icon, false);
+                    if interactive
+                        && let (Some(pos), Some(url)) = (anchor.clone(), link_url.clone())
+                    {
+                        out.items.push(Item::ImageLinkAction {
+                            rect: b,
+                            pos,
+                            name: image.alt.clone(),
+                            url,
+                        });
+                    }
+                } else {
+                    mc::push_icon_button(ctx, out, &ui, b, kind, icon, String::new(), interactive);
+                }
+            }
+        }
+    }
+    if has_source && reveal > 0 {
+        let gap = mc::source_gap(ctx);
+        let source = block.edit_source.as_deref().unwrap_or("");
+        let vis = mc::layout_source_card(
+            ctx,
+            out,
+            &block.path,
+            source,
+            origin_x,
+            origin_y + media_h + gap,
+            width,
+            reveal,
+            true,
+            &ui,
+        );
+        return media_h + gap + vis;
+    }
+    media_h
+}
+
+/// 编辑显示态块分派（`editing=true`）：公式 / Mermaid / 图片默认折叠源码（媒体在上）；
+/// 展开态在媒体下方追加统一源码卡；`Definition` 按原文位置显示可编辑源码框。
+/// 其余块族返回 `None`，统一走阅读态唯一排版路径。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn layout_editing_block(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
@@ -139,111 +359,22 @@ pub(super) fn layout_editing_block(
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")) =>
         {
-            layout_mermaid_code(ctx, out, path, source, origin_x, origin_y, width, env)
+            layout_mermaid_editing(ctx, out, path, source, origin_x, origin_y, width)
         }
         LayoutFamily::CodeBlock { .. } => return None,
         LayoutFamily::MathBlock { tex } => {
-            layout_math_source(ctx, out, path, tex, origin_x, origin_y, width)
+            layout_math_editing(ctx, out, path, tex, origin_x, origin_y, width, env)
         }
         LayoutFamily::Diagram {
             kind: crate::semantic::DiagramKind::Mermaid,
             source,
-        } => layout_mermaid_code(ctx, out, path, source, origin_x, origin_y, width, env),
+        } => layout_mermaid_editing(ctx, out, path, source, origin_x, origin_y, width),
+        LayoutFamily::ImageBlock(image) => {
+            layout_image_editing(ctx, out, block, image, origin_x, origin_y, width)
+        }
         LayoutFamily::Definition { raw } => {
             layout_editable_source(ctx, out, path, raw, origin_x, origin_y, width)
         }
         _ => return None,
     })
-}
-
-/// 编辑态 Mermaid 代码块：代码卡（语言 pill "Mermaid"）+ 下方图表预览 / 错误行。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn layout_mermaid_code(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    path: &PlacePath,
-    source: &str,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-    env: BlockEnv,
-) -> f32 {
-    let card_h = super::code::layout_code(
-        ctx,
-        out,
-        path,
-        source,
-        origin_x,
-        origin_y,
-        width,
-        env,
-        Some("mermaid"),
-    );
-    let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
-    let card_w = width.max(40.0);
-    let background = if ctx.style.colors.is_dark {
-        crate::scene::Color::hex(0x181818)
-    } else {
-        crate::scene::Color::hex(0xffffff)
-    };
-    let style = crate::render::diagram::DiagramStyle::new(ctx.style.colors, ctx.style.typo);
-    match ctx.media.layout_mermaid(
-        source,
-        &style,
-        card_w,
-        background,
-        ctx.engine,
-        ctx.localizer,
-    ) {
-        Ok(layout) => {
-            let (layout_w, layout_h) = layout.canvas_size();
-            let pad = 18.0 * z;
-            let x = origin_x + ((card_w - layout_w) * 0.5).max(0.0);
-            let preview_h = layout_h + pad * 2.0;
-            out.items.push(Item::Mermaid {
-                vector: std::rc::Rc::new(crate::media::diagram::to_vector_asset(
-                    &layout, ctx.engine,
-                )),
-                x,
-                y: origin_y + card_h + pad,
-                label: format!("mermaid: {}", quoted_head(source)),
-            });
-            card_h + preview_h
-        }
-        Err(message) => {
-            let gap = 8.0 * z;
-            let text = format!("⚠ {message}");
-            let atoms = synthetic_text(&text);
-            let laid = inline::layout(
-                &Leaf {
-                    block: out.id,
-                    path,
-                    atoms: &atoms,
-                    media: ctx.media,
-                    cell: false,
-                    mark_visibility: ctx.options.mark_visibility,
-                    caret: None,
-                    heading_level: None,
-                },
-                ctx.style,
-                ctx.engine,
-                Font::ui(typo.body.size),
-                typo.body.size,
-                ctx.style.colors.caption,
-                typo.body.line_height,
-                card_w,
-                false,
-                Align::Left,
-                ctx.options.editing,
-            );
-            out.items.extend(inline_query::items(
-                &laid,
-                ctx.engine,
-                origin_x,
-                origin_y + card_h + gap,
-            ));
-            card_h + gap + laid.height
-        }
-    }
 }

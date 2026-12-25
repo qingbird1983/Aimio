@@ -7,6 +7,14 @@
 
 ### Added
 
+- **Phase-22 编辑器媒体块交互（2026-12-25；所有者确认 D1~D8「先按推荐做出来我看」；M1~M4 已实现，待所有者实机验收，安装版未重建）**：
+  - 编辑态默认折叠源码：公式 / Mermaid / 独占图片复用阅读态媒体排版（`source_reveal = 0` 不排源码卡 / spans）；展开时媒体下方排统一源码卡（mono 正文 + 卡头复制→对号 1.5s + 关闭），按 `source_reveal` 进度裁剪高度逐行显现（`motion::fold` 驱动，`reduce_motion` 直切），媒体 rect 不动、下方块自然让位；公式 / 图表失败沿用错误 + 源码回退；图片未就绪同理保留源码卡入口；统一源码卡不再显示 Mermaid 语言 pill。
+  - 悬停 chrome：媒体本体悬停命中（`query::media_hover_at`，块内媒体序号）+ 1px accent 发丝焦点环（`RenderStyle.ui_accent` 注入 theme.accent）；公式右上源码钮（展开变 ×），图表 / 图片右上放大 / 源码 / 链接按钮组，全部走 `Item::Action` → `Scene.hits` 透明按钮 + tooltip/aria；动画中间进度只画不生成按钮命中。
+  - 源码编辑闭环：`aimio-editor::source_box` 与 `query::caret` 支持 `BlockKind::Image` 源码可编辑；↑/↓ 进入折叠媒体块自动展开并落光标源码起点（`move_vertical` 不跳过折叠媒体），Esc / 关闭 / `MediaSourceToggle` 收起并移出光标，点击展开落首行；切文档 / 退出编辑恢复默认折叠；点击媒体本体不打开 viewer。
+  - 放大查看：`preview::lightbox` 扩为图片 / 图表共用 viewer（`ViewerContent::Image | Diagram`，`paint_vector_asset` 支持 scale 重绘）；`MediaZoom` 按场景资产打开既有图片 lightbox 或图表矢量 viewer。
+  - 链接图片 / 徽标（追加）：核心 `document/image_link`（`image_link_context` / `set_image_link` / `remove_image_link` + `RichEditor` 事务，名称→alt、地址→外层 `marks.link`、保留 title、引用式转内联、一步撤销）；`Item::ImageLinkAction` / `HitPayload::ImageLinkEdit` 携带目标 `DocPos`；编辑态对 `http(s)://` 链接的 Markdown 单图 / 徽标行仅悬停项显示 `Link` 按钮（按钮命中保持同徽标；HTML `<a><img>` 与行内图片仍只读/另开版）；新 `richtext/media_link.rs` 锚定「编辑链接」浮层（标题 + 链接名称 + 链接地址 `TextField`，地址默认聚焦，右对齐 打开链接（安全协议白名单）/ 移除链接 / 应用链接，外点 / Esc 取消回焦，校验错误保留面板）。
+  - i18n：`zh-CN` / `en-US` `editor.ftl` 与 `Strings::text` 新增媒体源码 / 放大 / 链接面板文案 key；`scene` 新增 `ActionKind::{MediaSourceToggle, MediaSourceClose, MediaSourceCopy, MediaZoom, MediaLinkEdit}`、`IconName::{AngleBrackets, Expand, Close, Link}`，`aimio-cli` 命中类型补充 `image_link_edit`。
+  - 测试：新增核心 `tests/phase22_media_blocks.rs`（折叠 / 源码卡进度裁剪 / 命中）与 `document::image_link` 单测（逐徽标写回、引用转内联、校验）、app `richtext/tests_phase22.rs`（公式悬停开关/复制/Esc、键盘进入自动展开、Mermaid viewer、图片源码编辑、徽标链接面板逐项写回与校验）；旧公式 / Mermaid 编辑态测试适配默认折叠。`cargo test --workspace --locked --no-fail-fast` 通过（一次无关 gallery 列表快照偶发失败，单测重跑通过）、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过；`scripts/check-size`（仅既有 briefs/tmp 软上限提醒）与 `scripts/check-secrets` 通过。
 - **Q-216 宫格文件夹卡「N 项」改为当前层支持格式文件数（2026-12-25；按所有者要求调整；所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - 宫格/资料库根视图文件夹卡的项数只统计**当前文件夹直接一层**的支持格式文件数（不含子目录、不递归更深层）；当前层没有文件时即使子目录里有文件也显示 `0 项`。打开到哪一层就统计该层。
   - `aimio-gallery`：`entries_from_listing` 用文件夹摘要的 `file_count`、`GalleryEntry::base`/`workspace_entries` 只计直接 `Kind::File` 子项、`workspace_entry_from_listing`/`workspace_entry_from_root_summary` 分别取本层文件列表/直接文档数；空目录隐藏条件仍看直接子目录+文件总数（只含子目录的文件夹保留卡片并显示 0 项）。

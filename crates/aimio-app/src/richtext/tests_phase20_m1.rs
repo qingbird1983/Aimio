@@ -230,6 +230,7 @@ fn input_assist_skips_code_blocks_and_source_boxes() {
     // 公式源码框走源文本事务，不参与输入辅助。
     let (mut harness, root) = open_document("phase20-src", "$$\nE = mc^2\n$$\n");
     unlock(&mut harness);
+    super::reveal_source_containing(&mut harness, "E = mc^2");
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
     let (bi, block) = laid
         .blocks

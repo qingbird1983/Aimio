@@ -27,7 +27,10 @@ fn in_region_y(item: &Item, y0: f32, y1: f32) -> bool {
         | Item::NativeIcon { rect, .. }
         | Item::Label { rect, .. }
         | Item::A11yImage { rect, .. }
-        | Item::Action { rect, .. } => rect.y >= y0 - 0.5 && rect.y + rect.height <= y1 + 0.5,
+        | Item::Action { rect, .. }
+        | Item::ImageLinkAction { rect, .. } => {
+            rect.y >= y0 - 0.5 && rect.y + rect.height <= y1 + 0.5
+        }
     }
 }
 
@@ -170,7 +173,8 @@ pub(super) fn apply(
                 | Item::Label { rect, .. }
                 | Item::A11yImage { rect, .. }
                 | Item::Task { rect, .. }
-                | Item::Action { rect, .. } => {
+                | Item::Action { rect, .. }
+                | Item::ImageLinkAction { rect, .. } => {
                     move_rect(rect, dx);
                     fully_inside(rect, min_x, max_x)
                 }

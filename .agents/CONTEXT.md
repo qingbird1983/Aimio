@@ -1,6 +1,6 @@
 # 会话交接接口
 
-- 更新：2026-12-25 · 会话主题：**Q-216 宫格文件夹卡「N 项」改为当前层直接支持格式文件数——所有者实机验收通过，安装版已重建（0.1.0 未升），已封存** · 分支 `main`
+- 更新：2026-12-25 · 会话主题：**Phase-22 编辑器媒体块交互（M1~M4 已实现，待所有者实机验收）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -17,8 +17,9 @@
 
 ## 下一步
 
-1. 无 Q-216 遗留。既有 backlog：Q-201 统一浮层宿主（首项）、Q-205 动作注册表与 CLI 主命令、`settings-models.md` 草案收口等，见 roadmap §3。
-2. 研究账本下一份 36（新的调研/审计按需立项）。
+1. **Phase-22 编辑器媒体块交互 M1~M4 已实现（2026-12-25，所有者确认 D1~D8「先按推荐做出来我看」）**：方案 [plans/phase-22-editor-media-blocks.md]、设计稿 [specs/phase-22/00-media-blocks.md]；公式 / Mermaid / 独占图片编辑态默认折叠源码，统一源码卡（`source_reveal` 进度裁剪展开、复制对号/关闭），悬停 1px accent 焦点环 + 源码/放大/链接按钮，括号键盘进入自动展开/Esc 移出光标，`preview::lightbox` 图表矢量 viewer，Markdown 链接图片/徽标 `Link` 钮 + 锚定「编辑链接」浮层（名称→alt、URL、保留 title、引用转内联、移除/应用一步撤销，逐徽标定位）；HTML `<a><img>` 与行内图片面板仍另开版。核心 `query/media_hover.rs`、`typeset/media_card.rs`、`document/image_link.rs` 与 app `richtext/media_link.rs`/`state.rs` 已拆出守 600 行。**下一步：所有者实机验收（含亮暗视觉走查）；验收通过后再构建安装版（默认不升 0.1.0），未验收前不重建安装版。**
+2. 无 Q-216 遗留。既有 backlog：Q-201 统一浮层宿主（首项）、Q-205 动作注册表与 CLI 主命令、`settings-models.md` 草案收口等，见 roadmap §3。
+3. 研究账本下一份 36（新的调研/审计按需立项）。
 
 ## 风险 / 待留意
 

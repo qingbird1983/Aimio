@@ -14,6 +14,8 @@ pub struct RenderStyle {
     pub still: bool,
     /// 文档区界面前景色（frontmatter 折叠按钮图标等；由 app 主题映射而来，核心不读主题）。
     pub ui_foreground: Color,
+    /// 全局焦点环色（app 主题 `accent`，1px 发丝线；媒体块悬停焦点环用）。
+    pub ui_accent: Color,
 }
 
 impl RenderStyle {
@@ -24,6 +26,7 @@ impl RenderStyle {
             strike: false,
             still: false,
             ui_foreground,
+            ui_accent: ui_foreground,
         }
     }
 }

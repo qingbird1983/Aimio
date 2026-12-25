@@ -1,6 +1,6 @@
-//! Phase-12 M4d 编辑显示态：`DisplayOptions.editing = true` 公式与 Mermaid 保留
-//! 「源码 + 渲染同显」；M2b 起 HTML 编辑态为源码框、frontmatter 展开编辑态为源码框；
-//! 图片及其他块族与阅读态一比一一致。
+//! 编辑显示态：`DisplayOptions.editing = true` 公式 / Mermaid / 独占图片默认折叠源码
+//! （Phase-22），`source_reveal = 1000` 时媒体下方展开源码卡；HTML 编辑态为源码框、
+//! frontmatter 展开编辑态为源码框。
 
 use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
@@ -115,60 +115,77 @@ fn math_block_edit_shows_source_box_and_preview() {
     assert!(!has_border(read_block));
     assert!(!read_block.text.contains("E = mc^2"));
 
-    // 编辑态：源码框（可定位模型文本）+ 下方公式预览。
-    assert!(has_border(edit_block));
-    assert_eq!(edit_block.text, "E = mc^2");
-    let card_h = edit_block
+    // 编辑态默认折叠：只有公式盒，无源码框、无源码文本，高度与阅读态一致。
+    assert!(!has_border(edit_block));
+    assert_eq!(edit_block.text, "");
+    assert!(
+        edit_block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Math { .. }))
+    );
+    assert!((edit_block.height - read_block.height).abs() < 0.01);
+
+    // 展开态：公式在上，源码卡（可定位模型文本）在媒体下方。
+    let mut open = UiState::default();
+    open.block_mut(doc.blocks[0].id).source_reveal = 1000;
+    let revealed =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0, true), None, &open);
+    let revealed_block = &revealed.blocks[0];
+    assert!(has_border(revealed_block));
+    assert_eq!(revealed_block.text, "E = mc^2");
+    let (math_x, math_bottom) = revealed_block
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Border { rect, .. } => Some(rect.height),
-            _ => None,
-        })
-        .expect("source box border");
-    let (math_x, math_baseline) = edit_block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Math { x, baseline_y, .. } => Some((*x, *baseline_y)),
+            Item::Math { x, rect, .. } => Some((*x, rect.y + rect.height)),
             _ => None,
         })
         .expect("math preview");
+    let card_top = revealed_block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { rect, .. } if rect.y >= math_bottom - 0.5 => Some(rect.y),
+            _ => None,
+        })
+        .expect("source card border below preview");
     assert!(
-        math_baseline > card_h,
-        "formula preview sits below the source box"
+        card_top > math_bottom,
+        "source card sits below the formula preview"
     );
     assert!(math_x >= 0.0);
-    assert!(edit_block.height > read_block.height);
-    assert!(edit_block.spans.iter().any(|span| matches!(
+    assert!(revealed_block.height > read_block.height);
+    assert!(revealed_block.spans.iter().any(|span| matches!(
         span.model,
         aimio_markdown::typeset::ModelMap::Consecutive(_)
     )));
 
-    // 无公式结果时只有源码框：用核心拒绝的未知命令触发回退（不走公式盒）。
+    // 渲染失败：错误行 + 源码回退卡常显（不折叠、无公式盒）。
     let bad_doc = import("$$\n\\unknowncmd{x}\n$$\n").expect("import");
-    let only_box = LayoutCache::default().layout(
+    let fallback = LayoutCache::default().layout(
         &bad_doc,
         &env(&style, &SizedCodec, 400.0, true),
         None,
         &UiState::default(),
     );
-    assert!(has_border(&only_box.blocks[0]));
+    let block = &fallback.blocks[0];
     assert!(
-        !only_box.blocks[0]
+        !block
             .items
             .iter()
             .any(|item| matches!(item, Item::Math { .. }))
     );
-    let fallback_card_h = only_box.blocks[0]
+    let fallback_card_h = block
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Border { rect, .. } => Some(rect.height),
+            Item::Fill { rect, .. } => Some(rect.height),
             _ => None,
         })
-        .expect("fallback source box border");
-    assert!((only_box.blocks[0].height - fallback_card_h).abs() < 0.01);
+        .expect("fallback source card");
+    assert!(fallback_card_h > 0.0);
+    assert_eq!(block.text, "\\unknowncmd{x}");
 }
 
 #[test]
@@ -324,38 +341,55 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .any(|item| matches!(item, Item::FillCorners { .. }))
     );
 
-    // 编辑态：代码卡（语言 pill Mermaid + 可定位源码）+ 下方图表预览。
+    // 编辑态默认折叠：图表直接显示，无源码卡、无源码文本，高度与阅读态一致。
     let edit_block = &edit.blocks[0];
-    assert_eq!(edit_block.text, source);
+    assert_eq!(edit_block.text, "");
     assert!(
-        edit_block
+        !edit_block
             .items
             .iter()
             .any(|item| matches!(item, Item::FillCorners { .. }))
     );
-    assert!(text_items(edit_block).contains(&"Mermaid"));
-    let card_h = edit_block
+    assert!(
+        edit_block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Mermaid { .. }))
+    );
+    assert!((edit_block.height - read_block.height).abs() < 0.01);
+
+    // 展开态：图表在上、统一源码卡（无语言 pill）在下。
+    let mut open = UiState::default();
+    open.block_mut(doc.blocks[0].id).source_reveal = 1000;
+    let revealed =
+        LayoutCache::default().layout(&doc, &env(&style, &SizedCodec, 400.0, true), None, &open);
+    let revealed_block = &revealed.blocks[0];
+    assert_eq!(revealed_block.text, source);
+    assert!(
+        !text_items(revealed_block).contains(&"Mermaid"),
+        "unified source card no longer shows a language pill"
+    );
+    let (diagram_y, diagram_h) = revealed_block
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Border { rect, .. } => Some(rect.height),
-            _ => None,
-        })
-        .expect("code card border");
-    assert!(card_h > 0.0);
-    let diagram_y = edit_block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Mermaid { y, .. } => Some(*y),
+            Item::Mermaid { y, vector, .. } => Some((*y, vector.height)),
             _ => None,
         })
         .expect("mermaid preview");
+    let card_top = revealed_block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { rect, .. } if rect.y >= diagram_y + diagram_h - 0.5 => Some(rect.y),
+            _ => None,
+        })
+        .expect("source card border below diagram");
     assert!(diagram_y > 0.0);
-    assert!(diagram_y >= card_h);
-    assert!(edit_block.height > read_block.height);
+    assert!(card_top >= diagram_y + diagram_h);
+    assert!(revealed_block.height > read_block.height);
 
-    // 失败：代码卡 + 错误行，无图表盒（核心拒绝非法图表源码）。
+    // 失败：错误行 + 源码回退卡常显，无图表盒（核心拒绝非法图表源码）。
     let bad_mermaid = import("```mermaid\nnot a diagram\n```\n").expect("import");
     let failed = LayoutCache::default().layout(
         &bad_mermaid,
@@ -364,7 +398,6 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
         &UiState::default(),
     );
     let block = &failed.blocks[0];
-    assert!(has_border(block));
     assert!(
         !block
             .items
@@ -376,6 +409,13 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
         "error line shown: {:?}",
         text_items(block)
     );
+    assert!(
+        block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Fill { .. }))
+    );
+    assert!(block.text.contains("not a diagram"));
 }
 
 #[test]
@@ -383,7 +423,7 @@ fn editable_scope_and_basic_caret_navigation() {
     use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath};
     use aimio_markdown::query::caret;
 
-    let markdown = "# Title\n\nFirst line.\n\nSecond **para**.\n\n```rust\ncode here\n```\n\nThird para.\n\n> quote\n\n> [!NOTE]\n> note body\n\n$$\nE = mc^2\n$$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n![Alt](pic.png)\n";
+    let markdown = "# Title\n\nFirst line.\n\nSecond **para**.\n\n```rust\ncode here\n```\n\nThird para.\n\n> quote\n\n> [!NOTE]\n> note body\n\n$$\nE = mc^2\n$$\n\n```mermaid\ngraph TD\nA-->B\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n![Alt](pic.png)\n\n<p><img src=\"pic.png\"></p>\n";
     let doc = import(markdown).expect("import");
     let style = style();
     let codec = SizedCodec;
@@ -427,7 +467,7 @@ fn editable_scope_and_basic_caret_navigation() {
                 && block.text.text.contains("code here")
         })
         .expect("rust code block");
-    // M2a：普通代码块与表格单元格开放编辑；图片/callout 仍只读（Q-177/Q-178）。
+    // 普通代码块与表格单元格开放编辑；Phase-22 D2 起独占图片源码也可编辑（源码卡）。
     assert!(caret::editable_pos(&doc, &at(code, 0)));
     let table = doc
         .blocks
@@ -447,7 +487,7 @@ fn editable_scope_and_basic_caret_navigation() {
         .iter()
         .find(|block| matches!(block.kind, BlockKind::Image { .. }))
         .expect("image");
-    assert!(!caret::editable_pos(&doc, &at(image, 0)));
+    assert!(caret::editable_pos(&doc, &at(image, 0)));
     let math = doc
         .blocks
         .iter()
@@ -517,11 +557,16 @@ fn editable_scope_and_basic_caret_navigation() {
         caret::move_vertical(&laid, &doc, &MockText, &at(second, 0), false, None).expect("up");
     assert_eq!((up.block, up.offset), (first.id, 0));
 
-    // 选区范围：同段可编辑；M2a 起跨代码块可编辑；跨只读图片拒绝。
+    // 选区范围：同段可编辑；跨代码块可编辑；跨只读 HTML 图片块拒绝（Markdown 独占图片源码卡可编辑）。
     let inside = DocSelection::new(at(second, 0), at(second, 3));
     assert!(caret::editable_selection(&doc, &inside));
     let crossing = DocSelection::new(at(second, 0), at(third, 0));
     assert!(caret::editable_selection(&doc, &crossing));
-    let readonly = DocSelection::new(at(second, 0), at(image, 0));
+    let html_img = doc
+        .blocks
+        .iter()
+        .find(|block| matches!(&block.kind, BlockKind::HtmlBlock { raw } if raw.contains("<img")))
+        .expect("html image block");
+    let readonly = DocSelection::new(at(second, 0), at(html_img, 0));
     assert!(!caret::editable_selection(&doc, &readonly));
 }

@@ -284,6 +284,7 @@ fn hit_kind(payload: &HitPayload) -> &'static str {
         HitPayload::Action { .. } => "action",
         HitPayload::ScrollRegion { .. } => "scroll_region",
         HitPayload::MediaRetry { .. } => "media_retry",
+        HitPayload::ImageLinkEdit { .. } => "image_link_edit",
     }
 }
 

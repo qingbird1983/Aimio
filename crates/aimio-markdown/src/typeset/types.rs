@@ -52,6 +52,10 @@ pub struct BlockUiState {
     pub scroll_x: i32,
     /// 智能标记显示：该顶层块内的光标位置（`MarkVisibility::Smart` 用；其它模式忽略）。
     pub caret: Option<DocPos>,
+    /// 媒体块源码块展开进度（0..=1000 量化；0 折叠、1000 展开、中间值为动画帧）。
+    pub source_reveal: u16,
+    /// 当前悬停的媒体项序号（0-based，按块内 `Item::Math/Mermaid/Image` 发射顺序）。
+    pub hover_media: Option<u32>,
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座，进入块级缓存键）。
@@ -224,6 +228,13 @@ pub enum Item {
         rect: Rect,
         payload: String,
     },
+    /// 链接图片 / 徽标悬停 Link 按钮命中区（类型化载荷；编辑页弹出「编辑链接」浮层）。
+    ImageLinkAction {
+        rect: Rect,
+        pos: DocPos,
+        name: String,
+        url: String,
+    },
 }
 
 impl std::fmt::Debug for Item {
@@ -316,6 +327,11 @@ impl std::fmt::Debug for Item {
                 .debug_struct("Action")
                 .field("kind", kind)
                 .field("rect", rect)
+                .finish(),
+            Self::ImageLinkAction { rect, name, .. } => f
+                .debug_struct("ImageLinkAction")
+                .field("rect", rect)
+                .field("name", name)
                 .finish(),
         }
     }

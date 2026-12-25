@@ -275,6 +275,11 @@ pub(super) fn layers(
                                 state.frontmatter_open.insert(*scope);
                             }
                         }
+                        ActionKind::MediaSourceToggle
+                        | ActionKind::MediaSourceClose
+                        | ActionKind::MediaSourceCopy
+                        | ActionKind::MediaZoom
+                        | ActionKind::MediaLinkEdit => {}
                     }
                     ui.request_repaint();
                 }

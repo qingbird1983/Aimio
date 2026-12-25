@@ -16,6 +16,7 @@ mod layout;
 mod layout_flow;
 mod math_inline;
 mod math_inline_source;
+mod media_card;
 mod scroll_clip;
 mod source_box;
 mod table_width;

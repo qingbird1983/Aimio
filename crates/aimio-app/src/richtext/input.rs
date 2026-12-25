@@ -126,6 +126,7 @@ fn apply_move(app: &mut App, laid: &LaidDoc, engine: &CpuiText<'_>, direction: M
     let Some((target, preferred)) = result else {
         return;
     };
+    super::blocks::open_media_source_if_folded(app, target.block);
     let Some(editor) = app.rich_editor.editor.as_mut() else {
         return;
     };
@@ -187,6 +188,7 @@ pub(crate) fn handle_input(
     if app.rich_editor.link_edit.is_some()
         || app.rich_editor.image_edit.is_some()
         || app.rich_editor.math_edit.is_some()
+        || app.rich_editor.image_link_edit.is_some()
         || app.rich_editor.lang_edit.is_some()
         || app.rich_editor.callout_edit.is_some()
     {
@@ -528,7 +530,9 @@ pub(crate) fn handle_input(
                 Key::Home => apply_move(app, laid, &engine, Move::Home, shift),
                 Key::End => apply_move(app, laid, &engine, Move::End, shift),
                 Key::Escape => {
-                    if super::selection_toolbar::dismiss(app) {
+                    if super::blocks::escape_close_source(app) {
+                        changed = true;
+                    } else if super::selection_toolbar::dismiss(app) {
                         // Esc 收起浮动工具栏；保留选区与焦点，直到选区变化。
                     } else {
                         ui.clear_focus();

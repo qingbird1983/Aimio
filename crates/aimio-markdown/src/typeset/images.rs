@@ -13,7 +13,6 @@ use crate::semantic::image::{ImageNode, ImageOrigin, ImageSizing, MediaRequest, 
 
 use super::image::{image_a11y_name, image_compact_label, image_corner_radius, resolve_image};
 use super::inline;
-use super::inline_flat::synthetic_text;
 use super::layout::{BuiltBlock, Ctx, append_inline_at};
 use super::text::TextEngineExt;
 use super::types::Item;
@@ -196,7 +195,7 @@ pub(super) fn layout_image_block(
         let mut y = origin_y + loaded.display.1;
         if !image.alt.is_empty() {
             y += 8.0 * z;
-            let atoms = synthetic_text(&image.alt);
+            let atoms = super::media_card::plain_text(&image.alt);
             let laid = append_inline_at(
                 ctx,
                 out,
@@ -239,7 +238,7 @@ pub(super) fn layout_image_block(
     let lines = if resolved.message.is_some() { 2.0 } else { 1.0 };
     let mut y = origin_y + ((fill_h - line_h * lines) * 0.5).max(0.0);
     for text in std::iter::once(label).chain(resolved.message) {
-        let atoms = synthetic_text(&text);
+        let atoms = super::media_card::plain_text(&text);
         append_inline_at(
             ctx,
             out,
@@ -375,12 +374,14 @@ pub(super) fn layout_image_row(
             Align::Left => 0.0,
         };
         let mut x = origin_x + x_start;
-        for entry in &entries[*from..*to] {
+        for (entry_pos, entry) in entries[*from..*to].iter().enumerate() {
             let top = if wrap {
                 y + (row_h - entry.height) * 0.5
             } else {
                 y
             };
+            let media_index = super::media_card::media_index(out);
+            let rect = Rect::new(x, top, entry.width, entry.height);
             match &entry.kind {
                 RowKind::Image {
                     content,
@@ -390,7 +391,7 @@ pub(super) fn layout_image_row(
                 } => {
                     out.items.push(Item::Image {
                         content: content.clone(),
-                        rect: Rect::new(x, top, entry.width, entry.height),
+                        rect,
                         radius: *radius,
                         alt: label.clone(),
                         source: source.clone(),
@@ -412,9 +413,41 @@ pub(super) fn layout_image_row(
                         color: colors.caption,
                     });
                     out.items.push(Item::A11yImage {
-                        rect: Rect::new(x, top, entry.width, entry.height),
+                        rect,
                         label: a11y.clone(),
                         anchor: entry.anchor.clone(),
+                    });
+                }
+            }
+            if ctx.options.editing
+                && let (Some(url), Some(pos)) = (
+                    super::media_card::network_url(images[*from + entry_pos]),
+                    entry.anchor.clone(),
+                )
+            {
+                let ui = ctx.ui.of(out.id);
+                if ui.hover_media == Some(media_index) {
+                    let z = super::media_card::z(ctx);
+                    let btn = Rect::new(
+                        rect.x + rect.width - super::media_card::BTN - 4.0 * z,
+                        rect.y + ((rect.height - super::media_card::BTN) * 0.5).max(0.0),
+                        super::media_card::BTN,
+                        super::media_card::BTN,
+                    );
+                    super::media_card::paint_icon_button(
+                        ctx,
+                        out,
+                        &ui,
+                        btn,
+                        super::types::ActionKind::MediaLinkEdit,
+                        crate::scene::IconName::Link,
+                        false,
+                    );
+                    out.items.push(Item::ImageLinkAction {
+                        rect: btn,
+                        pos,
+                        name: images[*from + entry_pos].alt.clone(),
+                        url: url.to_owned(),
                     });
                 }
             }
