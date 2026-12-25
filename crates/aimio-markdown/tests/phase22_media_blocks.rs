@@ -114,11 +114,23 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
         slot.source_path,
         Some(aimio_markdown::document::PlacePath::Text)
     );
-    // 公式焦点环水平贴合内容列宽（0..400），只上下外扩。
+    // 公式焦点环水平贴合内容列宽（0..400），上下只外扩 4z（与源码卡顶留 4z 缝，不叠边变粗）。
     assert!((slot.chrome_rect.x - 0.0).abs() < 0.01);
     assert!((slot.chrome_rect.width - 400.0).abs() < 0.01);
     assert!((slot.ring_rect.x - slot.chrome_rect.x).abs() < 0.01);
     assert!((slot.ring_rect.width - slot.chrome_rect.width).abs() < 0.01);
+    assert!(
+        (slot.ring_rect.y - (slot.chrome_rect.y - 4.0)).abs() < 0.01,
+        "math ring expands 4z above content: ring_y={} chrome_y={}",
+        slot.ring_rect.y,
+        slot.chrome_rect.y
+    );
+    assert!(
+        (slot.ring_rect.height - (slot.chrome_rect.height + 8.0)).abs() < 0.01,
+        "math ring expands 4z above and below content: ring_h={} chrome_h={}",
+        slot.ring_rect.height,
+        slot.chrome_rect.height
+    );
     let kinds: Vec<ActionKind> = folded.blocks[0].media[0]
         .buttons
         .iter()
@@ -294,6 +306,17 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
         "source card sits 8px below media: card={} media_bottom={}",
         border.0.y,
         math_bottom
+    );
+    // 环底只比内容底多 4（上下外扩 4z），与源码卡顶（内容底 + 8）留 4 缝，两条边不重叠。
+    let ring_bottom = block.media[0].ring_rect.y + block.media[0].ring_rect.height;
+    assert!(
+        (ring_bottom - (math_bottom + 4.0)).abs() < 0.01,
+        "math ring bottom is 4px below content: ring_bottom={ring_bottom} media_bottom={math_bottom}"
+    );
+    assert!(
+        (border.0.y - ring_bottom - 4.0).abs() < 0.01,
+        "ring bottom leaves 4px gap to source card border: border={} ring_bottom={ring_bottom}",
+        border.0.y
     );
     assert_eq!(border.1, style.colors.code_border);
     assert!(

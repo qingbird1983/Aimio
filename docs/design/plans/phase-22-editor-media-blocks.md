@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**十二轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十一轮见下 + **十二轮**：图片 / 徽标蓝色焦点环改为贴合媒体本体（不再外扩 8z，圆角跟随图片圆角），公式 / 图表环保持内容列全宽 + 上下 8z；待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十三轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十二轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体（不再外扩 8z，圆角跟随图片圆角）；**十三轮**：公式 / 图表环上下外扩由 8z 收为 4z，与源码卡顶（内容下 8z）留 4z 缝不叠边；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -378,3 +378,10 @@
 2. **改动**：`register_media` 把图片 / 徽标 / 表格图槽的 `ring_rect` 改为 `spec.chrome_rect`（不加减 pad）；`ring_radius` 改为 `spec.radius`（图片 = 图片自身圆角 `image_corner_radius`，小徽标圆角随短边缩放；公式 / 图表 `spec.radius = 8z` 与原一致）；删除不再使用的 `RING_RADIUS` 常量。公式 / 图表 `ring_rect`（横向内容列全宽、上下外扩 8z）与按钮组 `button_rects(chrome_rect, …, RING_PAD * z)` 位置均不变。`hit_rect` = `rect ∪ ring_rect ∪ buttons` 随之收紧为图片本体 ∪ 按钮；`media_hover_at` 第 3 步（`ring_rect.contains`）对图片不再有外扩容差（悬停更精确，不会因图片外 8px 空白出环），源码卡展开态环仍贴合图片本体。
 3. **测试**：`phase22_source_card::editing_and_reading_share_same_top_without_ring_inset` 改断言独占图片 `ring_rect == rect`（x/y/宽/高）、`ring_rect.y >= 0` 不再上溢、`ring_radius == Item::Image.radius`；`phase22_badge_sources::paragraph_badges_have_read_only_sources_and_shared_switchable_card` 加行内两徽标槽 `ring_rect == rect` 且圆角跟随徽标圆角；`phase22_media_blocks` 公式槽断言（环横向 = 400 列宽、上下 8z）不变且通过；全量 **1175 通过 0 失败 1 ignored**。
 4. **文档**：设计稿 §1/§4/§9/§10、方案 §18、roadmap、checklist D09、CHANGELOG、CONTEXT 同步。待所有者复验十二轮，验收后再重建安装版；未重建前 `dist` 仍为十一轮验收包。
+
+## 19. 十三轮修订记录（2026-12-25，公式 / 图表焦点环上下外扩 8z → 4z）
+
+1. **问题**：所有者反馈公式 / 图表焦点环上下外扩 8z 太大，环下边正好与展开的源码卡上边（内容底 + 8z）重叠，两条 1px 边叠在一起视觉变粗；要求上下外扩 4（即 4z），正好与源码框留 4 间距。
+2. **改动**：`typeset/media_card.rs` 新增 `FORMULA_RING_PAD = 4.0`（z 尺度）；`register_media` 对 `MediaKind::Math | MediaKind::Mermaid` 的 `ring_rect` 上下 pad 由 `RING_PAD * z`（8z）改为 `FORMULA_RING_PAD * z`（4z）：横向仍贴合内容列全宽、环底 = 内容底 + 4z、环顶 = 内容顶 - 4z；环圆角仍 `spec.radius`（8z）。`RING_PAD = 8.0` 继续用于按钮组内缩 `button_rects(..., RING_PAD * z)` 与源码卡最小高 `BTN + RING_PAD * z`，不动；图片 / 徽标环（十二轮）仍贴合本体；源码卡位置 `source_gap = CARD_GAP * z`（8z）不变 → 环底与卡顶留 4z 缝。`media_hover_at` 第 3 步对公式 / 图表的上下容差随之从 8z 变 4z。
+3. **测试**：`phase22_media_blocks` 公式槽断言加 `ring_rect.y = chrome_rect.y - 4`、`ring_rect.height = chrome_rect.height + 8`；`source_card_is_8px_below_media_without_divider_and_uses_accent_when_active` 断言 `ring_bottom = math_bottom + 4` 且 `border.y - ring_bottom = 4`（不重叠）。全量 **1175 通过 0 失败 1 ignored**。
+4. **文档**：设计稿 §1/§3/§9/§10、方案 §19、roadmap、checklist D06/D07、CHANGELOG、CONTEXT 同步；待所有者复验十二~十三轮，验收后再重建安装版（`dist` 仍为十一轮包 8,321,305 B）。
