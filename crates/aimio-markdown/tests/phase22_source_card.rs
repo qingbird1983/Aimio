@@ -59,6 +59,21 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
     ui.block_mut(id).source_reveal = 1000;
     let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
     let block = &laid.blocks[0];
+    // 源码卡文本走 Markdown 语法高亮（不再整卡单色 code_text）。
+    assert!(
+        block.items.iter().any(|item| match item {
+            Item::Text { color, .. } => *color != style.colors.code_text,
+            _ => false,
+        }),
+        "markdown image source card is syntax highlighted"
+    );
+    assert!(
+        block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Image { .. })),
+        "image item shown"
+    );
     let image_bottom = block
         .items
         .iter()

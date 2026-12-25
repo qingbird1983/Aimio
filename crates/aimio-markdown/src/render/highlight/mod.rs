@@ -338,8 +338,37 @@ mod tests {
         assert!(cpp[0].iter().any(|(_, kind)| *kind == TokenKind::Keyword));
         let java = tokens_by_line("java", "class A { int x = 1; }\n");
         assert!(java[0].iter().any(|(_, kind)| *kind == TokenKind::Keyword));
-        // mermaid 块由 preview::mermaid 环节单独分发，高亮表不包含它。
-        assert!(resolve_fence("mermaid").is_none());
+        // Mermaid / LaTeX 源码卡高亮（十四轮）：语言表纳入两者；未知语言仍回退纯文本。
+        let mermaid = tokens_by_line("mermaid", "graph TD\n  A --> B\n  %% note\n");
+        assert!(
+            mermaid[0]
+                .iter()
+                .any(|(text, kind)| text.contains("graph") && *kind == TokenKind::Keyword)
+        );
+        assert!(
+            mermaid[2]
+                .iter()
+                .any(|(_, kind)| *kind == TokenKind::Comment)
+        );
+        let latex = tokens_by_line("latex", "\\frac{a}{b} % note\n");
+        assert!(
+            latex[0]
+                .iter()
+                .any(|(text, kind)| text.contains("\\frac") && *kind == TokenKind::Keyword)
+        );
+        assert!(
+            latex[0]
+                .iter()
+                .any(|(text, kind)| text.contains("note") && *kind == TokenKind::Comment)
+        );
+        let escaped = tokens_by_line("latex", "a \\% b\n");
+        assert!(
+            !escaped[0]
+                .iter()
+                .any(|(_, kind)| *kind == TokenKind::Comment),
+            "escaped percent is not a comment"
+        );
+        assert!(resolve_fence("unknown-language").is_none());
     }
 
     #[test]

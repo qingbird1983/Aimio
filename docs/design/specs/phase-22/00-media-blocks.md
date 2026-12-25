@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**十三轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十二轮见下 + **十二轮**：图片 / 徽标蓝色焦点环改为贴合媒体本体（不再外扩 8z，圆角跟随图片圆角）；**十三轮**：公式 / 图表环上下外扩由 8z 收为 4z，与源码卡顶（内容下 8z）留 4z 缝，不再叠边变粗；待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十四轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十三轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体（不再外扩 8z，圆角跟随图片圆角）；**十三轮**：公式 / 图表环上下外扩由 8z 收为 4z，与源码卡顶（内容下 8z）留 4z 缝；**十四轮**：展开源码框内源码按语言语法高亮（公式 LaTeX / 图表 Mermaid / Markdown 图与徽标 / HTML raw 与 `<img>` 标签，主题语法色，可编辑映射不变）；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -81,6 +81,7 @@
 | 图片链接查询 / 写回 / 移除（Markdown + HTML，名称 ↔ alt、URL、保留 title、引用转内联、校验） | 能 | `aimio-markdown::document` | `image_link_{context,set,remove}_at(doc, pos, index)`（旧无 index 委托 0；`image_link.rs` + `image_link_html.rs` 标签扫描 / 写回 + `image_link_runs.rs` 行内 `RawHtml` run 配对；自带实体解码不依赖 `semantic`）；`RichEditor::*_at`（`history`）；只改目标图片槽，一步撤销 |
 | 链接命中 / 气泡与 Ctrl+点击 | 能（命中与打开逻辑）/ 否（提示与悬停交互） | `aimio-markdown::scene` + app `hits` | 槽 `MediaSlot.link` → `HitPayload::ImageLinkOpen`；文本 `HitPayload::Link.url`；app `hits::{hit_link_target, link_cursor, open_link_at, render_link_hint}`（i18n `richtext-link-ctrl-hint`） |
 | 行内徽标/图片源码卡（十轮） | 能（源扫描、只读槽源码）/ 否（只读展示与按钮） | `aimio-markdown::typeset` + app `blocks` | `source_scan::markdown_image_sources` + `images::RowSource`；`MediaSlot.source` / `MediaSourceToggle`；`is_source_fold_block` 放行 Paragraph/Table；`toggle_source` 只读槽不落光标 |
+| 源码卡语法高亮（十四轮） | 能（语言词法、token→主题色、带色合成原子与行内排版） | `aimio-markdown::render` + `typeset` | `render::highlight::{resolve_fence, highlight_source}`（语言表新增 `MERMAID`、`LATEX`，`Language.backslash_commands` 支持 `\cmd`）；`typeset/inline_flat.rs::synthetic_highlighted_at`（`FlatInline.color`）；`inline_spans.rs::text_atom_style` 用 `atom.color` 覆盖基础色；`media_card.rs::layout_source_card(..., language, ...)` + `source_language(kind, source)` |
 
 ## 3. 显示态模型与契约
 
@@ -281,6 +282,7 @@ pub(crate) source_media: HashMap<BlockId, Option<u32>>, // 展开目标：None=�
   对 HtmlBlock 返回整块 raw，`edit_source_block` 写回；HTML `<img>` 标签卡以 raw 偏移编辑同一块 raw；渲染外观不可落光标（`Synthetic` +
   `hit_editable_pos` 仅接受 `source_card` 行）；导出 / 重导入往返一致，一步撤销。
 - Mermaid 源码卡不再显示语言 pill / 代码卡头；源码原文复制不含围栏；图片 / 图表重渲染走既有 `LayoutCache` 媒体缓存与 `media_requests`。
+- **源码卡语法高亮（十四轮）**：`layout_source_card` 按源码语言调 `render::highlight::highlight_source` 生成 token，由 `inline_flat::synthetic_highlighted_at` 切成带 `FlatInline.color` 的合成原子（`TokenKind::Text` 与非 token 间隙用 `colors.code_text`，其余取 `DocumentColors.syntax.of(kind)`，亮/暗主题自动跟随）；语言判定 `source_language(kind, source)`：`MediaKind::Math` → `latex`、`MediaKind::Mermaid` → `mermaid`、HTML 块级 raw 固定 `html`、图片槽源码按 trim 开头 `<` 判 `html`（`<img>`/行内 `<a><img>` 标签）否则 `markdown`（`![alt](url)` / 徽标源码）。高亮只改每个文本 span 的颜色，`temp.text` / spans / leaves / 模型偏移（`offset + 字节位置`）与源码编辑、选区、撤销、写回全部不变。语言表新增 `LATEX`（`line_comments: %`、`backslash_commands`：`\cmd` 关键字、`\%`/`\\` 等转义成对跳过）与 `MERMAID`（关键字/方向 builtin、`%%` 行注释），`resolve_fence` 可识别 `latex`/`tex`/`ltx` 与 `mermaid`/`mmd`；未知语言仍回退基础色（`FlatInline.color = None`）。
 
 ## 7. 链接交互与徽标源码卡（十轮取代七轮链接浮层）
 
@@ -339,7 +341,7 @@ enum ViewerContent {
   `image_source_card_is_8px_below_image_...`）；1000 时源码卡完整含复制 / 关闭 chrome（payload = 源码原文）
   与可编辑 spans、`source_active` 时边框 1px accent；进度中间值只读；失败回退；`source_reveal` 进缓存键；五轮新增
   `source_card_buttons_share_first_line_and_text_wraps_before_them`（单行同行按钮 / 首行避让 / 次行全宽）与
-  `editing_and_reading_share_same_top_without_ring_inset`（九轮：两态 `tops[0]=0`、`total_height` 相等；十二轮：独占图片环贴合图片本体 `ring_rect == rect`、圆角 = 图片圆角、不再上溢）；`phase22_badge_sources` 断言行内徽标槽 `ring_rect == rect` 且圆角跟随徽标圆角；`phase22_media_blocks` 公式槽断言（环横向 = 400 列宽；十三轮起环上下只外扩 4z：`ring_rect.y = chrome_rect.y - 4`、`ring_rect.height = chrome_rect.height + 8`，环底与源码卡顶（内容底 + 8）差 4 不重叠）；新增 `tests/phase22_align.rs` 4 条（无 align 文档段落徽标 / HTML 徽标 / 独占徽标左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown；`editing_and_reading_share_block_heights_for_baseline_blocks` 编辑 / 阅读逐块同高同顶守卫；P-063）。
+  `editing_and_reading_share_same_top_without_ring_inset`（九轮：两态 `tops[0]=0`、`total_height` 相等；十二轮：独占图片环贴合图片本体 `ring_rect == rect`、圆角 = 图片圆角、不再上溢）；`phase22_badge_sources` 断言行内徽标槽 `ring_rect == rect` 且圆角跟随徽标圆角；`phase22_media_blocks` 公式槽断言（环横向 = 400 列宽；十三轮起环上下只外扩 4z：`ring_rect.y = chrome_rect.y - 4`、`ring_rect.height = chrome_rect.height + 8`，环底与源码卡顶（内容底 + 8）差 4 不重叠）；`phase22_media_blocks::source_cards_highlight_syntax_with_theme_colors`（十四轮：公式 `\frac` 关键字色 / `%` 注释色、Mermaid `graph` 关键字色 / `%%` 注释色、HTML 块 raw 标签出现语法色且原文完整；`phase22_source_card` 展开态断言 Markdown 图片源码卡出现非 `code_text` 语法色；`render::highlight::common_languages_produce_tokens` 断言 Mermaid/LaTeX 词法、`\%` 转义不成注释、未知语言仍 `None`）；新增 `tests/phase22_align.rs` 4 条（无 align 文档段落徽标 / HTML 徽标 / 独占徽标左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown；`editing_and_reading_share_block_heights_for_baseline_blocks` 编辑 / 阅读逐块同高同顶守卫；P-063）。
 - `phase22_html_source.rs`（四轮 / 六轮 Block 1/2）：HTML 块默认绑定渲染外观；块级按钮在行右侧、媒体按钮在放大旁；
   `source_media=None` 展开完整 raw、`Some(0)` 展开解析后 `<img>` 标签（两者均可编辑：`ModelMap::Consecutive`，标签卡映射整块 raw 偏移）；
   折叠 / 展开渲染外观（含图片表格预览）点击不落光标；`html_table_with_images_...` 锁定含图表格不锁只读；独立场景标签随当前目标切换；
@@ -439,6 +441,6 @@ enum ViewerContent {
     块级 raw 与 HTML 独占图 `<img>` 标签源码卡均默认折叠；**六轮：编辑页全局不锁只读**，全部源码卡（含图 / 表格 HTML 块级 raw、
     `<img>` 标签源码、公式 / 图表 / 图片）都能在源码框内编辑；**渲染外观 / 所见即所得预览不可落光标编辑**（渲染 spans 置
     `Synthetic`，仅 `source_card` raw 行可编辑）；媒体悬停按钮底色取不透明 `code_fill` / `code_border_hover` 防徽标透底；
-    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；**九轮**：撤销编辑态顶留，编辑 / 阅读共用同一排版坐标（切页不跳高度，P-062）；未显式 align 时图片流 / 徽标行 / 独占图与题注跟随文档默认 `env.align`（Left），仅显式 `<div align="center">` / `<p align="center">` 继承才居中（P-063）；源码卡激活蓝环用 `source_active`（进缓存键）。**十二轮**：图片 / 徽标 / 表格图蓝色焦点环贴合媒体本体（`ring_rect = chrome_rect`、圆角 = 媒体圆角，不再外扩 8z），悬停命中随之收紧为媒体本体 ∪ 按钮（`media_hover_at` 第 3 步对图片无外扩余量）；公式 / 图表环保持内容列全宽（**十三轮**上下外扩由 8z 收为 4z，与源码卡顶 8z 留 4z 缝不叠边）。**五轮**：编辑态文档顶留 8z 防首块焦点环
+    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；**九轮**：撤销编辑态顶留，编辑 / 阅读共用同一排版坐标（切页不跳高度，P-062）；未显式 align 时图片流 / 徽标行 / 独占图与题注跟随文档默认 `env.align`（Left），仅显式 `<div align="center">` / `<p align="center">` 继承才居中（P-063）；源码卡激活蓝环用 `source_active`（进缓存键）。**十二轮**：图片 / 徽标 / 表格图蓝色焦点环贴合媒体本体（`ring_rect = chrome_rect`、圆角 = 媒体圆角，不再外扩 8z），悬停命中随之收紧为媒体本体 ∪ 按钮（`media_hover_at` 第 3 步对图片无外扩余量）；公式 / 图表环保持内容列全宽（**十三轮**上下外扩由 8z 收为 4z，与源码卡顶 8z 留 4z 缝不叠边）。**十四轮**：展开源码框内源码按语言语法高亮（公式 LaTeX、图表 Mermaid、Markdown 图片/徽标源码 Markdown、HTML 块 raw 与 `<img>` 标签 HTML），颜色取主题 `SyntaxColors`，可编辑/选区/写回与模型映射不变；语言表新增 Mermaid/LaTeX，未知语言回退基础色。**五轮**：编辑态文档顶留 8z 防首块焦点环
     上裁；源码卡取消固定卡头、按钮居右上与首行同行并让首行避让换行；全页单源码框（换块 / 换目标立即替换，显式关闭保留渐退）；
     所有源码卡统一 `height + 8z * progress` 卡位；后续续块。

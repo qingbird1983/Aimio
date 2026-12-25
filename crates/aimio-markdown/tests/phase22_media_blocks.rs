@@ -357,6 +357,83 @@ fn media_hover_button_tokens_are_opaque() {
 }
 
 #[test]
+fn source_cards_highlight_syntax_with_theme_colors() {
+    use aimio_markdown::scene::Color;
+    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    let syntax = style.colors.syntax;
+    let base = style.colors.code_text;
+    let text_colors = |laid: &aimio_markdown::typeset::LaidDoc| -> Vec<(String, Color)> {
+        laid.blocks[0]
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text { text, color, .. } => Some((text.clone(), *color)),
+                _ => None,
+            })
+            .collect()
+    };
+
+    // 公式源码卡：\frac 关键字色 + % 注释色，文本内容完整不变。
+    let doc = import("$$\n\\frac{a}{b} % note\n$$\n").unwrap();
+    let id = doc.blocks[0].id;
+    let mut ui = UiState::default();
+    ui.block_mut(id).source_reveal = 1000;
+    let laid = layout(&doc, &ui);
+    let texts = text_colors(&laid);
+    let joined: String = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert_eq!(joined.trim(), "\\frac{a}{b} % note");
+    assert!(
+        texts
+            .iter()
+            .any(|(text, color)| text.contains("\\frac") && *color == syntax.keyword),
+        "formula command uses keyword color: {texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|(text, color)| text.contains("% note") && *color == syntax.comment),
+        "formula comment uses comment color: {texts:?}"
+    );
+
+    // Mermaid 源码卡：graph 关键字色 + %% 注释色。
+    let doc = import("```mermaid\ngraph TD\n  A --> B\n  %% note\n```\n").unwrap();
+    let id = doc.blocks[0].id;
+    let mut ui = UiState::default();
+    ui.block_mut(id).source_reveal = 1000;
+    let laid = layout(&doc, &ui);
+    let texts = text_colors(&laid);
+    assert!(
+        texts
+            .iter()
+            .any(|(text, color)| text.contains("graph") && *color == syntax.keyword),
+        "mermaid keyword uses keyword color: {texts:?}"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|(text, color)| text.contains("%% note") && *color == syntax.comment),
+        "mermaid comment uses comment color: {texts:?}"
+    );
+
+    // HTML 块级源码卡：标签 / 属性用语法色，不再整卡 code_text 单色。
+    let doc = import("<div align=\"center\">hi</div>\n").unwrap();
+    let id = doc.blocks[0].id;
+    let mut ui = UiState::default();
+    ui.block_mut(id).source_reveal = 1000;
+    let laid = layout(&doc, &ui);
+    let texts = text_colors(&laid);
+    let joined: String = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        joined.contains("<div"),
+        "html raw text stays intact: {joined:?}"
+    );
+    assert!(
+        texts.iter().any(|(_, color)| *color != base),
+        "html source uses syntax colors: {texts:?}"
+    );
+}
+
+#[test]
 fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
     let single = import("$$\nE = mc^2\n$$\n").unwrap();
     let sid = single.blocks[0].id;

@@ -7,7 +7,7 @@ use crate::scene::{Align, FontSpec as Font, IconName, Rect};
 use crate::semantic::LinkTarget;
 use crate::semantic::image::ImageNode;
 
-use super::inline_flat::{synthetic_text, synthetic_text_at};
+use super::inline_flat::{synthetic_highlighted_at, synthetic_text};
 use super::layout::{BuiltBlock, Ctx, append_inline_impl};
 use super::types::{ActionKind, BlockUiState, Item, MediaButton, MediaKind, MediaLink, MediaSlot};
 
@@ -244,7 +244,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         if reveal == 0 {
             continue;
         }
-        let (source, editable, path, offset, x, width) = {
+        let (source, editable, path, offset, x, width, kind) = {
             let slot = &out.media[index];
             (
                 slot.source.clone().unwrap_or_default(),
@@ -253,13 +253,15 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
                 slot.source_offset,
                 slot.source_x,
                 slot.source_width,
+                slot.kind,
             )
         };
         let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
         // 统一公式：源码卡顶 = 当前块内容下边（height）向下 8px（动画按进度滑入）。
         let card_y = height + source_gap(ctx) * progress;
+        let language = source_language(kind, &source);
         let visible = layout_source_card(
-            ctx, out, &path, &source, offset, x, card_y, width, reveal, editable, &ui,
+            ctx, out, &path, &source, language, offset, x, card_y, width, reveal, editable, &ui,
         );
         if visible > 0.0 {
             let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
@@ -277,6 +279,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
             out,
             &PlacePath::Text,
             &source.text,
+            crate::render::highlight::resolve_fence("html"),
             0,
             0.0,
             card_y,
@@ -359,6 +362,20 @@ fn push_source_button(
     });
 }
 
+/// 源码卡语言：公式 → LaTeX、图表 → Mermaid、HTML 标签/块 → HTML、其余 Markdown。
+fn source_language(
+    kind: MediaKind,
+    source: &str,
+) -> Option<&'static crate::render::highlight::Language> {
+    use crate::render::highlight::resolve_fence;
+    match kind {
+        MediaKind::Math => resolve_fence("latex"),
+        MediaKind::Mermaid => resolve_fence("mermaid"),
+        _ if source.trim_start().starts_with('<') => resolve_fence("html"),
+        _ => resolve_fence("markdown"),
+    }
+}
+
 /// 统一源码卡（公式 / Mermaid / 独占图片 / HTML 块）：高度随源码行数自适应；
 /// 复制 / 关闭按钮位于右上角与首行源码同行，首行正文让出按钮列，换行后恢复全宽。
 ///
@@ -369,6 +386,7 @@ pub(super) fn layout_source_card(
     out: &mut BuiltBlock,
     path: &PlacePath,
     source: &str,
+    language: Option<&'static crate::render::highlight::Language>,
     base_offset: usize,
     origin_x: f32,
     origin_y: f32,
@@ -395,7 +413,13 @@ pub(super) fn layout_source_card(
     let first_w = (copy_x - 8.0 * z - text_x).max(1.0);
     // 先在临时块里排完整正文，得到完整内容高与文本项（避免污染 out 的 spans/lines）。
     let mut temp = BuiltBlock::new(out.id);
-    let atoms = synthetic_text_at(source, base_offset);
+    let atoms = synthetic_highlighted_at(
+        source,
+        base_offset,
+        language,
+        &colors.syntax,
+        colors.code_text,
+    );
     let laid = append_inline_impl(
         ctx,
         &mut temp,

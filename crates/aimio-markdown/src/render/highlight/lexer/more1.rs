@@ -20,6 +20,16 @@ impl Lexer<'_> {
             return end;
         }
 
+        if c == '\\' && language.backslash_commands {
+            let end = scan(chars, i + 1, |c| c.is_ascii_alphabetic());
+            if end > i + 1 {
+                self.push(i, end, TokenKind::Keyword);
+                return end;
+            }
+            // `\%` / `\\` / `\,` 等转义成对跳过，避免把 `\%` 的 `%` 当行注释。
+            return (i + 2).min(n);
+        }
+
         if c == language.escape_char && language.code_escapes {
             return i + 2;
         }

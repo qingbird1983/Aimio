@@ -103,6 +103,8 @@ fn text_atom_style(
         colors.link
     } else if code {
         colors.inline_text
+    } else if let Some(color) = atom.color {
+        color
     } else {
         base_color
     };

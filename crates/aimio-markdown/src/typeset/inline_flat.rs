@@ -3,6 +3,9 @@
 //! 链接/键帽/上下标容器在此解析为原子上的上下文属性；段落图片分组、行内 spans 与
 //! 行内公式混排都消费同一份 `FlatInline`，不直接接触 `RichText`/`RawHtml`/`OBJECT_CHAR`。
 
+use crate::render::SyntaxColors;
+use crate::render::highlight::{Language, TokenKind, highlight_source};
+use crate::scene::Color;
 use crate::semantic::source::{InlineSource, SourcedInline};
 use crate::semantic::{ImageNode, InlineNode, LinkTarget, TextStyle};
 
@@ -37,6 +40,8 @@ pub(crate) struct FlatInline {
     pub(crate) link_anchor: Option<u32>,
     /// 行内 RawHtml `<a href>` 包裹的 Markdown 文本（inline HTML 链接编辑路径）。
     pub(crate) raw_html_link: bool,
+    /// 合成源码卡的语法高亮色（`None` = 跟随行内基础色；普通文本原子恒为 `None`）。
+    pub(crate) color: Option<Color>,
     pub(crate) source: InlineSource,
 }
 
@@ -115,6 +120,7 @@ fn flatten_node(
             link_markup: ctx.link_markup.clone(),
             link_anchor: ctx.link_anchor,
             raw_html_link: ctx.raw_html_link,
+            color: None,
             source: source.clone(),
         });
     };
@@ -148,6 +154,7 @@ fn flatten_node(
                 link_markup,
                 link_anchor: ctx.link_anchor,
                 raw_html_link: ctx.raw_html_link,
+                color: None,
                 source,
             });
         }
@@ -243,11 +250,115 @@ pub(crate) fn synthetic_text_at(text: &str, offset: usize) -> Vec<FlatInline> {
         link_markup: None,
         link_anchor: None,
         raw_html_link: false,
+        color: None,
         source: InlineSource::Text(vec![crate::semantic::source::SourcePiece {
             len: text.len(),
             offset: Some(offset),
         }]),
     }]
+}
+
+/// 合成带语法高亮的纯文本原子（源码卡）：按 `highlight_source` 的 token 切片段并把
+/// 主题语法色写进原子 `color`；模型偏移仍按 `offset + 字节位置` 连续映射（spans/leaves 不变）。
+pub(crate) fn synthetic_highlighted_at(
+    text: &str,
+    offset: usize,
+    language: Option<&'static Language>,
+    syntax: &SyntaxColors,
+    base: Color,
+) -> Vec<FlatInline> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let Some(language) = language else {
+        return synthetic_text_at(text, offset);
+    };
+    let lines = highlight_source(Some(language), text);
+    let mut atoms = Vec::new();
+    let mut line_start = 0usize;
+    for (line_index, line) in text.split('\n').enumerate() {
+        let line_end = line_start + line.len();
+        let next_line = line_end < text.len();
+        let tokens = lines.get(line_index).map(Vec::as_slice).unwrap_or(&[]);
+        let mut at = 0usize;
+        for token in tokens {
+            let start = token.start.min(line.len());
+            let end = token.end.min(line.len());
+            if start < at
+                || start >= end
+                || !line.is_char_boundary(start)
+                || !line.is_char_boundary(end)
+            {
+                continue;
+            }
+            if start > at {
+                push_source_atom(
+                    &mut atoms,
+                    text,
+                    line_start + at,
+                    line_start + start,
+                    offset,
+                    None,
+                );
+            }
+            let color = match token.kind {
+                TokenKind::Text => base,
+                kind => syntax.of(kind),
+            };
+            push_source_atom(
+                &mut atoms,
+                text,
+                line_start + start,
+                line_start + end,
+                offset,
+                Some(color),
+            );
+            at = end;
+        }
+        // 行尾余量连同行末换行（下一行存在时）一起收进一个基础色原子，空行也能保留换行。
+        let tail_end = line.len() + usize::from(next_line);
+        if at < tail_end {
+            push_source_atom(
+                &mut atoms,
+                text,
+                line_start + at,
+                line_start + tail_end,
+                offset,
+                None,
+            );
+        }
+        line_start = line_end + usize::from(next_line);
+    }
+    atoms
+}
+
+fn push_source_atom(
+    atoms: &mut Vec<FlatInline>,
+    text: &str,
+    start: usize,
+    end: usize,
+    offset: usize,
+    color: Option<Color>,
+) {
+    if start >= end {
+        return;
+    }
+    atoms.push(FlatInline {
+        node: FlatNode::Text(text[start..end].to_owned()),
+        style: TextStyle::default(),
+        kbd: false,
+        sub: false,
+        sup: false,
+        link: None,
+        link_markup: None,
+        link_anchor: None,
+        raw_html_link: false,
+        color,
+        source: InlineSource::Text(vec![crate::semantic::source::SourcePiece {
+            len: end - start,
+            offset: Some(offset + start),
+        }]),
+    });
 }
 
 /// 旧 `inline_spans::object_label` 同口径的对象展示标签（公式/图片/脚注）。

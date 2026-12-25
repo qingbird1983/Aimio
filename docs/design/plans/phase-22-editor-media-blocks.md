@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**十三轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十二轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体（不再外扩 8z，圆角跟随图片圆角）；**十三轮**：公式 / 图表环上下外扩由 8z 收为 4z，与源码卡顶（内容下 8z）留 4z 缝不叠边；待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十四轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十三轮见下 + **十二轮**：图片 / 徽标蓝色焦点环贴合媒体本体（不再外扩 8z，圆角跟随图片圆角）；**十三轮**：公式 / 图表环上下外扩由 8z 收为 4z，与源码卡顶（内容下 8z）留 4z 缝不叠边；**十四轮**：展开源码框内源码按语言语法高亮（公式 LaTeX / 图表 Mermaid / Markdown 图与徽标 / HTML raw 与 `<img>` 标签，主题语法色，可编辑映射不变）；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -385,3 +385,12 @@
 2. **改动**：`typeset/media_card.rs` 新增 `FORMULA_RING_PAD = 4.0`（z 尺度）；`register_media` 对 `MediaKind::Math | MediaKind::Mermaid` 的 `ring_rect` 上下 pad 由 `RING_PAD * z`（8z）改为 `FORMULA_RING_PAD * z`（4z）：横向仍贴合内容列全宽、环底 = 内容底 + 4z、环顶 = 内容顶 - 4z；环圆角仍 `spec.radius`（8z）。`RING_PAD = 8.0` 继续用于按钮组内缩 `button_rects(..., RING_PAD * z)` 与源码卡最小高 `BTN + RING_PAD * z`，不动；图片 / 徽标环（十二轮）仍贴合本体；源码卡位置 `source_gap = CARD_GAP * z`（8z）不变 → 环底与卡顶留 4z 缝。`media_hover_at` 第 3 步对公式 / 图表的上下容差随之从 8z 变 4z。
 3. **测试**：`phase22_media_blocks` 公式槽断言加 `ring_rect.y = chrome_rect.y - 4`、`ring_rect.height = chrome_rect.height + 8`；`source_card_is_8px_below_media_without_divider_and_uses_accent_when_active` 断言 `ring_bottom = math_bottom + 4` 且 `border.y - ring_bottom = 4`（不重叠）。全量 **1175 通过 0 失败 1 ignored**。
 4. **文档**：设计稿 §1/§3/§9/§10、方案 §19、roadmap、checklist D06/D07、CHANGELOG、CONTEXT 同步；待所有者复验十二~十三轮，验收后再重建安装版（`dist` 仍为十一轮包 8,321,305 B）。
+
+## 20. 十四轮修订记录（2026-12-25，展开源码框内源码加语法高亮）
+
+1. **需求**：所有者要求「展开的源码框里的源码要加上源码语法高亮」——覆盖全部可展开源码卡：公式（LaTeX）、Mermaid 图、Markdown 独占图片 `![alt](url)` / 行内徽标只读源码、HTML 块级 raw、HTML `<img>` 标签 / 行内 `<a><img>` 标签源码。
+2. **语言表补齐**：`render/highlight/lang` 原本只有 Python/Rust/TS/JS/Go/C/C++/Java/Shell/TOML/YAML/JSON/HTML/CSS/SQL/Markdown（无 Mermaid、无 LaTeX）。新增 `MERMAID`（关键字 graph/flowchart/sequenceDiagram/classDiagram/subgraph/end/participant/note/loop/alt/classDef/style/click/direction…、方向 builtin TB/TD/BT/RL/LR、`%%` 行注释）与 `LATEX`（`%` 行注释、`\cmd` 命令）；`Language` 新增 `backslash_commands: bool`（BASE=false；`lexer/more1.rs::token` 遇 `\` 扫描字母命令推 `Keyword`，`\%`/`\\`/`\,` 等转义成对跳过防 `\%` 误判注释）；`ALL` 末尾追加两者（保持既有 `fence_language` u8 索引不变）、`FENCE_ALIASES` 加 `mmd → mermaid`（`tex`/`ltx` 由 extensions 命中），未知语言仍回退纯文本。
+3. **带色合成原子**：`typeset/inline_flat.rs::FlatInline` 新增 `color: Option<Color>`（普通文本原子恒 None）；新增 `synthetic_highlighted_at(text, offset, language, syntax, base)`：`highlight_source` 按行 token 切片段，`TokenKind::Text` 与间隙用 `colors.code_text`，其余 `syntax.of(kind)`，每片段 `SourcePiece { len, offset: Some(offset + 字节位置) }` 保持模型偏移连续，行末连同换行并入基础色原子（空行保留换行）；`typeset/inline_spans.rs::text_atom_style` 在 kbd > link > code 之后、base_color 之前用 `atom.color` 覆盖颜色。
+4. **源码卡接入**：`media_card.rs::layout_source_card` 新增 `language: Option<&'static Language>` 参数，内部改用 `synthetic_highlighted_at(..., &colors.syntax, colors.code_text)`；`source_language(kind, source)` 判定：公式 → `latex`、Mermaid → `mermaid`、图片槽源码 trim 开头 `<` → `html`（`<img>` / 行内 `<a><img>`）否则 `markdown`（`![alt](url)` / 徽标源码）；HTML 块级 raw（`block_source`）固定 `html`。颜色随 `DocumentColors.syntax` 亮/暗主题；高亮只改 `Item::Text` 颜色，`temp.text`/spans/leaves/模型偏移/源码编辑、选区、撤销、写回全部不变。
+5. **测试**：新增 `phase22_media_blocks::source_cards_highlight_syntax_with_theme_colors`（公式 `\frac` = keyword 色、`% note` = comment 色且原文完整；Mermaid `graph` = keyword 色、`%% note` = comment 色；HTML 块 raw 含 `<div` 且出现非 `code_text` 语法色）；`phase22_source_card` 展开态断言 Markdown 图片源码卡出现非 `code_text` 语法色；`render::highlight::common_languages_produce_tokens` 更新为断言 Mermaid/LaTeX 词法、`\%` 转义不成注释、未知语言仍 `None`。全量 **1176 通过 0 失败 1 ignored**；fmt / clippy `-D warnings` / `check-size` / `check-secrets` 通过。
+6. **文档**：设计稿 §1/§2/§6.3/§9/§10、方案 §20、roadmap、checklist D06/D07/D08/D09/D14、CHANGELOG、CONTEXT、`crates/aimio-markdown/README.md` 同步；待所有者复验十二~十四轮，验收后再重建安装版（`dist` 仍为十一轮包 8,321,305 B）。
