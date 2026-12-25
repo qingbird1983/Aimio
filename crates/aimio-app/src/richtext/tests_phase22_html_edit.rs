@@ -195,7 +195,7 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
             .expect("table source chrome");
         assert!(copy.text.is_empty() && source.text.is_empty());
         assert!(
-            copy.rect.x > state.col_w,
+            copy.rect.x >= state.col_w - 0.01,
             "copy icon sits outside the right side of the table/content column: {:?} col_w={}",
             copy.rect,
             state.col_w
@@ -482,6 +482,30 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
                 raw.find(tag.as_str()).expect("tag offset in raw")
             );
         }
+    }
+
+    // 5) 全宽：两侧页边固定 24（滚动槽另占右侧 14），表外图标落在 24 留白内不压滚动槽。
+    harness.app.config.body_width = aimio_config::BodyWidth::Full;
+    harness.settle();
+    {
+        let state = &harness.app.rich_editor;
+        assert!(
+            (state.col_x - 24.0).abs() < 0.01,
+            "full-width left page margin is 24: {}",
+            state.col_x
+        );
+        let laid = state.laid.as_ref().unwrap();
+        let copy = laid.blocks[0]
+            .chrome
+            .iter()
+            .find(|chrome| chrome.kind == ActionKind::TableCopy)
+            .unwrap();
+        assert!(
+            copy.rect.x + copy.rect.width <= state.col_w + 24.0 + 0.01,
+            "outside icon stays inside right 24 margin: copy={:?} col_w={}",
+            copy.rect,
+            state.col_w
+        );
     }
     let _ = std::fs::remove_dir_all(&root);
 }

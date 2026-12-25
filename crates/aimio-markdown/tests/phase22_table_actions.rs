@@ -62,11 +62,17 @@ fn html_table_copy_and_source_icons_stack_outside_right_and_hover_beyond_column(
     assert_eq!(copy.icon, IconName::Copy);
     assert!((copy.rect.width - 24.0).abs() < 0.01 && (copy.rect.height - 24.0).abs() < 0.01);
     assert!(
-        copy.rect.x >= border.x + border.width && copy.rect.x > 700.0,
+        copy.rect.x >= border.x + border.width && copy.rect.x >= 700.0,
         "copy icon sits outside the table right edge: copy={:?} border={border:?}",
         copy.rect
     );
-    assert!((copy.rect.x - (border.x + border.width + 4.0)).abs() < 0.01);
+    // 贴表右缘：24 宽按钮正好占满列右 24px 页边（图标盒内缩 4 自带视觉间距）。
+    assert!((copy.rect.x - (border.x + border.width)).abs() < 0.01);
+    assert!(
+        copy.rect.x + copy.rect.width <= 700.0 + 24.0 + 0.01,
+        "copy button fits the right 24px page margin: {:?}",
+        copy.rect
+    );
     assert!(copy.rect.y >= 0.0 && copy.rect.y <= border.y + 4.0);
     assert!(
         copy.icon_rect.x >= copy.rect.x
@@ -141,7 +147,7 @@ fn html_table_copy_and_source_icons_stack_outside_right_and_hover_beyond_column(
     let reading = common::lay(&doc, 700.0, false, &UiState::default());
     let read_block = &reading.blocks[0];
     let read_copy = chrome(read_block, ActionKind::TableCopy);
-    assert!(read_copy.text.is_empty() && read_copy.rect.x > 700.0);
+    assert!(read_copy.text.is_empty() && read_copy.rect.x >= 700.0);
     assert!(
         read_block
             .chrome
@@ -172,7 +178,7 @@ fn gfm_table_copy_icon_moves_outside_right_and_reading_hover_works() {
     assert!(copy.text.is_empty());
     assert_eq!(copy.icon, IconName::Copy);
     assert!(
-        (copy.rect.x - (border.x + border.width + 4.0)).abs() < 0.01 && copy.rect.x > 700.0,
+        (copy.rect.x - (border.x + border.width)).abs() < 0.01 && copy.rect.x >= 700.0,
         "GFM table copy icon sits outside the table right edge: copy={:?} border={border:?}",
         copy.rect
     );

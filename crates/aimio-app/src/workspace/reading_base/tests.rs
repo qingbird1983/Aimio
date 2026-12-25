@@ -213,9 +213,9 @@ fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
     harness.move_to(table_pt);
     harness.settle();
     let table_copy = aimio_i18n::t!("preview-table-copy").to_string();
+    let copy = harness.get(Role::Button, &table_copy).rect();
     // 列外图标必须真实绘制（画布扩宽到页边留白）：按钮中心 16×16 内有深色图标像素。
     {
-        let copy = harness.get(Role::Button, &table_copy).rect();
         let snap = harness.snapshot();
         let (w, h) = (snap.width as usize, snap.height as usize);
         let (cx, cy) = (
@@ -250,6 +250,13 @@ fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
     assert!(
         copied.contains("Kestray"),
         "reading HTML table copy icon works outside the table: {copied:?}"
+    );
+    // 窄窗口正文压到极限：右侧保留 24 页边 + 14 滚动槽，复制图标落在 24 内不与滚动条重叠。
+    let gutter = aimio_markdown::render::reading::SCROLLBAR_GUTTER;
+    let window_w = harness.snapshot().width as f32;
+    assert!(
+        copy.x + copy.w <= window_w - gutter + 0.5,
+        "copy icon stays left of the scrollbar gutter: copy={copy:?} window_w={window_w} gutter={gutter}"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

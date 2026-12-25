@@ -29,6 +29,9 @@ pub(crate) fn reading_scroll_shell(
     ui.scroll()
         .w_fill()
         .h_fill()
+        // 始终预留滚动槽 14：列居中区固定为 pane − 14，滚动条显隐不跳动；
+        // 右侧 24 页边与列外操作图标（表复制/源码）都落在槽左，不与滚动条重叠。
+        .scrollbar_gutter()
         .children_with_response(|ui| {
             ui.column().w_fill().items_center().children(|ui| {
                 ui.column()

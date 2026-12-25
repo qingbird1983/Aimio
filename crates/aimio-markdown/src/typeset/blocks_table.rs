@@ -363,7 +363,9 @@ pub(super) fn layout_table(
             )
         };
         let right_edge = origin_x + total.min(width);
-        let btn_x = right_edge + 4.0 * z;
+        // 贴表格右缘放，占满列右 24px 页边（按钮 24，图标 16 居中自带视觉 4px 间距），
+        // 不与滚动条槽/滚动条重叠。
+        let btn_x = right_edge;
         let btn_y = origin_y;
         let inset = (copy - icon_size) * 0.5;
         out.chrome.push(super::types::BlockChrome {
