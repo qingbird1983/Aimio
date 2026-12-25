@@ -29,7 +29,7 @@ impl Localizer for KeyLocalizer {
     }
 }
 
-fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec) -> LayoutEnv<'a> {
+fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, editing: bool) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
@@ -37,7 +37,7 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec) -> LayoutEnv<'a> 
         localizer: &KeyLocalizer,
         width: 400.0,
         options: DisplayOptions {
-            editing: true,
+            editing,
             ..DisplayOptions::default()
         },
         base_path: None,
@@ -54,7 +54,7 @@ fn image_source_card_is_8px_below_image_without_caption_and_accents_when_active(
     let id = doc.blocks[0].id;
     let mut ui = UiState::default();
     ui.block_mut(id).source_reveal = 1000;
-    let laid = LayoutCache::default().layout(&doc, &env(&style, &codec), None, &ui);
+    let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
     let block = &laid.blocks[0];
     let image_bottom = block
         .items
@@ -94,7 +94,7 @@ fn image_source_card_is_8px_below_image_without_caption_and_accents_when_active(
         "source card has no header hairline divider"
     );
     ui.block_mut(id).source_active = true;
-    let active = LayoutCache::default().layout(&doc, &env(&style, &codec), None, &ui);
+    let active = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
     assert!(
         active.blocks[0].items.iter().any(|item| matches!(
             item,
@@ -102,5 +102,30 @@ fn image_source_card_is_8px_below_image_without_caption_and_accents_when_active(
                 if *color == style.ui_accent && (*width - 1.0).abs() < f32::EPSILON
         )),
         "active image source card shows 1px accent focus ring"
+    );
+}
+
+#[test]
+fn editing_top_inset_keeps_first_image_focus_ring_unclipped() {
+    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    let codec = SizedCodec;
+    let doc = import(&format!("![Alt text]({DATA_PNG})\n")).expect("import");
+    let ui = UiState::default();
+    let editing = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
+    let ring_y = editing.tops[0] + editing.blocks[0].media[0].ring_rect.y;
+    assert!(
+        editing.tops[0] >= 8.0 - 0.01,
+        "editing document leaves top room for the ring: top={}",
+        editing.tops[0]
+    );
+    assert!(
+        ring_y >= -0.01,
+        "first image focus ring must not be clipped: ring_y={ring_y}"
+    );
+    let reading = LayoutCache::default().layout(&doc, &env(&style, &codec, false), None, &ui);
+    assert!(
+        reading.tops[0].abs() < 0.01,
+        "reading layout keeps its top at 0: {}",
+        reading.tops[0]
     );
 }

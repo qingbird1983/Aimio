@@ -39,7 +39,7 @@ use crate::app::App;
 
 pub(crate) use bridge::{poll_offscreen_unlock, poll_session};
 mod state;
-pub(crate) use state::RichEditorState;
+pub(crate) use state::{RichEditorState, source_card_editable};
 
 impl RichEditorState {
     /// 重建无障碍值缓存（超限截断口径与原每帧计算一致；审计 27·13）。
@@ -94,7 +94,8 @@ impl RichEditorState {
         self.hover = None;
         self.hover_media = None;
         self.action_hover = None;
-        self.source_open.clear();
+        self.source_open = None;
+        self.source_fading = None;
         self.source_media.clear();
         self.image_link_edit = None;
         self.scroll_x.clear();
@@ -121,7 +122,8 @@ impl RichEditorState {
         self.clear_pending();
         self.dragging = None;
         self.drag_origin = None;
-        self.source_open.clear();
+        self.source_open = None;
+        self.source_fading = None;
         self.source_media.clear();
         self.image_link_edit = None;
         self.hover = None;

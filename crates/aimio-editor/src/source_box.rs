@@ -27,10 +27,16 @@ pub fn source_context(editor: &RichEditor) -> Option<SourceContext> {
         BlockKind::MathBlock { tex } => tex.clone(),
         BlockKind::Image { source } => source.clone(),
         BlockKind::CodeBlock { lang } if is_mermaid(lang.as_deref()) => block.text.text.clone(),
-        BlockKind::Frontmatter { raw }
-        | BlockKind::HtmlBlock { raw }
-        | BlockKind::Raw { raw }
-        | BlockKind::Definition { raw } => raw.clone(),
+        BlockKind::Frontmatter { raw } | BlockKind::Raw { raw } | BlockKind::Definition { raw } => {
+            raw.clone()
+        }
+        // 含图 HTML 块只读源码卡：不进入源码编辑上下文，防止光标落入后改写 raw。
+        BlockKind::HtmlBlock { raw } => {
+            if aimio_markdown::semantic::html_block_has_image(raw) {
+                return None;
+            }
+            raw.clone()
+        }
         _ => return None,
     };
     let len = text.len();

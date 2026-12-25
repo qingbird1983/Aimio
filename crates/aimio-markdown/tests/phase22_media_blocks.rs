@@ -317,3 +317,88 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
         "active source card shows 1px accent focus ring"
     );
 }
+
+#[test]
+fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
+    let single = import("$$\nE = mc^2\n$$\n").unwrap();
+    let sid = single.blocks[0].id;
+    let folded = layout(&single, &UiState::default());
+    let mut open_ui = UiState::default();
+    open_ui.block_mut(sid).source_reveal = 1000;
+    let open = layout(&single, &open_ui);
+    let block = &open.blocks[0];
+    let border = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .expect("single-line card border");
+    assert!((border.y - (folded.blocks[0].height + 8.0)).abs() < 0.01);
+    let line = block.lines.first().expect("source line");
+    let copy = block
+        .chrome
+        .iter()
+        .find(|item| item.kind == ActionKind::MediaSourceCopy)
+        .expect("copy button")
+        .rect;
+    let close = block
+        .chrome
+        .iter()
+        .find(|item| item.kind == ActionKind::MediaSourceClose)
+        .expect("close button")
+        .rect;
+    assert!(
+        copy.y < line.top + line.line_h && copy.y + copy.height > line.top,
+        "copy button shares the source line: button={copy:?} line_top={} line_h={}",
+        line.top,
+        line.line_h
+    );
+    assert!(close.x + close.width <= border.x + border.width + 0.01);
+    assert!(
+        border.height <= 16.0 * 2.0 + line.line_h + 0.5,
+        "buttons must not take a standalone header row: card_h={} line_h={}",
+        border.height,
+        line.line_h
+    );
+
+    let long = format!("$$\n{}\n$$\n", "a".repeat(180));
+    let long_doc = import(&long).unwrap();
+    let lid = long_doc.blocks[0].id;
+    let mut long_ui = UiState::default();
+    long_ui.block_mut(lid).source_reveal = 1000;
+    let long_open = layout(&long_doc, &long_ui);
+    let lb = &long_open.blocks[0];
+    let copy_rect = lb
+        .chrome
+        .iter()
+        .find(|item| item.kind == ActionKind::MediaSourceCopy)
+        .expect("long-source copy button")
+        .rect;
+    let lines: Vec<_> = lb
+        .lines
+        .iter()
+        .filter(|line| !lb.text[line.range.clone()].is_empty())
+        .collect();
+    assert!(lines.len() >= 3, "long source wraps: {}", lb.text.len());
+    assert!(
+        lines[0].range.len() < lines[1].range.len(),
+        "first line narrows before the buttons: {} vs {}",
+        lines[0].range.len(),
+        lines[1].range.len()
+    );
+    let unit = lb.spans[0].font.size * 0.6;
+    let first_right = lines[0].left + lines[0].range.len() as f32 * unit;
+    assert!(
+        first_right <= copy_rect.x - 7.0,
+        "first line stops before the copy button: right={first_right} copy_x={}",
+        copy_rect.x
+    );
+    let second_right = lines[1].left + lines[1].range.len() as f32 * unit;
+    assert!(
+        second_right > copy_rect.x,
+        "wrapped lines return to full width under the buttons: right={second_right} copy_x={}",
+        copy_rect.x
+    );
+}

@@ -502,7 +502,6 @@ pub struct MediaSlot {
     pub source_x: f32,
     pub source_width: f32,
     /// 媒体内容视觉底边（块内坐标；图片含 alt 题注，公式 / 图表为媒体框底；源码卡距此 8z）。
-    pub content_bottom: f32,
     pub link: Option<MediaLink>,
 }
 

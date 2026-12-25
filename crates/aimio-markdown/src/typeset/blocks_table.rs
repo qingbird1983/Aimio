@@ -199,6 +199,7 @@ pub(super) fn layout_table(
                         colors.text,
                         spec.line_height,
                         inner_w,
+                        None,
                         env.task_done,
                         align,
                         env.editing,

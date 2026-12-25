@@ -86,20 +86,33 @@ fn units(text: &str, base: usize) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 /// 折行：每行 byte 范围（去尾随空白；`keep_trailing` 时保留）经 `emit` 回传。
-/// `width_of(a,b)` 给 `text[a..b]` 的视觉宽度（含 run 首尾 padding 等）。
+/// `width_of(a,b)` 给 `text[a..b]` 的视觉宽度（含 run 首尾 padding 等）；
+/// `first_line_width` 只收窄全文第一行（源码卡右上角浮动按钮避让），之后每行恢复 `width`。
 pub fn wrap_styled(
     text: &str,
     width: f32,
+    first_line_width: Option<f32>,
     width_of: &dyn Fn(usize, usize) -> f32,
     keep_trailing: bool,
     mut emit: impl FnMut(Range<usize>),
 ) {
+    let width = width.max(1.0);
+    let first_width = first_line_width.map(|value| value.max(1.0));
+    let mut first = true;
+    let cap = |first: bool| {
+        if first {
+            first_width.unwrap_or(width)
+        } else {
+            width
+        }
+    };
     let m_width = |a: usize, b: usize| width_of(a, b);
     let mut base = 0;
     for paragraph in text.split('\n') {
         let end = base + paragraph.len();
-        if width_of(base, end) <= width {
+        if width_of(base, end) <= cap(first) {
             emit(trim(text, base..end, keep_trailing));
+            first = false;
             base = end + 1;
             continue;
         }
@@ -114,20 +127,22 @@ pub fn wrap_styled(
             let mut seam = prev
                 .replace(unit.clone())
                 .map_or(0.0, |prev| joint_styled(text, prev, unit.clone(), width_of));
-            if ink && !trimmed.is_empty() && used + seam + visible > width {
+            if ink && !trimmed.is_empty() && used + seam + visible > cap(first) {
                 emit(trim(text, start..unit.start, keep_trailing));
+                first = false;
                 (start, used, ink, seam, visible) = (unit.start, 0.0, false, 0.0, alone);
             }
-            if !ink && visible > 0.0 && used + visible > width {
+            if !ink && visible > 0.0 && used + visible > cap(first) {
                 // 单元本身超宽：按字素拆分，首字素保留缩进；禁则标点随前字换行。
                 for (at, g) in text[unit.clone()].grapheme_indices(true) {
                     let at = unit.start + at;
                     let w = m_width(at, at + g.len());
                     let visible = !g.trim().is_empty();
-                    if ink && visible && used + w > width {
+                    if ink && visible && used + w > cap(first) {
                         let least = first_ink(text, start..at).unwrap_or(at);
                         let cut = break_before_marks(text, least, at);
                         emit(trim(text, start..cut, keep_trailing));
+                        first = false;
                         let moved = cut..at;
                         (start, used) = (cut, m_width(moved.start, moved.end));
                         ink = first_ink(text, moved).is_some();
@@ -146,6 +161,7 @@ pub fn wrap_styled(
             ink |= visible > 0.0;
         }
         emit(trim(text, start..end, keep_trailing));
+        first = false;
         base = end + 1;
     }
 }

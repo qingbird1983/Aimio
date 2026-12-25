@@ -231,8 +231,8 @@ pub(super) fn append_inline_at(
     align: Align,
 ) -> inline::InlineLayout {
     append_inline_impl(
-        ctx, out, path, atoms, font, size, color, line_h, origin_x, origin_y, width, strike_all,
-        align, None,
+        ctx, out, path, atoms, font, size, color, line_h, origin_x, origin_y, width, None,
+        strike_all, align, None,
     )
 }
 
@@ -266,6 +266,7 @@ pub(super) fn append_heading_inline_at(
         origin_x,
         origin_y,
         width,
+        None,
         strike_all,
         align,
         Some(level),
@@ -273,7 +274,7 @@ pub(super) fn append_heading_inline_at(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn append_inline_impl(
+pub(super) fn append_inline_impl(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     path: &PlacePath,
@@ -285,6 +286,7 @@ fn append_inline_impl(
     origin_x: f32,
     origin_y: f32,
     width: f32,
+    first_line_width: Option<f32>,
     strike_all: bool,
     align: Align,
     heading_level: Option<u8>,
@@ -311,6 +313,7 @@ fn append_inline_impl(
         color,
         line_h,
         width,
+        first_line_width,
         strike_all,
         align,
         ctx.options.editing,

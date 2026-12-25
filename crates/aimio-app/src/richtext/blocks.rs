@@ -60,7 +60,7 @@ fn is_source_fold_block(doc: &aimio_markdown::document::RichDoc, block: BlockId)
     })
 }
 
-/// 每帧为媒体/HTML 源码块登记 fold key 并量化源码卡展开进度（0..1000）。
+/// 每帧驱动全页唯一的源码卡展开进度（0..1000）：切换新块不共存，显式关闭保留渐退动画。
 pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> HashMap<BlockId, u16> {
     let fold_ids: Vec<BlockId> = state
         .editor
@@ -78,16 +78,26 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
                 .collect()
         })
         .unwrap_or_default();
-    state.source_open.retain(|id| fold_ids.contains(id));
-    state.source_media.retain(|id, _| fold_ids.contains(id));
+    state.source_open = state.source_open.filter(|id| fold_ids.contains(id));
+    state.source_fading = state
+        .source_fading
+        .filter(|id| fold_ids.contains(id) && Some(*id) != state.source_open);
+    state
+        .source_media
+        .retain(|id, _| Some(*id) == state.source_open || Some(*id) == state.source_fading);
     let mut reveals = HashMap::new();
-    for id in fold_ids {
-        let progress =
-            crate::ui::motion::fold(ui, ("media-source", id), state.source_open.contains(&id));
-        let reveal = (progress.clamp(0.0, 1.0) * 1000.0).round() as u16;
-        if reveal > 0 {
-            reveals.insert(id, reveal);
-        }
+    let Some(active) = state.source_open.or(state.source_fading) else {
+        return reveals;
+    };
+    let open = state.source_open.is_some();
+    // 单一全页 key：切换目标保持展开进度，旧卡当帧消失（不两卡并存）。
+    let progress = crate::ui::motion::fold(ui, "media-source", open);
+    let reveal = (progress.clamp(0.0, 1.0) * 1000.0).round() as u16;
+    if reveal > 0 {
+        reveals.insert(active, reveal);
+    } else if !open {
+        state.source_fading = None;
+        state.source_media.remove(&active);
     }
     reveals
 }
@@ -95,10 +105,12 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
 /// 键盘导航进入折叠媒体块时自动展开源码卡。
 pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
     let open = app.rich_editor.editor.as_ref().is_some_and(|editor| {
-        is_media_source_block(&editor.doc, block) && !app.rich_editor.source_open.contains(&block)
+        is_media_source_block(&editor.doc, block) && app.rich_editor.source_open != Some(block)
     });
     if open {
-        app.rich_editor.source_open.insert(block);
+        app.rich_editor.source_fading = None;
+        app.rich_editor.source_open = Some(block);
+        app.rich_editor.source_media.retain(|id, _| *id == block);
         app.rich_editor.source_media.insert(block, Some(0));
     }
 }
@@ -107,7 +119,7 @@ pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
 pub(crate) fn escape_close_source(app: &mut App) -> bool {
     let source_block = app.rich_editor.editor.as_ref().and_then(|editor| {
         let block = editor.selection.caret.block;
-        (app.rich_editor.source_open.contains(&block) && is_source_fold_block(&editor.doc, block))
+        (app.rich_editor.source_open == Some(block) && is_source_fold_block(&editor.doc, block))
             .then_some(block)
     });
     let Some(block) = source_block else {
@@ -194,13 +206,16 @@ pub(crate) fn ui_state(
                 .map(|editor| editor.selection.caret.block)
         })
         .flatten();
+    let editable_doc = state.editor.as_ref().map(|editor| &editor.doc);
     for (&id, &reveal) in reveals {
         if reveal > 0 {
             let target = state.source_media.get(&id).copied().flatten();
+            let editable =
+                editable_doc.is_some_and(|doc| super::source_card_editable(doc, id, target));
             let block = ui.block_mut(id);
             block.source_reveal = reveal;
             block.source_media = target;
-            block.source_active = reveal >= 1000 && active_source == Some(id);
+            block.source_active = reveal >= 1000 && editable && active_source == Some(id);
         }
     }
     for (&id, &x) in &state.scroll_x {
@@ -229,7 +244,10 @@ fn caret_in_block(app: &App, block: BlockId) -> bool {
 }
 
 pub(crate) fn close_source(app: &mut App, block: BlockId) {
-    app.rich_editor.source_open.remove(&block);
+    if app.rich_editor.source_open == Some(block) {
+        app.rich_editor.source_open = None;
+        app.rich_editor.source_fading = Some(block);
+    }
     if caret_in_block(app, block) {
         let target = app.rich_editor.editor.as_ref().and_then(|editor| {
             app.rich_editor
@@ -244,43 +262,23 @@ pub(crate) fn close_source(app: &mut App, block: BlockId) {
     app.rich_editor.preferred_x = None;
 }
 
-/// 展开的源码卡是否可编辑：旧媒体块可编辑；HTML 块仅纯文本块级 raw 可编辑（含图块与
-/// 图片 `<img>` 源码只读）。
-fn source_card_editable(
-    doc: &aimio_markdown::document::RichDoc,
-    block: BlockId,
-    target: Option<u32>,
-) -> bool {
-    let Some(source) = doc.find_block(block) else {
-        return false;
-    };
-    match &source.kind {
-        BlockKind::MathBlock { .. } | BlockKind::Image { .. } => true,
-        BlockKind::CodeBlock { lang } => lang
-            .as_deref()
-            .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")),
-        BlockKind::HtmlBlock { raw } => {
-            target.is_none() && !raw.contains("<img") && !raw.contains("<picture")
-        }
-        _ => false,
-    }
-}
-
-/// 点击源码按钮：同目标再点收起；不同目标切换（如块级 raw ↔ 图片 `<img>` 源码）。
+/// 点击源码按钮：同目标再点收起；不同目标/块立即切换（全页只保留一个源码框，不共存）。
 fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
-    let same = app.rich_editor.source_open.contains(&block)
+    let same = app.rich_editor.source_open == Some(block)
         && app.rich_editor.source_media.get(&block).copied().flatten() == target;
     if same {
         close_source(app, block);
         return;
     }
-    app.rich_editor.source_open.insert(block);
+    app.rich_editor.source_fading = None;
+    app.rich_editor.source_open = Some(block);
+    app.rich_editor.source_media.retain(|id, _| *id == block);
     app.rich_editor.source_media.insert(block, target);
     let editable = app
         .rich_editor
         .editor
         .as_ref()
-        .is_some_and(|editor| source_card_editable(&editor.doc, block, target));
+        .is_some_and(|editor| super::source_card_editable(&editor.doc, block, target));
     if editable && let Some(editor) = app.rich_editor.editor.as_mut() {
         editor.select_caret(DocPos {
             block,

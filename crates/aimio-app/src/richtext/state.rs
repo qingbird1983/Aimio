@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use aimio_markdown::document::{BlockId, DocPos};
+use aimio_markdown::document::{BlockId, BlockKind, DocPos, RichDoc};
 
 use super::{
     block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, media_link,
@@ -42,8 +42,10 @@ pub(crate) struct RichEditorState {
     /// 当前悬停的块内媒体项序号（Phase-22；多徽标按单个徽标定位）。
     pub(crate) hover_media: Option<u32>,
     pub(crate) action_hover: Option<(BlockId, crate::md_base::ActionKind)>,
-    /// 本会话展开源码的媒体/HTML 块（默认全部折叠）。
-    pub(crate) source_open: HashSet<BlockId>,
+    /// 本会话展开源码的唯一块（整个编辑页最多一个源码框；默认 None = 全部折叠）。
+    pub(crate) source_open: Option<BlockId>,
+    /// 刚收起、仍要播收起动画的块（切换其它块时不设，保证不出现两个源码框）。
+    pub(crate) source_fading: Option<BlockId>,
     /// 展开源码卡的目标（`None` = 块级源码/唯一媒体源码；`Some(i)` = 第 i 个媒体槽）；
     /// 收起后保留以覆盖收起动画帧。
     pub(crate) source_media: HashMap<BlockId, Option<u32>>,
@@ -99,4 +101,22 @@ pub(crate) struct RichEditorState {
     pub(crate) menu_callout: Option<BlockId>,
     /// 顶层块手柄与块菜单（Phase-20 M3）。
     pub(crate) block_handle: block_handle::BlockHandleState,
+}
+
+/// 展开的源码卡是否可编辑：旧媒体块可编辑；HTML 块仅纯文本块级 raw 可编辑
+/// （含图 HTML 块与图片 `<img>` 标签源码只读）。
+pub(crate) fn source_card_editable(doc: &RichDoc, block: BlockId, target: Option<u32>) -> bool {
+    let Some(source) = doc.find_block(block) else {
+        return false;
+    };
+    match &source.kind {
+        BlockKind::MathBlock { .. } | BlockKind::Image { .. } => true,
+        BlockKind::CodeBlock { lang } => lang
+            .as_deref()
+            .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")),
+        BlockKind::HtmlBlock { raw } => {
+            target.is_none() && !aimio_markdown::semantic::html_block_has_image(raw)
+        }
+        _ => false,
+    }
 }

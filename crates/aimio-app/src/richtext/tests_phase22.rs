@@ -88,7 +88,7 @@ fn math_folds_by_default_and_hover_chrome_toggles_copy_and_escape() {
     harness.click_at(media[0]);
     harness.settle();
     assert!(!harness.app.lightbox.is_open());
-    assert!(!harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open != Some(block_id));
     let editor = editor_rect(&harness);
     harness.move_to((editor.x + 4.0, editor.y + editor.h - 8.0));
     harness.settle();
@@ -100,7 +100,7 @@ fn math_folds_by_default_and_hover_chrome_toggles_copy_and_escape() {
     let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
     assert_eq!(block.text, "E = mc^2");
     assert!(
@@ -118,7 +118,7 @@ fn math_folds_by_default_and_hover_chrome_toggles_copy_and_escape() {
     // Esc 收起源码卡并把光标移出到下一块。
     harness.key(Key::Escape);
     harness.settle();
-    assert!(!harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open != Some(block_id));
     let tail_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[1].id;
     let caret = &harness
         .app
@@ -198,7 +198,7 @@ fn scrolled_media_hover_and_action_click_keeps_scroll() {
         })
         .unwrap()
         .id;
-    assert!(harness.app.rich_editor.source_open.contains(&math_id));
+    assert!(harness.app.rich_editor.source_open == Some(math_id));
     let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[harness
         .app
         .rich_editor
@@ -240,7 +240,7 @@ fn keyboard_entering_folded_media_auto_expands_and_places_caret_at_source_start(
     harness.settle();
     harness.key(Key::Down);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&math_id));
+    assert!(harness.app.rich_editor.source_open == Some(math_id));
     let editor = harness.app.rich_editor.editor.as_ref().unwrap();
     assert_eq!(editor.selection.caret.block, math_id);
     assert_eq!(editor.selection.caret.path, PlacePath::Text);
@@ -284,7 +284,7 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
     assert_eq!(block.text, "graph TD\nA-->B");
     assert!(
@@ -319,13 +319,13 @@ fn image_block_source_card_is_editable() {
     let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     let active_border = source_border_color(&harness);
     // 光标移出源码框：焦点环回到常态边框色（源码卡保持展开）。
     let (tx, ty) = super::paragraph_screen_point(&harness, "Tail");
     harness.click_at((tx, ty));
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     assert_ne!(
         source_border_color(&harness),
         active_border,

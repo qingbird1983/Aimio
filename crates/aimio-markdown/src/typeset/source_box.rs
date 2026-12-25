@@ -198,8 +198,7 @@ fn layout_image_editing(
                 name: image.alt.clone(),
                 url: url.to_owned(),
             });
-        let mut spec =
-            MediaSpec::new(MediaKind::Image, rect, rect, radius).content_bottom(origin_y + media_h);
+        let mut spec = MediaSpec::new(MediaKind::Image, rect, rect, radius);
         spec.zoomable = zoomable;
         spec.link = link;
         if let Some(source) = &block.edit_source {

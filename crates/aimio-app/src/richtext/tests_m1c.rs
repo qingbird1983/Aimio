@@ -123,11 +123,14 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
     let bold = harness.get(Role::Button, tr("settings-editor-selection-bold"));
     let (line_top, line_h) = line_top_window(&harness, "Alpha");
     let editor = editor_rect(&harness);
+    // 编辑态文档顶留 8z 焦点环余量后，首行上方可容纳工具栏；要求不遮挡选区。
+    let toolbar = bold.rect();
     assert!(
-        bold.rect().y > line_top + line_h,
-        "first-line selection flips toolbar below: toolbar y={} line_bottom={}",
-        bold.rect().y,
-        line_top + line_h
+        toolbar.y + toolbar.h <= line_top || toolbar.y >= line_top + line_h,
+        "selection toolbar clears the line: toolbar={:?} line_top={} line_h={}",
+        toolbar,
+        line_top,
+        line_h
     );
     assert!(bold.rect().x >= editor.x + harness.app.rich_editor.col_x - 0.5);
     assert!(

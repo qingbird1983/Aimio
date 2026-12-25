@@ -8,16 +8,16 @@ use crate::semantic::LinkTarget;
 use crate::semantic::image::ImageNode;
 
 use super::inline_flat::synthetic_text;
-use super::layout::{BuiltBlock, Ctx, append_inline_at};
+use super::layout::{BuiltBlock, Ctx, append_inline_impl};
 use super::types::{ActionKind, BlockUiState, Item, MediaButton, MediaKind, MediaLink, MediaSlot};
 
 pub(super) const BTN: f32 = 24.0;
 const BTN_RADIUS: f32 = 6.0;
 const ICON: f32 = 16.0;
 const BTN_GAP: f32 = 4.0;
-const RING_PAD: f32 = 8.0;
+/// 焦点环 / 按钮组外扩与编辑态文档顶留白（同一 z 尺度）。
+pub(super) const RING_PAD: f32 = 8.0;
 const RING_RADIUS: f32 = 8.0;
-const CARD_HEADER: f32 = 28.0;
 const CARD_GAP: f32 = 8.0;
 
 pub(super) fn z(ctx: &Ctx<'_>) -> f32 {
@@ -61,7 +61,6 @@ pub(super) struct MediaSpec {
     pub source_path: Option<PlacePath>,
     pub source_x: f32,
     pub source_width: f32,
-    pub content_bottom: f32,
     pub link: Option<MediaLink>,
 }
 
@@ -72,14 +71,8 @@ impl MediaSpec {
             rect,
             chrome_rect,
             radius,
-            content_bottom: rect.y + rect.height,
             ..Default::default()
         }
-    }
-
-    pub(super) fn content_bottom(mut self, bottom: f32) -> Self {
-        self.content_bottom = bottom;
-        self
     }
 
     pub(super) fn source(
@@ -141,7 +134,6 @@ pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpe
         source_path: spec.source_path,
         source_x: spec.source_x,
         source_width: spec.source_width,
-        content_bottom: spec.content_bottom,
         link: spec.link,
     });
 }
@@ -269,13 +261,8 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
             )
         };
         let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
-        let gap = source_gap(ctx) * progress;
-        let base = if index == 0 {
-            out.media[index].content_bottom
-        } else {
-            total_h
-        };
-        let card_y = base + gap;
+        // 统一公式：源码卡顶 = 当前块内容下边（height）向下 8px（动画按进度滑入）。
+        let card_y = height + source_gap(ctx) * progress;
         let visible = layout_source_card(
             ctx, out, &path, &source, x, card_y, width, reveal, editable, &ui,
         );
@@ -376,7 +363,8 @@ fn push_source_button(
     });
 }
 
-/// 统一源码卡（公式 / Mermaid / 独占图片）：卡头（复制 / 关闭）+ mono 源码正文。
+/// 统一源码卡（公式 / Mermaid / 独占图片 / HTML 块）：高度随源码行数自适应；
+/// 复制 / 关闭按钮位于右上角与首行源码同行，首行正文让出按钮列，换行后恢复全宽。
 ///
 /// `reveal` 为 0..=1000 展开进度；返回当前可见卡高（含进度裁剪）。
 #[allow(clippy::too_many_arguments)]
@@ -399,14 +387,19 @@ pub(super) fn layout_source_card(
     let colors = ctx.style.colors;
     let z = z(ctx);
     let card_w = width.max(40.0);
-    let header_h = CARD_HEADER * z;
     let pad_x = spec.fallback_pad_x;
     let pad_y = spec.fallback_pad_y;
     let radius = spec.fallback_radius;
+    // 右上角按钮组固定：首行正文在复制钮左侧 8z 处换行，后续行用满卡宽（可延伸到按钮下方）。
+    let close_x = origin_x + card_w - 4.0 * z - BTN;
+    let copy_x = close_x - BTN_GAP - BTN;
+    let text_x = origin_x + pad_x;
+    let full_w = (card_w - pad_x * 2.0).max(1.0);
+    let first_w = (copy_x - 8.0 * z - text_x).max(1.0);
     // 先在临时块里排完整正文，得到完整内容高与文本项（避免污染 out 的 spans/lines）。
     let mut temp = BuiltBlock::new(out.id);
     let atoms = synthetic_text(source);
-    let laid = append_inline_at(
+    let laid = append_inline_impl(
         ctx,
         &mut temp,
         path,
@@ -415,14 +408,21 @@ pub(super) fn layout_source_card(
         spec.size,
         colors.code_text,
         spec.line_height,
-        origin_x + pad_x,
-        origin_y + header_h + pad_y,
-        (card_w - pad_x * 2.0).max(1.0),
+        text_x,
+        origin_y + pad_y,
+        full_w,
+        Some(first_w),
         false,
         Align::Left,
+        None,
     );
     let content_h = laid.height;
-    let full_h = header_h + pad_y * 2.0 + content_h;
+    let full_h = (pad_y * 2.0 + content_h).max(BTN + RING_PAD * z);
+    let btn_y = origin_y
+        + (pad_y + (spec.line_height - BTN) * 0.5)
+            .clamp(2.0 * z, (full_h - BTN - 2.0 * z).max(2.0 * z));
+    let copy_rect = Rect::new(copy_x, btn_y, BTN, BTN);
+    let close_rect = Rect::new(close_x, btn_y, BTN, BTN);
     let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
     let visible_h = if reveal >= 1000 {
         full_h
@@ -447,11 +447,7 @@ pub(super) fn layout_source_card(
         radius,
         inside: true,
     });
-    let (copy_rect, close_rect) =
-        header_button_rects(Rect::new(origin_x, origin_y, card_w, full_h), z);
-    if reveal >= 1000
-        && visible_h >= (close_rect.y - origin_y + BTN).max(copy_rect.y - origin_y + BTN)
-    {
+    if reveal >= 1000 {
         let (copy_icon, copied) = if ui.copied {
             (IconName::Check, true)
         } else {
@@ -509,11 +505,14 @@ pub(super) fn source_gap(ctx: &Ctx<'_>) -> f32 {
     CARD_GAP * z(ctx)
 }
 
-/// 源码卡头图标按钮几何（供测试/卡片排版复用）。
-pub(super) fn header_button_rects(card: Rect, z: f32) -> (Rect, Rect) {
-    let header_h = CARD_HEADER * z;
-    let btn_y = card.y + (header_h - BTN) * 0.5;
-    let close = Rect::new(card.x + card.width - 4.0 * z - BTN, btn_y, BTN, BTN);
-    let copy = Rect::new(close.x - BTN_GAP - BTN, btn_y, BTN, BTN);
-    (copy, close)
+/// 编辑态文档顶留白：容纳首块媒体焦点环的上方外扩（8z），不被画布上边界裁剪。
+pub(super) fn top_inset(
+    options: super::types::DisplayOptions,
+    style: &super::style::RenderStyle,
+) -> f32 {
+    if options.editing {
+        RING_PAD * style.typo.body.size / 16.0
+    } else {
+        0.0
+    }
 }

@@ -157,12 +157,12 @@ fn frontmatter_sources_html_and_footnote_edit() {
     let html = "<p>Hello <b>World</b></p>\n\nBody\n";
     let (mut harness, root) = open_document("m2b-html", html);
     unlock(&mut harness);
-    assert!(harness.app.rich_editor.source_open.is_empty());
+    assert!(harness.app.rich_editor.source_open.is_none());
     let (x, y) = paragraph_screen_point(&harness, "Hello World");
     harness.click_at((x, y));
     harness.settle();
     assert!(
-        harness.app.rich_editor.source_open.is_empty(),
+        harness.app.rich_editor.source_open.is_none(),
         "clicking rendered HTML text does not open source"
     );
     super::reveal_source_containing(&mut harness, "<p>Hello");

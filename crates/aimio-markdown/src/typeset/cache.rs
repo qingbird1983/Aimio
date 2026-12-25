@@ -328,7 +328,7 @@ impl LayoutCache {
         let mut estimated: Vec<bool> = Vec::new();
         let mut rows: Vec<SkeletonRow> = Vec::with_capacity(doc.blocks.len());
         let mut used: HashSet<BlockCacheKey> = HashSet::new();
-        let mut running_y = 0.0f32;
+        let mut running_y = super::media_card::top_inset(env.options, env.style);
         let mut previous_after = 0.0f32;
         let mut visible_index = 0usize;
         let mut align_stack: Vec<(String, Option<crate::semantic::Align>)> = Vec::new();

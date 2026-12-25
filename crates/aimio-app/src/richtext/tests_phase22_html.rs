@@ -47,6 +47,35 @@ fn hit_center(
         })
 }
 
+/// 指定块的源码按钮中心（区别于当前展开卡所在块的按钮）。
+fn toggle_center_for(harness: &Harness<App>, block: u64, payload: Option<&str>) -> (f32, f32) {
+    let origin = editor_rect(harness);
+    harness
+        .app
+        .rich_editor
+        .scene_hits
+        .iter()
+        .find_map(|hit| match &hit.payload {
+            HitPayload::Action {
+                kind: ActionKind::MediaSourceToggle,
+                scope,
+                payload: actual,
+            } if *scope == block
+                && match payload {
+                    Some(want) => want == actual.as_str(),
+                    None => true,
+                } =>
+            {
+                Some((
+                    origin.x + hit.rect.x + hit.rect.width * 0.5,
+                    origin.y + hit.rect.y + hit.rect.height * 0.5,
+                ))
+            }
+            _ => None,
+        })
+        .expect("source toggle for block")
+}
+
 /// 块行内、媒体命中盒之外的右侧点（触发块级悬停而非媒体悬停）。
 fn block_row_point(harness: &Harness<App>, index: usize) -> (f32, f32) {
     let origin = editor_rect(harness);
@@ -86,7 +115,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
     let (mut harness, root) = open_document("phase22-html-logo", &markdown);
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
-    assert!(harness.app.rich_editor.source_open.is_empty());
+    assert!(harness.app.rich_editor.source_open.is_none());
     {
         let laid = harness.app.rich_editor.laid.as_ref().unwrap();
         let block = &laid.blocks[0];
@@ -124,7 +153,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
         .expect("block source button on row hover");
     harness.click_at(block_toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     assert_eq!(
         harness
             .app
@@ -195,7 +224,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
         .expect("block source button after raw expansion");
     harness.click_at(block_toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     assert_eq!(
         harness
             .app
@@ -212,7 +241,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
         .expect("block source button on raw card");
     harness.click_at(block_toggle);
     harness.settle();
-    assert!(!harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open != Some(block_id));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -276,7 +305,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
     harness.click_at((rx, ry));
     harness.settle();
     assert!(
-        harness.app.rich_editor.source_open.is_empty(),
+        harness.app.rich_editor.source_open.is_none(),
         "clicking rendered HTML text keeps source folded"
     );
 
@@ -292,7 +321,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
         .expect("block source button on row hover");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open == Some(block_id));
     {
         let state = &harness.app.rich_editor;
         let laid = state.laid.as_ref().unwrap();
@@ -341,7 +370,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
     harness.settle();
     harness.key(Key::Escape);
     harness.settle();
-    assert!(!harness.app.rich_editor.source_open.contains(&block_id));
+    assert!(harness.app.rich_editor.source_open != Some(block_id));
     {
         let state = &harness.app.rich_editor;
         let laid = state.laid.as_ref().unwrap();
@@ -350,5 +379,185 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
         assert_eq!(editor.selection.caret.block, tail_id);
         assert_eq!(editor.selection.caret.offset, 0);
     }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn opening_another_block_source_replaces_the_previous_card_only() {
+    let markdown = format!("{LOGO_RAW}\n\n{TEXT_RAW}\n\nTail\n");
+    let (mut harness, root) = open_document("phase22-html-single-card", &markdown);
+    unlock(&mut harness);
+    let (logo_id, text_id) = {
+        let doc = &harness.app.rich_editor.editor.as_ref().unwrap().doc;
+        (doc.blocks[0].id, doc.blocks[1].id)
+    };
+
+    // 展开第 1 块（logo）块级源码。
+    let (bx, by) = block_row_point(&harness, 0);
+    harness.move_to((bx, by));
+    harness.settle();
+    let toggle = toggle_center_for(&harness, logo_id, Some(""));
+    harness.click_at(toggle);
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.source_open, Some(logo_id));
+
+    // 点开第 2 块源码：第 1 块当帧收起，全页只剩第 2 块的源码卡。
+    let (bx, by) = block_row_point(&harness, 1);
+    harness.move_to((bx, by));
+    harness.settle();
+    let toggle = toggle_center_for(&harness, text_id, Some(""));
+    harness.click_at(toggle);
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.source_open, Some(text_id));
+    assert_eq!(
+        harness.app.rich_editor.source_fading, None,
+        "switching cards must not keep a fading second card"
+    );
+    assert_eq!(
+        harness
+            .app
+            .rich_editor
+            .source_media
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![text_id],
+        "only the active card keeps a source target"
+    );
+    {
+        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+        let has_border = |index: usize| {
+            laid.blocks[index]
+                .items
+                .iter()
+                .any(|item| matches!(item, Item::Border { .. }))
+        };
+        assert!(!has_border(0), "old logo source card must be gone");
+        assert!(has_border(1), "new text source card is shown");
+        assert!(laid.blocks[1].chrome.iter().any(|chrome| {
+            chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == TEXT_RAW
+        }));
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn image_block_source_cards_are_read_only_and_reject_caret_entry() {
+    let markdown = format!("{LOGO_RAW}\n\nTail\n");
+    let (mut harness, root) = open_document("phase22-html-readonly", &markdown);
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+
+    // 展开块级源码（含外层 <p>）：只读卡不产生可编辑文本、点击后无源码编辑上下文。
+    let (bx, by) = block_row_point(&harness, 0);
+    harness.move_to((bx, by));
+    harness.settle();
+    let toggle = toggle_center_for(&harness, block_id, Some(""));
+    harness.click_at(toggle);
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    let (origin, card) = {
+        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+        let block = &laid.blocks[0];
+        assert!(
+            !block.text.contains("<p"),
+            "read-only card adds no caret text"
+        );
+        let border = block
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Border { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("logo source card");
+        (editor_rect(&harness), border)
+    };
+    harness.click_at((
+        origin.x + card.x + card.width * 0.5,
+        origin.y + card.y + 12.0,
+    ));
+    harness.settle();
+    let caret_block = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .selection
+        .caret
+        .block;
+    assert_ne!(
+        caret_block, block_id,
+        "caret never enters the read-only source card"
+    );
+    assert!(
+        aimio_editor::source_context(harness.app.rich_editor.editor.as_ref().unwrap()).is_none(),
+        "read-only HTML image source has no source editing context"
+    );
+    harness.type_text("!");
+    harness.settle();
+    assert!(
+        harness.app.editor.starts_with(LOGO_RAW),
+        "typing cannot edit the read-only card: {:?}",
+        harness.app.editor
+    );
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+
+    // 切到图片级 `<img>` 源码卡同样只读。
+    let center = media_center(&harness, 0, 0);
+    harness.move_to(center);
+    harness.settle();
+    let img_toggle = toggle_center_for(&harness, block_id, Some("0"));
+    harness.click_at(img_toggle);
+    harness.settle();
+    assert_eq!(
+        harness
+            .app
+            .rich_editor
+            .source_media
+            .get(&block_id)
+            .copied()
+            .flatten(),
+        Some(0)
+    );
+    let tag_card = {
+        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+        laid.blocks[0]
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Border { rect, .. } => Some(*rect),
+                _ => None,
+            })
+            .expect("img tag source card")
+    };
+    harness.click_at((
+        origin.x + tag_card.x + tag_card.width * 0.5,
+        origin.y + tag_card.y + 12.0,
+    ));
+    harness.settle();
+    let caret_block = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .selection
+        .caret
+        .block;
+    assert_ne!(caret_block, block_id);
+    assert!(
+        aimio_editor::source_context(harness.app.rich_editor.editor.as_ref().unwrap()).is_none()
+    );
+    harness.type_text("!");
+    harness.settle();
+    assert!(
+        harness.app.editor.starts_with(LOGO_RAW),
+        "typing cannot edit the `<img>` card: {:?}",
+        harness.app.editor
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

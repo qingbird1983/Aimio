@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**四轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条修订 + 四轮 ArcMD README 逐块案例 Block 1/2，待所有者实机验收）**
+- 状态：**五轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条修订 + 四轮 ArcMD README 逐块案例 Block 1/2 + 五轮验收反馈 5 项，待所有者复验）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -278,3 +278,29 @@
 6. **验证**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
    `cargo test --workspace --locked --no-fail-fast`（见 CHANGELOG 计数）、`scripts/check-size`、`scripts/check-secrets`；
    待所有者按 ArcMD README Block 1/2 实机验收，未验收不重建安装版。
+
+## 11. 五轮修订记录（2026-12-25，Block 1/2 验收反馈 5 项）
+
+1. **焦点环上缘不裁**：`LayoutCache::layout` 编辑态首块 `running_y = media_card::top_inset(editing, style)`
+   （`8z`；阅读态 0）；首块媒体 `ring_rect` 顶部落在画布 y≥0；`selection_toolbar` 首行选区上方可容纳工具条
+   （测试改为不遮挡选区断言）。
+2. **源码卡自适应 + 首行按钮同行**：`media_card::layout_source_card` 删固定 `28z` 卡头与分隔线；卡高
+   `full_h = pad_y * 2 + content_h`（至少 `BTN + RING_PAD*z`）；复制 / 关闭按钮 `btn_y` 与首行垂直居中、
+   固定右上角（`close = x + card_w - 4z - BTN`、`copy = close - BTN_GAP - BTN`）；首行正文宽
+   `first_line_width = copy_x - 8z - text_x`，后续行满宽；`typeset::wrap::wrap_styled` 增加 `Option<f32>`
+   首行宽参数，`typeset::inline::{layout, layout_built}` 透传并按 `\n` 分段只在第一段首行生效。
+3. **全页单源码框**：`RichEditorState.source_open: Option<BlockId>`、`source_fading: Option<BlockId>`；
+   `blocks::media_reveals` 用全页单 key `motion::fold(ui, "media-source", source_open.is_some())`，reveal 只给
+   `source_open.or(source_fading)`；`toggle_source` / `open_media_source_if_folded` 打开时清 `source_fading`、
+   `source_media` 只留新块；`close_source` 置 `source_open = None` + `source_fading = Some(block)` 保留渐退，
+   reveal 归 0 后清；`focus_reset` / `clear` / `blur()` 一并清空。
+4. **只读卡禁光标**：`aimio-editor::source_box::source_context` 对 `html_block_has_image(raw)` 的 `HtmlBlock`
+   返回 `None`；`source_card_editable` 移入 `richtext/state.rs` 并 re-export（`ui_state` `source_active` 只在
+   可编辑目标置位）；只读卡不写 spans/lines，点击不落光标、键入不改 raw。
+5. **卡位公式统一**：`finish_block_chrome` 媒体卡与 HTML 块级卡均 `card_y = height + source_gap(ctx) * progress`
+   （当前块内容下边向下 8px；删 `MediaSlot.content_bottom` / `MediaSpec::content_bottom` 与 `source_box` 调用）。
+6. **测试**：核心新增 `phase22_media_blocks.rs::source_card_buttons_share_first_line_and_text_wraps_before_them`、
+   `phase22_source_card.rs::editing_top_inset_keeps_first_image_focus_ring_unclipped`；app 新增
+   `tests_phase22_html.rs::opening_another_block_source_replaces_the_previous_card_only` 与
+   `image_block_source_cards_are_read_only_and_reject_caret_entry`；旧 `tests_m1c` 工具栏断言调整。
+7. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1154 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；待所有者复验 5 项反馈，未验收不重建安装版。

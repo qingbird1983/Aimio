@@ -195,6 +195,7 @@ pub(crate) fn layout(
     base_color: Color,
     line_h: f32,
     width: f32,
+    first_line_width: Option<f32>,
     strike_all: bool,
     align: Align,
     keep_trailing: bool,
@@ -212,6 +213,7 @@ pub(crate) fn layout(
         base_font,
         line_h,
         width,
+        first_line_width,
         align,
         keep_trailing,
     )
@@ -307,6 +309,7 @@ pub(crate) fn layout_code_line(
         base_font,
         line_h,
         width,
+        None,
         Align::Left,
         keep_trailing,
     );
@@ -321,6 +324,7 @@ fn layout_built(
     base_font: Font,
     line_h: f32,
     width: f32,
+    first_line_width: Option<f32>,
     align: Align,
     keep_trailing: bool,
 ) -> InlineLayout {
@@ -328,6 +332,7 @@ fn layout_built(
     let width = width.max(1.0);
     let mut lines: Vec<InlineLine> = Vec::new();
     let mut row_cursor = 0usize;
+    let mut first_line = true;
     for (segment, _) in segments(&text) {
         let base = segment.start;
         let slice = &text[segment];
@@ -336,14 +341,26 @@ fn layout_built(
             let hi = base + b.min(slice.len());
             measure_range(&measure, &spans, &text, lo.min(hi)..hi)
         };
-        wrap_styled(slice, width, &width_of, keep_trailing, |range| {
-            lines.push(InlineLine {
-                range: base + range.start..base + range.end,
-                x: 0.0,
-                top: row_cursor as f32 * line_h,
-            });
-            row_cursor += 1;
-        });
+        let mut segment_lines = 0usize;
+        wrap_styled(
+            slice,
+            width,
+            if first_line { first_line_width } else { None },
+            &width_of,
+            keep_trailing,
+            |range| {
+                lines.push(InlineLine {
+                    range: base + range.start..base + range.end,
+                    x: 0.0,
+                    top: row_cursor as f32 * line_h,
+                });
+                row_cursor += 1;
+                segment_lines += 1;
+            },
+        );
+        if segment_lines > 0 {
+            first_line = false;
+        }
     }
     if lines.is_empty() {
         lines.push(InlineLine {
