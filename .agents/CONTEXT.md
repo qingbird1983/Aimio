@@ -5,7 +5,7 @@
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-216 修复完成（2026-12-25，待所有者实机验收）**：宫格/资料库根视图文件夹卡项数只统计当前文件夹**直接一层**的支持格式文件数（不含子目录、不递归更深层）；当前层无文件即使子目录里有文件也显示 0 项（空目录隐藏条件仍按直接子目录+文件总数，只含子目录的文件夹保留卡片显示 0 项）。改动：`aimio-gallery` `index.rs`/`workspace_view.rs` 计数口径 + `index_tests`/`workspace_view`/`prefetch_tests` 断言；`gallery-cards.md` §2.4、`pages.md`、`q-156` 方案同步。明细见 CHANGELOG Q-216 条目。
+- **Q-216 修复完成（2026-12-25，待所有者实机验收）**：宫格/资料库根视图文件夹卡项数只统计当前文件夹**直接一层**的支持格式文件数（不含子目录、不递归更深层）；当前层无文件即使子目录里有文件也显示 0 项（空目录隐藏条件仍按直接子目录+文件总数，只含子目录的文件夹保留卡片显示 0 项）。改动：`aimio-gallery` `index.rs`/`workspace_view.rs` 计数口径 + `index_tests`/`workspace_view`/`prefetch_tests` 断言；`gallery-cards.md` §2.4、`pages.md`、`q-156` 方案同步。内存实测：统计数字自身仅约 +0.2 MB（可见 8–16 卡，不随目录总数/本层文件数增长），大头是既有前纸缩略（+0.7~0.9 MB private）；明细见 CHANGELOG Q-216 条目。
 - **Q-215 已验收封存（2026-12-25）**：审计 35 全部发现修复（提交 `99d4f50`）→ 所有者实机验收通过 → 安装版重建：`cargo build --release -p aimio --locked`（4m00s）→ `ISCC.exe installer\aimio-md.iss`（4.84s）→ `dist\aimio-md-0.1.0-setup.exe` **8,288,378 B**（2026-12-25 06:31，0.1.0 未升）。
 - **已验收封存链**：Q-194~198、Q-200~204、Phase-20 M1~M4、Phase-21、Q-211~215（细节见 roadmap/CHANGELOG）。全量测试基线 **1124 通过 0 失败**（Q-216 只更新断言、未新增测试函数）。门禁全绿（fmt/clippy -D warnings/check-size/check-secrets）；check-size 常驻提醒 briefs（82>30）与 tmp（237>20）。无超 600 行文件。研究账本已到 35，下一份 36。
 - **结构与口径备忘（Q-215 引入，后续改动的直接上下文）**：
