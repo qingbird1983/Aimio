@@ -441,8 +441,10 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(lang.contains("set_code_language("));
     // M2a 属性块（代码块/表格）：交互态 UiState 与 Scene.hits 消费，写入走模型事务。
     let blocks = read("richtext/blocks.rs");
+    let hits = read("richtext/hits.rs");
     assert!(blocks.contains("HitPayload::Action"));
-    assert!(blocks.contains("HitPayload::ScrollRegion"));
+    assert!(hits.contains("HitPayload::Action"));
+    assert!(hits.contains("HitPayload::ScrollRegion"));
     assert!(blocks.contains("ui_state("));
     assert!(blocks.contains("lang_bar::open("));
     assert!(blocks.contains("edit_table("));
@@ -472,7 +474,7 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(clipboard.contains("selection_markdown("));
     assert!(clipboard.contains("looks_structured_markdown("));
     assert!(clipboard.contains("paste_markdown("));
-    let hits_at = mod_rs.find("blocks::render_hits(");
+    let hits_at = mod_rs.find("hits::render_hits(");
     let menu_at = mod_rs.find("context_menu::render(");
     assert!(
         hits_at.is_some() && menu_at.is_some() && hits_at < menu_at,
@@ -484,6 +486,7 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
         "richtext/context_menu.rs",
         "richtext/popup_list.rs",
         "richtext/blocks.rs",
+        "richtext/hits.rs",
         "richtext/callout_bar.rs",
         "richtext/block_handle.rs",
     ] {

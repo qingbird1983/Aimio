@@ -28,7 +28,7 @@ fn object_run_at(text: &RichText, offset: usize) -> Option<Range<usize>> {
             run.marks.inline,
             Some(InlineObject::Image { .. } | InlineObject::ImageRef { .. })
         ) && run.range.start <= offset
-            && offset <= run.range.end;
+            && offset < run.range.end;
         hit.then(|| run.range.clone())
     })
 }
@@ -79,7 +79,7 @@ pub fn image_link_context_at(
 ) -> Result<ImageLinkContext, EditError> {
     validate_pos(doc, pos)?;
     if let Some(raw) = runs::block_raw(doc, pos) {
-        let (name, url) = html_link::info(raw, index as usize, true)
+        let (name, url) = html_link::info(raw, index as usize, false)
             .ok_or_else(|| EditError::Unsupported("html image target missing".into()))?;
         let url = url.ok_or_else(|| EditError::Unsupported("image has no link".into()))?;
         return Ok(ImageLinkContext {
@@ -175,7 +175,7 @@ pub fn set_image_link_at(
         let next = html_link::edit(
             raw,
             index as usize,
-            true,
+            false,
             Some(name),
             html_link::LinkChange::Set(url),
         )?;
@@ -257,7 +257,7 @@ pub fn remove_image_link_at(
         let next = html_link::edit(
             raw,
             index as usize,
-            true,
+            false,
             None,
             html_link::LinkChange::Remove,
         )?;

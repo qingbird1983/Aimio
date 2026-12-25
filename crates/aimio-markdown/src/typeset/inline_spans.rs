@@ -35,6 +35,8 @@ fn make_span(
     model: ModelMap,
     style: &SpanStyle,
     engine: &dyn TextEngine,
+    link_anchor: Option<u32>,
+    inline_html_link: bool,
 ) -> Span {
     let (_, x_height) = font_box(engine, style.font);
     Span {
@@ -48,6 +50,8 @@ fn make_span(
         pad_x: style.pad_x,
         strike: style.strike,
         link: style.link.clone(),
+        link_anchor,
+        inline_html_link,
         hidden: false,
         shift: style.shift,
         x_height,
@@ -343,6 +347,8 @@ pub(super) fn build_spans(
                         model_for(leaf, offset),
                         &span_style,
                         engine,
+                        atom.link_anchor,
+                        atom.raw_html_link,
                     ));
                     cursor = end;
                 }
@@ -360,6 +366,8 @@ pub(super) fn build_spans(
                     anchor_for(leaf, atom),
                     &style_span,
                     engine,
+                    atom.link_anchor,
+                    atom.raw_html_link,
                 ));
             }
             FlatNode::Image(image) => {
@@ -400,6 +408,8 @@ pub(super) fn build_spans(
                     anchor_for(leaf, atom),
                     &style_span,
                     engine,
+                    atom.link_anchor,
+                    atom.raw_html_link,
                 ));
             }
             FlatNode::FootnoteRef {
@@ -432,6 +442,8 @@ pub(super) fn build_spans(
                     anchor_for(leaf, atom),
                     &style_span,
                     engine,
+                    atom.link_anchor,
+                    atom.raw_html_link,
                 ));
             }
             FlatNode::Break => {
@@ -453,6 +465,8 @@ pub(super) fn build_spans(
                     anchor_for(leaf, atom),
                     &style_span,
                     engine,
+                    atom.link_anchor,
+                    atom.raw_html_link,
                 ));
             }
             FlatNode::InlineUnknown { fallback_text } => {
@@ -474,6 +488,8 @@ pub(super) fn build_spans(
                     anchor_for(leaf, atom),
                     &style_span,
                     engine,
+                    atom.link_anchor,
+                    atom.raw_html_link,
                 ));
             }
         }

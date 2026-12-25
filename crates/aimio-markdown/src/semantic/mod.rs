@@ -156,6 +156,10 @@ pub enum InlineNode {
     Link {
         target: LinkTarget,
         children: Vec<InlineNode>,
+        /// HTML 块 raw 中第几个有 href 的 `<a>`（编辑定位；非 HtmlBlock 为 `None`）。
+        anchor: Option<u32>,
+        /// 行内 RawHtml `<a href>` 包裹 Markdown 文本（仅布局编辑定位用，语义归一剥离）。
+        raw_html: bool,
     },
     Image(ImageNode),
     InlineCode {

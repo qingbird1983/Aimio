@@ -17,6 +17,7 @@ pub mod flow;
 pub mod footnote;
 mod hash;
 mod history;
+mod html_text_link;
 mod image_link;
 mod image_link_html;
 mod image_link_runs;
@@ -54,6 +55,10 @@ pub use edit::{
 };
 pub use export::{ExportError, export_markdown, serialize_block};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
+pub use html_text_link::{
+    html_text_link_context, inline_html_link_context, remove_html_text_link,
+    remove_inline_html_link, set_html_text_link, set_inline_html_link,
+};
 pub use image_link::{
     ImageLinkContext, image_link_context, image_link_context_at, remove_image_link,
     remove_image_link_at, set_image_link, set_image_link_at,

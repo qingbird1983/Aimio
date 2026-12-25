@@ -144,6 +144,184 @@ fn inline_anchor_runs(text: &RichText, target: usize) -> (Option<usize>, Option<
     (open, close)
 }
 
+/// `pos` 所在的普通文本 run（非 RawHtml / 非行内对象；链接文字所在 run）。
+fn non_raw_text_run_at(text: &RichText, offset: usize) -> Option<usize> {
+    text.runs.iter().position(|run| {
+        raw_html_of(run).is_none()
+            && run.marks.inline.is_none()
+            && run.range.start < offset
+            && offset <= run.range.end
+    })
+}
+
+/// 返回包裹目标文本 run 的 `<a>` 开 / 闭 RawHtml run 下标（行内 RawHtml 文本链接）。
+fn inline_text_anchor_runs(text: &RichText, target: usize) -> Option<(usize, usize)> {
+    let mut stack: Vec<usize> = Vec::new();
+    for (ri, run) in text.runs.iter().enumerate() {
+        if ri == target {
+            let &open = stack.last()?;
+            let depth = stack.len();
+            let mut current = depth;
+            for (rj, later) in text.runs.iter().enumerate().skip(target) {
+                let Some(raw) = raw_html_of(later) else {
+                    continue;
+                };
+                for is_open in anchor_events(raw) {
+                    if is_open {
+                        current += 1;
+                    } else {
+                        current -= 1;
+                        if current < depth {
+                            return Some((open, rj));
+                        }
+                    }
+                }
+            }
+            return None;
+        }
+        let Some(raw) = raw_html_of(run) else {
+            continue;
+        };
+        for is_open in anchor_events(raw) {
+            if is_open {
+                stack.push(ri);
+            } else {
+                stack.pop();
+            }
+        }
+    }
+    None
+}
+
+/// `<a>` 开/闭 RawHtml run 之间的纯文本（编辑面板“链接名称”）。
+fn inline_anchor_text(text: &RichText, open: usize, close: usize) -> String {
+    let mut out = String::new();
+    for run in text.runs.iter().take(close).skip(open + 1) {
+        if raw_html_of(run).is_none()
+            && run.marks.inline.is_none()
+            && let Some(slice) = text.text.get(run.range.clone())
+        {
+            out.push_str(slice);
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// 读取行内 RawHtml `<a href>` 文本链接的（名称、地址、title）；非此类位置返回 `None`。
+pub(super) fn inline_text_context(
+    doc: &RichDoc,
+    pos: &DocPos,
+) -> Result<Option<(String, String, Option<String>)>, EditError> {
+    let Some(text) = doc.text_at(pos) else {
+        return Ok(None);
+    };
+    if raw_html_run_index(text, pos).is_some() {
+        return Ok(None);
+    }
+    let Some(target) = non_raw_text_run_at(text, pos.offset) else {
+        return Ok(None);
+    };
+    let Some((open, close)) = inline_text_anchor_runs(text, target) else {
+        return Ok(None);
+    };
+    let Some(raw) = raw_html_of(&text.runs[open]) else {
+        return Ok(None);
+    };
+    let Some((url, title)) = html_link::anchor_attrs(raw) else {
+        return Ok(None);
+    };
+    Ok(Some((inline_anchor_text(text, open, close), url, title)))
+}
+
+fn inline_text_anchor(doc: &RichDoc, pos: &DocPos) -> Result<(usize, usize), EditError> {
+    let text = doc
+        .text_at(pos)
+        .ok_or_else(|| EditError::InvalidPosition("inline html link target missing".into()))?;
+    if raw_html_run_index(text, pos).is_some() {
+        return Err(EditError::Unsupported(
+            "inline html link target is raw html".into(),
+        ));
+    }
+    let target = non_raw_text_run_at(text, pos.offset)
+        .ok_or_else(|| EditError::InvalidPosition("inline html link text run missing".into()))?;
+    inline_text_anchor_runs(text, target)
+        .ok_or_else(|| EditError::Unsupported("inline html link missing".into()))
+}
+
+/// 写回行内 RawHtml 文本链接的地址与名称（名称仅支持纯文本单 run）；返回光标落点偏移。
+pub(super) fn set_inline_text_link(
+    work: &mut RichDoc,
+    pos: &DocPos,
+    name: &str,
+    url: &str,
+) -> Result<usize, EditError> {
+    let (open, close) = inline_text_anchor(work, pos)?;
+    let fallback = {
+        let text = work
+            .text_at(pos)
+            .ok_or_else(|| EditError::InvalidPosition("inline html link target missing".into()))?;
+        let target = non_raw_text_run_at(text, pos.offset).unwrap_or(open);
+        text.runs[target].range.start
+    };
+    let text = work
+        .text_at_mut(pos)
+        .ok_or_else(|| EditError::InvalidPosition("inline html link target missing".into()))?;
+    let open_raw = raw_html_of(&text.runs[open])
+        .ok_or_else(|| EditError::Unsupported("inline run is not raw html".into()))?
+        .to_owned();
+    let next_anchor = html_link::set_anchor_href(&open_raw, url)?;
+    set_run_raw(text, open, next_anchor)?;
+    let current = inline_anchor_text(text, open, close);
+    if current == name {
+        return Ok(fallback);
+    }
+    let editable: Vec<usize> = ((open + 1)..close)
+        .filter(|&ri| {
+            let run = &text.runs[ri];
+            raw_html_of(run).is_none() && run.marks.inline.is_none()
+        })
+        .collect();
+    if editable.len() != 1 {
+        return Err(EditError::Unsupported(
+            "inline html link label is not plain text".into(),
+        ));
+    }
+    let range = text.runs[editable[0]].range.clone();
+    let start = range.start;
+    let mut base = text.marks_at(start);
+    base.link = None;
+    base.inline = None;
+    text.replace_range(range, name, base);
+    Ok(start)
+}
+
+/// 移除行内 RawHtml 文本链接的外层 `<a>` / `</a>` 标签，保留链接文字；返回光标偏移。
+pub(super) fn remove_inline_text_link(
+    work: &mut RichDoc,
+    pos: &DocPos,
+) -> Result<usize, EditError> {
+    let (open, close) = inline_text_anchor(work, pos)?;
+    let fallback = {
+        let text = work
+            .text_at(pos)
+            .ok_or_else(|| EditError::InvalidPosition("inline html link target missing".into()))?;
+        let target = non_raw_text_run_at(text, pos.offset).unwrap_or(open);
+        text.runs[target].range.start
+    };
+    let text = work
+        .text_at_mut(pos)
+        .ok_or_else(|| EditError::InvalidPosition("inline html link target missing".into()))?;
+    let open_raw = raw_html_of(&text.runs[open])
+        .ok_or_else(|| EditError::Unsupported("inline run is not raw html".into()))?
+        .to_owned();
+    set_run_raw(text, open, html_link::remove_anchor_tag(&open_raw)?)?;
+    let close_raw = raw_html_of(&text.runs[close])
+        .ok_or_else(|| EditError::Unsupported("inline run is not raw html".into()))?
+        .to_owned();
+    set_run_raw(text, close, html_link::remove_anchor_tag(&close_raw)?)?;
+    Ok(fallback)
+}
+
 /// 读取行内 HTML 图片的（alt，外层 href）；非 RawHtml 位置返回 `None`。
 pub(super) fn inline_context(
     doc: &RichDoc,

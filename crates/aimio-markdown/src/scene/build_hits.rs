@@ -14,6 +14,7 @@ pub(super) fn emit_hit_items(scene: &mut Scene, item: &Item, top: f32, hit_visib
         underline_y,
         thickness,
         color,
+        edit,
     } = item
     else {
         return;
@@ -39,6 +40,7 @@ pub(super) fn emit_hit_items(scene: &mut Scene, item: &Item, top: f32, hit_visib
                 thickness: *thickness,
                 color: *color,
             }),
+            edit: edit.clone(),
         },
         a11y: Some(a11y),
     });

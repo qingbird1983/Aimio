@@ -123,7 +123,7 @@ pub(super) fn layout_code(
         let line_x = origin_x + spec.code_left;
         let line_h = laid.height;
         if widths.is_empty() {
-            inline_query::items_into(&mut out.items, &laid, ctx.engine, line_x, y);
+            inline_query::items_into(&mut out.items, &laid, ctx.engine, line_x, y, out.id);
             out.push_inline(ctx.engine, line_x, y, &laid);
         } else {
             append_fast_code_items(&mut out.items, &laid, &widths, ctx.engine, line_x, y);

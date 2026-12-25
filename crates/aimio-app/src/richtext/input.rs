@@ -291,7 +291,31 @@ pub(crate) fn handle_input(
         }
     }
     if canvas.hovered() {
-        ui.set_cursor(CursorIcon::Text);
+        let on_link = pointer.is_some_and(|pt| {
+            super::hits::link_cursor(
+                scene,
+                (rect.x, rect.y),
+                Point::new(pt.0 - rect.x, pt.1 - rect.y),
+            )
+        });
+        ui.set_cursor(if on_link {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Text
+        });
+    }
+    // 编辑页统一链接标准：点击文字链接 / 带链接图片本体弹浮层面板（不落光标，右键仍走菜单）。
+    if canvas.clicked()
+        && !empty_doc
+        && let Some(pt) = pointer
+        && super::hits::handle_link_click(
+            app,
+            scene,
+            (rect.x, rect.y),
+            Point::new(pt.0 - rect.x, pt.1 - rect.y),
+        )
+    {
+        redraw = true;
     }
     let clicked_on_action = pointer.is_some_and(|pt| {
         super::blocks::point_on_action(scene, Point::new(pt.0 - rect.x, pt.1 - rect.y))

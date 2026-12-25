@@ -24,13 +24,12 @@ pub(super) fn z(ctx: &Ctx<'_>) -> f32 {
     ctx.style.typo.body.size / 16.0
 }
 
-/// 图片外层网络链接（仅 `http://` / `https://`）。
-pub(super) fn network_url(image: &ImageNode) -> Option<&str> {
+/// 图片外层链接（本地相对/绝对与网络链接一视同仁，非空即识别）。
+pub(super) fn linked_url(image: &ImageNode) -> Option<&str> {
     match image.link.as_ref()? {
         LinkTarget::Url { url, .. } => {
-            let lowered = url.trim().to_ascii_lowercase();
-            (lowered.starts_with("http://") || lowered.starts_with("https://"))
-                .then_some(url.trim())
+            let trimmed = url.trim();
+            (!trimmed.is_empty()).then_some(trimmed)
         }
         LinkTarget::Unresolved { .. } => None,
     }

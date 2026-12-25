@@ -1,44 +1,54 @@
-//! 链接图片 / 徽标就地浮层（Phase-22）：标题「编辑链接」+ 链接名称 / 链接地址输入框 +
-//! 底部右对齐「打开链接 / 移除链接 / 应用链接」三按钮；默认光标落在链接地址输入框。
+//! 统一链接浮层（Phase-22）：编辑页点击文字链接 / 图片 / 徽标都弹同一标准面板——
+//! 标题「编辑链接」+ 链接名称 / 链接地址输入框 + 底部右对齐「打开链接 / 移除链接 / 应用链接」；
+//! 本地相对链接与网络链接一视同仁，默认光标落在链接地址输入框。
 
 use aimio_i18n::t;
-use aimio_markdown::document::{BlockId, DocPos, PlacePath};
+use aimio_markdown::document::{BlockId, DocPos, LinkContextMode};
 use aimio_markdown::scene::{HitPayload, Scene};
 use cpui::{Key, Place, Rect, Style, Ui};
 
 use crate::app::App;
+use crate::workspace::reading_base::{LinkClick, open_in_browser};
 
 use super::command::{after_edit, toast_unsupported};
 
+/// 浮层写回目标：图片/徽标外层链接、Markdown 文本链接、HTML 块文本链接。
+pub(crate) enum LinkPanelTarget {
+    Image { pos: DocPos, index: u32 },
+    Text { pos: DocPos, title: Option<String> },
+    InlineHtml { pos: DocPos },
+    HtmlText { block: BlockId, ordinal: u32 },
+}
+
 pub(crate) struct ImageLinkEdit {
-    pub(crate) block: BlockId,
-    pub(crate) path: PlacePath,
-    pub(crate) offset: usize,
-    /// HTML 容器内的零基图序（Markdown 图恒 0）。
-    pub(crate) index: u32,
+    pub(crate) target: LinkPanelTarget,
     pub(crate) name: String,
     pub(crate) url: String,
-    /// 点击的 Link 按钮窗口坐标 rect（锚定与翻转）。
+    /// 点击的 Link 按钮或链接文字窗口坐标 rect（锚定与翻转）。
     pub(crate) anchor: Rect,
     pub(crate) focus: bool,
     pub(crate) error: Option<String>,
 }
 
-impl ImageLinkEdit {
-    fn pos(&self) -> DocPos {
-        DocPos {
-            block: self.block,
-            path: self.path.clone(),
-            offset: self.offset,
-        }
-    }
-}
-
-fn openable_url(url: &str) -> bool {
+fn browser_url(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     ["http://", "https://", "mailto:"]
         .iter()
         .any(|scheme| lower.starts_with(scheme))
+}
+
+/// 无协议的本地面包屑/相对链接与文内锚点（拒绝 `javascript:` / `file:` 等任意协议）。
+fn local_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || browser_url(trimmed) {
+        return false;
+    }
+    let Some(colon) = trimmed.find(':') else {
+        return true;
+    };
+    trimmed
+        .find(['/', '?', '#'])
+        .is_some_and(|delimiter| delimiter < colon)
 }
 
 fn close_other_panels(app: &mut App) {
@@ -49,7 +59,13 @@ fn close_other_panels(app: &mut App) {
     app.rich_editor.focused = false;
 }
 
-/// 打开链接图片 / 徽标浮层（点击某个徽标的 Link 按钮）。
+fn clear_pending(app: &mut App) {
+    if let Some(editor) = app.rich_editor.editor.as_mut() {
+        editor.clear_pending();
+    }
+}
+
+/// 打开链接图片 / 徽标浮层（点击徽标本体或悬停胶囊的 Link 按钮）。
 pub(crate) fn open(
     app: &mut App,
     pos: DocPos,
@@ -60,17 +76,124 @@ pub(crate) fn open(
 ) {
     close_other_panels(app);
     app.rich_editor.image_link_edit = Some(ImageLinkEdit {
-        block: pos.block,
-        path: pos.path,
-        offset: pos.offset,
-        index,
+        target: LinkPanelTarget::Image { pos, index },
         name,
         url,
         anchor,
         focus: true,
         error: None,
     });
-    app.rich_editor.clear_pending();
+    clear_pending(app);
+}
+
+/// 打开 Markdown/GFM 文本链接浮层（点击链接文字）。
+pub(crate) fn open_text(app: &mut App, pos: DocPos, anchor: Rect) {
+    let context = app.rich_editor.editor.as_ref().map(|editor| {
+        let selection = aimio_markdown::document::DocSelection::caret(pos.clone());
+        aimio_markdown::document::link_context(&editor.doc, &selection)
+    });
+    match context {
+        Some(Ok(context)) if context.mode == LinkContextMode::EditExisting => {
+            close_other_panels(app);
+            app.rich_editor.image_link_edit = Some(ImageLinkEdit {
+                target: LinkPanelTarget::Text {
+                    pos,
+                    title: (!context.title.is_empty()).then_some(context.title),
+                },
+                name: context.text,
+                url: context.url,
+                anchor,
+                focus: true,
+                error: None,
+            });
+            clear_pending(app);
+        }
+        _ => toast_unsupported(app),
+    }
+}
+
+/// 打开行内 RawHtml `<a href>` 包裹 Markdown 文本的链接浮层（点击链接文字）。
+pub(crate) fn open_inline_html(app: &mut App, pos: DocPos, anchor: Rect) {
+    let context = app
+        .rich_editor
+        .editor
+        .as_ref()
+        .map(|editor| aimio_markdown::document::inline_html_link_context(&editor.doc, &pos));
+    match context {
+        Some(Ok(context)) => {
+            close_other_panels(app);
+            app.rich_editor.image_link_edit = Some(ImageLinkEdit {
+                target: LinkPanelTarget::InlineHtml { pos },
+                name: context.text,
+                url: context.url,
+                anchor,
+                focus: true,
+                error: None,
+            });
+            clear_pending(app);
+        }
+        _ => toast_unsupported(app),
+    }
+}
+
+/// 打开 HTML 块 raw 文本链接浮层（点击 `<a href>` 链接文字）。
+pub(crate) fn open_html_text(app: &mut App, block: BlockId, ordinal: u32, anchor: Rect) {
+    let context = app.rich_editor.editor.as_ref().map(|editor| {
+        aimio_markdown::document::html_text_link_context(&editor.doc, block, ordinal)
+    });
+    match context {
+        Some(Ok(context)) => {
+            close_other_panels(app);
+            app.rich_editor.image_link_edit = Some(ImageLinkEdit {
+                target: LinkPanelTarget::HtmlText { block, ordinal },
+                name: context.text,
+                url: context.url,
+                anchor,
+                focus: true,
+                error: None,
+            });
+            clear_pending(app);
+        }
+        _ => toast_unsupported(app),
+    }
+}
+
+fn apply_edit(app: &mut App, edit: &ImageLinkEdit, name: &str, url: &str) -> bool {
+    let Some(editor) = app.rich_editor.editor.as_mut() else {
+        return false;
+    };
+    match &edit.target {
+        LinkPanelTarget::Image { pos, index } => {
+            editor.set_image_link_at(pos, *index, name, url).is_ok()
+        }
+        LinkPanelTarget::Text { pos, title } => {
+            editor.select_caret(pos.clone());
+            editor
+                .apply_link(Some(name), Some(url), title.as_deref())
+                .is_ok()
+        }
+        LinkPanelTarget::InlineHtml { pos } => editor.set_inline_html_link(pos, name, url).is_ok(),
+        LinkPanelTarget::HtmlText { block, ordinal } => editor
+            .set_html_text_link(*block, *ordinal, name, url)
+            .is_ok(),
+    }
+}
+
+fn remove_edit(app: &mut App, edit: &ImageLinkEdit) -> bool {
+    let Some(editor) = app.rich_editor.editor.as_mut() else {
+        return false;
+    };
+    match &edit.target {
+        LinkPanelTarget::Image { pos, index } => editor.remove_image_link_at(pos, *index).is_ok(),
+        LinkPanelTarget::Text { pos, .. } => {
+            editor.select_caret(pos.clone());
+            editor.apply_link(None, None, None).is_ok()
+        }
+        LinkPanelTarget::InlineHtml { pos } => editor.remove_inline_html_link(pos).is_ok(),
+        LinkPanelTarget::HtmlText { block, ordinal } => {
+            editor.remove_html_text_link(*block, *ordinal).is_ok()
+        }
+    }
 }
 
 fn hit_link_button(
@@ -178,7 +301,7 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
     }
     let take_focus = edit.focus;
     edit.focus = false;
-    let can_open = openable_url(&edit.url);
+    let can_open = browser_url(&edit.url) || local_url(&edit.url);
     ui.overlay(Place::At(x, y))
         .style(
             Style::column()
@@ -239,16 +362,20 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
             });
         });
     if open_link && can_open {
-        crate::workspace::reading_base::open_in_browser(edit.url.trim());
+        let url = edit.url.trim().to_owned();
+        if browser_url(&url) {
+            open_in_browser(&url);
+        } else if local_url(&url) {
+            app.rich_editor.image_link_edit = None;
+            app.rich_editor.refocus = true;
+            app.handle_link_click(LinkClick::Link(url));
+            return;
+        }
     }
-    let pos = edit.pos();
+    let name = edit.name.trim().to_owned();
+    let url = edit.url.trim().to_owned();
     if remove {
-        let ok = app
-            .rich_editor
-            .editor
-            .as_mut()
-            .is_some_and(|editor| editor.remove_image_link_at(&pos, edit.index).is_ok());
-        if ok {
+        if remove_edit(app, &edit) {
             after_edit(app, true);
             app.rich_editor.refocus = true;
             return;
@@ -256,22 +383,14 @@ pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, scene: &Scene, canvas
         toast_unsupported(app);
         edit.error = Some(required);
     } else if submit {
-        let name = edit.name.trim().to_owned();
-        let url = edit.url.trim().to_owned();
         if name.is_empty() || url.is_empty() {
             edit.error = Some(required);
             edit.focus = false;
+        } else if apply_edit(app, &edit, &name, &url) {
+            after_edit(app, true);
+            app.rich_editor.refocus = true;
+            return;
         } else {
-            let ok = app.rich_editor.editor.as_mut().is_some_and(|editor| {
-                editor
-                    .set_image_link_at(&pos, edit.index, &name, &url)
-                    .is_ok()
-            });
-            if ok {
-                after_edit(app, true);
-                app.rich_editor.refocus = true;
-                return;
-            }
             toast_unsupported(app);
             edit.error = Some(required);
         }

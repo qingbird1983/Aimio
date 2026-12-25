@@ -129,6 +129,33 @@ fn emit_media_chrome(
     if block.media.is_empty() {
         return;
     }
+    // 带链接图片/徽标：图片本体整块可点，编辑页点击弹统一链接浮层（本地/网络一视同仁）。
+    for slot in &block.media {
+        let Some(link) = &slot.link else {
+            continue;
+        };
+        if slot.rect.width <= 0.5 || slot.rect.height <= 0.5 {
+            continue;
+        }
+        let abs = abs_rect(slot.rect, top);
+        let a11y = scene.a11y.len();
+        scene.a11y.push(A11yNode {
+            role: A11yRole::Link,
+            name: localizer.text("richtext-media-link-edit"),
+            rect: abs,
+            children: Vec::new(),
+        });
+        scene.hits.push(HitRegion {
+            rect: abs,
+            payload: HitPayload::ImageLinkOpen {
+                pos: link.pos.clone(),
+                index: link.index,
+                name: link.name.clone(),
+                url: link.url.clone(),
+            },
+            a11y: Some(a11y),
+        });
+    }
     let state = ui.of(block.id);
     for (index, slot) in block.media.iter().enumerate() {
         let hovered = ui.media_hover == Some((block.id, index as u32));

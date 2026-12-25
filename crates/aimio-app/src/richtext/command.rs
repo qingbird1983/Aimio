@@ -109,7 +109,9 @@ pub(crate) fn run_insert(app: &mut App, block: aimio_markdown::document::InsertB
 
 /// 链接面板快捷键入口（编辑页聚焦时打开顶部链接条；上下文校验在核心）。
 pub(crate) fn open_link_shortcut(app: &mut App) {
-    if !app.is_editing_page() || !app.rich_editor.focused {
+    if !app.is_editing_page()
+        || !(app.rich_editor.focused || app.rich_editor.image_link_edit.is_some())
+    {
         return;
     }
     super::links::open_panel(app);

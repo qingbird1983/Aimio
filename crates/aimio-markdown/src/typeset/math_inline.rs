@@ -300,6 +300,8 @@ fn span_for(
         border: None,
         strike,
         link,
+        link_anchor: None,
+        inline_html_link: false,
         hidden: false,
         shift,
         x_height,

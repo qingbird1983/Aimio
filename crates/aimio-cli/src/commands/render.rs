@@ -285,6 +285,7 @@ fn hit_kind(payload: &HitPayload) -> &'static str {
         HitPayload::ScrollRegion { .. } => "scroll_region",
         HitPayload::MediaRetry { .. } => "media_retry",
         HitPayload::ImageLinkEdit { .. } => "image_link_edit",
+        HitPayload::ImageLinkOpen { .. } => "image_link_open",
     }
 }
 
@@ -306,6 +307,7 @@ fn scene_summary(scene: &Scene, viewport: (f32, f32), laid: &LaidDoc) -> Value {
         "action",
         "scroll_region",
         "media_retry",
+        "image_link_open",
     ]);
     for hit in &scene.hits {
         *hit_kinds.entry(hit_kind(&hit.payload)).or_insert(0) += 1;

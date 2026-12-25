@@ -387,6 +387,7 @@ fn normalize_gfm_table(
             inlines: normalize_inlines_sourced(rich, &ctx),
             width: None,
             align: align.get(column).copied().and_then(doc_align),
+            image_ordinals: Vec::new(),
         })
         .collect();
     table_rows.push(LayoutRow {
@@ -402,6 +403,7 @@ fn normalize_gfm_table(
                 inlines: normalize_inlines_sourced(rich, &ctx),
                 width: None,
                 align: align.get(column).copied().and_then(doc_align),
+                image_ordinals: Vec::new(),
             })
             .collect();
         table_rows.push(LayoutRow {

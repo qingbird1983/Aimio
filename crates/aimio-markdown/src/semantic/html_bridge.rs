@@ -100,7 +100,7 @@ pub(super) fn html_blocks_to_layout(
             }
             HtmlBlock::Table(table) => out.push(LayoutBlock::empty(
                 PlacePath::Text,
-                LayoutFamily::Table(html_table_to_layout(&table)),
+                LayoutFamily::Table(html_table_to_layout(&table, &mut image_ordinal)),
                 inherited,
                 0..0,
             )),
@@ -109,7 +109,7 @@ pub(super) fn html_blocks_to_layout(
     out
 }
 
-fn html_table_to_layout(table: &HtmlTable) -> LayoutTable {
+fn html_table_to_layout(table: &HtmlTable, image_ordinal: &mut usize) -> LayoutTable {
     let cols = table
         .rows
         .iter()
@@ -128,6 +128,7 @@ fn html_table_to_layout(table: &HtmlTable) -> LayoutTable {
                 .enumerate()
                 .map(|(column, cell)| {
                     let mut inlines = Vec::new();
+                    let mut image_ordinals = Vec::new();
                     for image in &cell.images {
                         let node = ImageNode::pending(
                             &image.src,
@@ -137,6 +138,8 @@ fn html_table_to_layout(table: &HtmlTable) -> LayoutTable {
                             image.width.unwrap_or(ImageSizing::Natural),
                             image.link.clone(),
                         );
+                        image_ordinals.push(*image_ordinal as u32);
+                        *image_ordinal += 1;
                         push_inline(&mut inlines, InlineNode::Image(node));
                     }
                     for node in pieces_to_inlines(&cell.pieces) {
@@ -147,6 +150,7 @@ fn html_table_to_layout(table: &HtmlTable) -> LayoutTable {
                         inlines: sourced_from_plain_nodes(inlines),
                         width: cell.width,
                         align: cell.align,
+                        image_ordinals,
                     }
                 })
                 .collect(),
@@ -217,6 +221,8 @@ fn pieces_to_inlines(pieces: &[Piece]) -> Vec<InlineNode> {
                         title,
                     },
                     children,
+                    anchor: pieces[index].link_anchor,
+                    raw_html: false,
                 },
             );
             index = end;

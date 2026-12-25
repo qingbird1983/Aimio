@@ -187,7 +187,7 @@ fn layout_image_editing(
     if let Some((rect, radius, zoomable)) = info {
         let link = block
             .object_anchor
-            .zip(mc::network_url(image))
+            .zip(mc::linked_url(image))
             .map(|(offset, url)| MediaLink {
                 pos: DocPos {
                     block: out.id,

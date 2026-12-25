@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**六轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色，待所有者复验）**
+- 状态：**七轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色 + 七轮统一链接浮层 / 徽标链接识别，待所有者复验）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -325,3 +325,13 @@
    `phase22_html_source` / `phase22_html_media`；app 新增 `tests_phase22_html_edit.rs::html_table_with_images_expands_editable_raw_and_writes_back`，
    `tests_phase22_html::html_image_block_sources_are_editable_including_img_tag` 替换旧只读测试。
 6. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1158 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；待所有者复验，未验收不重建安装版。
+
+## 13. 七轮修订记录（2026-12-25，统一链接浮层 + 徽标链接识别）
+
+1. **统一链接浮层（编辑页全局标准）**：点击文字链接 / 图片徽标 / HTML 表格徽标 / 行内 HTML 文本链接，统一弹 `richtext/media_link.rs` 的同一「编辑链接」浮层（链接名称 + 链接地址 + 右对齐 打开链接 / 移除链接 / 应用链接；默认聚焦地址、外点/Esc 取消、一步撤销）。本地相对/锚点链接与网络链接一视同仁：本地相对「打开链接」走 `App::handle_link_click(LinkClick::Link)`（文档/锚点解析），网络仍走 `open_in_browser` 安全协议白名单；旧「仅 `http(s)://` 出 Link 钮、相对链接不出现」限制由本条取代。
+2. **编辑目标与命中**：核心新增 `typeset::LinkEditTarget::{Text(DocPos), InlineHtml(DocPos), HtmlText { block, ordinal }}`；`Item::Link.edit` → `HitPayload::Link { edit }`；`Scene` 新增 `HitPayload::ImageLinkOpen { pos, index, name, url }`（编辑态全部带链接图片/徽标槽，含占位图本体）。`inline_query` 按 `Span.link_anchor` / `Span.inline_html_link` / `ModelMap::Consecutive` 生成目标（偏移取链接文字首字符后的 UTF-8 字符边界，避免跨 block 字符边界/相邻 run 撞界）。`InlineNode::Link.{anchor, raw_html}` 经 `inline_flat` 展平传入 `Span`，`LayoutBlock::to_semantic` 剥离布局编辑元字段保持语义归一（`semantic_normalize` 全绿）。
+3. **点击消费与右键兼容**：`richtext/hits.rs::{hit_link_target, link_cursor, handle_link_click}` 由主画布 `input.rs` 的 `canvas.clicked()` / hover cursor 调用（不在文字/图片上盖透明 overlay，右键菜单与文本选区不再被遮挡）；`blocks::point_on_action` 纳入 `ImageLinkOpen`、带 `edit` 的 `Link` 与 `ImageLinkEdit`（点击不落光标不拖选）；`Action`（放大/源码/语言等）按钮优先，胶囊 Link 钮覆盖区与图片本体结果一致；`ImageLinkEdit` 按钮仍由 `hits::render_hits` overlay 渲染。`Ctrl+K` 顶部条保留且 `open_link_shortcut` 在链接浮层打开时仍可切换顶部条（`links::open_panel` 清 `image_link_edit`）。
+4. **徽标链接识别修复**：`media_card::network_url` → `linked_url`（非空 `LinkTarget::Url` 全识别：本地相对/绝对、网络、锚点）；`layout_paragraph` 与 `blocks_table` 把 `FlatInline.link` 合并回 `ImageNode.link`（混合段落 / Markdown 表格徽标）；HTML 表格图接入整块 raw 全图序——`html_bridge::html_table_to_layout` 分配 `LayoutCell.image_ordinals`，`image_link_html::{images/info/edit/image_tag_at}` 不再 `skip_tables`（全 `<img>` 顺序），`blocks_table` 为表格单元格图传 `(DocPos, ordinal)` 锚点，`layout_image_row` 产出 `MediaLink`；`image_link_context_at/set_image_link_at/remove_image_link_at` HTML 分支改 `skip_tables=false`，`object_run_at` 边界改 `< end`；HTML 表格徽标现可点弹浮层并写回/移除外层 `<a>`。
+5. **HTML 文本链接事务**：`document/html_text_link.rs` 新增 `html_text_link_context` / `set_html_text_link` / `remove_html_text_link`（`HtmlBlock.raw` 按出现顺序扫描带 href 的 `<a>`，无 href 的 `<a>` 参与嵌套配对；ordinal 含空文本 `<a>` 占位；读取名称/href/title，改写 href 与纯文本内文或移除 `<a>` 保留文字与邻居）；`inline_html_link_context` / `set_inline_html_link` / `remove_inline_html_link`（行内 RawHtml `<a href>` 包裹 Markdown 文本：`image_link_runs` 扫描 RawHtml run 配对开/闭 `<a>`，改 href / 替换单一纯文本 run 名称 / 移除标签；`image_link_html::anchor_attrs` 解码 href/title）。`RichEditor` 包装为一步撤销；`document/mod.rs` 导出。
+6. **面板泛化与测试**：`media_link::ImageLinkEdit.target: LinkPanelTarget::{Image, Text, InlineHtml, HtmlText}`，`open/open_text/open_inline_html/open_html_text` 与 `apply_edit/remove_edit` 按目标分发到 `set/remove_image_link_at`、`select_caret + apply_link`、`set/remove_inline_html_link`、`set/remove_html_text_link`。核心新增 `tests/phase22_links.rs` 6 条（第 3 块 4 链接本地/网络编辑目标与写回、徽标本地/网络/Markdown/表格识别与写回移除、混合段落本地徽标、`<sub>` 行内 HTML 链接写回/移除、表格正文链接 ordinal 含空文本 `<a>`、场景命中与 Smart）；app 新增 `richtext/tests_phase22_links.rs` 4 条（第 3 块点击弹同一浮层并改写/移除、徽标与表格链接点击写回、`<sub>` 行内 HTML 链接改名/移除、普通文本点击仍落光标）；`phase22_html_media::inline_html_bare_image_...` 本地徽标断言更新；`structure_guard` 随 `hits.rs` 拆分调整（`blocks::render_hits` → `hits::render_hits`、新增 `hits.rs` 守卫），`block` 结构守卫结构不变。
+7. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1168 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿保持 500 行；待所有者复验，未验收不重建安装版。

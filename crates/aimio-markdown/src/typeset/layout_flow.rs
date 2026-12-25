@@ -142,11 +142,21 @@ pub(super) fn layout_paragraph(
                     y += gap;
                 }
                 first = false;
-                let mut images: Vec<&ImageNode> = Vec::new();
+                let mut owned: Vec<ImageNode> = Vec::new();
                 let mut anchors: Vec<Option<(DocPos, u32)>> = Vec::new();
                 for atom in &group {
                     if let Some(image) = atom.image() {
-                        images.push(image);
+                        let mut node = image.clone();
+                        // 外层链接在混合/多徽标段落里挂在 FlatInline 上，补回图片节点供链接按钮识别。
+                        if node.link.is_none()
+                            && let Some(url) = &atom.link
+                        {
+                            node.link = Some(crate::semantic::LinkTarget::Url {
+                                url: url.clone(),
+                                title: None,
+                            });
+                        }
+                        owned.push(node);
                         let anchor = source_anchor(out.id, &block.path, &atom.source).map(|pos| {
                             let next = inline_links.entry(pos.offset).or_insert(0);
                             let index = *next;
@@ -156,6 +166,7 @@ pub(super) fn layout_paragraph(
                         anchors.push(anchor);
                     }
                 }
+                let images: Vec<&ImageNode> = owned.iter().collect();
                 let flow_align = block.align.unwrap_or(Align::Center);
                 y += layout_image_row(
                     ctx,

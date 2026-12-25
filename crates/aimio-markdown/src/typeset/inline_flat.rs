@@ -33,6 +33,10 @@ pub(crate) struct FlatInline {
     pub(crate) link: Option<String>,
     /// 链接在 Markdown 标记中的闭合片段（`](url)` / `][id]`），仅用于显示标记。
     pub(crate) link_markup: Option<String>,
+    /// HTML 块 raw 中第几个 `<a href>`（文本链接编辑定位）。
+    pub(crate) link_anchor: Option<u32>,
+    /// 行内 RawHtml `<a href>` 包裹的 Markdown 文本（inline HTML 链接编辑路径）。
+    pub(crate) raw_html_link: bool,
     pub(crate) source: InlineSource,
 }
 
@@ -71,6 +75,8 @@ struct Ctx {
     sup: bool,
     link: Option<String>,
     link_markup: Option<String>,
+    link_anchor: Option<u32>,
+    raw_html_link: bool,
 }
 
 fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
@@ -107,6 +113,8 @@ fn flatten_node(
             sup: ctx.sup,
             link: ctx.link.clone(),
             link_markup: ctx.link_markup.clone(),
+            link_anchor: ctx.link_anchor,
+            raw_html_link: ctx.raw_html_link,
             source: source.clone(),
         });
     };
@@ -138,6 +146,8 @@ fn flatten_node(
                 sup: ctx.sup,
                 link,
                 link_markup,
+                link_anchor: ctx.link_anchor,
+                raw_html_link: ctx.raw_html_link,
                 source,
             });
         }
@@ -162,7 +172,12 @@ fn flatten_node(
             ctx.style,
             out,
         ),
-        InlineNode::Link { target, children } => {
+        InlineNode::Link {
+            target,
+            children,
+            anchor,
+            raw_html,
+        } => {
             let (link, link_markup) = match target {
                 LinkTarget::Url { url, .. } => (Some(url.clone()), Some(format!("]({url})"))),
                 LinkTarget::Unresolved { identifier } => (None, Some(format!("][{identifier}]"))),
@@ -170,6 +185,8 @@ fn flatten_node(
             let mut next = ctx.clone();
             next.link = link;
             next.link_markup = link_markup;
+            next.link_anchor = *anchor;
+            next.raw_html_link = *raw_html;
             flatten_children(children, Some(&source), &next, out);
         }
         InlineNode::Kbd { children } => {
@@ -224,6 +241,8 @@ pub(crate) fn synthetic_text_at(text: &str, offset: usize) -> Vec<FlatInline> {
         sup: false,
         link: None,
         link_markup: None,
+        link_anchor: None,
+        raw_html_link: false,
         source: InlineSource::Text(vec![crate::semantic::source::SourcePiece {
             len: text.len(),
             offset: Some(offset),

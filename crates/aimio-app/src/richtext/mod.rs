@@ -18,6 +18,7 @@ mod command;
 mod command_choices;
 mod context_menu;
 mod find;
+mod hits;
 mod inline_edit;
 mod input;
 mod input_source;
@@ -463,7 +464,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.refocus = false;
     }
     let scroll_rect = scroll_resp.rect();
-    blocks::render_hits(app, ui, &canvas, &scene, scroll_rect);
+    hits::render_hits(app, ui, &canvas, &scene, scroll_rect);
     let drag_poll = block_handle::render(app, ui, &canvas, &laid, scroll_rect, &scroll_resp);
     if !drag_poll.inhibit_context {
         context_menu::render(app, ui, &canvas, &laid, &scene);

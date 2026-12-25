@@ -8,8 +8,7 @@ use std::time::Duration;
 use aimio_markdown::document::{BlockId, BlockKind, DocPos, PlacePath};
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
-use cpui::accesskit::Role;
-use cpui::{CursorIcon, Key, Place, Style, Ui};
+use cpui::Ui;
 
 use crate::app::App;
 use crate::md_base::UiState;
@@ -226,13 +225,17 @@ pub(crate) fn ui_state(
     ui
 }
 
-/// 指针是否落在块级操作按钮上（点击不落光标/不选词）。
+/// 指针是否落在块级操作按钮 / 可编辑链接命中上（点击不落光标/不选词，由 overlay 消费）。
 pub(crate) fn point_on_action(scene: &Scene, point: Point) -> bool {
     scene.hits.iter().any(|hit| {
-        matches!(
-            hit.payload,
-            HitPayload::Action { .. } | HitPayload::ImageLinkEdit { .. }
-        ) && hit.rect.contains(point)
+        hit.rect.contains(point)
+            && matches!(
+                &hit.payload,
+                HitPayload::Action { .. }
+                    | HitPayload::ImageLinkEdit { .. }
+                    | HitPayload::ImageLinkOpen { .. }
+                    | HitPayload::Link { edit: Some(_), .. }
+            )
     })
 }
 
@@ -297,7 +300,7 @@ fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
     app.rich_editor.preferred_x = None;
 }
 
-fn apply_action(
+pub(super) fn apply_action(
     app: &mut App,
     ui: &mut Ui<'_>,
     scene: &Scene,
@@ -350,204 +353,6 @@ fn apply_action(
         }
     }
     ui.request_repaint();
-}
-
-/// 在编辑 canvas 之后渲染基座操作按钮与横向滚动代理（窗口坐标叠加；菜单/浮层随后绘制）。
-pub(crate) fn render_hits(
-    app: &mut App,
-    ui: &mut Ui<'_>,
-    canvas: &cpui::Response,
-    scene: &Scene,
-    scroll_rect: cpui::Rect,
-) {
-    let now = ui.elapsed();
-    let canvas_rect = canvas.rect();
-    let previous_hover = app.rich_editor.action_hover;
-    let mut next_hover: Option<(BlockId, ActionKind)> = None;
-    let mut pending: Option<(ActionKind, BlockId, String)> = None;
-    let mut pending_link: Option<(DocPos, u32, String, String, cpui::Rect)> = None;
-    let mut scroll_updates: Vec<(BlockId, i32)> = Vec::new();
-
-    for hit in &scene.hits {
-        let rect = hit.rect;
-        match &hit.payload {
-            HitPayload::Action {
-                kind,
-                scope,
-                payload,
-            } => {
-                let x = canvas_rect.x + rect.x;
-                let y = canvas_rect.y + rect.y;
-                let w = rect.width.max(1.0);
-                let h = rect.height.max(1.0);
-                // 只渲染完全落在编辑滚动视口内的操作按钮（避免浮在顶栏/侧栏上）。
-                if x < scroll_rect.x
-                    || y < scroll_rect.y
-                    || x + w > scroll_rect.right() + 0.5
-                    || y + h > scroll_rect.bottom() + 0.5
-                {
-                    continue;
-                }
-                let name = hit
-                    .a11y
-                    .and_then(|index| scene.a11y.get(index))
-                    .map(|node| node.name.clone())
-                    .unwrap_or_default();
-                let mut clicked = false;
-                let mut hovered = false;
-                ui.overlay(Place::At(x, y))
-                    .style(Style::row().w(w).h(h))
-                    .children(|ui| {
-                        let aria = name.clone();
-                        let resp = ui
-                            .canvas(w, h)
-                            .focusable()
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(Role::Button)
-                            .aria_label(aria)
-                            .paint(|_| {});
-                        if resp.hovered() {
-                            hovered = true;
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if crate::ui::components::activated(ui, &resp) {
-                            clicked = true;
-                        }
-                        ui.tooltip(&resp, name.as_str());
-                    });
-                if hovered {
-                    next_hover = Some((*scope, *kind));
-                }
-                if clicked {
-                    pending = Some((*kind, *scope, payload.clone()));
-                }
-            }
-            HitPayload::ImageLinkEdit {
-                pos,
-                index,
-                name,
-                url,
-            } => {
-                let x = canvas_rect.x + rect.x;
-                let y = canvas_rect.y + rect.y;
-                let w = rect.width.max(1.0);
-                let h = rect.height.max(1.0);
-                if x < scroll_rect.x
-                    || y < scroll_rect.y
-                    || x + w > scroll_rect.right() + 0.5
-                    || y + h > scroll_rect.bottom() + 0.5
-                {
-                    continue;
-                }
-                let label = hit
-                    .a11y
-                    .and_then(|index| scene.a11y.get(index))
-                    .map(|node| node.name.clone())
-                    .unwrap_or_default();
-                let mut clicked = false;
-                let mut hovered = false;
-                ui.overlay(Place::At(x, y))
-                    .style(Style::row().w(w).h(h))
-                    .children(|ui| {
-                        let aria = label.clone();
-                        let resp = ui
-                            .canvas(w, h)
-                            .focusable()
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(Role::Button)
-                            .aria_label(aria)
-                            .paint(|_| {});
-                        if resp.hovered() {
-                            hovered = true;
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if crate::ui::components::activated(ui, &resp) {
-                            clicked = true;
-                        }
-                        ui.tooltip(&resp, label.as_str());
-                    });
-                if hovered {
-                    next_hover = Some((pos.block, ActionKind::MediaLinkEdit));
-                }
-                if clicked {
-                    pending_link = Some((
-                        pos.clone(),
-                        *index,
-                        name.clone(),
-                        url.clone(),
-                        cpui::Rect::new(x, y, w, h),
-                    ));
-                }
-            }
-            HitPayload::ScrollRegion {
-                scope, content_w, ..
-            } => {
-                // 宽表/不折行代码横滚：横向滚轮或 Shift+纵向滚轮（不叠加拦截单元格点击的代理容器）。
-                let x = canvas_rect.x + rect.x;
-                let y = canvas_rect.y + rect.y;
-                let inside = ui.pointer().is_some_and(|(px, py)| {
-                    px >= x
-                        && px <= x + rect.width
-                        && py >= y
-                        && py <= y + rect.height
-                        && py >= scroll_rect.y
-                        && py <= scroll_rect.bottom()
-                });
-                if !inside {
-                    continue;
-                }
-                let delta = {
-                    let input = ui.input();
-                    if input.scroll_x != 0.0 {
-                        input.scroll_x
-                    } else if input.shift {
-                        input.scroll
-                    } else {
-                        0.0
-                    }
-                };
-                if delta == 0.0 {
-                    continue;
-                }
-                let current = app.rich_editor.scroll_x.get(scope).copied().unwrap_or(0);
-                let max = (content_w - rect.width).max(0.0);
-                let next = (current as f32 + delta).clamp(0.0, max).round() as i32;
-                if next != current {
-                    scroll_updates.push((*scope, next));
-                }
-            }
-            _ => {}
-        }
-    }
-    for (scope, next) in scroll_updates {
-        app.rich_editor.scroll_x.insert(scope, next);
-        ui.request_repaint();
-    }
-    if app.rich_editor.action_hover != next_hover {
-        app.rich_editor.action_hover = next_hover;
-    }
-    if app.rich_editor.action_hover != previous_hover {
-        ui.request_repaint();
-    }
-    let opens_panel = matches!(
-        pending.as_ref().map(|(kind, _, _)| *kind),
-        Some(
-            ActionKind::CodeLanguage
-                | ActionKind::CalloutEdit
-                | ActionKind::MediaZoom
-                | ActionKind::MediaLinkEdit
-        )
-    );
-    if let Some((pos, index, name, url, rect)) = pending_link {
-        super::media_link::open(app, pos, index, name, url, rect);
-    }
-    if let Some((kind, scope, payload)) = pending {
-        apply_action(app, ui, scene, kind, scope, payload, now);
-        if !opens_panel {
-            // 点击生效后才回焦（按下时不切焦点，避免滚动视口被回焦拉到顶部）。
-            app.rich_editor.refocus = true;
-        }
-    }
 }
 
 /// 右键上下文缓存：表格单元格（禁用态/执行走核心 `TableContext::can`/`edit_table`）

@@ -31,9 +31,10 @@ pub(super) fn parse_html_table(
     table: &Element,
     style: &InlineStyle,
     dark: bool,
+    anchors: &mut u32,
 ) -> Option<HtmlTable> {
     let mut rows = Vec::new();
-    collect_table_rows(&table.children, false, style, dark, &mut rows);
+    collect_table_rows(&table.children, false, style, dark, &mut rows, anchors);
     (!rows.is_empty()).then_some(HtmlTable { rows })
 }
 
@@ -43,14 +44,17 @@ fn collect_table_rows(
     style: &InlineStyle,
     dark: bool,
     rows: &mut Vec<HtmlTableRow>,
+    anchors: &mut u32,
 ) {
     for node in nodes {
         let Node::Element(element) = node else {
             continue;
         };
         match element.name.as_str() {
-            "thead" => collect_table_rows(&element.children, true, style, dark, rows),
-            "tbody" | "tfoot" => collect_table_rows(&element.children, false, style, dark, rows),
+            "thead" => collect_table_rows(&element.children, true, style, dark, rows, anchors),
+            "tbody" | "tfoot" => {
+                collect_table_rows(&element.children, false, style, dark, rows, anchors)
+            }
             "tr" => {
                 let mut cells = Vec::new();
                 let mut all_th = true;
@@ -64,7 +68,7 @@ fn collect_table_rows(
                     if cell.name != "th" {
                         all_th = false;
                     }
-                    let (pieces, images) = cell_pieces(cell, style, dark);
+                    let (pieces, images) = cell_pieces(cell, style, dark, anchors);
                     cells.push(HtmlTableCell {
                         pieces,
                         images,
@@ -84,14 +88,19 @@ fn collect_table_rows(
     }
 }
 
-fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> (Vec<Piece>, Vec<ImageSpec>) {
+fn cell_pieces(
+    cell: &Element,
+    style: &InlineStyle,
+    dark: bool,
+    anchors: &mut u32,
+) -> (Vec<Piece>, Vec<ImageSpec>) {
     let mut blocks = Vec::new();
     let mut runs = Vec::new();
     let mut next = style.clone();
     if let Some(align) = element_align(cell) {
         next.align = Some(align);
     }
-    collect(&cell.children, &mut blocks, &mut runs, &next, dark);
+    collect(&cell.children, &mut blocks, &mut runs, &next, dark, anchors);
     flush_runs(&mut blocks, &mut runs, &next);
     let mut pieces = Vec::new();
     let mut images = Vec::new();
@@ -107,6 +116,7 @@ fn cell_pieces(cell: &Element, style: &InlineStyle, dark: bool) -> (Vec<Piece>, 
                 sup: false,
                 link: None,
                 link_title: None,
+                link_anchor: None,
             });
         }
     };

@@ -203,6 +203,8 @@ fn marker_span(
         pad_x: 0.0,
         strike: false,
         link: None,
+        link_anchor: None,
+        inline_html_link: false,
         hidden: false,
         shift: 0.0,
         x_height,

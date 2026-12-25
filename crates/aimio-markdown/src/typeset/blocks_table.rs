@@ -132,17 +132,56 @@ pub(super) fn layout_table(
             let inner_w = (col_w - spec.pad_x * 2.0).max(1.0);
             let laid = row.cells.get(column).map(|cell| {
                 let atoms = flatten_inlines(&cell.inlines);
-                let images: Vec<ImageNode> = atoms
-                    .iter()
-                    .filter_map(|atom| atom.image().cloned())
-                    .collect();
+                let mut images: Vec<ImageNode> = Vec::new();
+                let mut anchors: Vec<Option<(crate::document::DocPos, u32)>> = Vec::new();
+                for atom in &atoms {
+                    let Some(image) = atom.image() else {
+                        continue;
+                    };
+                    let mut node = image.clone();
+                    if node.link.is_none()
+                        && let Some(url) = &atom.link
+                    {
+                        node.link = Some(crate::semantic::LinkTarget::Url {
+                            url: url.clone(),
+                            title: None,
+                        });
+                    }
+                    let index = images.len();
+                    let anchor = if table.from_html {
+                        cell.image_ordinals.get(index).map(|&ordinal| {
+                            (
+                                crate::document::DocPos {
+                                    block: out.id,
+                                    path: crate::document::PlacePath::Text,
+                                    offset: 0,
+                                },
+                                ordinal,
+                            )
+                        })
+                    } else if let crate::semantic::source::InlineSource::Anchor(offset) =
+                        &atom.source
+                    {
+                        Some((
+                            crate::document::DocPos {
+                                block: out.id,
+                                path: cell.path.clone(),
+                                offset: *offset,
+                            },
+                            0,
+                        ))
+                    } else {
+                        None
+                    };
+                    images.push(node);
+                    anchors.push(anchor);
+                }
                 let align = cell.align.unwrap_or(Align::Left);
                 let (images_h, image_items, media_slots) = if images.is_empty() {
                     (0.0, Vec::new(), Vec::new())
                 } else {
                     let mut tmp = BuiltBlock::new(out.id);
                     let refs: Vec<&ImageNode> = images.iter().collect();
-                    let anchors = vec![None; refs.len()];
                     let h = super::images::layout_image_row(
                         ctx,
                         &mut tmp,
@@ -275,7 +314,7 @@ pub(super) fn layout_table(
                 } else {
                     content_top + cell.images_h + gap
                 };
-                let items = inline_query::items(laid, ctx.engine, cell.x, text_y);
+                let items = inline_query::items(laid, ctx.engine, cell.x, text_y, out.id);
                 out.items.extend(items);
                 out.push_inline(ctx.engine, cell.x, text_y, laid);
             }

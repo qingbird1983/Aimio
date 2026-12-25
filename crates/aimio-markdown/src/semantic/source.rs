@@ -121,6 +121,8 @@ pub struct LayoutCell {
     pub inlines: Vec<SourcedInline>,
     pub width: Option<ImageSizing>,
     pub align: Option<Align>,
+    /// HTML `<table>` 单元格图片在整块 raw 中的 `<img>` 序号（非表格/GFM 为空）。
+    pub image_ordinals: Vec<u32>,
 }
 
 /// 带模型路径/源范围的语义块。
@@ -210,7 +212,7 @@ impl LayoutBlock {
                                 inlines: cell
                                     .inlines
                                     .iter()
-                                    .map(|inline| inline.node.clone())
+                                    .map(|inline| semantic_node(&inline.node))
                                     .collect(),
                                 width: cell.width,
                                 align: cell.align,
@@ -241,10 +243,34 @@ impl LayoutBlock {
             inlines: self
                 .inlines
                 .iter()
-                .map(|inline| inline.node.clone())
+                .map(|inline| semantic_node(&inline.node))
                 .collect(),
             children: self.children.iter().map(LayoutBlock::to_semantic).collect(),
         }
+    }
+}
+
+/// 语义节点视图：剥离仅布局编辑定位用的字段（HTML 链接锚点 / 行内 HTML 链接来源）。
+fn semantic_node(node: &InlineNode) -> InlineNode {
+    match node {
+        InlineNode::Link {
+            target, children, ..
+        } => InlineNode::Link {
+            target: target.clone(),
+            children: children.iter().map(semantic_node).collect(),
+            anchor: None,
+            raw_html: false,
+        },
+        InlineNode::Kbd { children } => InlineNode::Kbd {
+            children: children.iter().map(semantic_node).collect(),
+        },
+        InlineNode::Sub { children } => InlineNode::Sub {
+            children: children.iter().map(semantic_node).collect(),
+        },
+        InlineNode::Sup { children } => InlineNode::Sup {
+            children: children.iter().map(semantic_node).collect(),
+        },
+        other => other.clone(),
     }
 }
 

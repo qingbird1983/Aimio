@@ -331,9 +331,8 @@ fn close_frames_through(frames: &mut Vec<Frame>, out: &mut Vec<SourcedInline>, i
 
 fn finish_frame(frame: Frame) -> Vec<SourcedInline> {
     match frame.kind {
-        FrameKind::MarkLink(target) | FrameKind::HtmlLink(target) => {
-            finish_link(target, frame.children)
-        }
+        FrameKind::MarkLink(target) => finish_link(target, frame.children, false),
+        FrameKind::HtmlLink(target) => finish_link(target, frame.children, true),
         FrameKind::Format(_) => frame.children,
         FrameKind::Kbd => wrap_container(frame.children, |children| InlineNode::Kbd { children }),
         FrameKind::Sub => wrap_container(frame.children, |children| InlineNode::Sub { children }),
@@ -359,7 +358,11 @@ fn wrap_container(
     )]
 }
 
-fn finish_link(target: LinkTarget, mut children: Vec<SourcedInline>) -> Vec<SourcedInline> {
+fn finish_link(
+    target: LinkTarget,
+    mut children: Vec<SourcedInline>,
+    raw_html: bool,
+) -> Vec<SourcedInline> {
     if children.is_empty() {
         return Vec::new();
     }
@@ -377,6 +380,8 @@ fn finish_link(target: LinkTarget, mut children: Vec<SourcedInline>) -> Vec<Sour
         InlineNode::Link {
             target,
             children: nodes,
+            anchor: None,
+            raw_html,
         },
         InlineSource::Children(sources),
     )]

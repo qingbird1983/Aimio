@@ -1,12 +1,35 @@
 //! 行内绘制项生成、命中与字符↔模型映射（Phase-12 W0 切片）。
 
 use super::text::TextEngineExt;
-use crate::document::DocPos;
+use crate::document::{BlockId, DocPos};
 use crate::ports::TextEngine;
 use crate::scene::FontSpec as Font;
 
 use super::inline::{self, InlineLayout, InlineLine};
-use super::types::{Item, ModelMap, Span};
+use super::types::{Item, LinkEditTarget, ModelMap, Span};
+
+/// 链接编辑目标：HTML 块文本链接按 raw `<a>` 序号；Markdown 文本链接指向 run 内部
+/// 首个字符之后的模型偏移（保持在 UTF-8 字符边界且不与相邻链接 run 撞边界）。
+fn link_edit(block: BlockId, span: &Span, slice: &str) -> Option<LinkEditTarget> {
+    if let Some(ordinal) = span.link_anchor {
+        return Some(LinkEditTarget::HtmlText { block, ordinal });
+    }
+    match &span.model {
+        ModelMap::Consecutive(pos) => {
+            let step = slice.chars().next().map_or(0, |ch| ch.len_utf8());
+            let target = DocPos {
+                offset: pos.offset + step,
+                ..pos.clone()
+            };
+            Some(if span.inline_html_link {
+                LinkEditTarget::InlineHtml(target)
+            } else {
+                LinkEditTarget::Text(target)
+            })
+        }
+        _ => None,
+    }
+}
 
 /// 链接热点：下划线位置与旧预览 `inline_text::build_links` 同口径。
 #[allow(clippy::too_many_arguments)]
@@ -18,6 +41,7 @@ fn link_item(
     font: Font,
     color: crate::scene::Color,
     engine: &dyn TextEngine,
+    edit: Option<LinkEditTarget>,
 ) -> Item {
     let descent = engine.font_metrics(font).descent;
     Item::Link {
@@ -27,6 +51,7 @@ fn link_item(
         underline_y: baseline + (descent * 0.4).max(1.0) - rect.y,
         thickness: (font.size / 14.0).max(1.0),
         color,
+        edit,
     }
 }
 
@@ -35,9 +60,10 @@ pub(crate) fn items(
     engine: &dyn TextEngine,
     origin_x: f32,
     origin_y: f32,
+    block: BlockId,
 ) -> Vec<Item> {
     let mut out = Vec::new();
-    items_into(&mut out, layout, engine, origin_x, origin_y);
+    items_into(&mut out, layout, engine, origin_x, origin_y, block);
     out
 }
 
@@ -48,6 +74,7 @@ pub(crate) fn items_into(
     engine: &dyn TextEngine,
     origin_x: f32,
     origin_y: f32,
+    block: BlockId,
 ) {
     let measure = |font: Font, s: &str| engine.width(font, s);
     for line in &layout.lines {
@@ -115,6 +142,7 @@ pub(crate) fn items_into(
                         span.font,
                         span.color,
                         engine,
+                        link_edit(block, span, slice),
                     ));
                 }
                 x += lead + w + trail;
@@ -164,6 +192,7 @@ pub(crate) fn items_into(
                     span.font,
                     span.color,
                     engine,
+                    link_edit(block, span, slice),
                 ));
             }
             if span.strike {

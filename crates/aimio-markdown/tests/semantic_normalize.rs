@@ -76,6 +76,8 @@ fn link(url: &str, title: Option<&str>, children: Vec<InlineNode>) -> InlineNode
             title: title.map(str::to_owned),
         },
         children,
+        anchor: None,
+        raw_html: false,
     }
 }
 

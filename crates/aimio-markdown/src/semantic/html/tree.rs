@@ -21,6 +21,8 @@ pub(crate) struct InlineStyle {
     pub(crate) sup: bool,
     pub(crate) link: Option<String>,
     pub(crate) link_title: Option<String>,
+    /// raw 中第几个有 href 的 `<a>` 开标签（与 `image_link_html` 文本锚点序一致）。
+    pub(crate) link_anchor: Option<u32>,
     pub(crate) align: Option<Align>,
 }
 
@@ -35,6 +37,7 @@ pub struct Piece {
     pub sup: bool,
     pub link: Option<String>,
     pub link_title: Option<String>,
+    pub link_anchor: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -69,12 +72,14 @@ pub fn blocks_of(value: &str, dark: bool) -> Vec<Block> {
     let nodes = parse::parse(value);
     let mut blocks = Vec::new();
     let mut runs = Vec::new();
+    let mut anchors = 0u32;
     collect(
         &nodes,
         &mut blocks,
         &mut runs,
         &InlineStyle::default(),
         dark,
+        &mut anchors,
     );
     flush_runs(&mut blocks, &mut runs, &InlineStyle::default());
     blocks
@@ -86,11 +91,12 @@ pub(super) fn collect(
     runs: &mut Vec<Piece>,
     style: &InlineStyle,
     dark: bool,
+    anchors: &mut u32,
 ) {
     for node in nodes {
         match node {
             Node::Text(text) => push_text(text, runs, style),
-            Node::Element(element) => collect_element(element, blocks, runs, style, dark),
+            Node::Element(element) => collect_element(element, blocks, runs, style, dark, anchors),
         }
     }
 }
@@ -101,6 +107,7 @@ fn collect_element(
     runs: &mut Vec<Piece>,
     style: &InlineStyle,
     dark: bool,
+    anchors: &mut u32,
 ) {
     let name = element.name.as_str();
     match name {
@@ -129,32 +136,32 @@ fn collect_element(
         "strong" | "b" => {
             let mut next = style.clone();
             next.bold = true;
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "em" | "i" => {
             let mut next = style.clone();
             next.italic = true;
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "code" | "samp" | "tt" => {
             let mut next = style.clone();
             next.code = true;
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "kbd" => {
             let mut next = style.clone();
             next.kbd = true;
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "sub" => {
             let mut next = style.clone();
             next.sub = true;
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "sup" => {
             let mut next = style.clone();
             next.sup = true;
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "a" => {
             let mut next = style.clone();
@@ -165,13 +172,15 @@ fn collect_element(
             {
                 next.link = Some(href.to_owned());
                 next.link_title = element.attr("title").map(str::to_owned);
+                next.link_anchor = Some(*anchors);
+                *anchors += 1;
             }
             // 链接内可含图片：继续递归，img 分支会 flush 并生成带链接目标的图片块。
-            collect(&element.children, blocks, runs, &next, dark);
+            collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "table" => {
             flush_runs(blocks, runs, style);
-            if let Some(table) = parse_html_table(element, style, dark) {
+            if let Some(table) = parse_html_table(element, style, dark, anchors) {
                 blocks.push(Block::Table(table));
             }
         }
@@ -197,6 +206,7 @@ fn collect_element(
                     &mut heading_runs,
                     &next,
                     dark,
+                    anchors,
                 );
                 flush_runs(&mut heading_blocks, &mut heading_runs, &next);
                 if heading_blocks
@@ -224,12 +234,12 @@ fn collect_element(
                     blocks.extend(heading_blocks);
                 }
             } else {
-                collect(&element.children, blocks, runs, &next, dark);
+                collect(&element.children, blocks, runs, &next, dark, anchors);
                 flush_runs(blocks, runs, &next);
             }
         }
         // 行内容器（span 等）与未知标签：保留文字内容，透传样式。
-        _ => collect(&element.children, blocks, runs, style, dark),
+        _ => collect(&element.children, blocks, runs, style, dark, anchors),
     }
 }
 
@@ -259,6 +269,7 @@ fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
         && last.sup == style.sup
         && last.link == style.link
         && last.link_title == style.link_title
+        && last.link_anchor == style.link_anchor
     {
         last.text.push_str(&flat);
         return;
@@ -273,6 +284,7 @@ fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
         sup: style.sup,
         link: style.link.clone(),
         link_title: style.link_title.clone(),
+        link_anchor: style.link_anchor,
     });
 }
 

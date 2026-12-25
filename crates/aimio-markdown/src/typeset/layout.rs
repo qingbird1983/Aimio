@@ -319,7 +319,7 @@ pub(super) fn append_inline_impl(
         align,
         ctx.options.editing,
     );
-    let items = super::inline_query::items(&laid, ctx.engine, origin_x, origin_y);
+    let items = super::inline_query::items(&laid, ctx.engine, origin_x, origin_y, out.id);
     out.items.extend(items);
     out.push_inline(ctx.engine, origin_x, origin_y, &laid);
     laid
@@ -535,6 +535,7 @@ fn layout_footnote(
                         + (ctx.engine.font_metrics(font).descent * 0.4).max(1.0),
                     thickness: (font.size / 14.0).max(1.0),
                     color: colors.link,
+                    edit: None,
                 });
             }
             marker_text.push_str(&text);

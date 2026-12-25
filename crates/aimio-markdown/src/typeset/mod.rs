@@ -42,6 +42,6 @@ pub use style::RenderStyle;
 pub use text::TextEngineExt;
 pub use types::{
     ActionKind, BlockChrome, BlockUiState, DisplayKey, DisplayOptions, Hit, Item, LaidBlock,
-    LaidDoc, LaidLine, LeafBox, MarkVisibility, MediaButton, MediaKind, MediaLink, MediaSlot,
-    ModelMap, ScrollRegion, Span, UiState,
+    LaidDoc, LaidLine, LeafBox, LinkEditTarget, MarkVisibility, MediaButton, MediaKind, MediaLink,
+    MediaSlot, ModelMap, ScrollRegion, Span, UiState,
 };

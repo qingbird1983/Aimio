@@ -146,15 +146,15 @@ fn inline_html_bare_image_gains_anchor_and_slots_line_up() {
     let doc = import(markdown).unwrap();
     assert_eq!(doc.blocks.len(), 1);
 
-    // 统一媒体槽：三张 HTML 图都登记；只有 http(s) 外层链接进 link 槽。
+    // 统一媒体槽：三张 HTML 图都登记；本地相对与网络外层链接都进 link 槽（同一标准）。
     let laid = layout(&doc);
     let block = &laid.blocks[0];
     assert_eq!(block.media.len(), 3, "all HTML images become media slots");
     assert!(block.media[0].link.is_none(), "bare image has no link");
-    assert!(
-        block.media[1].link.is_none(),
-        "relative href not link-editable"
-    );
+    let second = block.media[1].link.as_ref().expect("relative href link");
+    assert_eq!(second.name, "two");
+    assert_eq!(second.url, "mygo.json");
+    assert_eq!(second.index, 1, "html block ordinal");
     let third = block.media[2].link.as_ref().expect("third slot link");
     assert_eq!(third.name, "three");
     assert_eq!(third.url, "https://e.com/three");

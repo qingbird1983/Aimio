@@ -6,7 +6,7 @@ use std::ops::Range;
 use crate::document::edit::EditError;
 
 /// 属性值实体解码（与 L1 HTML 解析同口径；document 层零上层依赖）。
-fn decode_entities(input: &str) -> String {
+pub(super) fn decode_entities(input: &str) -> String {
     if !input.contains('&') {
         return input.to_owned();
     }
@@ -71,7 +71,7 @@ pub(super) enum LinkChange<'a> {
     Remove,
 }
 
-fn tag_end(raw: &str, start: usize) -> Option<usize> {
+pub(super) fn tag_end(raw: &str, start: usize) -> Option<usize> {
     let bytes = raw.as_bytes();
     let mut i = start + 1;
     let mut quote = 0u8;
@@ -91,7 +91,7 @@ fn tag_end(raw: &str, start: usize) -> Option<usize> {
     None
 }
 
-fn tag_name(raw: &str, start: usize, end: usize) -> (String, bool) {
+pub(super) fn tag_name(raw: &str, start: usize, end: usize) -> (String, bool) {
     let mut inner = raw[start + 1..end - 1].trim_start();
     let closing = inner.starts_with('/');
     if closing {
@@ -103,7 +103,7 @@ fn tag_name(raw: &str, start: usize, end: usize) -> (String, bool) {
     (inner[..name_end].to_ascii_lowercase(), closing)
 }
 
-fn self_closing(raw: &str, start: usize, end: usize) -> bool {
+pub(super) fn self_closing(raw: &str, start: usize, end: usize) -> bool {
     let mut i = end - 1;
     let bytes = raw.as_bytes();
     while i > start && bytes[i - 1].is_ascii_whitespace() {
@@ -192,7 +192,12 @@ fn attr_loc(raw: &str, tag_start: usize, tag_end: usize, wanted: &str) -> AttrLo
     AttrLoc::Missing
 }
 
-fn attr_value(raw: &str, tag_start: usize, tag_end: usize, name: &str) -> Option<String> {
+pub(super) fn attr_value(
+    raw: &str,
+    tag_start: usize,
+    tag_end: usize,
+    name: &str,
+) -> Option<String> {
     match attr_loc(raw, tag_start, tag_end, name) {
         AttrLoc::Value(range) => Some(raw[range].to_owned()),
         _ => None,
@@ -225,7 +230,7 @@ fn escape_attr(value: &str) -> String {
     out
 }
 
-fn set_attr_edits(
+pub(super) fn set_attr_edits(
     raw: &str,
     tag_start: usize,
     tag_end: usize,
@@ -246,7 +251,7 @@ fn set_attr_edits(
     }
 }
 
-fn apply_edits(raw: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
+pub(super) fn apply_edits(raw: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     edits.sort_by(|a, b| b.0.start.cmp(&a.0.start).then(b.0.end.cmp(&a.0.end)));
     let mut out = raw.to_owned();
     for (range, replacement) in edits {
@@ -324,15 +329,15 @@ fn images(raw: &str, skip_tables: bool) -> Vec<ImageSpan> {
     out
 }
 
-/// 第 `ordinal` 张 HTML 独占图片的原始 `<img ...>` 标签文本（不含外层 `<p>` / `<a>`；
-/// 表格内图片不计，与语义层 `Block::Image` 图序一致）。
+/// 第 `ordinal` 张 HTML 图片的原始 `<img ...>` 标签文本（不含外层 `<p>` / `<a>`；
+/// 表格内图片也计入，与语义层整块 raw 的全图序一致）。
 pub fn image_tag(raw: &str, ordinal: usize) -> Option<String> {
     image_tag_at(raw, ordinal).map(|(tag, _)| tag)
 }
 
 /// 同 [`image_tag`]，并返回标签在 `raw` 中的起始字节偏移（源码卡编辑映射回整块 raw）。
 pub fn image_tag_at(raw: &str, ordinal: usize) -> Option<(String, usize)> {
-    let img = images(raw, true).get(ordinal).copied()?;
+    let img = images(raw, false).get(ordinal).copied()?;
     raw.get(img.start..img.end)
         .map(|tag| (tag.to_owned(), img.start))
 }
@@ -379,6 +384,20 @@ fn first_anchor(raw: &str) -> Option<(usize, usize, bool)> {
         i = end;
     }
     None
+}
+
+/// 单个 RawHtml run 内第一个 `<a ...>` 开标签的 (href, title)（解码实体）。
+pub(super) fn anchor_attrs(raw: &str) -> Option<(String, Option<String>)> {
+    let (start, end, closing) = first_anchor(raw)?;
+    if closing {
+        return None;
+    }
+    let href = attr_value(raw, start, end, "href")
+        .map(|value| decode_entities(&value))
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())?;
+    let title = attr_value(raw, start, end, "title").map(|value| decode_entities(&value));
+    Some((href, title))
 }
 
 /// 单个 RawHtml run 内 `<a>` 开标签的 href（跨 run 行内图片用）。

@@ -435,7 +435,7 @@ pub(super) fn layout_image_row(
                 let link = entry
                     .anchor
                     .clone()
-                    .zip(super::media_card::network_url(original))
+                    .zip(super::media_card::linked_url(original))
                     .map(|((pos, index), url)| super::types::MediaLink {
                         pos,
                         index,
