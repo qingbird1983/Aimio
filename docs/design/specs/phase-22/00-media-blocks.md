@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**七轮修订已落（2026-12-25；统一媒体域 / 瞬时悬停 / HTML 图片链接 / 源码卡与图片裸条 + ArcMD README Block 1/2 + 五轮：焦点环顶部余量 / 源码卡自适应按钮 / 单源码框 / 统一卡位 + 六轮：全局源码框内可编辑不锁只读、渲染外观不可落光标、媒体悬停胶囊不透明底色 + 七轮：统一链接浮层 / 徽标链接识别；七轮已验收（2026-12-25）并重建安装版，后续 Block 4+ 下次继续）**
+- 状态：**八轮修订已落（2026-12-25；统一媒体域 / 瞬时悬停 / HTML 图片链接 / 源码卡与图片裸条 + ArcMD README Block 1/2 + 五轮：焦点环顶部余量 / 源码卡自适应按钮 / 单源码框 / 统一卡位 + 六轮：全局源码框内可编辑不锁只读、渲染外观不可落光标、媒体悬停胶囊不透明底色 + 七轮：统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮：编辑态独占图片恢复 alt 题注与预览一致，待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -169,7 +169,7 @@ pub struct BlockUiState {
      `28z` 卡头）；24×24 复制 / 关闭按钮位于右上角与首行源码同行（关闭距右 4、复制间距 4），首行正文让出按钮列
      （`inline::layout` / `wrap_styled` 支持仅首行收窄的 `first_line_width`），一行不够时在复制钮左侧折行、后续行恢复
      全宽；正文 mono 源码文本（`typo.code` 规格，`append_inline_impl` 映射 `PlacePath::Text` + `synthetic_text`）。
-   - 卡片顶 = `height + 8z * progress`（当前块内容下边向下 8px；公式 / 图表 / 图片 / HTML 块级同一公式；编辑态独占图片不排 alt 题注）；下方块 tops 由块高累加。
+   - 卡片顶 = `height + 8z * progress`（当前块内容下边向下 8px；公式 / 图表 / 图片 / HTML 块级同一公式；**八轮**：编辑态独占图片与阅读态同排 alt 题注，题注计入块内容高）；下方块 tops 由块高累加。
    - 进度 `p = source_reveal / 1000.0`：`visible_h = full_h * p`；卡 `Fill`/`Border` 高度裁剪；复制 / 关闭按钮仅 `reveal == 1000`
      时进 `BlockChrome` 常显；正文 items 仅当底边 ≤ `visible_h` 发出（逐行显现，不依赖裁剪 API）；`spans`/`leaves`/模型映射仅
      `source_reveal == 1000` 完整发出（动画期间只读，见 §6.3）；编辑后内容高即时重排。
@@ -377,7 +377,7 @@ enum ViewerContent {
 ### 9.1 核心单测（`aimio-markdown` / `aimio-editor`）
 
 - `typeset`：`editing=true` + `source_reveal=0` 时 MathBlock / Mermaid / Image / HtmlBlock 无源码框 items
-  与 spans（编辑态独占图片不排 alt 题注，阅读态保留）；`source_reveal` 0 / 500 / 1000 块高单调递增、
+  与 spans（八轮起编辑态独占图片与阅读态同排 alt 题注；`linked_badge_caption_shows_in_editing_like_reading` 锁定链接包图徽标题注两态一致）；`source_reveal` 0 / 500 / 1000 块高单调递增、
   媒体 item rect 不变、源码卡距媒体视觉框 8px 且无卡头分隔线（`source_card_is_8px_below_media_...` /
   `image_source_card_is_8px_below_image_...`）；1000 时源码卡完整含复制 / 关闭 chrome（payload = 源码原文）
   与可编辑 spans、`source_active` 时边框 1px accent；进度中间值只读；失败回退；`source_reveal` 进缓存键；五轮新增
@@ -479,6 +479,6 @@ enum ViewerContent {
     块级 raw 与 HTML 独占图 `<img>` 标签源码卡均默认折叠；**六轮：编辑页全局不锁只读**，全部源码卡（含图 / 表格 HTML 块级 raw、
     `<img>` 标签源码、公式 / 图表 / 图片）都能在源码框内编辑；**渲染外观 / 所见即所得预览不可落光标编辑**（渲染 spans 置
     `Synthetic`，仅 `source_card` raw 行可编辑）；媒体悬停按钮底色取不透明 `code_fill` / `code_border_hover` 防徽标透底；
-    编辑态独占图片不排 alt 题注（阅读态保留）；源码卡激活蓝环用 `source_active`（进缓存键）。**五轮**：编辑态文档顶留 8z 防首块焦点环
+    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；源码卡激活蓝环用 `source_active`（进缓存键）。**五轮**：编辑态文档顶留 8z 防首块焦点环
     上裁；源码卡取消固定卡头、按钮居右上与首行同行并让首行避让换行；全页单源码框（换块 / 换目标立即替换，显式关闭保留渐退）；
     所有源码卡统一 `height + 8z * progress` 卡位；后续续块。

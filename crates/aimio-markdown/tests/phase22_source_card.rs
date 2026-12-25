@@ -1,4 +1,4 @@
-//! Phase-22 源码卡（独占图片）：编辑态紧贴图片 8px、无题注 / 分隔线、激活态 1px accent 焦点环。
+//! Phase-22 源码卡（独占图片）：编辑态与阅读态同排 alt 题注、源码卡在块内容下 8px、无分隔线、激活态 1px accent 焦点环。
 
 use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
@@ -46,12 +46,15 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, editing: bool) ->
 }
 
 #[test]
-fn image_source_card_is_8px_below_image_without_caption_and_accents_when_active() {
+fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
     let mut style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     style.ui_accent = Color::hex(0x3574f0);
     let codec = SizedCodec;
     let doc = import(&format!("![Alt text]({DATA_PNG})\n")).expect("import");
     let id = doc.blocks[0].id;
+    let folded =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &UiState::default());
+    let content_h = folded.blocks[0].height;
     let mut ui = UiState::default();
     ui.block_mut(id).source_reveal = 1000;
     let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
@@ -73,19 +76,25 @@ fn image_source_card_is_8px_below_image_without_caption_and_accents_when_active(
         })
         .expect("source card");
     assert!(
-        (border.0.y - (image_bottom + 8.0)).abs() < 0.01,
-        "image source card sits 8px below image: card={} image_bottom={}",
+        block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Text { text, .. } if text == "Alt text")),
+        "editing image block keeps the reading alt caption"
+    );
+    assert!(
+        (border.0.y - (content_h + 8.0)).abs() < 0.01,
+        "image source card sits 8px below block content (caption): card={} content={}",
+        border.0.y,
+        content_h
+    );
+    assert!(
+        border.0.y > image_bottom + 8.0 + 0.01,
+        "caption sits between image and source card: card={} image_bottom={}",
         border.0.y,
         image_bottom
     );
     assert_eq!(border.1, style.colors.code_border);
-    assert!(
-        !block.items.iter().any(|item| matches!(
-            item,
-            Item::Text { text, .. } if text == "Alt text"
-        )),
-        "editing image source card is not pushed down by an alt caption"
-    );
     assert!(
         !block
             .items
@@ -127,5 +136,36 @@ fn editing_top_inset_keeps_first_image_focus_ring_unclipped() {
         reading.tops[0].abs() < 0.01,
         "reading layout keeps its top at 0: {}",
         reading.tops[0]
+    );
+}
+
+#[test]
+fn linked_badge_caption_shows_in_editing_like_reading() {
+    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    let codec = SizedCodec;
+    let doc = import(&format!(
+        "[![Listed on Awesome MyGo]({DATA_PNG})](https://awesomemygo.dev/apps/arcmd)\n"
+    ))
+    .expect("import");
+    let read =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, false), None, &UiState::default());
+    let edit =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &UiState::default());
+    let caption = |block: &aimio_markdown::typeset::LaidBlock| {
+        block
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Text { text, .. } if text == "Listed on Awesome MyGo"))
+    };
+    assert!(caption(&read.blocks[0]), "reading layout shows alt caption");
+    assert!(
+        caption(&edit.blocks[0]),
+        "editing layout keeps the same alt caption as reading"
+    );
+    assert!((edit.blocks[0].height - read.blocks[0].height).abs() < 0.5);
+    let slot = &edit.blocks[0].media[0];
+    assert_eq!(
+        slot.link.as_ref().map(|link| link.url.as_str()),
+        Some("https://awesomemygo.dev/apps/arcmd")
     );
 }

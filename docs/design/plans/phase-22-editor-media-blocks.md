@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**七轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色 + 七轮统一链接浮层 / 徽标链接识别已验收（2026-12-25）并重建安装版；后续 Block 4+ 下次继续）**
+- 状态：**八轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色 + 七轮统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮编辑态独占图片恢复 alt 题注与预览一致，待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -76,7 +76,7 @@
   `RawHtml` 图片链接编辑、1px 像素对齐发丝焦点环（公式 / 图表全内容列宽）、点击源码 / 放大不跳文首、
   编辑链接「移除链接」同底色、预览代码块 / 表格复制钮悬停卡顿修复。
 - **三轮修订（2026-12-25，验收反馈）**：取消点击图片 / 引用图的顶部裸态编辑条；源码卡无发丝分隔线、
-  距媒体视觉框 8px（编辑态独占图片不排 alt 题注）；源码框点击激活蓝环。
+  距媒体视觉框 8px（当时暂不排编辑态 alt 题注；八轮已恢复为与阅读态同排，源码卡按统一卡位在块内容下 8px）；源码框点击激活蓝环。
 - **四轮（ArcMD README 逐块案例）**：按 `F:\Warehouse\Github\ArcMD\README.md` 逐块实现；先做 Block 1（HTML 图片
   块：行悬停右侧源码钮展开完整 raw、图片悬停按钮旁源码钮展开解析后 `<img>` 标签）与 Block 2（HTML 属性文本块：
   默认渲染居中粗体，块行悬停右侧源码钮展开完整 raw 可编辑）；所有源码卡默认折叠，点击渲染文本不自动展开。
@@ -233,7 +233,7 @@
      仅对行内公式打开锚定浮层（返回 bool；图片分支返回 false 让点击走落光标）；`structure_guard` 反向锁定。
    - 源码卡：删除卡头上端 `code_header_divider` 发丝分隔线；`MediaSlot.content_bottom` 记录媒体视觉框底，
      源码卡顶 = `content_bottom + 8z * progress`（公式 / 图表 = 媒体绘制框底、图片 = 图片本体底）；编辑态独占
-     图片不排 alt 题注（阅读态保留），块高 = `max(media_h, card_y + visible_h)`。
+     图片当时不排 alt 题注（阅读态保留；八轮已恢复两态同排，见 §14），块高 = `max(media_h, card_y + visible_h)`。
    - 源码框点击激活编辑：`BlockUiState.source_active`（app `ui_state` 按「编辑页聚焦且光标在源码块」置位）为真
      且 `reveal == 1000` 时源码卡边框改 1px `ui_accent` 发丝线（`inside: true` 像素对齐），失焦 / 外部点击恢复
      `code_border`。
@@ -334,4 +334,12 @@
 4. **徽标链接识别修复**：`media_card::network_url` → `linked_url`（非空 `LinkTarget::Url` 全识别：本地相对/绝对、网络、锚点）；`layout_paragraph` 与 `blocks_table` 把 `FlatInline.link` 合并回 `ImageNode.link`（混合段落 / Markdown 表格徽标）；HTML 表格图接入整块 raw 全图序——`html_bridge::html_table_to_layout` 分配 `LayoutCell.image_ordinals`，`image_link_html::{images/info/edit/image_tag_at}` 不再 `skip_tables`（全 `<img>` 顺序），`blocks_table` 为表格单元格图传 `(DocPos, ordinal)` 锚点，`layout_image_row` 产出 `MediaLink`；`image_link_context_at/set_image_link_at/remove_image_link_at` HTML 分支改 `skip_tables=false`，`object_run_at` 边界改 `< end`；HTML 表格徽标现可点弹浮层并写回/移除外层 `<a>`。
 5. **HTML 文本链接事务**：`document/html_text_link.rs` 新增 `html_text_link_context` / `set_html_text_link` / `remove_html_text_link`（`HtmlBlock.raw` 按出现顺序扫描带 href 的 `<a>`，无 href 的 `<a>` 参与嵌套配对；ordinal 含空文本 `<a>` 占位；读取名称/href/title，改写 href 与纯文本内文或移除 `<a>` 保留文字与邻居）；`inline_html_link_context` / `set_inline_html_link` / `remove_inline_html_link`（行内 RawHtml `<a href>` 包裹 Markdown 文本：`image_link_runs` 扫描 RawHtml run 配对开/闭 `<a>`，改 href / 替换单一纯文本 run 名称 / 移除标签；`image_link_html::anchor_attrs` 解码 href/title）。`RichEditor` 包装为一步撤销；`document/mod.rs` 导出。
 6. **面板泛化与测试**：`media_link::ImageLinkEdit.target: LinkPanelTarget::{Image, Text, InlineHtml, HtmlText}`，`open/open_text/open_inline_html/open_html_text` 与 `apply_edit/remove_edit` 按目标分发到 `set/remove_image_link_at`、`select_caret + apply_link`、`set/remove_inline_html_link`、`set/remove_html_text_link`。核心新增 `tests/phase22_links.rs` 6 条（第 3 块 4 链接本地/网络编辑目标与写回、徽标本地/网络/Markdown/表格识别与写回移除、混合段落本地徽标、`<sub>` 行内 HTML 链接写回/移除、表格正文链接 ordinal 含空文本 `<a>`、场景命中与 Smart）；app 新增 `richtext/tests_phase22_links.rs` 4 条（第 3 块点击弹同一浮层并改写/移除、徽标与表格链接点击写回、`<sub>` 行内 HTML 链接改名/移除、普通文本点击仍落光标）；`phase22_html_media::inline_html_bare_image_...` 本地徽标断言更新；`structure_guard` 随 `hits.rs` 拆分调整（`blocks::render_hits` → `hits::render_hits`、新增 `hits.rs` 守卫），`block` 结构守卫结构不变。
-7. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1168 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿保持 500 行；待所有者复验，未验收不重建安装版。
+7. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1168 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿保持 500 行；待所有者复验，未验收不重建安装版。七轮已验收（2026-12-25）并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,348,399 B。
+
+## 14. 八轮修订记录（2026-12-25，编辑态独占图片恢复 alt 题注）
+
+1. **问题**：所有者截图对比 ArcMD README 预览页与编辑页——第 15 行 `[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/arcmd)` 徽标下方在预览页显示 alt 题注 "Listed on Awesome MyGo"，切到编辑页后消失（质疑编辑页自造基座）。
+2. **根因**：三轮为实现「源码卡距图片本体 8px」，在编辑态独占图片 `typeset/source_box.rs::layout_image_editing` 调 `layout_image_block(..., show_caption=false)`，而阅读态 `layout.rs` 传 `true`；两态排版分叉导致 alt 题注只在阅读态出现。六轮已定「渲染外观不另造一套」的口径，本处属遗留分叉。
+3. **修复**：`layout_image_editing` 改传 `show_caption=true`，编辑态独占图片（Markdown 独占图、链接包图徽标、HTML 独占图块）与阅读态同排 alt 题注；媒体槽 / 焦点环仍围绕图片本体（`MediaSpec.rect` = 图片 rect），题注计入块内容高，源码卡沿用五轮统一卡位公式在块内容（含题注）下 8px（`height + 8z * progress`），不再追求「距图片本体 8px」而隐藏题注。
+4. **测试**：`m4_edit_display::image_stays_preview_and_html_frontmatter_sources_in_editing` 改断言编辑态保留 `Alt text` 题注且块高与阅读一致；`phase22_source_card.rs` 测试更名 `image_source_card_sits_8px_below_caption_and_accents_when_active`（题注存在、源码卡顶 = 折叠块高 + 8、位于图片与源码卡之间、题注在图片下）；新增 `linked_badge_caption_shows_in_editing_like_reading`（链接包图徽标两态同排题注、块高一致、媒体槽仍带链接）。
+5. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1169 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿 484 行；待所有者复验，验收前不重建安装版。

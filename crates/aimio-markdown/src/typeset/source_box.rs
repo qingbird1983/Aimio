@@ -149,7 +149,7 @@ fn layout_mermaid_editing(
     media_h
 }
 
-/// 编辑态图片块（独占图片 / 链接单图段落）：统一图片排版 + 登记媒体槽。
+/// 编辑态图片块（独占图片 / 链接单图段落）：与阅读态同排图片 + alt 题注 + 登记媒体槽。
 #[allow(clippy::too_many_arguments)]
 fn layout_image_editing(
     ctx: &Ctx<'_>,
@@ -172,7 +172,7 @@ fn layout_image_editing(
         origin_x,
         origin_y,
         width,
-        false,
+        true,
     );
     let mut info: Option<(Rect, f32, bool)> = None;
     for item in &out.items[items_before..] {
