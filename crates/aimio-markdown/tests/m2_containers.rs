@@ -106,16 +106,17 @@ fn callout_head_action_and_children_editable() {
 }
 
 #[test]
-fn html_image_blocks_keep_preview_and_skip_editing() {
-    // HTML 图片块：编辑态保持原图片渲染，不退化源码框；不可落入源码编辑（图片类编辑另开版）。
+fn html_image_blocks_keep_preview_and_expand_editable_source() {
+    // HTML 图片块：折叠编辑态保持原图片渲染、不退化源码框；编辑页全局可编辑——展开源码卡后 raw 可点击编辑。
     let image = import("<p><img src=\"pic.png\" alt=\"Logo\"></p>\n\nTail\n").unwrap();
+    let image_id = image.blocks[0].id;
     let pos = DocPos {
-        block: image.blocks[0].id,
+        block: image_id,
         path: PlacePath::Text,
         offset: 0,
     };
-    assert!(!query::caret::editable_pos(&image, &pos));
-    assert!(!query::caret::editable_selection(
+    assert!(query::caret::editable_pos(&image, &pos));
+    assert!(query::caret::editable_selection(
         &image,
         &DocSelection::caret(pos.clone())
     ));
@@ -131,7 +132,7 @@ fn html_image_blocks_keep_preview_and_skip_editing() {
     );
     assert!(
         !block.text.contains("<img"),
-        "editing html image block must not show source: {:?}",
+        "folded html image block shows rendered preview, not source: {:?}",
         block.text
     );
     let center = block
@@ -147,23 +148,80 @@ fn html_image_blocks_keep_preview_and_skip_editing() {
         .expect("image item");
     assert!(
         query::caret::hit_editable_pos(&edit, &image, &MockText, center).is_none(),
-        "html image block is not editable"
+        "folded html image preview has no caret target"
     );
+    // 展开块级源码卡：raw 可编辑并可点击落入源码光标。
+    let mut open = UiState::default();
+    open.block_mut(image_id).source_reveal = 1000;
+    let opened = lay(&image, true, &open);
+    assert!(
+        opened.blocks[0].text.contains("<p><img src=\"pic.png\""),
+        "expanded html image block exposes editable raw: {}",
+        opened.blocks[0].text
+    );
+    let caret = query::caret_rect(&opened, &MockText, &pos).expect("html raw caret rect");
+    let hit = query::caret::hit_editable_pos(
+        &opened,
+        &image,
+        &MockText,
+        Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
+    )
+    .expect("expanded html raw is clickable");
+    assert_eq!(hit.block, image_id);
 
-    // 纯文本 HTML 块仍为可编辑源码框；表格内含图片同样保持预览不退化源码。
+    // 混合 HTML 图片块同样折叠渲染预览、展开可编辑 raw；纯文本 HTML 块保持既有行为。
     let mixed = import("<p>Hi <img src=\"pic.png\"></p>\n").unwrap();
     let mixed_pos = DocPos {
         block: mixed.blocks[0].id,
         path: PlacePath::Text,
         offset: 0,
     };
-    assert!(!query::caret::editable_pos(&mixed, &mixed_pos));
+    assert!(query::caret::editable_pos(&mixed, &mixed_pos));
     let mixed_edit = lay(&mixed, true, &UiState::default());
     assert!(
         !mixed_edit.blocks[0].text.contains("<img"),
-        "mixed html image stays rendered: {:?}",
+        "folded mixed html image stays rendered: {:?}",
         mixed_edit.blocks[0].text
     );
+    // 渲染出的 HTML 文本（所见所得外观）不可落光标：只有源码卡内的 raw 才可编辑。
+    let rendered_line = mixed_edit.blocks[0]
+        .lines
+        .first()
+        .expect("rendered html line");
+    assert!(
+        mixed_edit.blocks[0].text[rendered_line.range.clone()].contains("Hi"),
+        "rendered preview line: {:?}",
+        mixed_edit.blocks[0].text
+    );
+    let rendered_point = Point::new(
+        rendered_line.left + 2.0,
+        rendered_line.top + rendered_line.line_h * 0.5,
+    );
+    assert!(
+        query::caret::hit_editable_pos(&mixed_edit, &mixed, &MockText, rendered_point).is_none(),
+        "rendered HTML appearance cannot receive the caret (only the source card is editable)"
+    );
+    let mut mixed_open = UiState::default();
+    mixed_open.block_mut(mixed.blocks[0].id).source_reveal = 1000;
+    let mixed_opened = lay(&mixed, true, &mixed_open);
+    assert!(
+        mixed_opened.blocks[0]
+            .text
+            .contains("Hi <img src=\"pic.png\">"),
+        "expanded mixed html block exposes editable raw: {}",
+        mixed_opened.blocks[0].text
+    );
+    let expanded_preview = mixed_opened.blocks[0].lines.iter().find(|line| {
+        let text = &mixed_opened.blocks[0].text[line.range.clone()];
+        text.contains("Hi") && !text.contains("<p")
+    });
+    if let Some(line) = expanded_preview {
+        let point = Point::new(line.left + 2.0, line.top + line.line_h * 0.5);
+        assert!(
+            query::caret::hit_editable_pos(&mixed_opened, &mixed, &MockText, point).is_none(),
+            "expanded block keeps rendered appearance non-editable; only the raw card is"
+        );
+    }
     let text = import("<p>Hello <b>World</b></p>\n").unwrap();
     let text_id = text.blocks[0].id;
     let text_pos = DocPos {

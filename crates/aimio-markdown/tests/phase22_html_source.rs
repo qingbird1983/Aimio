@@ -1,5 +1,5 @@
 //! Phase-22 HTML 块源码（ArcMD README 前两块）：默认渲染外观、源码卡默认折叠；
-//! 块行右侧按钮展开完整 raw，图片按钮展开解析后的 `<img>` 标签；纯文本 HTML 块源码可编辑。
+//! 块行右侧按钮展开完整 raw，图片按钮展开解析后的 `<img>` 标签；编辑页全部源码都可编辑（不锁只读）。
 
 use aimio_markdown::document::{DocPos, PlacePath, import};
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
@@ -53,7 +53,11 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
     assert_eq!(block.media.len(), 1, "logo becomes one media slot");
     let slot = &block.media[0];
     assert_eq!(slot.source.as_deref(), Some(TAG_RAW), "img-only source");
-    assert!(!slot.source_editable, "HTML img source is read-only");
+    assert!(slot.source_editable, "HTML img tag source is editable");
+    assert_eq!(
+        slot.source_offset,
+        LOGO_RAW.find(TAG_RAW).expect("img tag raw offset")
+    );
     assert!(
         slot.buttons
             .iter()
@@ -68,6 +72,13 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
         .find(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
         .expect("block source button");
     assert!(!block_button.visible && block_button.text.is_empty());
+    assert!(
+        block_button.fill.a >= 1.0 - f32::EPSILON
+            && block_button
+                .hover_fill
+                .is_some_and(|fill| fill.a >= 1.0 - f32::EPSILON),
+        "source button fill/hover fill are opaque so media behind cannot bleed through"
+    );
     assert!((block_button.rect.x - (700.0 - 24.0 - 4.0)).abs() < 0.01);
     assert!(block_button.rect.x + block_button.rect.width <= 700.0);
     assert!(block_button.rect.y >= 0.0 && block_button.rect.y < block.height);
@@ -99,14 +110,15 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
             if *scope == id && payload == "0"
     )));
 
-    // 块级展开：完整 raw（含外层 `<p>`），只读卡在内容下方 8px，不追加可编辑文本。
+    // 块级展开：完整 raw（含外层 `<p>`）可编辑源码卡在内容下方 8px（含图 HTML 块不锁只读）。
     let mut open_block = UiState::default();
     open_block.block_mut(id).source_reveal = 1000;
     let opened = lay(&doc, &open_block);
     let ob = &opened.blocks[0];
     assert!(
-        !ob.text.contains("<p"),
-        "read-only source adds no caret text"
+        ob.text.contains(LOGO_RAW),
+        "block raw is editable caret text: {:?}",
+        ob.text
     );
     let border = ob
         .items
@@ -137,8 +149,22 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
         .find(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
         .unwrap();
     assert_eq!(open_button.icon, IconName::Close);
+    let pos = DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    let caret = query::caret_rect(&opened, &MockText, &pos).expect("block raw caret rect");
+    let hit = query::caret::hit_editable_pos(
+        &opened,
+        &doc,
+        &MockText,
+        Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
+    )
+    .expect("block raw card is clickable");
+    assert_eq!(hit.block, id);
 
-    // 图片级展开：只显示解析后的 `<img>` 标签（去掉外层 `<p align="center">`）。
+    // 图片级展开：只显示解析后的 `<img>` 标签（去掉外层 `<p align="center">`），映射回整块 raw 偏移。
     let mut open_tag = UiState::default();
     open_tag.block_mut(id).source_reveal = 1000;
     open_tag.block_mut(id).source_media = Some(0);
@@ -152,6 +178,32 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
     );
     assert!(!drawn_text(tb).contains("<p"));
     assert!(drawn_text(tb).contains(TAG_RAW));
+    assert!(tb.text.contains(TAG_RAW), "img tag card adds caret text");
+    let tag_base = LOGO_RAW.find(TAG_RAW).expect("img tag raw offset");
+    assert!(tb.spans.iter().any(|span| matches!(
+        &span.model,
+        ModelMap::Consecutive(pos)
+            if pos.block == id && pos.path == PlacePath::Text && pos.offset == tag_base
+    )));
+    let tag_pos = DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: tag_base,
+    };
+    let tag_caret = query::caret_rect(&tag_opened, &MockText, &tag_pos).expect("tag caret rect");
+    let tag_hit = query::caret::hit_editable_pos(
+        &tag_opened,
+        &doc,
+        &MockText,
+        Point::new(tag_caret.x + 4.0, tag_caret.y + tag_caret.height * 0.5),
+    )
+    .expect("img tag card is clickable");
+    assert_eq!(tag_hit.block, id);
+    assert!(
+        tag_hit.offset >= tag_base && tag_hit.offset <= tag_base + TAG_RAW.len(),
+        "img tag caret maps into the raw tag range: {}",
+        tag_hit.offset
+    );
     let tag_button = tb
         .chrome
         .iter()
@@ -200,6 +252,72 @@ impl Localizer for LocalizerStub {
     fn text(&self, key: &str) -> String {
         format!("[{key}]")
     }
+}
+
+#[test]
+fn html_table_with_images_keeps_preview_non_editable_and_source_card_editable() {
+    let raw = r#"<table><tr><td width="76" align="center" valign="middle"><a href="https://kestray.wl.do"><img src="https://kestray.wl.do/media/kestray-64.png" width="52" height="52" alt="Kestray" /></a></td><td><strong>✨ 如果觉得产品不错，也可以支持下我的其他产品：<a href="https://kestray.wl.do">Kestray</a></strong></td></tr></table>"#;
+    let doc = import(&format!("{raw}\n\nTail\n")).unwrap();
+    let id = doc.blocks[0].id;
+    assert!(
+        aimio_markdown::semantic::html_block_has_image(raw),
+        "table sample contains an image"
+    );
+    let folded = lay(&doc, &UiState::default());
+    let block = &folded.blocks[0];
+    assert!(block.block_source, "HTML table exposes block-level source");
+    assert!(
+        !block.text.contains(raw),
+        "raw starts collapsed: {:?}",
+        block.text
+    );
+    let preview = block.items.iter().find_map(|item| match item {
+        Item::Text {
+            text,
+            x,
+            baseline_y,
+            font,
+            ..
+        } if text.contains("Kestray") => Some(Point::new(
+            *x + 2.0,
+            folded.tops[0] + *baseline_y - font.size * 0.3,
+        )),
+        _ => None,
+    });
+    let preview = preview.expect("rendered table preview text");
+    assert!(
+        query::caret::hit_editable_pos(&folded, &doc, &MockText, preview).is_none(),
+        "rendered table preview must not accept the caret"
+    );
+
+    // 展开块级 raw 卡：可点击落入并编辑（不再因含图被锁只读）；表格渲染预览仍不可落光标。
+    let mut open = UiState::default();
+    open.block_mut(id).source_reveal = 1000;
+    let opened = lay(&doc, &open);
+    let ob = &opened.blocks[0];
+    assert!(
+        ob.text.contains(raw),
+        "table raw is editable caret text: {:?}",
+        ob.text
+    );
+    let pos = DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    let caret = query::caret_rect(&opened, &MockText, &pos).expect("table raw caret rect");
+    let hit = query::caret::hit_editable_pos(
+        &opened,
+        &doc,
+        &MockText,
+        Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
+    )
+    .expect("table raw card is clickable");
+    assert_eq!(hit.block, id);
+    assert!(
+        query::caret::hit_editable_pos(&opened, &doc, &MockText, preview).is_none(),
+        "expanded table keeps rendered preview non-editable"
+    );
 }
 
 #[test]

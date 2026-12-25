@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**五轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条修订 + 四轮 ArcMD README 逐块案例 Block 1/2 + 五轮验收反馈 5 项，待所有者复验）**
+- 状态：**六轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色，待所有者复验）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -304,3 +304,24 @@
    `tests_phase22_html.rs::opening_another_block_source_replaces_the_previous_card_only` 与
    `image_block_source_cards_are_read_only_and_reject_caret_entry`；旧 `tests_m1c` 工具栏断言调整。
 7. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1154 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；待所有者复验 5 项反馈，未验收不重建安装版。
+
+## 12. 六轮修订记录（2026-12-25，全局不锁只读 + 悬停胶囊不透明底色）
+
+1. **取消只读锁定，源码卡内可编辑**：编辑页内全部源码卡可编辑——HTML 块级 raw（含含图 / `<table>` 表格块）与 HTML
+   独占图 `<img>` 标签源码一并放开；`aimio-editor::source_context` 对 `HtmlBlock` 返回整块 raw，`query::caret::
+   {editable_pos, block_is_editable_area}` 放行全部 `HtmlBlock`，`layout_html_group` 块级 `editable=true`，
+   `images.rs` 的 HTML `<img>` 标签源码 `editable=true`；app `source_card_editable` 对全部源码类型返回 true。
+2. **`<img>` 标签卡映射回整块 raw**：`document::html_image_tag_at(raw, ordinal)` 返回标签文本 + raw 起始字节偏移；
+   `LayoutBlock.image_tag_offset` → `layout_image_row` sources `(String, usize)` → `MediaSlot.source_offset`；
+   `inline_flat::synthetic_text_at(source, base_offset)` 生成偏移锚点，源码卡排版/命中/编辑持整块 raw 偏移；`blocks::
+   toggle_source` 将光标落到目标源码起点（`<img>` 卡 = `source_offset`），输入经 `source_context` 写回整块 raw。
+3. **渲染外观不可所见即所得编辑**：编辑态 `layout_html_group` 末尾把 HTML 渲染外观 spans 模型置 `ModelMap::Synthetic`
+   （阅读态保持模型映射）；`LaidLine.source_card` 标记源码卡 raw 行；`hit_editable_pos` 对 HtmlBlock 仅接受
+   `source_card` 行（渲染文本/表格预览/图片点击不落光标、不改 raw），折叠与展开态一致。
+4. **媒体悬停胶囊不透明底色**：`overlay::paint_media_chrome` 按钮底色改 `colors.code_fill`（常态）/ `colors.code_border_hover`
+   （悬停）；`media_card::push_block_source_chrome` 的 `fill` / `hover_fill` 同步不透明，防徽标/图片透底导致图标不可见。
+5. **测试**：核心新增 `phase22_html_source::html_table_with_images_keeps_preview_non_editable_and_source_card_editable`、
+   `phase22_media_blocks::media_hover_button_tokens_are_opaque`；更新 `m2_containers` / `m4_edit_display` /
+   `phase22_html_source` / `phase22_html_media`；app 新增 `tests_phase22_html_edit.rs::html_table_with_images_expands_editable_raw_and_writes_back`，
+   `tests_phase22_html::html_image_block_sources_are_editable_including_img_tag` 替换旧只读测试。
+6. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1157 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；待所有者复验，未验收不重建安装版。

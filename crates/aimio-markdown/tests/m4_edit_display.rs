@@ -570,7 +570,7 @@ fn editable_scope_and_basic_caret_navigation() {
         caret::move_vertical(&laid, &doc, &MockText, &at(second, 0), false, None).expect("up");
     assert_eq!((up.block, up.offset), (first.id, 0));
 
-    // 选区范围：同段可编辑；跨代码块可编辑；跨只读 HTML 图片块拒绝（Markdown 独占图片源码卡可编辑）。
+    // 选区范围：同段可编辑；跨代码块可编辑；跨含图 HTML 块也可编辑（编辑页全局不锁只读，源码卡均可编辑）。
     let inside = DocSelection::new(at(second, 0), at(second, 3));
     assert!(caret::editable_selection(&doc, &inside));
     let crossing = DocSelection::new(at(second, 0), at(third, 0));
@@ -580,6 +580,6 @@ fn editable_scope_and_basic_caret_navigation() {
         .iter()
         .find(|block| matches!(&block.kind, BlockKind::HtmlBlock { raw } if raw.contains("<img")))
         .expect("html image block");
-    let readonly = DocSelection::new(at(second, 0), at(html_img, 0));
-    assert!(!caret::editable_selection(&doc, &readonly));
+    let spanning = DocSelection::new(at(second, 0), at(html_img, 0));
+    assert!(caret::editable_selection(&doc, &spanning));
 }

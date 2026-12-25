@@ -189,6 +189,7 @@ impl BuiltBlock {
                 top: origin_y + line.top,
                 line_h: inline.line_h,
                 baseline_y: origin_y + line.top + inline.baseline,
+                source_card: false,
             });
         }
         if !inline.text.is_empty() && inline.text != "\u{200b}" {

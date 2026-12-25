@@ -7,7 +7,7 @@ use crate::scene::{Align, FontSpec as Font, IconName, Rect};
 use crate::semantic::LinkTarget;
 use crate::semantic::image::ImageNode;
 
-use super::inline_flat::synthetic_text;
+use super::inline_flat::{synthetic_text, synthetic_text_at};
 use super::layout::{BuiltBlock, Ctx, append_inline_impl};
 use super::types::{ActionKind, BlockUiState, Item, MediaButton, MediaKind, MediaLink, MediaSlot};
 
@@ -59,6 +59,7 @@ pub(super) struct MediaSpec {
     pub source: Option<String>,
     pub source_editable: bool,
     pub source_path: Option<PlacePath>,
+    pub source_offset: usize,
     pub source_x: f32,
     pub source_width: f32,
     pub link: Option<MediaLink>,
@@ -80,12 +81,14 @@ impl MediaSpec {
         text: String,
         editable: bool,
         path: PlacePath,
+        offset: usize,
         x: f32,
         width: f32,
     ) -> Self {
         self.source = Some(text);
         self.source_editable = editable;
         self.source_path = Some(path);
+        self.source_offset = offset;
         self.source_x = x;
         self.source_width = width;
         self
@@ -132,6 +135,7 @@ pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpe
         source: spec.source,
         source_editable: spec.source_editable,
         source_path: spec.source_path,
+        source_offset: spec.source_offset,
         source_x: spec.source_x,
         source_width: spec.source_width,
         link: spec.link,
@@ -187,8 +191,9 @@ fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
         text_x: 0.0,
         baseline_y: 0.0,
         font: Font::ui(ctx.style.typo.code.pill_font),
-        fill: colors.code_pill_fill,
-        hover_fill: Some(colors.code_pill_hover),
+        // 块级按钮可能压在图片/媒体上：底色取不透明 token，避免图形透出。
+        fill: colors.code_fill,
+        hover_fill: Some(colors.code_border_hover),
         ink: colors.code_header_ink,
         visible: false,
         payload: String::new(),
@@ -250,12 +255,13 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         if reveal == 0 {
             continue;
         }
-        let (source, editable, path, x, width) = {
+        let (source, editable, path, offset, x, width) = {
             let slot = &out.media[index];
             (
                 slot.source.clone().unwrap_or_default(),
                 slot.source_editable,
                 slot.source_path.clone().unwrap_or(PlacePath::Text),
+                slot.source_offset,
                 slot.source_x,
                 slot.source_width,
             )
@@ -264,7 +270,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         // 统一公式：源码卡顶 = 当前块内容下边（height）向下 8px（动画按进度滑入）。
         let card_y = height + source_gap(ctx) * progress;
         let visible = layout_source_card(
-            ctx, out, &path, &source, x, card_y, width, reveal, editable, &ui,
+            ctx, out, &path, &source, offset, x, card_y, width, reveal, editable, &ui,
         );
         if visible > 0.0 {
             let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
@@ -282,6 +288,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
             out,
             &PlacePath::Text,
             &source.text,
+            0,
             0.0,
             card_y,
             ctx.width,
@@ -373,6 +380,7 @@ pub(super) fn layout_source_card(
     out: &mut BuiltBlock,
     path: &PlacePath,
     source: &str,
+    base_offset: usize,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -398,7 +406,7 @@ pub(super) fn layout_source_card(
     let first_w = (copy_x - 8.0 * z - text_x).max(1.0);
     // 先在临时块里排完整正文，得到完整内容高与文本项（避免污染 out 的 spans/lines）。
     let mut temp = BuiltBlock::new(out.id);
-    let atoms = synthetic_text(source);
+    let atoms = synthetic_text_at(source, base_offset);
     let laid = append_inline_impl(
         ctx,
         &mut temp,
@@ -491,6 +499,7 @@ pub(super) fn layout_source_card(
         }
         for mut line in temp.lines {
             line.range = line.range.start + base..line.range.end + base;
+            line.source_card = true;
             out.lines.push(line);
         }
         for mut leaf in temp.leaves {

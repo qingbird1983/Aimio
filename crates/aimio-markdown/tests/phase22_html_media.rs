@@ -262,8 +262,8 @@ fn html_image_blocks_expose_folded_sources_and_tables_stay_media_only() {
                     "expanded HTML block {index} copies full raw"
                 );
                 assert!(
-                    !opened_block.text.contains(raw.as_str()),
-                    "read-only HTML source card {index} adds no caret text"
+                    opened_block.text.contains(raw.as_str()),
+                    "HTML block source card {index} raw is editable caret text"
                 );
                 for slot in &block.media {
                     if let Some(source) = &slot.source {
@@ -271,7 +271,7 @@ fn html_image_blocks_expose_folded_sources_and_tables_stay_media_only() {
                             source.starts_with("<img"),
                             "HTML media source is the img tag only: {source:?}"
                         );
-                        assert!(!slot.source_editable, "HTML img source is read-only");
+                        assert!(slot.source_editable, "HTML img tag source is editable");
                         assert!(
                             slot.buttons
                                 .iter()

@@ -58,7 +58,7 @@ pub use image_link::{
     ImageLinkContext, image_link_context, image_link_context_at, remove_image_link,
     remove_image_link_at, set_image_link, set_image_link_at,
 };
-pub use image_link_html::image_tag as html_image_tag;
+pub use image_link_html::{image_tag as html_image_tag, image_tag_at as html_image_tag_at};
 pub use import::{import, import_document};
 pub use inline::inline_markdown;
 pub use inline_rules::{InputAssistHit, apply_input_assist};

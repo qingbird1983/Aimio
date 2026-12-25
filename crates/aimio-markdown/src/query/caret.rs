@@ -1,7 +1,7 @@
 //! L4 编辑光标查询（零 UI）：基础文本类、代码块（含公式/图表源码框）、表格单元格、
 //! callout/引用宗与 HTML/frontmatter/Raw 源码框的可编辑判定、点击定位与左右/上下/行首尾
-//! 导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；含图片的 HTML 块与
-//! 独占图片暂不开放编辑（图片类编辑另开版）。
+//! 导航。只消费 `RichDoc` 与基座 `LaidDoc` 几何，不产生第二套排版；编辑页内所有源码框
+//! （含含图/表格 HTML 块级 raw 与 HTML 独占图 `<img>` 标签）都可编辑，不再按内容锁只读。
 
 use crate::document::{Block, BlockId, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
@@ -30,7 +30,7 @@ pub fn resolve_block<'a>(doc: &'a RichDoc, pos: &DocPos) -> Option<&'a Block> {
 }
 
 /// 该模型位置是否可编辑：基础文本、代码块、表格单元格、callout 子树、frontmatter/HTML/Raw/
-/// Definition 源码框与脚注正文；含图片的 HTML 块与独占图片只读（图片类编辑另开版）。
+/// Definition 源码框、独占图片/公式/图表源码与脚注正文（编辑页全局可编辑）。
 pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
     if doc.blocks.is_empty() {
         return pos.block == 0 && pos.path == PlacePath::Text;
@@ -46,18 +46,18 @@ pub fn editable_pos(doc: &RichDoc, pos: &DocPos) -> bool {
     loop {
         match path {
             PlacePath::Text => {
-                return match &block.kind {
-                    BlockKind::HtmlBlock { raw } => !crate::semantic::html_block_has_image(raw),
+                return matches!(
+                    block.kind,
                     BlockKind::Paragraph
-                    | BlockKind::Heading { .. }
-                    | BlockKind::MathBlock { .. }
-                    | BlockKind::CodeBlock { .. }
-                    | BlockKind::Frontmatter { .. }
-                    | BlockKind::Raw { .. }
-                    | BlockKind::Definition { .. }
-                    | BlockKind::Image { .. } => true,
-                    _ => false,
-                };
+                        | BlockKind::Heading { .. }
+                        | BlockKind::HtmlBlock { .. }
+                        | BlockKind::MathBlock { .. }
+                        | BlockKind::CodeBlock { .. }
+                        | BlockKind::Frontmatter { .. }
+                        | BlockKind::Raw { .. }
+                        | BlockKind::Definition { .. }
+                        | BlockKind::Image { .. }
+                );
             }
             PlacePath::Cell(cell) => {
                 return matches!(block.kind, BlockKind::Table { .. })
@@ -85,9 +85,7 @@ fn block_is_editable_area(block: &Block) -> bool {
         | BlockKind::Definition { .. }
         | BlockKind::Image { .. }
         | BlockKind::Raw { .. } => block.children.is_empty(),
-        BlockKind::HtmlBlock { raw } => {
-            block.children.is_empty() && !crate::semantic::html_block_has_image(raw)
-        }
+        BlockKind::HtmlBlock { .. } => block.children.is_empty(),
         BlockKind::List { .. }
         | BlockKind::ListItem { .. }
         | BlockKind::Blockquote { .. }
@@ -237,6 +235,18 @@ pub fn hit_editable_pos(
 ) -> Option<DocPos> {
     let hit = super::hit_test(doc, engine, point)?;
     let model = hit.model?;
+    // 编辑态 HTML 块：渲染外观（所见即所得预览）不可落光标，仅展开源码卡的 raw 行可编辑。
+    if matches!(
+        rich.find_block(model.block).map(|block| &block.kind),
+        Some(BlockKind::HtmlBlock { .. })
+    ) && let (Some(block), Some(offset)) = (doc.blocks.get(hit.block), hit.text_offset)
+        && !block
+            .lines
+            .iter()
+            .any(|line| line.source_card && offset >= line.range.start && offset <= line.range.end)
+    {
+        return None;
+    }
     editable_pos(rich, &model).then_some(model)
 }
 

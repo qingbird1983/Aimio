@@ -267,7 +267,8 @@ struct RowEntry {
     width: f32,
     height: f32,
     anchor: Option<LinkAnchor>,
-    source: Option<String>,
+    /// HTML 独占图 `<img>` 标签源码与其在整块 raw 中的起始偏移。
+    source: Option<(String, usize)>,
     kind: RowKind,
 }
 
@@ -293,7 +294,7 @@ pub(super) fn layout_image_row(
     out: &mut BuiltBlock,
     images: &[&ImageNode],
     anchors: &[Option<LinkAnchor>],
-    sources: &[Option<String>],
+    sources: &[Option<(String, usize)>],
     align: Align,
     available: f32,
     gap: f32,
@@ -449,12 +450,13 @@ pub(super) fn layout_image_row(
                 );
                 spec.zoomable = zoomable;
                 spec.link = link;
-                if let Some(source) = &entry.source {
-                    // HTML 独占图片的 `<img>` 标签源码：只读，整列宽展开在媒体下方。
+                if let Some((source, offset)) = &entry.source {
+                    // HTML 独占图片的 `<img>` 标签源码：可编辑，光标/编辑映射回整块 raw 的标签偏移。
                     spec = spec.source(
                         source.clone(),
-                        false,
+                        true,
                         crate::document::PlacePath::Text,
+                        *offset,
                         origin_x,
                         available,
                     );

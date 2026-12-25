@@ -575,3 +575,5 @@ mod phase22;
 
 #[path = "tests_phase22_html.rs"]
 mod phase22_html;
+#[path = "tests_phase22_html_edit.rs"]
+mod phase22_html_edit;

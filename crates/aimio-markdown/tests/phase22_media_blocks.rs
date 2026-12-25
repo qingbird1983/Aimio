@@ -319,6 +319,23 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
 }
 
 #[test]
+fn media_hover_button_tokens_are_opaque() {
+    for dark in [false, true] {
+        let style = RenderStyle::new(dark, 16, 1.625, aimio_markdown::scene::Color::hex(0x1f2329));
+        for (name, color) in [
+            ("code_fill", style.colors.code_fill),
+            ("code_border_hover", style.colors.code_border_hover),
+        ] {
+            assert!(
+                (color.a - 1.0).abs() < f32::EPSILON,
+                "{name} must be opaque (dark={dark}): alpha={}",
+                color.a
+            );
+        }
+    }
+}
+
+#[test]
 fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
     let single = import("$$\nE = mc^2\n$$\n").unwrap();
     let sid = single.blocks[0].id;

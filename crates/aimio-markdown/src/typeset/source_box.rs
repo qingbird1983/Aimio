@@ -115,7 +115,7 @@ fn layout_math_editing(
             Rect::new(origin_x, origin_y, width, media_h),
             radius,
         )
-        .source(tex.to_owned(), true, path.clone(), origin_x, width);
+        .source(tex.to_owned(), true, path.clone(), 0, origin_x, width);
         mc::register_media(ctx, out, spec);
     }
     media_h
@@ -142,7 +142,7 @@ fn layout_mermaid_editing(
             Rect::new(origin_x, origin_y, width, media_h),
             radius,
         )
-        .source(source.to_owned(), true, path.clone(), origin_x, width);
+        .source(source.to_owned(), true, path.clone(), 0, origin_x, width);
         spec.zoomable = true;
         mc::register_media(ctx, out, spec);
     }
@@ -202,7 +202,7 @@ fn layout_image_editing(
         spec.zoomable = zoomable;
         spec.link = link;
         if let Some(source) = &block.edit_source {
-            spec = spec.source(source.clone(), true, block.path.clone(), origin_x, width);
+            spec = spec.source(source.clone(), true, block.path.clone(), 0, origin_x, width);
         }
         mc::register_media(ctx, out, spec);
     }

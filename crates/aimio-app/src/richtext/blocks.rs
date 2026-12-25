@@ -274,16 +274,24 @@ fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
     app.rich_editor.source_open = Some(block);
     app.rich_editor.source_media.retain(|id, _| *id == block);
     app.rich_editor.source_media.insert(block, target);
-    let editable = app
+    // 所有源码卡都可编辑：光标落到目标源码起点（HTML `<img>` 标签卡映射到整块 raw 的标签偏移）。
+    let offset = app
         .rich_editor
-        .editor
+        .laid
         .as_ref()
-        .is_some_and(|editor| super::source_card_editable(&editor.doc, block, target));
-    if editable && let Some(editor) = app.rich_editor.editor.as_mut() {
+        .and_then(|laid| laid.blocks.iter().find(|item| item.id == block))
+        .map_or(0, |item| match target {
+            Some(index) => item
+                .media
+                .get(index as usize)
+                .map_or(0, |slot| slot.source_offset),
+            None => 0,
+        });
+    if let Some(editor) = app.rich_editor.editor.as_mut() {
         editor.select_caret(DocPos {
             block,
             path: PlacePath::Text,
-            offset: 0,
+            offset,
         });
     }
     app.rich_editor.preferred_x = None;

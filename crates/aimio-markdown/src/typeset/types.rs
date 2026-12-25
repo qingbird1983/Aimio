@@ -409,6 +409,8 @@ pub struct LaidLine {
     pub line_h: f32,
     /// 基线（块内 y）。
     pub baseline_y: f32,
+    /// 是否来自展开源码卡的 raw 行（编辑态 HTML 块仅源码卡行可落光标，渲染外观行不可编辑）。
+    pub source_card: bool,
 }
 
 /// 横向滚动区（宽表/不折行代码）。
@@ -498,10 +500,12 @@ pub struct MediaSlot {
     pub source: Option<String>,
     pub source_editable: bool,
     pub source_path: Option<PlacePath>,
+    /// 源码文本在模型块 raw 中的起始字节偏移（HTML `<img>` 标签源码映射回整块 raw；其余 0）。
+    pub source_offset: usize,
     /// 源码卡所在内容列（x 与宽；媒体下方展开卡用）。
     pub source_x: f32,
     pub source_width: f32,
-    /// 媒体内容视觉底边（块内坐标；图片含 alt 题注，公式 / 图表为媒体框底；源码卡距此 8z）。
+    /// 媒体网络链接（仅 http(s) 时登记）。
     pub link: Option<MediaLink>,
 }
 

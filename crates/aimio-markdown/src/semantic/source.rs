@@ -138,6 +138,8 @@ pub struct LayoutBlock {
     pub edit_source: Option<String>,
     /// HTML 独占图片的原始 `<img>` 标签文本（媒体级源码卡内容；阅读态不读）。
     pub image_tag: Option<String>,
+    /// `image_tag` 在 HTML 块 raw 中的起始字节偏移（源码卡光标/编辑映射回整块 raw）。
+    pub image_tag_offset: Option<usize>,
     /// 单个行内对象块的模型锚点（独占图片 `ImageBlock` 的源偏移；其余块为 `None`）。
     pub object_anchor: Option<usize>,
 }
@@ -158,6 +160,7 @@ impl LayoutBlock {
             source,
             edit_source: None,
             image_tag: None,
+            image_tag_offset: None,
             object_anchor: None,
         }
     }

@@ -103,20 +103,17 @@ pub(crate) struct RichEditorState {
     pub(crate) block_handle: block_handle::BlockHandleState,
 }
 
-/// 展开的源码卡是否可编辑：旧媒体块可编辑；HTML 块仅纯文本块级 raw 可编辑
-/// （含图 HTML 块与图片 `<img>` 标签源码只读）。
-pub(crate) fn source_card_editable(doc: &RichDoc, block: BlockId, target: Option<u32>) -> bool {
+/// 编辑页内全部源码卡（公式 / Mermaid / 图片 / HTML 块级 raw / `<img>` 标签源码）都可编辑，
+/// 不再按块内容锁只读。仅返回该块是否登记了源码卡。
+pub(crate) fn source_card_editable(doc: &RichDoc, block: BlockId, _target: Option<u32>) -> bool {
     let Some(source) = doc.find_block(block) else {
         return false;
     };
     match &source.kind {
-        BlockKind::MathBlock { .. } | BlockKind::Image { .. } => true,
+        BlockKind::MathBlock { .. } | BlockKind::Image { .. } | BlockKind::HtmlBlock { .. } => true,
         BlockKind::CodeBlock { lang } => lang
             .as_deref()
             .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")),
-        BlockKind::HtmlBlock { raw } => {
-            target.is_none() && !aimio_markdown::semantic::html_block_has_image(raw)
-        }
         _ => false,
     }
 }

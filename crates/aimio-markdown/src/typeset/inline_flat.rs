@@ -208,6 +208,11 @@ fn flatten_children(
 
 /// 合成纯文本行内原子（回退源码/摘要/错误提示；模型位置按旧 `RichText::plain` 指向开头）。
 pub(crate) fn synthetic_text(text: &str) -> Vec<FlatInline> {
+    synthetic_text_at(text, 0)
+}
+
+/// 合成纯文本原子并把模型偏移锚到 `offset`（源码卡显示整块 raw 的子串时映射回 raw 偏移）。
+pub(crate) fn synthetic_text_at(text: &str, offset: usize) -> Vec<FlatInline> {
     if text.is_empty() {
         return Vec::new();
     }
@@ -221,7 +226,7 @@ pub(crate) fn synthetic_text(text: &str) -> Vec<FlatInline> {
         link_markup: None,
         source: InlineSource::Text(vec![crate::semantic::source::SourcePiece {
             len: text.len(),
-            offset: Some(0),
+            offset: Some(offset),
         }]),
     }]
 }

@@ -50,10 +50,11 @@ pub(crate) fn paint_media_chrome(
                     button.rect.width,
                     button.rect.height,
                 );
+                // 媒体按钮会叠在图片/徽标上：底色取不透明 token，避免图形透出导致图标看不清。
                 let bg = if ui.media_action_hover == Some((block.id, button.kind)) {
-                    colors.code_pill_hover
+                    colors.code_border_hover
                 } else {
-                    colors.code_pill_fill
+                    colors.code_fill
                 };
                 p.rounded(rect, 6.0, bg);
                 let icon = match button.kind {

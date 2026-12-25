@@ -126,7 +126,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
         );
         assert_eq!(block.media.len(), 1);
         assert_eq!(block.media[0].source.as_deref(), Some(LOGO_TAG));
-        assert!(!block.media[0].source_editable);
+        assert!(block.media[0].source_editable, "img tag source is editable");
         assert!(
             block.media[0]
                 .buttons
@@ -175,8 +175,9 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
             "block source card copies full raw"
         );
         assert!(
-            !block.text.contains("<p"),
-            "read-only raw card adds no caret text"
+            block.text.contains(LOGO_RAW),
+            "block raw card is editable: {:?}",
+            block.text
         );
     }
 
@@ -442,13 +443,13 @@ fn opening_another_block_source_replaces_the_previous_card_only() {
 }
 
 #[test]
-fn image_block_source_cards_are_read_only_and_reject_caret_entry() {
+fn html_image_block_sources_are_editable_including_img_tag() {
     let markdown = format!("{LOGO_RAW}\n\nTail\n");
-    let (mut harness, root) = open_document("phase22-html-readonly", &markdown);
+    let (mut harness, root) = open_document("phase22-html-editable", &markdown);
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
 
-    // 展开块级源码（含外层 <p>）：只读卡不产生可编辑文本、点击后无源码编辑上下文。
+    // 展开块级源码：光标自动落入完整 raw 起点，直接键入写回 `HtmlBlock.raw`，一步撤销。
     let (bx, by) = block_row_point(&harness, 0);
     harness.move_to((bx, by));
     harness.settle();
@@ -456,108 +457,65 @@ fn image_block_source_cards_are_read_only_and_reject_caret_entry() {
     harness.click_at(toggle);
     harness.settle();
     assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
-    let (origin, card) = {
-        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
-        let block = &laid.blocks[0];
+    {
+        let state = &harness.app.rich_editor;
         assert!(
-            !block.text.contains("<p"),
-            "read-only card adds no caret text"
+            state.laid.as_ref().unwrap().blocks[0]
+                .text
+                .contains(LOGO_RAW),
+            "block raw is editable caret text"
         );
-        let border = block
-            .items
-            .iter()
-            .find_map(|item| match item {
-                Item::Border { rect, .. } => Some(*rect),
-                _ => None,
-            })
-            .expect("logo source card");
-        (editor_rect(&harness), border)
-    };
-    harness.click_at((
-        origin.x + card.x + card.width * 0.5,
-        origin.y + card.y + 12.0,
-    ));
-    harness.settle();
-    let caret_block = harness
-        .app
-        .rich_editor
-        .editor
-        .as_ref()
-        .unwrap()
-        .selection
-        .caret
-        .block;
-    assert_ne!(
-        caret_block, block_id,
-        "caret never enters the read-only source card"
-    );
-    assert!(
-        aimio_editor::source_context(harness.app.rich_editor.editor.as_ref().unwrap()).is_none(),
-        "read-only HTML image source has no source editing context"
-    );
+        let editor = state.editor.as_ref().unwrap();
+        assert_eq!(editor.selection.caret.block, block_id);
+        assert_eq!(editor.selection.caret.offset, 0);
+        assert!(aimio_editor::source_context(editor).is_some());
+    }
     harness.type_text("!");
     harness.settle();
-    assert!(
-        harness.app.editor.starts_with(LOGO_RAW),
-        "typing cannot edit the read-only card: {:?}",
-        harness.app.editor
-    );
+    assert_eq!(harness.app.editor, format!("!{LOGO_RAW}\n\nTail\n"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.editor, markdown);
 
-    // 切到图片级 `<img>` 源码卡同样只读。
-    let center = media_center(&harness, 0, 0);
-    harness.move_to(center);
+    // 切到图片 `<img>` 标签源码卡：同样可编辑，光标/编辑映射到整块 raw 中标签起点偏移。
+    harness.move_to(media_center(&harness, 0, 0));
     harness.settle();
     let img_toggle = toggle_center_for(&harness, block_id, Some("0"));
     harness.click_at(img_toggle);
     harness.settle();
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        Some(0)
-    );
-    let tag_card = {
-        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
-        laid.blocks[0]
-            .items
-            .iter()
-            .find_map(|item| match item {
-                Item::Border { rect, .. } => Some(*rect),
-                _ => None,
-            })
-            .expect("img tag source card")
-    };
-    harness.click_at((
-        origin.x + tag_card.x + tag_card.width * 0.5,
-        origin.y + tag_card.y + 12.0,
-    ));
-    harness.settle();
-    let caret_block = harness
-        .app
-        .rich_editor
-        .editor
-        .as_ref()
-        .unwrap()
-        .selection
-        .caret
-        .block;
-    assert_ne!(caret_block, block_id);
-    assert!(
-        aimio_editor::source_context(harness.app.rich_editor.editor.as_ref().unwrap()).is_none()
-    );
+    let tag_base = LOGO_RAW.find(LOGO_TAG).expect("tag raw offset");
+    {
+        let state = &harness.app.rich_editor;
+        assert_eq!(
+            state.source_media.get(&block_id).copied().flatten(),
+            Some(0)
+        );
+        assert!(
+            state.laid.as_ref().unwrap().blocks[0]
+                .text
+                .contains(LOGO_TAG),
+            "img tag card is editable"
+        );
+        let editor = state.editor.as_ref().unwrap();
+        assert_eq!(editor.selection.caret.block, block_id);
+        assert_eq!(
+            editor.selection.caret.offset, tag_base,
+            "caret lands on the img tag's raw offset"
+        );
+    }
     harness.type_text("!");
     harness.settle();
-    assert!(
-        harness.app.editor.starts_with(LOGO_RAW),
-        "typing cannot edit the `<img>` card: {:?}",
-        harness.app.editor
+    let expected = format!(
+        "{}!{}\n\nTail\n",
+        &LOGO_RAW[..tag_base],
+        &LOGO_RAW[tag_base..]
     );
+    assert_eq!(
+        harness.app.editor, expected,
+        "typing in the tag card edits only the tag range of raw"
+    );
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
     let _ = std::fs::remove_dir_all(&root);
 }

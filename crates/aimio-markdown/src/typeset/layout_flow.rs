@@ -190,8 +190,11 @@ pub(super) fn layout_html_group(
         .then(|| {
             blocks.first().and_then(|block| {
                 let text = block.edit_source.clone()?;
-                let editable = !crate::semantic::html_block_has_image(&text);
-                Some(super::layout::BlockSource { text, editable })
+                // 编辑页全局可编辑：HTML 块级 raw（含含图/表格块）一律可编辑，不再按内容锁只读。
+                Some(super::layout::BlockSource {
+                    text,
+                    editable: true,
+                })
             })
         })
         .flatten();
@@ -220,7 +223,13 @@ pub(super) fn layout_html_group(
             };
             let mut images: Vec<&ImageNode> = vec![image];
             let mut anchors: Vec<Option<(crate::document::DocPos, u32)>> = vec![html_anchor(block)];
-            let mut image_sources = vec![block.image_tag.clone()];
+            let tag_source = |block: &LayoutBlock| {
+                block
+                    .image_tag
+                    .clone()
+                    .map(|tag| (tag, block.image_tag_offset.unwrap_or(0)))
+            };
+            let mut image_sources = vec![tag_source(block)];
             let mut next = index + 1;
             while next < blocks.len() {
                 match &blocks[next].family {
@@ -229,7 +238,7 @@ pub(super) fn layout_html_group(
                     {
                         images.push(next_image);
                         anchors.push(html_anchor(&blocks[next]));
-                        image_sources.push(blocks[next].image_tag.clone());
+                        image_sources.push(tag_source(&blocks[next]));
                         next += 1;
                     }
                     _ => break,
@@ -262,6 +271,12 @@ pub(super) fn layout_html_group(
         first = false;
         let height = layout_block_into(ctx, out, block, 0.0, y, ctx.width, env);
         y += height;
+    }
+    if ctx.options.editing {
+        // 编辑态渲染外观（所见即所得预览）不可落光标：模型映射只留给源码卡追加的 raw spans。
+        for span in &mut out.spans {
+            span.model = super::types::ModelMap::Synthetic;
+        }
     }
     out.block_source = block_source;
     y
