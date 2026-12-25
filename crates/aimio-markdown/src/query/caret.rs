@@ -132,14 +132,24 @@ fn model_forward(block: &LaidBlock, at: usize) -> Option<DocPos> {
             ModelMap::Consecutive(start) => {
                 let len = span.range.end - span.range.start;
                 let delta = at.saturating_sub(span.range.start).min(len);
-                return Some(DocPos {
-                    block: start.block,
-                    path: start.path.clone(),
-                    offset: start.offset + delta,
-                });
+                return Some(iq::consecutive_pos(start, span, delta));
             }
             ModelMap::Anchor(anchor) => return Some(anchor.clone()),
             ModelMap::Synthetic => continue,
+        }
+    }
+    // 块末尾的连续片段（如 HTML 实体展示字符之后）：边界仍映射到 raw 末尾，
+    // 避免右移越过实体 end 落到下一块。
+    for span in block.spans.iter().rev() {
+        if span.range.end != at {
+            continue;
+        }
+        if let ModelMap::Consecutive(start) = &span.model {
+            return Some(iq::consecutive_pos(
+                start,
+                span,
+                span.range.end - span.range.start,
+            ));
         }
     }
     None
@@ -147,18 +157,14 @@ fn model_forward(block: &LaidBlock, at: usize) -> Option<DocPos> {
 
 fn model_backward(block: &LaidBlock, at: usize) -> Option<DocPos> {
     for span in block.spans.iter().rev() {
-        if span.range.start >= at {
+        if span.range.start > at {
             continue;
         }
         match &span.model {
             ModelMap::Consecutive(start) => {
                 let len = span.range.end - span.range.start;
                 let delta = at.saturating_sub(span.range.start).min(len);
-                return Some(DocPos {
-                    block: start.block,
-                    path: start.path.clone(),
-                    offset: start.offset + delta,
-                });
+                return Some(iq::consecutive_pos(start, span, delta));
             }
             ModelMap::Anchor(anchor) => return Some(anchor.clone()),
             ModelMap::Synthetic => continue,
@@ -201,7 +207,7 @@ fn last_editable_in_block(block: &LaidBlock, rich: &RichDoc) -> Option<DocPos> {
                 let pos = DocPos {
                     block: start.block,
                     path: start.path.clone(),
-                    offset: start.offset + (span.range.end - span.range.start),
+                    offset: start.offset + span.raw_len,
                 };
                 if editable_pos(rich, &pos) {
                     return Some(pos);

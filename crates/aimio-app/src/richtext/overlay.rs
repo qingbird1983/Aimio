@@ -66,7 +66,6 @@ pub(crate) fn paint_media_chrome(
                             cpui::IconName::AngleBrackets
                         }
                     }
-                    aimio_markdown::scene::ActionKind::MediaLinkEdit => cpui::IconName::Link,
                     _ => continue,
                 };
                 let inset = ((rect.w - 16.0) * 0.5).max(0.0);

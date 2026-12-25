@@ -324,12 +324,6 @@ fn read_sse_stream<R: BufRead>(
                 eof = true;
                 break;
             }
-            total_read += buf.len();
-            if total_read > MAX_SSE_READ_BYTES {
-                return Err(ProviderError::Protocol(
-                    "SSE stream exceeds byte limit".into(),
-                ));
-            }
             if let Some(pos) = buf.iter().position(|&byte| byte == b'\n') {
                 if line_buf.len() + pos > MAX_SSE_LINE_BYTES {
                     return Err(ProviderError::Protocol(
@@ -337,7 +331,16 @@ fn read_sse_stream<R: BufRead>(
                     ));
                 }
                 line_buf.extend_from_slice(&buf[..pos]);
-                reader.consume(pos + 1);
+                // 只按实际消费字节累加（审计 36·18）：同一 BufReader 缓冲里多行被
+                // 逐行 `fill_buf` 反复看到，按 `buf.len()` 计会把剩余字节重复累加。
+                let consumed = pos + 1;
+                total_read += consumed;
+                if total_read > MAX_SSE_READ_BYTES {
+                    return Err(ProviderError::Protocol(
+                        "SSE stream exceeds byte limit".into(),
+                    ));
+                }
+                reader.consume(consumed);
                 break;
             }
             if line_buf.len() + buf.len() > MAX_SSE_LINE_BYTES {
@@ -345,8 +348,14 @@ fn read_sse_stream<R: BufRead>(
                     "SSE line exceeds byte limit".into(),
                 ));
             }
-            line_buf.extend_from_slice(buf);
             let len = buf.len();
+            line_buf.extend_from_slice(buf);
+            total_read += len;
+            if total_read > MAX_SSE_READ_BYTES {
+                return Err(ProviderError::Protocol(
+                    "SSE stream exceeds byte limit".into(),
+                ));
+            }
             reader.consume(len);
         }
         if line_buf.is_empty() && eof {

@@ -33,13 +33,15 @@ pub(crate) fn debug_log(msg: impl FnOnce() -> String) {
     use std::sync::OnceLock;
     static ENABLED: OnceLock<bool> = OnceLock::new();
     let enabled = ENABLED.get_or_init(|| std::env::var_os("AIMIO_MD_DEBUG_GALLERY").is_some());
-    if let (true, Ok(mut file)) = (
-        *enabled,
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(std::env::temp_dir().join("aimio-md-debug.log")),
-    ) {
+    // 门控关闭时先返回：不打开/创建日志文件，也不求值日志文本（审计 36 Nice）。
+    if !*enabled {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(std::env::temp_dir().join("aimio-md-debug.log"))
+    {
         use std::io::Write as _;
         let at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -79,11 +81,11 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
     let dir = crate::workspace::plain(&dir);
     app.gallery_stack.clear();
-    match crate::workspace::workspace_root_for(&dir, &app.workspaces) {
+    match crate::workspace::workspace_root_for_normalized(&dir, &app.workspaces) {
         Some(root) => {
             let root = crate::workspace::plain(&root);
             app.gallery_stack.push(root.clone());
-            if let Ok(relative) = dir.strip_prefix(&root) {
+            if let Some(relative) = crate::workspace::relative_under(&dir, &root) {
                 let mut current = root;
                 for component in relative.components() {
                     if let std::path::Component::Normal(part) = component {
@@ -99,7 +101,7 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
     // 进入工作区（或其下目录）即记入最近使用的工作区（Phase-17；落盘随 remember_access 防抖）。
-    if let Some(root) = crate::workspace::workspace_root_for(&dir, &app.workspaces) {
+    if let Some(root) = crate::workspace::workspace_root_for_normalized(&dir, &app.workspaces) {
         aimio_workspace::remember_workspace(&mut app.config, &root);
     }
     remember_access(app, &dir);
@@ -136,7 +138,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             };
             app.gallery_layout.reset(layout_dir.as_deref());
             if at_roots {
-                render_roots_empty(app, ui);
+                if data::roots_loading(app) {
+                    render_loading_skeleton(ui);
+                } else {
+                    render_roots_empty(app, ui);
+                }
+            } else if data::dir_loading(app) {
+                render_loading_skeleton(ui);
             } else {
                 render_empty(app, ui);
                 store_cards(app, cards);
@@ -343,6 +351,46 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         for action in actions {
             app.menu_action(action, ui);
         }
+    });
+}
+
+/// 宫格/根视图慢盘加载骨架：卡片轮廓占位（加载态），不把加载中误画成空库引导。
+fn render_loading_skeleton(ui: &mut Ui<'_>) {
+    use cpui::{Painter, Rect, Sizing};
+    let muted = ui.theme().muted_foreground;
+    let border = ui.theme().border;
+    let radius = ui.theme().radius_lg;
+    let width = (ui.window_size().0 - ROW_PAD * 2.).max(160.);
+    let cols = ((width + FOLDER_GAP) / (160. + FOLDER_GAP))
+        .floor()
+        .clamp(2., 6.) as usize;
+    let gap = 16.;
+    let card_w = ((width - gap * (cols as f32 - 1.)) / cols as f32).max(80.);
+    let card_h = (card_w * CARD_RATIO).min(160.);
+    let rows = 2;
+    let height = (GRID_PAD_Y * 2. + (card_h + gap) * rows as f32).min(ui.window_size().1.max(120.));
+    ui.column().w_fill().h_fill().children(|ui| {
+        ui.canvas(Sizing::FILL, height)
+            .pointer_events_none()
+            .paint(move |p: &mut Painter<'_>| {
+                for row in 0..rows {
+                    for col in 0..cols {
+                        let x = ROW_PAD + col as f32 * (card_w + gap);
+                        let y = GRID_PAD_Y + row as f32 * (card_h + gap);
+                        p.rounded(Rect::new(x, y, card_w, card_h), radius, muted.alpha(0.10));
+                        p.rounded(
+                            Rect::new(x + card_w * 0.12, y + card_h * 0.64, card_w * 0.76, 8.),
+                            4.,
+                            border.alpha(0.85),
+                        );
+                        p.rounded(
+                            Rect::new(x + card_w * 0.12, y + card_h * 0.80, card_w * 0.48, 8.),
+                            4.,
+                            border.alpha(0.85),
+                        );
+                    }
+                }
+            });
     });
 }
 

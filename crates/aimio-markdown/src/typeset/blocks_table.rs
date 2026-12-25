@@ -40,8 +40,7 @@ fn shift_item_y(item: &mut Item, delta: f32) {
         | Item::Icon { rect, .. }
         | Item::NativeIcon { rect, .. }
         | Item::Label { rect, .. }
-        | Item::Action { rect, .. }
-        | Item::ImageLinkAction { rect, .. } => rect.y += delta,
+        | Item::Action { rect, .. } => rect.y += delta,
         Item::Ring { center, .. } => center.1 += delta,
     }
 }
@@ -184,7 +183,7 @@ pub(super) fn layout_table(
                         align,
                         inner_w,
                         0.0,
-                        false,
+                        true,
                         col_x + spec.pad_x,
                         0.0,
                     );

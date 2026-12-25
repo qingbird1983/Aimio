@@ -7,6 +7,7 @@ pub(crate) mod home;
 pub(crate) mod links;
 pub(crate) mod outline;
 pub(crate) mod panes;
+pub(crate) mod path_norm;
 pub(crate) mod reading_base;
 pub(crate) mod reading_geometry;
 pub(crate) mod scroll_motion;
@@ -20,6 +21,8 @@ pub(crate) mod unsaved_dialog;
 
 pub(crate) use aimio_workspace::{
     Entry, Kind, ScanOutcome, TrailCacheEntry, absolute, document_trail, native,
-    normalize_config_paths, plain, root_label, same_path, scan, strip_path_prefix,
-    workspace_root_for,
+    normalize_config_paths, plain, root_label, same_path, scan,
+};
+pub(crate) use path_norm::{
+    path_eq, path_starts_with, relative_under, workspace_root_for_normalized,
 };

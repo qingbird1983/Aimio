@@ -143,7 +143,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             RecentKind::Document => {
                 let same = app.active_surface() == crate::app::ActiveSurface::LibraryContent
                     && app.main_view == MainView::Document
-                    && app.document_path.as_deref() == Some(entry.path.as_path());
+                    && app
+                        .document_path
+                        .as_deref()
+                        .is_some_and(|current| crate::workspace::path_eq(current, &entry.path));
                 app.enter_library_content();
                 app.main_view = MainView::Document;
                 app.open_document(entry.path);

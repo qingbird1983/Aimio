@@ -301,7 +301,31 @@ fn apply_startup_policy(app: &mut App) {
 /// 启动期把配置里的路径规范化(原版 `App::new` 里 normalize_config_paths 的落位);
 /// 有变化时写回。
 pub(crate) fn normalize_and_save(app: &mut App) {
+    let old_config: Vec<std::path::PathBuf> = app
+        .config
+        .workspaces
+        .iter()
+        .map(std::path::PathBuf::from)
+        .collect();
     let changed = crate::workspace::normalize_config_paths(&mut app.config);
+    // `App::new` 启动时从旧配置字段直接搬入运行时工作区列表；仅当运行时列表仍等于旧配置
+    // （未经会话内改写，如离屏/测试注入）时同步为归一写法，避免把直接注入的工作区清空。
+    let normalized: Vec<std::path::PathBuf> = app
+        .config
+        .workspaces
+        .iter()
+        .map(std::path::PathBuf::from)
+        .collect();
+    if app.workspaces == old_config && app.workspaces != normalized {
+        let active_index = app
+            .active_workspace
+            .as_ref()
+            .and_then(|active| old_config.iter().position(|root| root == active));
+        app.workspaces = normalized;
+        app.active_workspace = active_index
+            .and_then(|index| app.workspaces.get(index).cloned())
+            .or_else(|| app.workspaces.first().cloned());
+    }
     if changed {
         save_config(app);
     }
@@ -352,5 +376,26 @@ mod tests {
         assert!(config_file.is_some());
         assert!(!bad.exists(), "no backup for a good file");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn normalize_and_save_syncs_runtime_workspaces_and_active() {
+        let mut app = App::new(None, true, Config::default(), None, None, None);
+        let raw = "relative-docs".to_owned();
+        app.config.workspaces = vec![raw.clone()];
+        app.workspaces = vec![PathBuf::from(&raw)];
+        app.active_workspace = Some(PathBuf::from(&raw));
+        normalize_and_save(&mut app);
+        let normalized: Vec<PathBuf> = app.config.workspaces.iter().map(PathBuf::from).collect();
+        assert_eq!(
+            app.workspaces, normalized,
+            "runtime workspaces follow normalized config"
+        );
+        assert_ne!(
+            app.workspaces[0],
+            PathBuf::from(&raw),
+            "relative workspace becomes absolute for session prefix matching"
+        );
+        assert_eq!(app.active_workspace.as_ref(), app.workspaces.first());
     }
 }

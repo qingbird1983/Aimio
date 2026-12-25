@@ -1,4 +1,7 @@
-use super::{ensure_dir_loaded, ensure_sidebar_dir_loaded, refresh_dir_loaded};
+use super::{
+    DirLoadInflight, ensure_dir_loaded, ensure_expanded_loaded, ensure_sidebar_dir_loaded,
+    refresh_dir_loaded,
+};
 use crate::app::App;
 use crate::workspace::sidebar::{TreeChange, apply_tree_change};
 
@@ -201,5 +204,128 @@ fn gallery_loading_a_directory_does_not_touch_sidebar_tree_or_epoch() {
         "gallery load must not bump sidebar epoch"
     );
     assert!(app.sidebar_loaded.is_empty());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// 审计 36 Must 3：展开→删除→同名重建→展开，必须重新加载新目录内容（不能假空）。
+#[test]
+fn recreating_deleted_directory_reloads_sidebar_children() {
+    let base = std::env::temp_dir().join(format!(
+        "aimio-recreate-dir-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    let sub = base.join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("old.md"), "# old").unwrap();
+    let mut app = App::new(
+        None,
+        true,
+        aimio_config::Config::default(),
+        None,
+        None,
+        None,
+    );
+    app.workspaces = vec![base.clone()];
+    app.library_expanded = true;
+    app.expanded.insert(base.clone());
+    app.expanded.insert(sub.clone());
+    ensure_expanded_loaded(&mut app);
+    assert!(app.sidebar_loaded.contains(&sub), "sub loaded first time");
+
+    std::fs::remove_dir_all(&sub).unwrap();
+    assert!(apply_tree_change(
+        &mut app,
+        TreeChange::Remove { path: sub.clone() }
+    ));
+    assert!(
+        !app.sidebar_loaded.contains(&sub),
+        "deleted dir must be cleared from sidebar_loaded"
+    );
+    assert!(
+        !app.expanded.contains(&sub),
+        "deleted dir must be cleared from expanded"
+    );
+    assert!(!app.dir_cache.contains_key(&sub));
+
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("new.md"), "# new").unwrap();
+    assert!(apply_tree_change(
+        &mut app,
+        TreeChange::Insert { path: sub.clone() }
+    ));
+    app.expanded.insert(sub.clone());
+    ensure_expanded_loaded(&mut app);
+    assert!(app.sidebar_loaded.contains(&sub), "recreated dir reloaded");
+    let root = app
+        .scanned
+        .iter()
+        .find(|(root, _)| crate::workspace::path_eq(root, &base))
+        .expect("scanned root");
+    let entry = root
+        .1
+        .entries
+        .iter()
+        .find(|entry| entry.name == "sub")
+        .expect("recreated sub entry");
+    assert!(
+        !entry.unloaded,
+        "recreated dir is loaded, not a placeholder"
+    );
+    assert!(
+        entry.children.iter().any(|child| child.name == "new.md"),
+        "recreated dir shows new content: {:?}",
+        entry
+            .children
+            .iter()
+            .map(|child| child.name.as_str())
+            .collect::<Vec<_>>()
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// 审计 36 Nice：后台读盘线程异常结束（句柄已完成但无结果）要清 pending 允许重试。
+#[test]
+fn finished_dir_thread_without_result_allows_retry() {
+    let base = std::env::temp_dir().join(format!(
+        "aimio-dead-dir-thread-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    let sub = base.join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    let mut app = App::new(
+        None,
+        true,
+        aimio_config::Config::default(),
+        None,
+        None,
+        None,
+    );
+    app.workspaces = vec![base.clone()];
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let handle = crate::bg_pool::submit(move || {
+        let _ = done_tx.send(());
+    });
+    done_rx.recv().unwrap();
+    while !handle.is_finished() {
+        std::thread::yield_now();
+    }
+    let mut pending = std::collections::HashMap::new();
+    pending.insert(sub.clone(), handle);
+    app.dir_load = Some(DirLoadInflight { tx, rx, pending });
+
+    assert!(
+        ensure_dir_loaded(&mut app, &sub),
+        "dead pending entry must be dropped and the directory retried"
+    );
+    assert!(app.dir_cache.contains_key(&sub));
     let _ = std::fs::remove_dir_all(&base);
 }

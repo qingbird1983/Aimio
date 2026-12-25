@@ -3,9 +3,21 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+/// 同一路径判定（审计 36·5）：先用统一归一文本（大小写/分隔符/`.`/`..`），
+/// 再以 `canonicalize` 兜底（symlink / subst 等文件系统层差异）；两侧都不存在时
+/// 仅凭归一文本判定，不把 `None == None` 当作同一文件。
+fn same_path(a: &Path, b: &Path) -> bool {
+    a == b
+        || crate::view::normalized_path_text(a) == crate::view::normalized_path_text(b)
+        || matches!(
+            (a.canonicalize(), b.canonicalize()),
+            (Ok(x), Ok(y)) if x == y
+        )
+}
+
 /// 导出目标是当前文档本身 → 拒绝（导出只产出派生文件，原文仅由保存写回）。
 pub fn is_source_target(target: &Path, document: Option<&Path>) -> bool {
-    document == Some(target)
+    document.is_some_and(|document| same_path(target, document))
 }
 
 /// 目标是不是本次会话刚导出、且之后没被外部改过的文件（是则不重复确认）。
@@ -13,7 +25,7 @@ pub fn export_is_expected(target: &Path, last_export: Option<&(PathBuf, SystemTi
     let Some((path, stamp)) = last_export else {
         return false;
     };
-    path == target
+    same_path(path, target)
         && std::fs::metadata(target)
             .and_then(|meta| meta.modified())
             .ok()
@@ -189,6 +201,51 @@ mod tests {
         assert!(export_is_expected(&target, Some(&last)));
         assert!(!export_is_expected(&doc, Some(&last)));
         assert!(!export_is_expected(&target, None));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn source_target_guard_handles_dotdot_case_and_missing_aliases() {
+        let dir = std::env::temp_dir().join(format!("aimio-export-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let doc = dir.join("doc.md");
+        let other = dir.join("other.md");
+        std::fs::write(&doc, "# a").unwrap();
+        std::fs::write(&other, "# b").unwrap();
+
+        let dotted = dir.join("sub").join("..").join("doc.md");
+        assert!(
+            is_source_target(&dotted, Some(&doc)),
+            "`..` alias is the source"
+        );
+        assert!(!is_source_target(&dotted, Some(&other)));
+
+        let stamp = std::fs::metadata(&other)
+            .and_then(|meta| meta.modified())
+            .unwrap();
+        let last = (other.clone(), stamp);
+        let dotted_other = dir.join("sub").join("..").join("other.md");
+        assert!(export_is_expected(&dotted_other, Some(&last)));
+
+        #[cfg(windows)]
+        {
+            assert!(
+                is_source_target(&dir.join("DOC.MD"), Some(&doc)),
+                "case-only alias is the source"
+            );
+            assert!(export_is_expected(
+                &dir.join("SUb/../OTHER.MD"),
+                Some(&last)
+            ));
+        }
+
+        let missing_a = dir.join("missing-a.md");
+        let missing_b = dir.join("missing-b.md");
+        assert!(
+            !is_source_target(&missing_a, Some(&missing_b)),
+            "two missing paths are not the same file"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

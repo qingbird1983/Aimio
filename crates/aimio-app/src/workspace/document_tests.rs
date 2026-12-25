@@ -133,3 +133,116 @@ fn external_open_hides_sidebar_but_in_app_open_keeps_it() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn switching_and_clearing_document_drop_pending_anchor() {
+    let dir = std::env::temp_dir().join(format!(
+        "aimio-pending-anchor-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("a.md");
+    let b = dir.join("b.md");
+    std::fs::write(&a, "# A\n").unwrap();
+    std::fs::write(&b, "# B\n").unwrap();
+    let mut app = crate::boot::offscreen("empty", None, None, false);
+    app.pending_anchor = Some("intro".into());
+    app.switch_to(a);
+    assert!(
+        app.pending_anchor.is_none(),
+        "switch_to must drop the previous document's pending anchor"
+    );
+    app.pending_anchor = Some("intro".into());
+    app.clear_document();
+    assert!(
+        app.pending_anchor.is_none(),
+        "clear_document must drop the pending anchor"
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while matches!(app.document, Document::Loading { .. }) && Instant::now() < deadline {
+        app.poll_document_load();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 审计 36 Should 20：宫格点击当前已打开文档的早退分支必须清掉 suppress 标记。
+#[test]
+fn same_document_early_return_clears_suppress_sidebar_sync() {
+    let dir = std::env::temp_dir().join(format!(
+        "aimio-suppress-sync-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = dir.join("a.md");
+    std::fs::write(&doc, "# A\n").unwrap();
+    let mut app = crate::boot::offscreen("empty", None, None, false);
+    app.document = Document::Loaded {
+        name: doc.display().to_string(),
+    };
+    app.document_path = Some(doc.clone());
+    app.suppress_sidebar_sync = true;
+    app.open_document(doc);
+    assert!(
+        !app.suppress_sidebar_sync,
+        "same-document early return must clear suppress_sidebar_sync"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 审计 36 Should 8：混合分隔符/`..` 写法的工作区根仍能匹配文档并联动侧栏。
+#[test]
+fn switch_to_matches_workspace_with_forward_slashes_and_dot_segments() {
+    let dir = std::env::temp_dir().join(format!(
+        "aimio-normalized-workspace-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let doc = dir.join("a.md");
+    std::fs::write(&doc, "# A\n").unwrap();
+    let workspace = PathBuf::from(format!(
+        "{}/sub/..",
+        dir.display().to_string().replace('\\', "/")
+    ));
+    let mut app = crate::boot::offscreen("empty", None, None, false);
+    app.workspaces = vec![workspace.clone()];
+    app.library_expanded = true;
+    app.suppress_sidebar_sync = false;
+    app.switch_to(doc.clone());
+    assert_eq!(
+        app.active_workspace.as_ref(),
+        Some(&workspace),
+        "mixed separators and .. must still match the workspace root"
+    );
+    assert_eq!(
+        app.sidebar_selected.as_ref(),
+        Some(&doc),
+        "sidebar follows the opened document"
+    );
+    assert!(
+        app.expanded.contains(&dir),
+        "parent chain expands to the document directory"
+    );
+    assert!(
+        !app.expanded.contains(&dir.parent().unwrap().to_path_buf()),
+        "parent chain stops at the matched workspace root"
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while matches!(app.document, Document::Loading { .. }) && Instant::now() < deadline {
+        app.poll_document_load();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

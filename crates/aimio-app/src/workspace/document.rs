@@ -94,13 +94,18 @@ impl App {
         self.enter_library_content();
         // 相同路径短路只对已加载/读盘中的文档生效（审计 18·11）：读取失败的文档（临时占用、
         // 网络盘瞬断）再次点击要能重载，而不是永远卡在失败页。
-        if self.document_path.as_deref() == Some(path.as_path())
+        if self
+            .document_path
+            .as_deref()
+            .is_some_and(|current| crate::workspace::path_eq(current, &path))
             && matches!(
                 self.document,
                 Document::Loaded { .. } | Document::Loading { .. }
             )
         {
             self.main_view = crate::app::MainView::Document;
+            // 同路径早退不触发 switch_to，消费掉宫格入口登记的「不联动侧栏」（审计 36 Should 20）。
+            self.suppress_sidebar_sync = false;
             return;
         }
         if !self.dirty {
@@ -169,6 +174,8 @@ impl App {
         self.translation_scroll = 0.;
         self.preview_scroll = 0.;
         self.preview_scroll_reset = true;
+        // 上一篇文档的待跳锚点不带到新文档（审计 36 Nice）。
+        self.pending_anchor = None;
         self.jump_row = None;
         self.scroll_jump = None;
         self.reading_scroll_response = None;
@@ -212,12 +219,8 @@ impl App {
         self.main_view = crate::app::MainView::Document;
 
         // 当前文档所属工作区切换(文档链路的一部分,不受侧栏联动分档影响)。
-        let workspace_root = self
-            .workspaces
-            .iter()
-            .filter(|root| path.starts_with(root))
-            .max_by_key(|root| root.components().count())
-            .cloned();
+        let workspace_root =
+            crate::workspace::workspace_root_for_normalized(&path, &self.workspaces);
         if let Some(root) = workspace_root.clone() {
             self.active_workspace = Some(root.clone());
             // 打开工作区下的文档也刷新该工作区的最近使用（Phase-17；落盘由下方 remember_document 触发）。
@@ -232,7 +235,7 @@ impl App {
                 let mut ancestor = path.parent();
                 while let Some(dir) = ancestor {
                     self.expanded.insert(dir.to_path_buf());
-                    if dir == root {
+                    if crate::workspace::path_eq(dir, &root) {
                         break;
                     }
                     ancestor = dir.parent();
@@ -435,6 +438,7 @@ impl App {
         self.outline_reveal = false;
         self.outline_follow = None;
         self.outline_tops.clear();
+        self.pending_anchor = None;
         self.visible_blocks = None;
         self.pumped_window = None;
         self.translation_rows.clear();

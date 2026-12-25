@@ -78,8 +78,7 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     // 写法，无界堆积会让 config.json 膨胀、已移除工作区的目录结构永久残留）。
     // 前缀判定必须逐组件（审计 33·1）：folder_key 末尾无分隔符，纯字符串 starts_with
     // 会把兄弟目录 `d:\database` 当成 `d:\data` 的一部分连带删掉。
-    let hit =
-        |key: &String| crate::workspace::strip_path_prefix(Path::new(key.as_str()), root).is_some();
+    let hit = |key: &String| crate::workspace::path_starts_with(Path::new(key.as_str()), root);
     app.config.gallery.folder_sorts.retain(|key, _| !hit(key));
     app.config
         .gallery
@@ -88,10 +87,10 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     // 已移除工作区不再出现在最近使用里（含其下嵌套路径）；最近文档同规则清理。
     app.config
         .recent_workspaces
-        .retain(|item| crate::workspace::strip_path_prefix(Path::new(&item.path), root).is_none());
+        .retain(|item| !crate::workspace::path_starts_with(Path::new(&item.path), root));
     app.config
         .recent
-        .retain(|item| crate::workspace::strip_path_prefix(Path::new(&item.path), root).is_none());
+        .retain(|item| !crate::workspace::path_starts_with(Path::new(&item.path), root));
     // 译文缓存按工作区桶存放：直接删整桶（不依赖磁盘上文档是否还在）。
     if app.config_file.is_some()
         && let Some(cache) = aimio_config::cache_dir()
@@ -102,15 +101,15 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
         aimio_workspace::remove_workspace_nodes(&dir, root);
     }
     app.dir_cache
-        .retain(|entry, _| crate::workspace::strip_path_prefix(entry, root).is_none());
+        .retain(|entry, _| !crate::workspace::path_starts_with(entry, root));
     app.sidebar_loaded
-        .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
+        .retain(|entry| !crate::workspace::path_starts_with(entry, root));
     app.sidebar_wants
-        .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
+        .retain(|entry| !crate::workspace::path_starts_with(entry, root));
     // 展开状态同规则清理（审计 35·16）：残留的话重新添加同目录时旧展开状态自动复活，
     // 与「新工作区默认展开到根」不符，还会配合幽灵节点触发「展开后不加载」。
     app.expanded
-        .retain(|entry| crate::workspace::strip_path_prefix(entry, root).is_none());
+        .retain(|entry| !crate::workspace::path_starts_with(entry, root));
     save_config(app);
 }
 
@@ -214,17 +213,12 @@ fn render_header(ui: &mut cpui::Ui<'_>) {
 pub(crate) fn chain_to_root(app: &App, path: &Path) -> Option<(PathBuf, Vec<PathBuf>)> {
     // 宫格栈存 canonicalize 过的路径;树与工作区用去掉 `\\?\` 前缀的普通绝对路径。
     let path = crate::workspace::absolute(path);
-    let root = app
-        .workspaces
-        .iter()
-        .filter(|root| path.starts_with(root))
-        .max_by_key(|root| root.as_os_str().len())
-        .cloned()?;
+    let root = crate::workspace::workspace_root_for_normalized(&path, &app.workspaces)?;
     let mut chain = vec![path.clone()];
     let mut current = path.parent();
     while let Some(at) = current {
         chain.push(at.to_path_buf());
-        if at == root.as_path() {
+        if crate::workspace::path_eq(at, &root) {
             break;
         }
         current = at.parent();
@@ -244,8 +238,10 @@ pub(crate) fn sync_to(app: &mut App, dir: &Path) {
     let Some((root, path)) = chain_to_root(app, dir) else {
         return;
     };
-    app.expanded
-        .retain(|open| !open.starts_with(&root) || path.contains(open));
+    app.expanded.retain(|open| {
+        !crate::workspace::path_starts_with(open, &root)
+            || crate::workspace::path_starts_with(&path[0], open)
+    });
     app.sidebar_selected = Some(path[0].clone());
     app.expanded.extend(path);
 }

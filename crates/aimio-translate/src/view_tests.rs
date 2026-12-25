@@ -44,6 +44,65 @@ fn cache_path_lives_in_the_translation_bucket_and_domain_directories() {
 }
 
 #[test]
+fn normalized_path_text_folds_relative_parent_components() {
+    assert_eq!(
+        normalized_path_text(Path::new("docs/sub/../a.md")),
+        normalized_path_text(Path::new("docs/a.md"))
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn normalized_path_text_unifies_separators_dots_and_case() {
+    let expected = normalized_path_text(Path::new(r"E:\Docs\readme.md"));
+    for variant in [
+        r"E:\Docs\sub\..\Readme.MD",
+        "e:/docs/./readme.md",
+        r"\\?\E:\Docs\readme.md",
+        r"E:\Docs\readme.md\",
+    ] {
+        assert_eq!(
+            normalized_path_text(Path::new(variant)),
+            expected,
+            "{variant}"
+        );
+    }
+    assert_eq!(
+        normalized_path_text(Path::new(r"\\?\UNC\Server\Share\Docs\a.md")),
+        normalized_path_text(Path::new(r"\\server\share\docs\a.md"))
+    );
+    assert_eq!(
+        normalized_path_text(Path::new(r"E:\Docs\É.MD")),
+        normalized_path_text(Path::new(r"e:\docs\é.md"))
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn cache_path_is_stable_across_path_spellings() {
+    let cache = Path::new("cache");
+    let canonical = cache_path(
+        cache,
+        "ws-1",
+        DOMAIN_FREE,
+        Path::new(r"E:\Docs\sub\..\Readme.MD"),
+    );
+    let slashed = cache_path(cache, "ws-1", DOMAIN_FREE, Path::new("e:/docs/readme.md"));
+    assert_eq!(
+        canonical, slashed,
+        "same document must share one cache file"
+    );
+    assert_eq!(
+        workspace_cache_bucket(Path::new(r"E:\Docs\Notes\")),
+        workspace_cache_bucket(Path::new("e:/docs/./notes"))
+    );
+    assert_eq!(
+        directory_cache_bucket(Path::new(r"E:\Docs\sub\..\Notes")),
+        directory_cache_bucket(Path::new("e:/docs/notes"))
+    );
+}
+
+#[test]
 fn workspace_bucket_is_stable_and_distinct() {
     let a = workspace_cache_bucket(Path::new("E:\\Docs\\Notes"));
     let b = workspace_cache_bucket(Path::new("E:\\Docs\\Other"));

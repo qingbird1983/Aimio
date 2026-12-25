@@ -24,6 +24,8 @@ struct DecodeJob {
     upgrade: bool,
     /// 是否允许联网下载（`still` 禁止）；失败时据此决定是否进入退避重试。
     allow_download: bool,
+    /// 最近一次被宿主 `poll` 观察到的帧 tick（未被观察超过一帧的任务释放 inflight 名额）。
+    observed_tick: u64,
     rx: Receiver<Result<DecodedImage, ()>>,
 }
 
@@ -56,6 +58,8 @@ pub(crate) struct RemoteImages {
     proxy: Option<String>,
     cache_root: Option<PathBuf>,
     pruned_for: Option<PathBuf>,
+    /// 当前 UI 帧 tick（`begin_frame` 递增；`poll` 记录观察、`end_frame` 收割并释放失联名额）。
+    tick: u64,
 }
 
 impl RemoteImages {
@@ -94,6 +98,61 @@ impl RemoteImages {
     #[cfg(test)]
     pub(crate) fn configured_cache_root(&self) -> Option<&std::path::Path> {
         self.cache_root.as_deref()
+    }
+
+    /// 每帧开头推进观察 tick（与 `end_frame` 成对）。
+    pub(crate) fn begin_frame(&mut self) {
+        self.tick = self.tick.wrapping_add(1);
+    }
+
+    /// 每帧末尾：收割全部已就绪后台结果（即使 URL 已离开观察清单），并释放本帧未被
+    /// 任何宿主轮询的任务名额（切回阅读/切布局后旧解码不再长期占满 8 个 inflight）。
+    pub(crate) fn end_frame(&mut self, ui: &mut Ui<'_>) {
+        let now = ui.elapsed();
+        for delay in self.harvest_and_prune(now) {
+            ui.request_repaint_after(delay);
+        }
+    }
+
+    fn harvest_and_prune(&mut self, now: Duration) -> Vec<Duration> {
+        let mut delays = Vec::new();
+        let urls: Vec<String> = self.decodes.keys().cloned().collect();
+        for url in urls {
+            enum Outcome {
+                Ready(DecodedImage, u32),
+                Failed(bool, bool),
+                Pending,
+            }
+            let outcome = match self.decodes.get(&url).map(|job| job.rx.try_recv()) {
+                Some(Ok(Ok(decoded))) => {
+                    let px = self.decodes[&url].max_px;
+                    Outcome::Ready(decoded, px)
+                }
+                Some(Ok(Err(()))) | Some(Err(TryRecvError::Disconnected)) => {
+                    let job = &self.decodes[&url];
+                    Outcome::Failed(job.upgrade, job.allow_download)
+                }
+                Some(Err(TryRecvError::Empty)) | None => Outcome::Pending,
+            };
+            match outcome {
+                Outcome::Ready(decoded, px) => {
+                    self.decodes.remove(&url);
+                    self.retries.remove(&url);
+                    self.service.insert_ready(&url, decoded.into_content(), px);
+                }
+                Outcome::Failed(upgrade, allow_download) => {
+                    self.decodes.remove(&url);
+                    if let Some(delay) = handle_failure(self, &url, upgrade, allow_download, now) {
+                        delays.push(delay);
+                    }
+                }
+                Outcome::Pending => {}
+            }
+        }
+        if self.tick > 0 {
+            self.decodes.retain(|_, job| job.observed_tick >= self.tick);
+        }
+        delays
     }
 
     /// 丢弃会话内全部条目（切文档 / 清文档时调用；磁盘缓存 LRU 保留）。
@@ -162,25 +221,28 @@ fn is_settled(service: &RemoteImageService, url: &str) -> bool {
 /// 等待期内保持 Pending；达到上限或 `still`（禁下载）才转 Failed。
 fn handle_failure(
     remote: &mut RemoteImages,
-    ui: &mut Ui<'_>,
     url: &str,
     upgrade: bool,
     allow_download: bool,
     now: Duration,
-) {
+) -> Option<Duration> {
     if upgrade {
         remote.upgrade_failed.insert(url.to_owned());
-        return;
+        return None;
     }
     if allow_download && let Some(delay) = remote.schedule_retry(url, now) {
-        ui.request_repaint_after(delay);
-        return;
+        return Some(delay);
     }
     remote.retries.remove(url);
     remote.service.mark_failed(url);
+    None
 }
 
 fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, still: bool) {
+    // 本帧轮询过该 URL = 仍被宿主观察，计入当前帧 tick（未再观察的任务帧末释放名额）。
+    if let Some(job) = remote.decodes.get_mut(url) {
+        job.observed_tick = remote.tick;
+    }
     let now = ui.elapsed();
     // 先收割该 URL 的后台任务结果。
     let harvest = match remote.decodes.get(url) {
@@ -201,7 +263,9 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
         }
         Some(Err((upgrade, allow_download))) => {
             remote.decodes.remove(url);
-            handle_failure(remote, ui, url, upgrade, allow_download, now);
+            if let Some(delay) = handle_failure(remote, url, upgrade, allow_download, now) {
+                ui.request_repaint_after(delay);
+            }
         }
         None => {}
     }
@@ -258,6 +322,7 @@ fn spawn_decode(
             max_px,
             upgrade,
             allow_download,
+            observed_tick: remote.tick,
             rx,
         },
     );
@@ -406,6 +471,7 @@ mod tests {
                     max_px: 40,
                     upgrade: false,
                     allow_download: false,
+                    observed_tick: 0,
                     rx,
                 },
             );
@@ -413,5 +479,61 @@ mod tests {
         assert!(inflight_full(&remote), "limit reached exactly at the cap");
         remote.decodes.remove("busy0");
         assert!(!inflight_full(&remote), "harvest frees a slot");
+    }
+
+    /// 审计 36 Should 16：帧末收割全部就绪结果，并释放上一帧起未被任何宿主观察的任务名额。
+    #[test]
+    fn frame_end_harvests_ready_and_releases_unobserved_jobs() {
+        let mut remote = RemoteImages::default();
+        remote.begin_frame();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        ready_tx
+            .send(Ok(DecodedImage::Gif {
+                width: 1,
+                height: 1,
+                frames: Vec::new(),
+                total_bytes: 0,
+            }))
+            .unwrap();
+        let (stay_tx, stay_rx) = mpsc::channel::<Result<DecodedImage, ()>>();
+        remote.decodes.insert(
+            "ready".into(),
+            DecodeJob {
+                max_px: 40,
+                upgrade: false,
+                allow_download: false,
+                observed_tick: remote.tick,
+                rx: ready_rx,
+            },
+        );
+        remote.decodes.insert(
+            "stay".into(),
+            DecodeJob {
+                max_px: 40,
+                upgrade: false,
+                allow_download: false,
+                observed_tick: remote.tick,
+                rx: stay_rx,
+            },
+        );
+        remote.service.mark_pending("stay");
+
+        let delays = remote.harvest_and_prune(Duration::from_secs(1));
+        assert!(delays.is_empty());
+        assert!(
+            matches!(remote.service.lookup("ready"), RemoteLookup::Ready(..)),
+            "completed job is harvested even if its URL is no longer polled"
+        );
+        assert!(remote.decodes.contains_key("stay"));
+
+        remote.begin_frame();
+        let delays = remote.harvest_and_prune(Duration::from_secs(2));
+        assert!(delays.is_empty());
+        assert!(
+            remote.decodes.is_empty(),
+            "job not observed in the next frame releases its inflight slot"
+        );
+        assert!(!inflight_full(&remote));
+        drop((ready_tx, stay_tx));
     }
 }

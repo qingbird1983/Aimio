@@ -148,3 +148,83 @@ fn gallery_breadcrumb_keeps_the_library_title_font_size() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+/// 审计 36 Nice：慢盘目录读盘超时后渲染骨架（加载态），不能误画成空目录提示。
+#[test]
+fn slow_directory_load_renders_skeleton_instead_of_empty_state() {
+    let (root, mut harness) = open_gallery("dir-skeleton");
+    harness.app.dir_cache.clear();
+    harness.app.dir_cache_used.clear();
+    harness.app.sidebar_loaded.clear();
+    harness.app.gallery_cards = None;
+    harness.app.gallery_rows = None;
+    let dir = harness
+        .app
+        .gallery_stack
+        .last()
+        .cloned()
+        .expect("gallery dir");
+    let (block_tx, block_rx) = std::sync::mpsc::channel::<()>();
+    let handle = crate::bg_pool::submit(move || {
+        let _ = block_rx.recv();
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut pending = std::collections::HashMap::new();
+    pending.insert(dir, handle);
+    harness.app.dir_load = Some(crate::workspace::sidebar::DirLoadInflight { tx, rx, pending });
+
+    harness.frame();
+    assert!(
+        crate::gallery::data::dir_loading(&harness.app),
+        "directory is still loading"
+    );
+    assert!(
+        harness
+            .find(Role::Label, aimio_i18n::tr("workspace-gallery-empty"))
+            .is_none(),
+        "slow directory load must show skeleton, not the empty-directory guide"
+    );
+    drop(block_tx);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 审计 36 Nice：慢盘根摘要超时后渲染骨架（加载态），不能误画成空库引导。
+#[test]
+fn slow_roots_load_renders_skeleton_instead_of_empty_library() {
+    let (root, mut harness) = open_gallery("roots-skeleton");
+    enter_roots(&mut harness);
+    harness.app.gallery_roots = None;
+    let (tx, rx) = std::sync::mpsc::channel();
+    harness.app.roots_load = Some(rx);
+
+    harness.frame();
+    assert!(
+        crate::gallery::data::roots_loading(&harness.app),
+        "roots summary is still loading"
+    );
+    assert!(
+        harness
+            .find(Role::Label, aimio_i18n::tr("gallery-roots-empty"))
+            .is_none(),
+        "slow roots load must show skeleton, not the empty-library guide"
+    );
+    drop(tx);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 审计 36 Nice：调试日志门控关闭时不打开/创建日志文件。
+#[test]
+fn disabled_debug_log_does_not_touch_log_file() {
+    if std::env::var_os("AIMIO_MD_DEBUG_GALLERY").is_some() {
+        return;
+    }
+    let path = std::env::temp_dir().join("aimio-md-debug.log");
+    let existed = path.exists();
+    crate::gallery::debug_log(|| "noop".to_owned());
+    if !existed {
+        assert!(
+            !path.exists(),
+            "disabled debug_log must not create the log file"
+        );
+    }
+}

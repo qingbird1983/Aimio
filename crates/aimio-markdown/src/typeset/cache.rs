@@ -102,6 +102,7 @@ pub struct LayoutCache {
     entries: HashMap<BlockCacheKey, CachedBlock>,
     estimates: HashMap<BlockCacheKey, EstimateEntry>,
     highlight: RefCell<HighlightCache>,
+    source_cards: RefCell<super::media_card::SourceCardCache>,
     math: RefCell<crate::media::math::MathCache>,
     diagram: RefCell<crate::media::diagram::DiagramCache>,
     images: RefCell<crate::media::image::ImageCache>,
@@ -122,6 +123,7 @@ impl Default for LayoutCache {
             entries: HashMap::new(),
             estimates: HashMap::new(),
             highlight: RefCell::new(HighlightCache::default()),
+            source_cards: RefCell::new(super::media_card::SourceCardCache::default()),
             math: RefCell::new(crate::media::math::MathCache::default()),
             diagram: RefCell::new(crate::media::diagram::DiagramCache::default()),
             images: RefCell::new(crate::media::image::ImageCache::default()),
@@ -142,6 +144,7 @@ impl LayoutCache {
     /// 清空块缓存（媒体注入/文档目录或缩放变化后由宿主调用）。
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.source_cards.borrow_mut().clear();
         self.estimates.clear();
         self.window_key = None;
         self.window_laid = None;
@@ -187,8 +190,7 @@ impl LayoutCache {
             .layout(source, display, size, color, engine)
     }
 
-    /// 注入远程图片内容（覆盖式，审计 33·2）：首次出现或升级（位图更大）时清块
-    /// 缓存以便按真实尺寸重排，返回 `true`；同宽度重复注入返回 `false`。
+    /// 注入远程图片内容（审计 33·2）：升级时清块缓存重排返回 `true`；同宽度重复返回 `false`。
     pub fn set_remote_image(
         &mut self,
         url: String,
@@ -238,8 +240,7 @@ impl LayoutCache {
         changed
     }
 
-    /// 媒体注入（远程/本地）后失效块缓存与窗口复用，但保留估算高度表：
-    /// 长文档下一帧只重排可见块，不重新归一化/估算全篇。
+    /// 媒体注入后失效块缓存与窗口复用、保留估算高度表：下一帧只重排可见块。
     fn invalidate_blocks_keep_estimates(&mut self) {
         self.entries.clear();
         self.window_key = None;
@@ -317,6 +318,7 @@ impl LayoutCache {
             options: env.options,
             meta: &meta,
             highlight: &self.highlight,
+            source_cards: &self.source_cards,
             base_path: env.base_path,
             scale_factor: env.scale_factor,
             ui,
@@ -342,8 +344,7 @@ impl LayoutCache {
             };
             let block_env = BlockEnv::top(index, env.options, core_align);
             let key = BlockCacheKey {
-                // origin_hash 由文档模型随内容维护（不变量测试保证与 semantic_hash 一致）：
-                // 每帧直接读缓存哈希，长文档不再重复哈希全篇文本。
+                // origin_hash 随内容维护（不变量测试保证与 semantic_hash 一致），长文档不再重复哈希。
                 content: block.origin_hash,
                 env: env_hash(block_env),
                 width_bits: width.to_bits(),
@@ -471,8 +472,7 @@ impl LayoutCache {
                             after,
                         },
                     );
-                    // 实排高度回写估算表：估算被逐出后不再从固定占位重新起步，
-                    // 避免每次重宽/媒体注入后滚动高度反复跳变（审计 27·3）
+                    // 实排高度回写估算表，避免重宽/媒体注入后滚动高度反复跳变（审计 27·3）
                     self.estimates.insert(
                         key.clone(),
                         EstimateEntry {

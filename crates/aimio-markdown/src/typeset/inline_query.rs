@@ -6,30 +6,7 @@ use crate::ports::TextEngine;
 use crate::scene::FontSpec as Font;
 
 use super::inline::{self, InlineLayout, InlineLine};
-use super::types::{Item, LinkEditTarget, ModelMap, Span};
-
-/// 链接编辑目标：HTML 块文本链接按 raw `<a>` 序号；Markdown 文本链接指向 run 内部
-/// 首个字符之后的模型偏移（保持在 UTF-8 字符边界且不与相邻链接 run 撞边界）。
-fn link_edit(block: BlockId, span: &Span, slice: &str) -> Option<LinkEditTarget> {
-    if let Some(ordinal) = span.link_anchor {
-        return Some(LinkEditTarget::HtmlText { block, ordinal });
-    }
-    match &span.model {
-        ModelMap::Consecutive(pos) => {
-            let step = slice.chars().next().map_or(0, |ch| ch.len_utf8());
-            let target = DocPos {
-                offset: pos.offset + step,
-                ..pos.clone()
-            };
-            Some(if span.inline_html_link {
-                LinkEditTarget::InlineHtml(target)
-            } else {
-                LinkEditTarget::Text(target)
-            })
-        }
-        _ => None,
-    }
-}
+use super::types::{Item, ModelMap, Span};
 
 /// 链接热点：下划线位置与旧预览 `inline_text::build_links` 同口径。
 #[allow(clippy::too_many_arguments)]
@@ -41,7 +18,6 @@ fn link_item(
     font: Font,
     color: crate::scene::Color,
     engine: &dyn TextEngine,
-    edit: Option<LinkEditTarget>,
 ) -> Item {
     let descent = engine.font_metrics(font).descent;
     Item::Link {
@@ -51,7 +27,6 @@ fn link_item(
         underline_y: baseline + (descent * 0.4).max(1.0) - rect.y,
         thickness: (font.size / 14.0).max(1.0),
         color,
-        edit,
     }
 }
 
@@ -60,10 +35,10 @@ pub(crate) fn items(
     engine: &dyn TextEngine,
     origin_x: f32,
     origin_y: f32,
-    block: BlockId,
+    _block: BlockId,
 ) -> Vec<Item> {
     let mut out = Vec::new();
-    items_into(&mut out, layout, engine, origin_x, origin_y, block);
+    items_into(&mut out, layout, engine, origin_x, origin_y, _block);
     out
 }
 
@@ -74,7 +49,7 @@ pub(crate) fn items_into(
     engine: &dyn TextEngine,
     origin_x: f32,
     origin_y: f32,
-    block: BlockId,
+    _block: BlockId,
 ) {
     let measure = |font: Font, s: &str| engine.width(font, s);
     for line in &layout.lines {
@@ -142,7 +117,6 @@ pub(crate) fn items_into(
                         span.font,
                         span.color,
                         engine,
-                        link_edit(block, span, slice),
                     ));
                 }
                 x += lead + w + trail;
@@ -192,7 +166,6 @@ pub(crate) fn items_into(
                     span.font,
                     span.color,
                     engine,
-                    link_edit(block, span, slice),
                 ));
             }
             if span.strike {
@@ -271,12 +244,32 @@ fn span_start(span: &Span) -> Option<DocPos> {
     }
 }
 
+/// 连续片段内展示字节增量 → 模型位置：等长片段按字节推进，实体等非等长片段只在两端取值。
+pub(crate) fn consecutive_pos(start: &DocPos, span: &Span, delta: usize) -> DocPos {
+    let display_len = span.range.end - span.range.start;
+    let raw_delta = if delta == 0 {
+        0
+    } else if delta >= display_len {
+        span.raw_len
+    } else if span.raw_len == display_len {
+        delta
+    } else {
+        0
+    };
+    DocPos {
+        block: start.block,
+        path: start.path.clone(),
+        offset: start.offset + raw_delta,
+    }
+}
+
 fn span_end(span: &Span) -> Option<DocPos> {
     match &span.model {
-        ModelMap::Consecutive(start) => Some(DocPos {
-            offset: start.offset + (span.range.end - span.range.start),
-            ..start.clone()
-        }),
+        ModelMap::Consecutive(start) => Some(consecutive_pos(
+            start,
+            span,
+            span.range.end - span.range.start,
+        )),
         ModelMap::Anchor(anchor) => Some(anchor.clone()),
         ModelMap::Synthetic => None,
     }
@@ -309,11 +302,7 @@ pub fn model_at(spans: &[Span], text_len: usize, offset: usize) -> Option<DocPos
             let delta = at
                 .saturating_sub(span.range.start)
                 .min(span.range.end - span.range.start);
-            Some(DocPos {
-                block: start.block,
-                path: start.path.clone(),
-                offset: start.offset + delta,
-            })
+            Some(consecutive_pos(start, span, delta))
         }
         ModelMap::Anchor(pos) => Some(pos.clone()),
         ModelMap::Synthetic => spans
@@ -337,9 +326,20 @@ fn base_offset_for_model(spans: &[Span], pos: &DocPos) -> Option<usize> {
     for span in spans {
         match &span.model {
             ModelMap::Consecutive(start) if start.block == pos.block && start.path == pos.path => {
-                let end = start.offset + (span.range.end - span.range.start);
-                if pos.offset >= start.offset && pos.offset <= end {
-                    return Some(span.range.start + (pos.offset - start.offset));
+                let display_len = span.range.end - span.range.start;
+                let raw_end = start.offset + span.raw_len;
+                if pos.offset >= start.offset && pos.offset <= raw_end {
+                    if pos.offset == start.offset {
+                        return Some(span.range.start);
+                    }
+                    if pos.offset == raw_end {
+                        return Some(span.range.end);
+                    }
+                    if span.raw_len == display_len {
+                        return Some(span.range.start + (pos.offset - start.offset));
+                    }
+                    // 落在 HTML 实体/解码字符的 raw 内部：不是合法模型光标，拒绝映射。
+                    return None;
                 }
             }
             ModelMap::Anchor(anchor)

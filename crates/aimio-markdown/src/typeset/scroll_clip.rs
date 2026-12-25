@@ -27,10 +27,7 @@ fn in_region_y(item: &Item, y0: f32, y1: f32) -> bool {
         | Item::NativeIcon { rect, .. }
         | Item::Label { rect, .. }
         | Item::A11yImage { rect, .. }
-        | Item::Action { rect, .. }
-        | Item::ImageLinkAction { rect, .. } => {
-            rect.y >= y0 - 0.5 && rect.y + rect.height <= y1 + 0.5
-        }
+        | Item::Action { rect, .. } => rect.y >= y0 - 0.5 && rect.y + rect.height <= y1 + 0.5,
     }
 }
 
@@ -126,6 +123,62 @@ pub(super) fn apply_lines(lines: &mut [super::types::LaidLine], scrolls: &[Scrol
     }
 }
 
+/// 滚动区内的媒体槽随横向滚动平移（矩形/焦点环/按钮/命中盒），使悬停与命中跟绘制一致。
+pub(super) fn apply_media(
+    media: &mut [super::types::MediaSlot],
+    scrolls: &[ScrollRegion],
+    dx: f32,
+) {
+    if dx == 0.0 || scrolls.is_empty() {
+        return;
+    }
+    for slot in media {
+        let inside = scrolls.iter().any(|region| {
+            slot.rect.y >= region.rect.y - 0.5
+                && slot.rect.y + slot.rect.height <= region.rect.y + region.rect.height + 0.5
+        });
+        if !inside {
+            continue;
+        }
+        for rect in [
+            &mut slot.rect,
+            &mut slot.chrome_rect,
+            &mut slot.hit_rect,
+            &mut slot.ring_rect,
+        ] {
+            rect.x -= dx;
+        }
+        for button in &mut slot.buttons {
+            button.rect.x -= dx;
+        }
+    }
+}
+
+/// 滚动区内完全位于区域中的块级 chrome 随横向滚动平移（表右上复制钮等贴边 chrome 保持原位）。
+pub(super) fn apply_chrome(
+    chrome: &mut [super::types::BlockChrome],
+    scrolls: &[ScrollRegion],
+    dx: f32,
+) {
+    if dx == 0.0 || scrolls.is_empty() {
+        return;
+    }
+    for entry in chrome {
+        let rect = entry.rect;
+        let inside = scrolls.iter().any(|region| {
+            rect.x >= region.rect.x - 0.5
+                && rect.x + rect.width <= region.rect.x + region.rect.width + 0.5
+                && rect.y >= region.rect.y - 0.5
+                && rect.y + rect.height <= region.rect.y + region.rect.height + 0.5
+        });
+        if inside {
+            entry.rect.x -= dx;
+            entry.icon_rect.x -= dx;
+            entry.text_x -= dx;
+        }
+    }
+}
+
 /// 对已排版绘制项应用横向滚动位移 `dx` 并按各滚动区裁剪。
 pub(super) fn apply(
     items: &mut Vec<Item>,
@@ -173,8 +226,7 @@ pub(super) fn apply(
                 | Item::Label { rect, .. }
                 | Item::A11yImage { rect, .. }
                 | Item::Task { rect, .. }
-                | Item::Action { rect, .. }
-                | Item::ImageLinkAction { rect, .. } => {
+                | Item::Action { rect, .. } => {
                     move_rect(rect, dx);
                     fully_inside(rect, min_x, max_x)
                 }

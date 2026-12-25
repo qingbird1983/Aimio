@@ -33,15 +33,15 @@ struct SpanStyle {
 fn make_span(
     range: Range<usize>,
     model: ModelMap,
+    raw_len: usize,
     style: &SpanStyle,
     engine: &dyn TextEngine,
-    link_anchor: Option<u32>,
-    inline_html_link: bool,
 ) -> Span {
     let (_, x_height) = font_box(engine, style.font);
     Span {
         range,
         model,
+        raw_len,
         font: style.font,
         color: style.color,
         bg: style.bg,
@@ -50,8 +50,6 @@ fn make_span(
         pad_x: style.pad_x,
         strike: style.strike,
         link: style.link.clone(),
-        link_anchor,
-        inline_html_link,
         hidden: false,
         shift: style.shift,
         x_height,
@@ -231,16 +229,16 @@ fn object_atom_style(
     }
 }
 
-fn source_pieces(atom: &FlatInline, expected_len: usize) -> Vec<(usize, Option<usize>)> {
+fn source_pieces(atom: &FlatInline, expected_len: usize) -> Vec<(usize, usize, Option<usize>)> {
     if let crate::semantic::source::InlineSource::Text(pieces) = &atom.source
         && pieces.iter().map(|piece| piece.len).sum::<usize>() == expected_len
     {
         return pieces
             .iter()
-            .map(|piece| (piece.len, piece.offset))
+            .map(|piece| (piece.len, piece.raw_len, piece.offset))
             .collect();
     }
-    vec![(expected_len, None)]
+    vec![(expected_len, expected_len, None)]
 }
 
 fn model_for(leaf: &Leaf<'_>, offset: Option<usize>) -> ModelMap {
@@ -336,7 +334,7 @@ pub(super) fn build_spans(
                     text_atom_style(atom, code, base_font, size, base_color, style, strike_all);
                 let pieces = source_pieces(atom, content.len());
                 let mut cursor = 0usize;
-                for (len, offset) in pieces {
+                for (len, raw_len, offset) in pieces {
                     let end = (cursor + len).min(content.len());
                     if cursor >= end {
                         continue;
@@ -347,10 +345,9 @@ pub(super) fn build_spans(
                     spans.push(make_span(
                         start..text.len(),
                         model_for(leaf, offset),
+                        raw_len,
                         &span_style,
                         engine,
-                        atom.link_anchor,
-                        atom.raw_html_link,
                     ));
                     cursor = end;
                 }
@@ -366,10 +363,9 @@ pub(super) fn build_spans(
                 spans.push(make_span(
                     start..text.len(),
                     anchor_for(leaf, atom),
+                    text.len() - start,
                     &style_span,
                     engine,
-                    atom.link_anchor,
-                    atom.raw_html_link,
                 ));
             }
             FlatNode::Image(image) => {
@@ -408,10 +404,9 @@ pub(super) fn build_spans(
                 spans.push(make_span(
                     start..text.len(),
                     anchor_for(leaf, atom),
+                    text.len() - start,
                     &style_span,
                     engine,
-                    atom.link_anchor,
-                    atom.raw_html_link,
                 ));
             }
             FlatNode::FootnoteRef {
@@ -442,10 +437,9 @@ pub(super) fn build_spans(
                 spans.push(make_span(
                     start..text.len(),
                     anchor_for(leaf, atom),
+                    text.len() - start,
                     &style_span,
                     engine,
-                    atom.link_anchor,
-                    atom.raw_html_link,
                 ));
             }
             FlatNode::Break => {
@@ -465,10 +459,9 @@ pub(super) fn build_spans(
                 spans.push(make_span(
                     start..text.len(),
                     anchor_for(leaf, atom),
+                    text.len() - start,
                     &style_span,
                     engine,
-                    atom.link_anchor,
-                    atom.raw_html_link,
                 ));
             }
             FlatNode::InlineUnknown { fallback_text } => {
@@ -488,10 +481,9 @@ pub(super) fn build_spans(
                 spans.push(make_span(
                     start..text.len(),
                     anchor_for(leaf, atom),
+                    text.len() - start,
                     &style_span,
                     engine,
-                    atom.link_anchor,
-                    atom.raw_html_link,
                 ));
             }
         }

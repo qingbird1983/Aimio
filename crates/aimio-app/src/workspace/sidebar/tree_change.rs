@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::app::App;
-use crate::workspace;
 use crate::workspace::sidebar::{
     forget_dir_cache_under, node_root, refresh_dir_loaded, workspace_root_for_plain,
 };
@@ -61,7 +60,7 @@ pub(crate) fn apply_tree_change(app: &mut App, change: TreeChange) -> bool {
         let was_cached = app.dir_cache.contains_key(&dir) || app.sidebar_loaded.contains(&dir);
         refresh.insert(dir.clone(), (root.clone(), was_cached));
         if let Some(parent) = dir.parent()
-            && workspace::strip_path_prefix(parent, &root).is_some()
+            && crate::workspace::path_starts_with(parent, &root)
         {
             let parent_cached =
                 app.dir_cache.contains_key(parent) || app.sidebar_loaded.contains(parent);

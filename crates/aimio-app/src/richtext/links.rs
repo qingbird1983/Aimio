@@ -75,18 +75,41 @@ pub(crate) fn open_panel(app: &mut App) {
     }
 }
 
-/// 光标是否在已有链接内（右键菜单条件项/移除链接可用性）。
+/// 光标/选区是否在已有链接内（右键菜单条件项「移除链接」可用性）。
 pub(crate) fn caret_in_link(app: &App) -> bool {
     let Some(editor) = app.rich_editor.editor.as_ref() else {
         return false;
     };
-    if !editor.selection.is_empty() {
+    let selection = &editor.selection;
+    if selection.is_empty() {
+        return matches!(
+            aimio_markdown::document::link_context(&editor.doc, selection),
+            Ok(context) if context.mode == LinkContextMode::EditExisting
+        );
+    }
+    // 非空选区：单叶内选区与链接 run 有交集即可移除（审计 36 Nice）。
+    let (start, end) = editor.doc.ordered_selection(selection);
+    if start.block != end.block || start.path != end.path {
         return false;
     }
-    matches!(
-        aimio_markdown::document::link_context(&editor.doc, &editor.selection),
-        Ok(context) if context.mode == LinkContextMode::EditExisting
-    )
+    let Some(text) = editor.doc.text_at(&start) else {
+        return false;
+    };
+    let Some(slice) = text.text.get(start.offset..end.offset) else {
+        return false;
+    };
+    let trimmed = slice.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let trim_start = start.offset + (slice.len() - slice.trim_start().len());
+    let trim_end = trim_start + trimmed.len();
+    text.runs.iter().any(|run| {
+        run.marks.link.is_some()
+            && run.marks.inline.is_none()
+            && run.range.end > trim_start
+            && run.range.start < trim_end
+    })
 }
 
 /// 移除选区/光标处链接（保留文字；一步撤销）。

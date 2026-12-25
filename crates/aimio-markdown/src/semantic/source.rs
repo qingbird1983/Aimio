@@ -16,31 +16,60 @@ pub struct SourcePiece {
     pub len: usize,
     /// 源文本起始字节偏移；`None` 表示合成内容。
     pub offset: Option<usize>,
+    /// 源文本字节长度（HTML 实体解码后 ≠ `len`；等长文本片段恒等于 `len`）。
+    pub raw_len: usize,
 }
 
-/// 追加一个源片段：相邻且映射连续的片段合并，避免实体/空白切碎后碎片膨胀。
+impl SourcePiece {
+    /// 等长片段（展示字节与源字节一一对应；`offset=None` 为合成片段）。
+    pub(crate) fn even(len: usize, offset: Option<usize>) -> Self {
+        Self {
+            len,
+            offset,
+            raw_len: len,
+        }
+    }
+}
+
+/// 追加一个等长源片段：相邻且映射连续的片段合并，避免碎片膨胀。
 pub(crate) fn push_source_piece(dst: &mut Vec<SourcePiece>, len: usize, offset: Option<usize>) {
+    push_source_piece_raw(dst, len, len, offset);
+}
+
+/// 追加源片段（含非等长实体片段）；非等长片段保持独立以保留一对多映射。
+pub(crate) fn push_source_piece_raw(
+    dst: &mut Vec<SourcePiece>,
+    len: usize,
+    raw_len: usize,
+    offset: Option<usize>,
+) {
     if len == 0 {
         return;
     }
     if let Some(last) = dst.last_mut() {
+        let equal = last.len == last.raw_len && len == raw_len;
         let contiguous = match (last.offset, offset) {
-            (Some(a), Some(b)) => a + last.len == b,
+            (Some(a), Some(b)) => a + last.raw_len == b,
             (None, None) => true,
             _ => false,
         };
-        if contiguous {
+        if equal && contiguous {
             last.len += len;
+            last.raw_len += raw_len;
             return;
         }
     }
-    dst.push(SourcePiece { len, offset });
+    dst.push(SourcePiece {
+        len,
+        offset,
+        raw_len,
+    });
 }
 
 /// 把一组源片段合并追加到目标序列。
 pub(crate) fn append_source_pieces(dst: &mut Vec<SourcePiece>, src: &[SourcePiece]) {
     for piece in src {
-        push_source_piece(dst, piece.len, piece.offset);
+        push_source_piece_raw(dst, piece.len, piece.raw_len, piece.offset);
     }
 }
 
@@ -307,6 +336,8 @@ fn semantic_node(node: &InlineNode) -> InlineNode {
 pub struct LayoutGroup {
     pub id: BlockId,
     pub from_html: bool,
+    /// HTML 顶层块原文（编辑态块级源码卡内容；不依赖展开子块是否存在）。
+    pub edit_source: Option<String>,
     pub blocks: Vec<LayoutBlock>,
 }
 

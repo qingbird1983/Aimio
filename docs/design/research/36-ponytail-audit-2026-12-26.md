@@ -183,3 +183,4 @@ Not checked: `aimio-app` settings/*、gallery 其余(transition/list/thumb scale
 ## 更新记录
 
 - 2026-12-26:初稿(基线 `01f9c0a`;审计 35 / Q-215 逐条复核 + Phase-22 十二~二十轮与多窗口/链接/HTML 表格深审;20 条编号发现:Must 6 / Should 14;另 17 条未编号 Nice;排除误报 2 处)。
+- 2026-12-26:Q-217 全部编号发现 + Nice 修复落地（6 Must + 14 Should + Nice 逐项见 CHANGELOG Q-217 与方案 §17b；全量 1222 通过 0 失败 1 ignored、门禁全绿）。

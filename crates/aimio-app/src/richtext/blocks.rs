@@ -63,6 +63,24 @@ fn is_source_fold_block(doc: &aimio_markdown::document::RichDoc, block: BlockId)
     })
 }
 
+/// 源码卡媒体目标仍存在：HTML 块按 raw 中现存 `<img>` 序号，其它媒体按上一帧排版槽数。
+fn source_target_valid(state: &RichEditorState, block: BlockId, target: u32) -> bool {
+    let Some(editor) = state.editor.as_ref() else {
+        return true;
+    };
+    let Some(source_block) = editor.doc.find_block(block) else {
+        return false;
+    };
+    if let BlockKind::HtmlBlock { raw } = &source_block.kind {
+        return aimio_markdown::document::html_image_tag_at(raw, target as usize).is_some();
+    }
+    state
+        .laid
+        .as_ref()
+        .and_then(|laid| laid.blocks.iter().find(|item| item.id == block))
+        .is_none_or(|laid_block| (target as usize) < laid_block.media.len())
+}
+
 /// 每帧驱动全页唯一的源码卡展开进度（0..1000）：切换新块不共存，显式关闭保留渐退动画。
 pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> HashMap<BlockId, u16> {
     let fold_ids: Vec<BlockId> = state
@@ -82,6 +100,26 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
     state.source_fading = state
         .source_fading
         .filter(|id| fold_ids.contains(id) && Some(*id) != state.source_open);
+    // 删除 HTML raw 内 `<img>` / 删掉行内媒体后，越界的 `source_media` 目标要清掉并结束展开，
+    // 否则 `source_open` 仍指着已不存在的媒体槽（审计 36 Nice）。
+    let invalid: Vec<BlockId> = state
+        .source_media
+        .iter()
+        .filter_map(|(&id, target)| {
+            target
+                .filter(|index| !source_target_valid(state, id, *index))
+                .map(|_| id)
+        })
+        .collect();
+    for id in invalid {
+        state.source_media.remove(&id);
+        if state.source_open == Some(id) {
+            state.source_open = None;
+        }
+        if state.source_fading == Some(id) {
+            state.source_fading = None;
+        }
+    }
     state
         .source_media
         .retain(|id, _| Some(*id) == state.source_open || Some(*id) == state.source_fading);
@@ -186,7 +224,7 @@ pub(crate) fn ui_state(
     }
     if let Some((id, kind)) = state.action_hover {
         match kind {
-            ActionKind::MediaZoom | ActionKind::MediaSourceToggle | ActionKind::MediaLinkEdit => {
+            ActionKind::MediaZoom | ActionKind::MediaSourceToggle => {
                 ui.media_action_hover = Some((id, kind));
             }
             _ => ui.block_hover_action = Some((id, kind)),
@@ -242,11 +280,19 @@ fn caret_in_block(app: &App, block: BlockId) -> bool {
 }
 
 pub(crate) fn close_source(app: &mut App, block: BlockId) {
-    if app.rich_editor.source_open == Some(block) {
+    let was_open = app.rich_editor.source_open == Some(block);
+    if was_open {
         app.rich_editor.source_open = None;
         app.rich_editor.source_fading = Some(block);
     }
-    if caret_in_block(app, block) {
+    // 只有可编辑源码卡且源码卡处于激活态（聚焦、光标在块内）才把光标移出块；
+    // 只读徽标/图片/表格卡收起必须保持原光标/选区（审计 36 Should 14）。
+    let editable = was_open
+        && app.rich_editor.editor.as_ref().is_some_and(|editor| {
+            let target = app.rich_editor.source_media.get(&block).copied().flatten();
+            super::source_card_editable(&editor.doc, block, target)
+        });
+    if editable && app.rich_editor.focused && caret_in_block(app, block) {
         let target = app.rich_editor.editor.as_ref().and_then(|editor| {
             app.rich_editor
                 .laid
@@ -324,7 +370,6 @@ pub(super) fn apply_action(
             let index = payload.parse::<u32>().unwrap_or(0);
             crate::preview::lightbox::open_media_zoom(app, scene, scope, index);
         }
-        ActionKind::MediaLinkEdit => {}
         ActionKind::CodeLanguage => {
             let value = app
                 .rich_editor

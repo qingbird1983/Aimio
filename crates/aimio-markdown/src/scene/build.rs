@@ -174,63 +174,38 @@ fn emit_media_chrome(
             continue;
         }
         for button in &slot.buttons {
+            let kind = button.kind;
             let abs = abs_rect(button.rect, top);
             let a11y = scene.a11y.len();
-            match button.kind {
-                crate::scene::ActionKind::MediaLinkEdit => {
-                    let Some(link) = &slot.link else {
-                        continue;
-                    };
-                    scene.a11y.push(A11yNode {
-                        role: A11yRole::Button,
-                        name: localizer.text("richtext-media-link-edit"),
-                        rect: abs,
-                        children: Vec::new(),
-                    });
-                    scene.hits.push(HitRegion {
-                        rect: abs,
-                        payload: HitPayload::ImageLinkEdit {
-                            pos: link.pos.clone(),
-                            index: link.index,
-                            name: link.name.clone(),
-                            url: link.url.clone(),
-                        },
-                        a11y: Some(a11y),
-                    });
-                }
-                kind => {
-                    let name = match kind {
-                        crate::scene::ActionKind::MediaSourceToggle => localizer.text(if open {
-                            "richtext-media-source-close"
-                        } else {
-                            "richtext-media-source-open"
-                        }),
-                        _ => localizer.text(action_label_key(kind, &state)),
-                    };
-                    scene.a11y.push(A11yNode {
-                        role: A11yRole::Button,
-                        name,
-                        rect: abs,
-                        children: Vec::new(),
-                    });
-                    let payload = matches!(
-                        kind,
-                        crate::scene::ActionKind::MediaZoom
-                            | crate::scene::ActionKind::MediaSourceToggle
-                    )
-                    .then(|| index.to_string())
-                    .unwrap_or_default();
-                    scene.hits.push(HitRegion {
-                        rect: abs,
-                        payload: HitPayload::Action {
-                            kind,
-                            scope: block.id,
-                            payload,
-                        },
-                        a11y: Some(a11y),
-                    });
-                }
-            }
+            let name = match kind {
+                crate::scene::ActionKind::MediaSourceToggle => localizer.text(if open {
+                    "richtext-media-source-close"
+                } else {
+                    "richtext-media-source-open"
+                }),
+                _ => localizer.text(action_label_key(kind, &state)),
+            };
+            scene.a11y.push(A11yNode {
+                role: A11yRole::Button,
+                name,
+                rect: abs,
+                children: Vec::new(),
+            });
+            let payload = matches!(
+                kind,
+                crate::scene::ActionKind::MediaZoom | crate::scene::ActionKind::MediaSourceToggle
+            )
+            .then(|| index.to_string())
+            .unwrap_or_default();
+            scene.hits.push(HitRegion {
+                rect: abs,
+                payload: HitPayload::Action {
+                    kind,
+                    scope: block.id,
+                    payload,
+                },
+                a11y: Some(a11y),
+            });
         }
     }
 }

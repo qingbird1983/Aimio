@@ -278,8 +278,7 @@ pub(super) fn layers(
                         ActionKind::MediaSourceToggle
                         | ActionKind::MediaSourceClose
                         | ActionKind::MediaSourceCopy
-                        | ActionKind::MediaZoom
-                        | ActionKind::MediaLinkEdit => {}
+                        | ActionKind::MediaZoom => {}
                     }
                     ui.request_repaint();
                 }

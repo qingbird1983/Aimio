@@ -9,6 +9,7 @@
 //! `docs/architecture/02-app-modules.md`。
 
 mod app;
+mod bg_pool;
 mod boot;
 mod boot_offscreen;
 mod doc_windows;

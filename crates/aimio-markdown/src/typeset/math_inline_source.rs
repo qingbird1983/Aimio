@@ -90,6 +90,7 @@ fn collect_atom(
                 }
                 let width = engine.width(code_font, &piece.text) + 6.0;
                 out.push(Tok {
+                    raw_len: piece.raw_len,
                     display: piece.text,
                     model: consecutive_model(leaf, piece.offset),
                     width,
@@ -107,6 +108,7 @@ fn collect_atom(
                 Some(math) => {
                     let width = math.w;
                     out.push(Tok {
+                        raw_len: FORMULA_SLOT.len_utf8(),
                         display: FORMULA_SLOT.to_string(),
                         model: anchor,
                         width,
@@ -120,6 +122,7 @@ fn collect_atom(
                     let raw = format!("${tex}$");
                     let width = engine.width(font, &raw);
                     out.push(Tok {
+                        raw_len: raw.len(),
                         display: raw,
                         model: anchor,
                         width,
@@ -158,6 +161,7 @@ fn collect_atom(
             };
             let width = engine.width(font, &display);
             out.push(Tok {
+                raw_len: display.len(),
                 display,
                 model: anchor,
                 width,
@@ -192,6 +196,7 @@ fn collect_atom(
             };
             let width = engine.width(font, &display);
             out.push(Tok {
+                raw_len: display.len(),
                 display,
                 model: anchor,
                 width,
@@ -210,6 +215,7 @@ fn collect_atom(
         }
         FlatNode::Break => {
             out.push(Tok {
+                raw_len: 1,
                 display: "\n".to_owned(),
                 model: anchor_model(leaf, atom),
                 width: 0.0,
@@ -225,6 +231,7 @@ fn collect_atom(
         FlatNode::InlineUnknown { fallback_text } => {
             let width = engine.width(font, fallback_text);
             out.push(Tok {
+                raw_len: fallback_text.len(),
                 display: fallback_text.clone(),
                 model: anchor_model(leaf, atom),
                 width,
@@ -243,6 +250,7 @@ fn collect_atom(
 struct TextPiece {
     text: String,
     offset: Option<usize>,
+    raw_len: usize,
 }
 
 fn source_pieces(atom: &FlatInline, expected_len: usize) -> Vec<TextPiece> {
@@ -262,6 +270,7 @@ fn source_pieces(atom: &FlatInline, expected_len: usize) -> Vec<TextPiece> {
                     out.push(TextPiece {
                         text: text[cursor..end].to_owned(),
                         offset: piece.offset,
+                        raw_len: piece.raw_len,
                     });
                 }
                 cursor = end;
@@ -273,7 +282,12 @@ fn source_pieces(atom: &FlatInline, expected_len: usize) -> Vec<TextPiece> {
                 _ => return out,
             };
             if !text.is_empty() {
-                out.push(TextPiece { text, offset: None });
+                let raw_len = text.len();
+                out.push(TextPiece {
+                    text,
+                    offset: None,
+                    raw_len,
+                });
             }
         }
     }
@@ -352,6 +366,15 @@ fn collect_piece(
 ) {
     let text = piece.text;
     let base_offset = piece.offset;
+    let piece_raw_len = piece.raw_len;
+    let equal_piece = piece_raw_len == text.len();
+    let raw_for = |display_len: usize| {
+        if equal_piece {
+            display_len
+        } else {
+            piece_raw_len
+        }
+    };
     let mut byte = 0usize;
     let mut word = String::new();
     let mut word_start = 0usize;
@@ -360,8 +383,10 @@ fn collect_piece(
             return;
         }
         let display = std::mem::take(word);
+        let raw_len = raw_for(display.len());
         let width = engine.width(font, &display);
         out.push(Tok {
+            raw_len,
             display,
             model: consecutive_model(leaf, base_offset.map(|base| base + word_start)),
             width,
@@ -379,6 +404,7 @@ fn collect_piece(
         if ch == '\n' {
             flush_word(&mut word, word_start, out);
             out.push(Tok {
+                raw_len: raw_for(1),
                 display: "\n".to_owned(),
                 model: consecutive_model(leaf, base_offset.map(|base| base + byte)),
                 width: 0.0,
@@ -396,6 +422,7 @@ fn collect_piece(
                 let display = " ".to_owned();
                 let width = engine.width(font, &display);
                 out.push(Tok {
+                    raw_len: raw_for(1),
                     display,
                     model: consecutive_model(leaf, base_offset.map(|base| base + byte)),
                     width,
@@ -418,6 +445,7 @@ fn collect_piece(
             let display = ch.to_string();
             let width = engine.width(font, &display);
             out.push(Tok {
+                raw_len: raw_for(ch_len),
                 display,
                 model: consecutive_model(leaf, base_offset.map(|base| base + byte)),
                 width,

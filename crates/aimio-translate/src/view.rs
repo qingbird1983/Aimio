@@ -1,7 +1,7 @@
 //! 对照视图与导出：按视图模式把"原文 + 译文"渲染成一份 Markdown。
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::cache::TranslationCache;
 use crate::key::content_key;
@@ -241,17 +241,45 @@ pub const DOMAIN_FREE: &str = "free";
 /// 大模型译文域（`.../model/<hash>.json`）。
 pub const DOMAIN_MODEL: &str = "model";
 
-/// 路径归一化文本（比较 / 哈希共用口径，全仓收敛到这一处）：
-/// 剥 `\\?\` 前缀；`\\?\UNC\` 还原为 `\\` UNC 形式——canonicalize 会把 UNC 路径写成
-/// `\\?\UNC\server\share`，只剥 `\\?\` 会得到 `UNC\...`，与手写 `\\server\share`
-/// 不再相等（审计 35·15③）；Windows 下 Unicode 大小写折叠（与 `cache_path` 同口径，
-/// ASCII 折叠会漏掉非 ASCII 字母的大小写差异），非 Windows 原样。
-pub fn normalized_path_text(path: &Path) -> String {
+/// 路径写法折叠（保留原大小写）：剥 `\\?\`（`\\?\UNC\` 还原 `\\` UNC 形式——
+/// canonicalize 会把 UNC 写成 `\\?\UNC\server\share`，只剥 `\\?\` 会得到 `UNC\...`），
+/// Windows 下 `/`→`\`，按组件折叠 `.`/`..` 并去尾分隔符。
+fn fold_path_text(path: &Path) -> String {
     let text = path.to_string_lossy();
     let text = match text.strip_prefix(r"\\?\UNC\") {
         Some(rest) => format!(r"\\{rest}"),
         None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_owned(),
     };
+    let unified = if cfg!(windows) {
+        std::borrow::Cow::Owned(text.replace('/', "\\"))
+    } else {
+        std::borrow::Cow::Borrowed(text.as_str())
+    };
+    let source = Path::new(unified.as_ref());
+    let relative = !source.is_absolute();
+    let mut folded = PathBuf::new();
+    for component in source.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(folded.components().next_back(), Some(Component::Normal(_))) {
+                    folded.pop();
+                } else if relative {
+                    folded.push("..");
+                }
+            }
+            other => folded.push(other.as_os_str()),
+        }
+    }
+    folded.to_string_lossy().into_owned()
+}
+
+/// 路径归一化文本（比较 / 哈希共用口径，全仓收敛到这一处）：
+/// 统一分隔符、折叠 `.`/`..`、去尾分隔符、剥 `\\?\` 并还原 UNC；Windows 下再做
+/// Unicode 大小写折叠（与 `cache_path` 同口径，ASCII 折叠会漏掉非 ASCII 字母的
+/// 大小写差异），非 Windows 保留大小写（审计 35·15③ + 审计 36·8）。
+pub fn normalized_path_text(path: &Path) -> String {
+    let text = fold_path_text(path);
     if cfg!(windows) {
         text.to_lowercase()
     } else {

@@ -8,15 +8,16 @@ use crate::app::{ActiveSurface, App};
 pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
     app.enter_library_content();
     let was_open = app.expanded.contains(&path);
-    let is_root = app.workspaces.iter().any(|root| root == &path);
-    let was_active = app.active_workspace.as_deref() == Some(path.as_path());
-    if let Some(root) = app
+    let is_root = app
         .workspaces
         .iter()
-        .filter(|root| path.starts_with(root))
-        .max_by_key(|root| root.as_os_str().len())
-    {
-        app.active_workspace = Some(root.clone());
+        .any(|root| crate::workspace::path_eq(root, &path));
+    let was_active = app
+        .active_workspace
+        .as_deref()
+        .is_some_and(|active| crate::workspace::path_eq(active, &path));
+    if let Some(root) = crate::workspace::workspace_root_for_normalized(&path, &app.workspaces) {
+        app.active_workspace = Some(root);
     }
     if is_dir {
         let current_gallery = app.active_surface() == ActiveSurface::LibraryContent
@@ -42,9 +43,10 @@ pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
             // 手风琴：点资料库条目时，其它条目的展开项一起收起。
             let workspaces = app.workspaces.clone();
             app.expanded.retain(|open| {
-                !workspaces
-                    .iter()
-                    .any(|root| root != &path && open.starts_with(root))
+                !workspaces.iter().any(|root| {
+                    !crate::workspace::path_eq(root, &path)
+                        && crate::workspace::path_starts_with(open, root)
+                })
             });
         }
         if is_root && !was_active {
@@ -57,7 +59,10 @@ pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
     } else {
         let same = app.active_surface() == ActiveSurface::LibraryContent
             && app.main_view == crate::app::MainView::Document
-            && app.document_path.as_deref() == Some(path.as_path());
+            && app
+                .document_path
+                .as_deref()
+                .is_some_and(|current| crate::workspace::path_eq(current, &path));
         app.sidebar_selected = Some(path.clone());
         app.main_view = crate::app::MainView::Document;
         // 侧栏点文件：保持原有侧栏联动（展开父链并高亮）。

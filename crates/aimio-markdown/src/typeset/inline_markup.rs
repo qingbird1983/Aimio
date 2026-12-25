@@ -28,7 +28,7 @@ fn atom_model_range(atom: &FlatInline) -> Option<Range<usize>> {
             let mut found: Option<Range<usize>> = None;
             for piece in pieces {
                 let Some(offset) = piece.offset else { continue };
-                let end = offset + piece.len;
+                let end = offset + piece.raw_len;
                 found = Some(match found {
                     Some(range) => range.start.min(offset)..range.end.max(end),
                     None => offset..end,
@@ -192,9 +192,11 @@ fn marker_span(
     engine: &dyn TextEngine,
 ) -> Span {
     let (_, x_height) = font_box(engine, font);
+    let raw_len = range.end.saturating_sub(range.start);
     Span {
         range,
         model: ModelMap::Synthetic,
+        raw_len,
         font,
         color: muted,
         bg: None,
@@ -203,8 +205,6 @@ fn marker_span(
         pad_x: 0.0,
         strike: false,
         link: None,
-        link_anchor: None,
-        inline_html_link: false,
         hidden: false,
         shift: 0.0,
         x_height,

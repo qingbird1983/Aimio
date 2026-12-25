@@ -264,8 +264,7 @@ impl App {
 
     /// 删除后,把命中该子树的状态全部移除;当前文档被删则清空到空态。
     pub(crate) fn drop_path_prefix(&mut self, path: &Path) {
-        let hits =
-            |candidate: &Path| crate::workspace::strip_path_prefix(candidate, path).is_some();
+        let hits = |candidate: &Path| crate::workspace::path_starts_with(candidate, path);
 
         if self.document_path.as_deref().is_some_and(hits) {
             self.clear_document();

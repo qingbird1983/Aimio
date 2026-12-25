@@ -44,10 +44,7 @@ pub(super) fn build(atoms: Vec<Atom>, presentation: ImagePresentation) -> Vec<So
             Atom::Code { text, link, offset } => {
                 sync_mark_link(&mut frames, &mut out, link.as_ref());
                 if !text.is_empty() {
-                    let source = InlineSource::Text(vec![SourcePiece {
-                        len: text.len(),
-                        offset,
-                    }]);
+                    let source = InlineSource::Text(vec![SourcePiece::even(text.len(), offset)]);
                     push_to(
                         &mut frames,
                         &mut out,
@@ -76,10 +73,7 @@ pub(super) fn build(atoms: Vec<Atom>, presentation: ImagePresentation) -> Vec<So
             Atom::HtmlText { text, link } => {
                 sync_mark_link(&mut frames, &mut out, link.as_ref());
                 let style = format_style(&frames);
-                let source = InlineSource::Text(vec![SourcePiece {
-                    len: text.len(),
-                    offset: None,
-                }]);
+                let source = InlineSource::Text(vec![SourcePiece::even(text.len(), None)]);
                 push_text_source(&mut frames, &mut out, &text, style, source);
             }
             Atom::HtmlOpen { name, attrs, link } => {
@@ -276,10 +270,7 @@ fn push_text(
     if text.is_empty() {
         return;
     }
-    let source = InlineSource::Text(vec![SourcePiece {
-        len: text.len(),
-        offset,
-    }]);
+    let source = InlineSource::Text(vec![SourcePiece::even(text.len(), offset)]);
     push_text_source(frames, out, text, style, source);
 }
 
@@ -415,10 +406,7 @@ fn collect_plain_node(
                     InlineSource::Text(source_pieces) => {
                         pieces.extend(source_pieces.iter().cloned())
                     }
-                    _ => pieces.push(SourcePiece {
-                        len: text.len(),
-                        offset: None,
-                    }),
+                    _ => pieces.push(SourcePiece::even(text.len(), None)),
                 }
             }
             true

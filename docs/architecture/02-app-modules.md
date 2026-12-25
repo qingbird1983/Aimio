@@ -71,6 +71,7 @@ graph LR
 crates/aimio-app/src/
 ├── lib.rs                  crate 入口：模块树 + offscreen/theme
 ├── app.rs                  App 状态体、MainView/Layout、ui() 根组装
+├── bg_pool.rs              固定大小后台工作池（目录读盘/文件夹摘要共用，审计 36）
 ├── boot.rs                 启动链：参数 → 配置 → 工作区 → 首帧
 ├── single_instance.rs     进程单实例（Phase-15 P4 起互斥/命名管道 IPC/路径转发归 `aimio-platform`，此处保留 MessageBoxW 与路径落工作区适配）
 ├── paint_layer.rs         custom_area 位图分发（转场/编辑页图片，App::paint 委托）

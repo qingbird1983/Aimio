@@ -428,21 +428,27 @@ pub fn list_rows_from_listing(
     rows
 }
 
-/// 路径同一性:先比精确写法,再比归一写法(去 `\\?\` 前缀 + ASCII 大小写折叠),
-/// 最后才兜底 `canonicalize`(解析 symlink / subst 等文件系统层差异)。
+/// 路径同一性:先比精确写法,再比归一写法(统一分隔符/`.`/`..`/去 `\\?\` 还原 UNC +
+/// 大小写折叠,见 `aimio_workspace::normalized_path_text`),最后才兜底 `canonicalize`
+/// (解析 symlink / subst 等文件系统层差异);两侧都不存在时 `canonicalize` 不参与判定
+/// (审计 36·19:不能把 `None == None` 判成同一路径)。
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    a == b || same_spelling(a, b) || a.canonicalize().ok() == b.canonicalize().ok()
+    a == b
+        || same_spelling(a, b)
+        || matches!(
+            (a.canonicalize(), b.canonicalize()),
+            (Ok(x), Ok(y)) if x == y
+        )
 }
 
-/// 写法归一比较:多字节 UTF-8 高位字节走精确相等,ASCII 部分折叠大小写。
+/// 写法归一比较:走共享归一口径;非 Windows 下共享口径保留大小写,再补 ASCII 折叠
+/// 保持既有跨平台语义。
 fn same_spelling(a: &Path, b: &Path) -> bool {
-    let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
-    let a = a.strip_prefix(r"\\?\").unwrap_or(&a);
-    let b = b.strip_prefix(r"\\?\").unwrap_or(&b);
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .all(|(x, y)| x.eq_ignore_ascii_case(&y))
+    let (a, b) = (
+        aimio_workspace::normalized_path_text(a),
+        aimio_workspace::normalized_path_text(b),
+    );
+    a == b || a.eq_ignore_ascii_case(&b)
 }
 
 /// 在扫描树里找 `dir` 的直接子项。

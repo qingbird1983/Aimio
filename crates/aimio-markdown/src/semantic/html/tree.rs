@@ -7,7 +7,7 @@ use super::attrs::{element_align, find_descendant, image_attrs};
 use super::parse::{self, Element, Node};
 use super::table::parse_html_table;
 use crate::semantic::image::ImageSizing;
-use crate::semantic::source::{SourcePiece, append_source_pieces, push_source_piece};
+use crate::semantic::source::{SourcePiece, append_source_pieces, push_source_piece_raw};
 use crate::semantic::{Align, LinkTarget};
 
 pub use super::table::HtmlTable;
@@ -246,12 +246,17 @@ fn collect_element(
     }
 }
 
-fn raw_offset_at(source: &[SourcePiece], pos: usize) -> Option<usize> {
+/// 展示字符起点 → (raw 起点, raw 字节长度)；等长片段按字符 1:1，实体片段整字取 raw_len。
+fn raw_offset_at(source: &[SourcePiece], pos: usize, ch_len: usize) -> Option<(usize, usize)> {
     let mut start = 0usize;
     for piece in source {
         let end = start + piece.len;
         if pos >= start && pos < end {
-            return piece.offset.map(|offset| offset + (pos - start));
+            let offset = piece.offset?;
+            if piece.len == piece.raw_len {
+                return Some((offset + (pos - start), ch_len));
+            }
+            return Some((offset, piece.raw_len));
         }
         start = end;
     }
@@ -268,11 +273,23 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
                 continue;
             }
             flat.push(' ');
-            push_source_piece(&mut flat_source, 1, raw_offset_at(source, byte));
+            let span = raw_offset_at(source, byte, 1);
+            push_source_piece_raw(
+                &mut flat_source,
+                1,
+                span.map_or(1, |(_, raw_len)| raw_len),
+                span.map(|(offset, _)| offset),
+            );
             last_space = true;
         } else {
             flat.push(ch);
-            push_source_piece(&mut flat_source, ch.len_utf8(), raw_offset_at(source, byte));
+            let span = raw_offset_at(source, byte, ch.len_utf8());
+            push_source_piece_raw(
+                &mut flat_source,
+                ch.len_utf8(),
+                span.map_or(ch.len_utf8(), |(_, raw_len)| raw_len),
+                span.map(|(offset, _)| offset),
+            );
             last_space = false;
         }
     }
@@ -294,7 +311,8 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
         // 否则整段映射退化为 Synthetic、后续真实文字也不可落光标。
         let covered: usize = last.source.iter().map(|part| part.len).sum();
         if last.text.len() > covered {
-            push_source_piece(&mut last.source, last.text.len() - covered, None);
+            let missing = last.text.len() - covered;
+            push_source_piece_raw(&mut last.source, missing, missing, None);
         }
         last.text.push_str(&flat);
         append_source_pieces(&mut last.source, &flat_source);
@@ -334,6 +352,9 @@ pub(super) fn flush_runs(blocks: &mut Vec<Block>, runs: &mut Vec<Piece>, style: 
                 last.source.pop();
             } else {
                 tail.len -= left;
+                if tail.raw_len == tail.len + left {
+                    tail.raw_len -= left;
+                }
                 left = 0;
             }
         }

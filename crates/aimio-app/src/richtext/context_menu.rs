@@ -43,7 +43,6 @@ enum RichCommand {
     TableEdit(TableEdit),
     TableAlign(Align),
     EditCallout,
-    EditImage,
     EditMath,
 }
 
@@ -67,8 +66,12 @@ fn open_context(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, laid: &LaidDo
     let rect = canvas.rect();
     let lx = px - rect.x;
     let ly = py - rect.y;
-    let object = inline_edit::object_pos_at(scene, lx, ly)
-        .filter(|pos| inline_edit::object_at(app, pos).is_some());
+    let object = inline_edit::object_pos_at(scene, lx, ly).filter(|pos| {
+        matches!(
+            inline_edit::object_at(app, pos),
+            Some(InlineObject::Math(_))
+        )
+    });
     if object.is_some() {
         app.rich_editor.menu_object = object;
     } else if let Some(block) = code_block_at(app, laid, lx, ly) {
@@ -206,21 +209,12 @@ pub(crate) fn render(
     let has_code = code_ctx.is_some();
     let code_lang_label = t!("richtext-code-language-action");
     let code_copy_label = t!("richtext-code-copy-action");
-    let object_target = app.rich_editor.menu_object.clone().and_then(|pos| {
+    let math_target = app.rich_editor.menu_object.clone().and_then(|pos| {
         inline_edit::object_at(app, &pos)
-            .filter(|object| {
-                matches!(
-                    object,
-                    InlineObject::Math(_)
-                        | InlineObject::Image { .. }
-                        | InlineObject::ImageRef { .. }
-                )
-            })
-            .map(|object| (pos, matches!(object, InlineObject::Math(_))))
+            .filter(|object| matches!(object, InlineObject::Math(_)))
+            .map(|_| pos)
     });
-    let has_image = object_target.as_ref().is_some_and(|(_, math)| !*math);
-    let has_math = object_target.as_ref().is_some_and(|(_, math)| *math);
-    let image_label = t!("richtext-image-edit");
+    let has_math = math_target.is_some();
     let math_label = t!("richtext-inline-math-edit");
     let table_ctx = app.rich_editor.menu_table;
     let callout_ctx = app.rich_editor.menu_callout;
@@ -405,20 +399,12 @@ pub(crate) fn render(
                 RichCommand::CopyCode,
             );
         }
-        if has_image || has_math {
+        if has_math {
             m.separator();
-            if has_image {
-                m.item(
-                    Item::new(image_label).icon(IconName::Image),
-                    RichCommand::EditImage,
-                );
-            }
-            if has_math {
-                m.item(
-                    Item::new(math_label).icon(IconName::Sigma),
-                    RichCommand::EditMath,
-                );
-            }
+            m.item(
+                Item::new(math_label).icon(IconName::Sigma),
+                RichCommand::EditMath,
+            );
         }
     });
     if is_open && !app.menu.is_open_on(canvas) {
@@ -447,7 +433,6 @@ pub(crate) fn render(
         RichCommand::Link
             | RichCommand::CodeLanguage
             | RichCommand::EditCallout
-            | RichCommand::EditImage
             | RichCommand::EditMath
     );
     match command {
@@ -515,8 +500,8 @@ pub(crate) fn render(
                 super::callout_bar::open(app, block);
             }
         }
-        RichCommand::EditImage | RichCommand::EditMath => {
-            if let Some((pos, _)) = &object_target {
+        RichCommand::EditMath => {
+            if let Some(pos) = &math_target {
                 inline_edit::open_at(app, pos.clone());
             }
         }

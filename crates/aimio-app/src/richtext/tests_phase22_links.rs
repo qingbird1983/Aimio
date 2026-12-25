@@ -32,6 +32,24 @@ fn link_point(harness: &Harness<App>, label: &str) -> (f32, f32) {
     panic!("link {label} not found in laid items");
 }
 
+fn link_point_in_app(app: &App, label: &str) -> (f32, f32) {
+    let origin = app.rich_editor.last_origin.expect("editor canvas origin");
+    let laid = app.rich_editor.laid.as_ref().expect("laid");
+    for (bi, block) in laid.blocks.iter().enumerate() {
+        for item in &block.items {
+            if let Item::Link { rect, label: l, .. } = item
+                && l == label
+            {
+                return (
+                    origin.0 + rect.x + rect.width * 0.5,
+                    origin.1 + laid.tops[bi] + rect.y + rect.height * 0.5,
+                );
+            }
+        }
+    }
+    panic!("link {label} not found in laid items");
+}
+
 fn media_point(harness: &Harness<App>, block_index: usize, media_index: usize) -> (f32, f32) {
     let origin = editor_rect(harness);
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
@@ -397,5 +415,179 @@ fn clicking_plain_text_after_link_hover_places_caret() {
         editor.selection.caret.path == aimio_markdown::document::PlacePath::Text,
         "plain text click still places caret"
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 审计 36 Must 2 / Should 15：子窗口里再次 Ctrl+点击本地 md 由根唯一注册表开第二个窗口
+/// （键不冲突、两个会话独立各自内容正确），关脏子窗口触发确认；新会话读盘前已有 waker。
+#[test]
+fn ctrl_click_in_child_window_opens_second_independent_session_and_close_checks_dirty() {
+    let (mut harness, root) = open_document(
+        "phase22-nested-window",
+        "# Main\n\n[First](first.md#intro)\n",
+    );
+    let first = root.join("first.md");
+    let second = root.join("second.md");
+    std::fs::write(&first, "# Intro\n\n[Second](second.md#part)\n").unwrap();
+    std::fs::write(&second, "# Part\n\nSecond target body\n").unwrap();
+    unlock(&mut harness);
+
+    let (x, y) = link_point(&harness, "First");
+    harness.hold_command(true);
+    harness.move_to((x, y));
+    harness.settle();
+    harness.click_at((x, y));
+    harness.settle();
+    harness.hold_command(false);
+    harness.settle();
+    let first_window = cpui::Window::named(("doc", 0));
+    assert_eq!(harness.app.doc_windows.sessions.len(), 1);
+    assert!(harness.app.doc_windows.sessions.contains_key(&first_window));
+    {
+        let child1 = harness
+            .app
+            .doc_windows
+            .session_ref(first_window)
+            .expect("first child session");
+        assert!(
+            child1.ui_waker.is_some(),
+            "child gets a real waker before its load thread starts"
+        );
+        assert!(
+            child1.doc_windows.sessions.is_empty(),
+            "child session does not own a window registry"
+        );
+        assert_eq!(child1.pending_anchor.as_deref(), Some("intro"));
+    }
+
+    // 根 App::ui 按 ui.window() 派发到子会话内部渲染，等它自动解锁进入编辑页。
+    harness
+        .ctx
+        .set_windows(first_window, &[cpui::Window::MAIN, first_window]);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        harness.frame();
+        let ready = harness
+            .app
+            .doc_windows
+            .session_ref(first_window)
+            .is_some_and(|child| {
+                child.is_editing_page() && child.units_ready && child.editor.contains("Second")
+            });
+        if ready {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "child window did not enter editing"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    // 在子窗口里 Ctrl+点击第二个链接：共享队列由根统一开窗，分配 id 1。
+    let (cx, cy) = {
+        let child = harness.app.doc_windows.session_ref(first_window).unwrap();
+        link_point_in_app(child, "Second")
+    };
+    harness.hold_command(true);
+    harness.move_to((cx, cy));
+    harness.settle();
+    harness.click_at((cx, cy));
+    harness.settle();
+    harness.hold_command(false);
+    harness.settle();
+    let second_window = cpui::Window::named(("doc", 1));
+    assert_ne!(first_window, second_window);
+    assert_eq!(
+        harness.app.doc_windows.sessions.len(),
+        2,
+        "second document window is registered under a unique key"
+    );
+    assert!(
+        harness
+            .app
+            .doc_windows
+            .sessions
+            .contains_key(&second_window)
+    );
+    {
+        let child1 = harness.app.doc_windows.session_ref(first_window).unwrap();
+        assert!(
+            child1
+                .document_path
+                .as_ref()
+                .is_some_and(|path| path.ends_with("first.md")),
+            "first child keeps first.md"
+        );
+        assert!(child1.editor.contains("Second"));
+        let child2 = harness.app.doc_windows.session_ref(second_window).unwrap();
+        assert!(
+            child2
+                .document_path
+                .as_ref()
+                .is_some_and(|path| path.ends_with("second.md")),
+            "second child targets second.md"
+        );
+        assert_eq!(child2.pending_anchor.as_deref(), Some("part"));
+        assert!(child2.ui_waker.is_some());
+    }
+
+    // 驱动第二个子窗口落地，验证两个会话独立持有各自内容。
+    harness.ctx.set_windows(
+        second_window,
+        &[cpui::Window::MAIN, first_window, second_window],
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        harness.frame();
+        let ready = harness
+            .app
+            .doc_windows
+            .session_ref(second_window)
+            .is_some_and(|child| {
+                child.is_editing_page()
+                    && child.units_ready
+                    && child.editor.contains("Second target body")
+            });
+        if ready {
+            break;
+        }
+        assert!(Instant::now() < deadline, "second child did not load");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let child1 = harness.app.doc_windows.session_ref(first_window).unwrap();
+    assert!(
+        child1
+            .document_path
+            .as_ref()
+            .is_some_and(|path| path.ends_with("first.md"))
+    );
+    assert!(child1.editor.contains("Second"));
+
+    // 关窗按窗口查根注册表里的真实会话：干净的子窗口放行，脏的第二窗口触发确认。
+    assert!(
+        cpui::App::close_requested(&mut harness.app, first_window),
+        "clean first child closes without prompt"
+    );
+    {
+        let child2 = harness
+            .app
+            .doc_windows
+            .session(second_window)
+            .expect("second child session");
+        child2.dirty = true;
+        child2.editor.push_str(" unsaved");
+    }
+    assert!(
+        !cpui::App::close_requested(&mut harness.app, second_window),
+        "dirty second child must be blocked for unsaved confirmation"
+    );
+    let child2 = harness.app.doc_windows.session_ref(second_window).unwrap();
+    assert!(matches!(
+        child2.unsaved,
+        Some(crate::workspace::document::UnsavedProceed::CloseWindow)
+    ));
+    let child1 = harness.app.doc_windows.session_ref(first_window).unwrap();
+    assert!(child1.unsaved.is_none(), "first child is unaffected");
     let _ = std::fs::remove_dir_all(&root);
 }

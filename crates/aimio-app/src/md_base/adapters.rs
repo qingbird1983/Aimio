@@ -131,7 +131,6 @@ impl Localizer for Strings {
             "richtext-media-source-copy" => t!("richtext-media-source-copy").to_string(),
             "richtext-media-source-copied" => t!("richtext-media-source-copied").to_string(),
             "richtext-media-zoom" => t!("richtext-media-zoom").to_string(),
-            "richtext-media-link-edit" => t!("richtext-media-link-edit").to_string(),
             "richtext-image-remote" => t!("richtext-image-remote").to_string(),
             "richtext-image-failed" => t!("richtext-image-failed").to_string(),
             "preview-image-loading" => t!("preview-image-loading").to_string(),

@@ -20,6 +20,43 @@ fn same_path_matches_case_and_prefix_variants_without_io() {
 }
 
 #[test]
+fn same_path_never_matches_two_missing_paths() {
+    // 审计 36·19:两侧 canonicalize 都失败时 `None == None` 曾判真。
+    assert!(!same_path(Path::new(r"Z:\gone\a"), Path::new(r"Z:\gone\b")));
+    assert!(!same_path(
+        Path::new(r"\\offline\share\a"),
+        Path::new(r"\\offline\share\b")
+    ));
+}
+
+#[test]
+fn same_spelling_restores_unc_prefix_and_folds_spelling() {
+    assert!(same_spelling(
+        Path::new(r"\\?\UNC\server\share\Docs"),
+        Path::new(r"\\server\share\docs")
+    ));
+    assert!(same_spelling(
+        Path::new(r"\\?\F:\Docs\notes"),
+        Path::new(r"F:\Docs\notes")
+    ));
+    assert!(same_spelling(
+        Path::new(r"\\?\UNC\server\share\Docs"),
+        Path::new(r"\\?\UNC\SERVER\share\Docs")
+    ));
+    #[cfg(windows)]
+    {
+        assert!(same_spelling(
+            Path::new(r"F:\Docs\sub\..\notes"),
+            Path::new("f:/docs/notes")
+        ));
+        assert!(same_path(
+            Path::new(r"F:\Docs\SUB\..\notes"),
+            Path::new("f:/docs/notes")
+        ));
+    }
+}
+
+#[test]
 fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
     let root = std::env::temp_dir().join(format!(
         "aimio-folder-front-{}-{}",

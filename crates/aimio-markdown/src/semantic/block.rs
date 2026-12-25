@@ -60,12 +60,16 @@ pub fn normalize_group(
     editing: bool,
 ) -> LayoutGroup {
     let mut blocks = Vec::new();
-    let from_html = matches!(block.kind, BlockKind::HtmlBlock { .. });
+    let (from_html, edit_source) = match &block.kind {
+        BlockKind::HtmlBlock { raw } => (true, Some(raw.clone())),
+        _ => (false, None),
+    };
     let chain: &[u32] = &[];
     normalize_block_layout(block, meta, inherited, dark, chain, editing, &mut blocks);
     LayoutGroup {
         id: block.id,
         from_html,
+        edit_source,
         blocks,
     }
 }
@@ -224,11 +228,17 @@ fn normalize_block_layout(
         }
         BlockKind::HtmlBlock { raw } => {
             let mut blocks = super::html_bridge::html_blocks_to_layout(raw, inherited, dark);
-            for (position, laid) in blocks.iter_mut().enumerate() {
+            for laid in &mut blocks {
                 laid.path = leaf_path(chain, PlacePath::Text);
-                if position == 0 {
-                    laid.edit_source = Some(raw.clone());
-                }
+            }
+            // 空渲染 HTML 块（注释/空 div/纯 script）编辑态也要有占位块，才能显示高度/源码入口。
+            if blocks.is_empty() && editing {
+                blocks.push(LayoutBlock::empty(
+                    text_path,
+                    LayoutFamily::EmptyParagraph,
+                    inherited,
+                    source.clone(),
+                ));
             }
             out.extend(blocks);
         }

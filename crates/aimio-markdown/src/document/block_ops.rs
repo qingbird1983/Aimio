@@ -60,14 +60,11 @@ pub fn move_block_to(
         ));
     }
     // 原位放回（from == target）是拖拽的正常结束而非错误（Nice 项，审计 35）：
-    // 返回文档未变的 Structure 计划（patches 空），调用方按常规事务应用，不再吞假错误。
+    // 返回文档未变、选区不变的空补丁 Structure 计划，不做 remove/insert 也不折叠选区。
     validate_selection(doc, selection)?;
-    let mut work = doc.clone();
-    if from != target_index {
-        let moved = work.blocks.remove(from);
-        work.blocks.insert(target_index, moved);
+    if from == target_index {
+        return finish_plan(doc, doc.clone(), EditKind::Structure, selection.clone());
     }
-    validate_selection(doc, selection)?;
     let mut work = doc.clone();
     let moved = work.blocks.remove(from);
     work.blocks.insert(target_index, moved);

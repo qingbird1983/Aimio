@@ -46,11 +46,13 @@ pub(crate) fn poll_session(app: &mut App) {
     }
 }
 
-/// 离屏自检页 `wysiwyg`：文档就绪后自动解锁进入编辑页。
+/// 离屏自检页 `wysiwyg` / 新文档子窗口：文档就绪后自动解锁进入编辑页；仅已读成功可解锁。
 pub(crate) fn poll_offscreen_unlock(app: &mut App) {
     if app.offscreen_unlock && app.units_ready {
         app.offscreen_unlock = false;
-        app.toggle_lock();
+        if matches!(app.document, Document::Loaded { .. }) {
+            app.toggle_lock();
+        }
     }
 }
 
@@ -122,10 +124,9 @@ impl App {
                     self.message = Some(t!("richtext-lock-blocked-running").to_string());
                     return;
                 }
-                // 慢盘长文档骨架期不解锁（审计 35·8）：骨架页本就无可编辑内容，
-                // 此时建会话得到空文档会话，落地帧会把用户打字内容静默覆盖成
-                // 磁盘全文，且 rich_editor 与 editor 从此不同步。
-                if matches!(self.document, Document::Loading { .. }) {
+                // 骨架/读取失败/无文档都不能解锁成空编辑会话（审计 35·8 / 36 Should 17）：
+                // 慢盘长文档骨架期与读盘失败时页面没有可编辑内容，建会话会与真实文档错位。
+                if !matches!(self.document, Document::Loaded { .. }) {
                     return;
                 }
                 self.translation_on = false;

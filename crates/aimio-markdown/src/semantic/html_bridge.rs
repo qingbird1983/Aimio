@@ -170,10 +170,7 @@ fn piece_text_source(piece: &Piece) -> InlineSource {
     if piece.source.iter().map(|part| part.len).sum::<usize>() == piece.text.len() {
         InlineSource::Text(piece.source.clone())
     } else {
-        InlineSource::Text(vec![SourcePiece {
-            len: piece.text.len(),
-            offset: None,
-        }])
+        InlineSource::Text(vec![SourcePiece::even(piece.text.len(), None)])
     }
 }
 
@@ -274,10 +271,7 @@ fn sourced_from_plain_nodes(nodes: Vec<InlineNode>) -> Vec<SourcedInline> {
 fn sourced_from_node(node: InlineNode) -> SourcedInline {
     let source = match &node {
         InlineNode::Text { text, .. } | InlineNode::InlineCode { text } => {
-            InlineSource::Text(vec![SourcePiece {
-                len: text.len(),
-                offset: None,
-            }])
+            InlineSource::Text(vec![SourcePiece::even(text.len(), None)])
         }
         InlineNode::Link { children, .. }
         | InlineNode::Kbd { children }

@@ -48,6 +48,7 @@ pub(super) struct Ctx<'a> {
     pub(super) options: DisplayOptions,
     pub(super) meta: &'a DocMeta,
     pub(super) highlight: &'a RefCell<HighlightCache>,
+    pub(super) source_cards: &'a RefCell<super::media_card::SourceCardCache>,
     pub(super) base_path: Option<&'a std::path::Path>,
     pub(super) scale_factor: f32,
     pub(super) ui: &'a super::types::UiState,
@@ -82,7 +83,13 @@ impl BlockEnv {
 pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv) -> LaidBlock {
     let mut out = BuiltBlock::new(group.id);
     let height = if group.from_html {
-        layout_html_group(ctx, &mut out, &group.blocks, env)
+        layout_html_group(
+            ctx,
+            &mut out,
+            &group.blocks,
+            group.edit_source.as_deref(),
+            env,
+        )
     } else {
         let mut y = 0.0;
         for block in &group.blocks {
@@ -99,6 +106,8 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
     super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.engine);
     super::scroll_clip::apply_leaves(&mut out.leaves, &out.scrolls, scroll_x);
     super::scroll_clip::apply_lines(&mut out.lines, &out.scrolls, scroll_x);
+    super::scroll_clip::apply_media(&mut out.media, &out.scrolls, scroll_x);
+    super::scroll_clip::apply_chrome(&mut out.chrome, &out.scrolls, scroll_x);
     out.finish(height)
 }
 
@@ -109,6 +118,7 @@ pub(super) struct BlockSource {
     pub(super) editable: bool,
 }
 
+#[derive(Clone)]
 pub(super) struct BuiltBlock {
     pub(super) id: BlockId,
     pub(super) items: Vec<Item>,
@@ -536,7 +546,6 @@ fn layout_footnote(
                         + (ctx.engine.font_metrics(font).descent * 0.4).max(1.0),
                     thickness: (font.size / 14.0).max(1.0),
                     color: colors.link,
-                    edit: None,
                 });
             }
             marker_text.push_str(&text);

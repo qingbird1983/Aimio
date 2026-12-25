@@ -155,18 +155,63 @@ fn openable_url(url: &str) -> bool {
         .any(|scheme| lower.starts_with(scheme))
 }
 
+/// 允许交给系统默认关联程序打开的本地文件扩展名（白名单；审计 36·6）：
+/// 文档 / 图片 / 纯文本。可执行、脚本、快捷方式、安装包（exe/bat/cmd/ps1/vbs/js/lnk/msi/scr/reg/com/hta…）
+/// 一律不在白名单内。
+const SAFE_LOCAL_EXTENSIONS: &[&str] = &[
+    "pdf", "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "txt", "log", "csv", "tsv",
+    "json", "xml", "yaml", "yml", "toml",
+];
+
+fn is_safe_local_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|ext| SAFE_LOCAL_EXTENSIONS.contains(&ext.as_str()))
+}
+
 /// 非 Markdown 的存在的本地文件（去掉 `#fragment` 并解码百分号）。
+///
+/// 文档内容不可信（审计 36·6）：只放行文档目录内、扩展名在白名单里的普通文件——
+/// 拒绝绝对路径 / 盘符 / UNC（百分号编码可绕过 `open_target` 的 scheme 检查），
+/// 并以 `canonicalize` 后前缀校验拒绝 `..` / symlink 逃出文档目录的目标与目录外文件。
 fn resolve_local_file(raw: &str, current: &Path) -> Option<PathBuf> {
     let path_part = raw.split_once('#').map_or(raw, |(path, _)| path);
     if path_part.is_empty() {
         return None;
     }
     let path_part = percent_decode(path_part);
-    if is_markdown_link(&path_part) {
+    if path_part.contains(':') {
         return None;
     }
-    let target = current.parent().unwrap_or(Path::new("")).join(path_part);
-    target.is_file().then_some(target)
+    let relative = Path::new(&path_part);
+    if is_markdown_link(&path_part)
+        || !is_safe_local_extension(relative)
+        || relative.is_absolute()
+        || relative.has_root()
+        || path_part.starts_with(['/', '\\'])
+        || relative.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::Prefix(_) | std::path::Component::RootDir
+            )
+        })
+    {
+        return None;
+    }
+    let base = current.parent().unwrap_or(Path::new(""));
+    let target = base.join(relative);
+    if !target.is_file() {
+        return None;
+    }
+    let base_canonical = if base.as_os_str().is_empty() {
+        std::env::current_dir().ok()?
+    } else {
+        base.canonicalize().ok()?
+    };
+    let target_canonical = target.canonicalize().ok()?;
+    crate::path::strip_path_prefix(&target_canonical, &base_canonical)?;
+    Some(target)
 }
 
 /// 同一文件判定：能 canonicalize 时按规范化路径比较，否则按原路径。
@@ -360,6 +405,97 @@ mod tests {
             OpenTarget::Url("https://example.com".into())
         );
         assert_eq!(open_target("  ", Some(&doc)), OpenTarget::Ignored);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn open_target_restricts_local_files_to_safe_extensions_inside_doc_dir() {
+        let base = std::env::temp_dir().join(format!("aimio-open-safe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let docs = base.join("docs");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(docs.join("sub")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let doc = docs.join("doc.md");
+        std::fs::write(&doc, "# hi").unwrap();
+        for name in [
+            "sub/ok.pdf",
+            "sub/pic.PNG",
+            "notes.txt",
+            "data.json",
+            "diagram.svg",
+        ] {
+            let path = docs.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+        }
+        let outside_pdf = outside.join("secret.pdf");
+        std::fs::write(&outside_pdf, "%PDF").unwrap();
+        for name in [
+            "notes.exe",
+            "run.bat",
+            "run.cmd",
+            "script.ps1",
+            "x.vbs",
+            "x.js",
+            "shortcut.lnk",
+            "inst.msi",
+            "x.scr",
+            "x.reg",
+            "x.com",
+            "x.hta",
+        ] {
+            std::fs::write(docs.join(name), "x").unwrap();
+        }
+
+        for safe in [
+            "sub/ok.pdf",
+            "sub/pic.PNG",
+            "notes.txt",
+            "data.json",
+            "diagram.svg",
+        ] {
+            let expected = docs.join(safe);
+            assert_eq!(
+                open_target(safe, Some(&doc)),
+                OpenTarget::LocalFile(expected),
+                "{safe} should stay openable inside the document directory"
+            );
+        }
+        let malicious = [
+            "notes.exe",
+            "run.bat",
+            "run.cmd",
+            "script.ps1",
+            "x.vbs",
+            "x.js",
+            "shortcut.lnk",
+            "inst.msi",
+            "x.scr",
+            "x.reg",
+            "x.com",
+            "x.hta",
+            "../outside/secret.pdf",
+            r"..\outside\secret.pdf",
+            "sub/../../outside/secret.pdf",
+            "%2e%2e/outside/secret.pdf",
+            r"\\server\share\run.pdf",
+            "//server/share/run.pdf",
+            "%43:%5Cdocs%5Csub%5Cok.pdf",
+        ];
+        for raw in malicious {
+            assert_eq!(
+                open_target(raw, Some(&doc)),
+                OpenTarget::Ignored,
+                "{raw} must be rejected"
+            );
+        }
+        let absolute = docs.join("sub").join("ok.pdf");
+        assert_eq!(
+            open_target(absolute.to_str().unwrap(), Some(&doc)),
+            OpenTarget::Ignored,
+            "absolute local paths are rejected"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

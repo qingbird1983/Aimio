@@ -204,15 +204,6 @@ fn badge_hover_tracks_media_slot_and_link_targets_whole_badge() {
     let link = second.link.as_ref().expect("second badge link slot");
     assert_eq!(link.name, "b");
     assert_eq!(link.url, "https://e.com/b");
-    // 链接编辑浮层与胶囊 Link 按钮已移除：槽按钮不再含 MediaLinkEdit。
-    assert!(
-        second
-            .buttons
-            .iter()
-            .all(|button| button.kind != ActionKind::MediaLinkEdit),
-        "link capsule button is gone"
-    );
-
     // 场景为每个带链接槽的图片本体发 ImageLinkOpen（整块图片可命中，不依赖 hover）。
     let top = laid.tops[0];
     let scene = common::scene_of(&laid, &ui);
@@ -240,10 +231,7 @@ fn badge_hover_tracks_media_slot_and_link_targets_whole_badge() {
         !common::scene_of(&laid, &UiState::default())
             .hits
             .iter()
-            .any(|hit| matches!(
-                hit.payload,
-                HitPayload::ImageLinkEdit { .. } | HitPayload::Action { .. }
-            )),
+            .any(|hit| matches!(hit.payload, HitPayload::Action { .. })),
         "no hover, no media chrome button hits"
     );
 

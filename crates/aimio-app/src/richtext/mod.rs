@@ -126,6 +126,8 @@ impl RichEditorState {
         self.source_media.clear();
         self.hover = None;
         self.hover_media = None;
+        // 离开编辑页/失焦后不再观察远程图片：旧在途任务由 `RemoteImages::end_frame` 释放名额（审计 36 Should 16）。
+        self.remote_watch.clear();
     }
 }
 

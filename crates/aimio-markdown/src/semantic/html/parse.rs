@@ -2,7 +2,7 @@
 //!
 //! 只做渲染所需的最小解析：不执行脚本/样式，容错 HTML 片段（不要求单根或 XML 合法）。
 
-use crate::semantic::source::{SourcePiece, push_source_piece};
+use crate::semantic::source::{SourcePiece, push_source_piece, push_source_piece_raw};
 
 #[derive(Debug, Clone)]
 pub(crate) struct TextNode {
@@ -269,7 +269,7 @@ fn push_text(stack: &mut [Frame], root: &mut Vec<Node>, raw: &str, base: usize) 
     if let Some(Node::Text(previous)) = target.last_mut() {
         previous.text.push_str(&text);
         for piece in &source {
-            push_source_piece(&mut previous.source, piece.len, piece.offset);
+            push_source_piece_raw(&mut previous.source, piece.len, piece.raw_len, piece.offset);
         }
     } else {
         target.push(Node::Text(TextNode { text, source }));
@@ -359,7 +359,7 @@ fn decode_text(input: &str, base: usize) -> (String, Vec<SourcePiece>) {
         });
         if let Some((ch, end)) = decoded {
             out.push(ch);
-            push_source_piece(&mut source, ch.len_utf8(), Some(base + amp));
+            push_source_piece_raw(&mut source, ch.len_utf8(), end - amp, Some(base + amp));
             i = end;
         } else {
             out.push('&');

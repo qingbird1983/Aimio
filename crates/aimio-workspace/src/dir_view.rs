@@ -41,6 +41,10 @@ pub struct DirNode {
     /// 命中校验比对不一致时走 live 重读（审计 35·4，无 watcher 的最小自愈）。
     #[serde(default)]
     pub dir_mtime: Option<u64>,
+    /// 目录自身 mtime 的完整精度（Unix 纳秒；审计 36 Nice：秒级截断会漏掉同秒改动）。
+    /// 旧节点缺该字段（None）时命中校验判为过时并重读一次，写入新精度。
+    #[serde(default)]
+    pub dir_mtime_nanos: Option<u64>,
     pub folders: Vec<NodeFolder>,
     pub files: Vec<NodeEntry>,
 }
@@ -108,6 +112,11 @@ pub struct DirListing {
 fn unix_secs(time: Option<SystemTime>) -> Option<u64> {
     time.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
+}
+
+fn unix_nanos(time: Option<SystemTime>) -> Option<u64> {
+    time.and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .and_then(|d| u64::try_from(d.as_nanos()).ok())
 }
 
 fn skip_dir(name: &str) -> bool {
@@ -256,21 +265,23 @@ pub fn read_root_summary(workspace_root: &Path) -> RootSummary {
     }
 }
 
-/// 直接读文件系统生成一个目录节点：只列本层直接项，不读子目录摘要、不递归
-/// （子目录摘要由页面可见文件夹卡按需读取）；记录目录自身 mtime 基线（审计 35·4）。
+/// 直接读本层项生成节点并记录 mtime 基线；`read_dir` 失败返回不可持久化的空节点。
 pub fn read_node(workspace_root: &Path, dir: &Path) -> DirNode {
-    let dir_mtime = unix_secs(
-        std::fs::symlink_metadata(dir)
-            .ok()
-            .and_then(|meta| meta.modified().ok()),
-    );
+    try_read_node(workspace_root, dir).unwrap_or_else(|| empty_node(workspace_root, dir))
+}
+
+/// 读目录节点；`read_dir` 失败返回 `None`（调用方不写节点，留待下次重试）。
+fn try_read_node(workspace_root: &Path, dir: &Path) -> Option<DirNode> {
+    let modified = std::fs::symlink_metadata(dir)
+        .ok()
+        .and_then(|meta| meta.modified().ok());
+    let dir_mtime = unix_secs(modified);
+    let dir_mtime_nanos = unix_nanos(modified);
     let mut folders = Vec::new();
     let mut files = Vec::new();
     let mut truncated = false;
     let mut budget = NODE_MAX_ENTRIES;
-    let Ok(reader) = std::fs::read_dir(dir) else {
-        return empty_node(workspace_root, dir, dir_mtime, false);
-    };
+    let reader = std::fs::read_dir(dir).ok()?;
     for item in reader.flatten() {
         let path = item.path();
         let Some(name) = path
@@ -318,31 +329,29 @@ pub fn read_node(workspace_root: &Path, dir: &Path) -> DirNode {
     }
     sort_folders(&mut folders);
     sort_entries(&mut files);
-    DirNode {
+    Some(DirNode {
         version: NODE_VERSION,
         workspace: workspace_root.display().to_string(),
         dir: dir.display().to_string(),
         generated_at: unix_secs(Some(SystemTime::now())).unwrap_or(0),
         truncated,
         dir_mtime,
+        dir_mtime_nanos,
         folders,
         files,
-    }
+    })
 }
 
-fn empty_node(
-    workspace_root: &Path,
-    dir: &Path,
-    dir_mtime: Option<u64>,
-    truncated: bool,
-) -> DirNode {
+/// 读取失败时的空节点：不带 mtime 基线，不会被当成有效缓存命中/写回。
+fn empty_node(workspace_root: &Path, dir: &Path) -> DirNode {
     DirNode {
         version: NODE_VERSION,
         workspace: workspace_root.display().to_string(),
         dir: dir.display().to_string(),
         generated_at: unix_secs(Some(SystemTime::now())).unwrap_or(0),
-        truncated,
-        dir_mtime,
+        truncated: false,
+        dir_mtime: None,
+        dir_mtime_nanos: None,
         folders: Vec::new(),
         files: Vec::new(),
     }
@@ -358,16 +367,15 @@ pub fn node_path(node_root: &Path, workspace_root: &Path, dir: &Path) -> PathBuf
         ))
 }
 
-/// 节点文件 mtime 基线是否仍然有效：目录子项增删会更新目录自身 mtime（Windows），
-/// 不一致说明节点过时；无基线（旧版本节点）或读不到当前状态一律视为过时。
+/// 以纳秒精度比对目录 mtime（审计 36 Nice）；无基线（旧节点/失败节点）或读不到当前状态视为过时。
 fn node_matches_dir_mtime(node: &DirNode, dir: &Path) -> bool {
-    let Some(recorded) = node.dir_mtime else {
+    let Some(recorded) = node.dir_mtime_nanos else {
         return false;
     };
     let current = std::fs::symlink_metadata(dir)
         .ok()
         .and_then(|meta| meta.modified().ok());
-    unix_secs(current) == Some(recorded)
+    unix_nanos(current) == Some(recorded)
 }
 
 /// 读节点文件命中，或 live 读当前层；返回 `(节点, 是否需要持久化)`。
@@ -391,7 +399,10 @@ fn read_node_or_live(
     {
         return (node, false);
     }
-    (read_node(workspace_root, dir), true)
+    // 读目录失败：不写节点文件（下次仍重试），也不返回带有效 mtime 的可命中空节点。
+    try_read_node(workspace_root, dir)
+        .map(|node| (node, true))
+        .unwrap_or_else(|| (empty_node(workspace_root, dir), false))
 }
 
 fn listing_from_node(dir: &Path, node: DirNode) -> DirListing {
@@ -461,8 +472,11 @@ pub fn persist_dir_node(node_root: &Path, workspace_root: &Path, dir: &Path, nod
 }
 
 /// 从文件系统重读一个目录的直接项并写入其节点文件，返回写入的节点。
+/// 读取失败时返回空节点但不落盘（不覆盖既有节点）。
 pub fn write_dir_node(node_root: Option<&Path>, workspace_root: &Path, dir: &Path) -> DirNode {
-    let node = read_node(workspace_root, dir);
+    let Some(node) = try_read_node(workspace_root, dir) else {
+        return empty_node(workspace_root, dir);
+    };
     if let Some(root) = node_root
         && let Ok(bytes) = serde_json::to_vec(&node)
     {

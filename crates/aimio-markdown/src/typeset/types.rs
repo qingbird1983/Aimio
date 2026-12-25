@@ -153,8 +153,6 @@ pub enum Item {
         underline_y: f32,
         thickness: f32,
         color: Color,
-        /// 编辑页点击链接弹统一浮层的目标（脚注/翻译等系统链接为 `None`）。
-        edit: Option<LinkEditTarget>,
     },
     /// 公式盒矢量资产（核心公式引擎布局结果；坐标相对所在块）。
     Math {
@@ -255,13 +253,6 @@ pub enum Item {
         rect: Rect,
         payload: String,
     },
-    /// 链接图片 / 徽标悬停 Link 按钮命中区（类型化载荷；编辑页弹出「编辑链接」浮层）。
-    ImageLinkAction {
-        rect: Rect,
-        pos: DocPos,
-        name: String,
-        url: String,
-    },
 }
 
 impl std::fmt::Debug for Item {
@@ -355,24 +346,8 @@ impl std::fmt::Debug for Item {
                 .field("kind", kind)
                 .field("rect", rect)
                 .finish(),
-            Self::ImageLinkAction { rect, name, .. } => f
-                .debug_struct("ImageLinkAction")
-                .field("rect", rect)
-                .field("name", name)
-                .finish(),
         }
     }
-}
-
-/// 编辑页点击链接弹浮层的编辑目标。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LinkEditTarget {
-    /// Markdown/GFM 文本链接：光标落在链接 run 内的模型位置。
-    Text(DocPos),
-    /// 行内 RawHtml `<a href>` 包裹的 Markdown 文本：光标落在链接文字 run 内的模型位置。
-    InlineHtml(DocPos),
-    /// HTML 块 raw 文本链接：块 ID + raw 中第几个有 href 的 `<a>` 开标签。
-    HtmlText { block: BlockId, ordinal: u32 },
 }
 
 /// 文字片段到统一模型的位置映射。
@@ -391,6 +366,8 @@ pub enum ModelMap {
 pub struct Span {
     pub range: Range<usize>,
     pub model: ModelMap,
+    /// 该 span 在模型源文本中的字节长度（通常等于 `range.len()`；HTML 实体解码片段更长）。
+    pub raw_len: usize,
     pub font: Font,
     pub color: Color,
     pub bg: Option<Color>,
@@ -400,10 +377,6 @@ pub struct Span {
     pub pad_x: f32,
     pub strike: bool,
     pub link: Option<String>,
-    /// HTML 块 raw 中第几个 `<a href>`（渲染外观模型置 Synthetic 后仍保留链接编辑定位）。
-    pub link_anchor: Option<u32>,
-    /// 行内 RawHtml `<a href>` 包裹的 Markdown 文本（与 Markdown 链接编辑路径不同）。
-    pub inline_html_link: bool,
     pub hidden: bool,
     pub shift: f32,
     pub x_height: f32,

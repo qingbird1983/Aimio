@@ -40,6 +40,7 @@ pub(super) enum Kind {
 pub(super) struct Tok {
     pub(super) display: String,
     pub(super) model: ModelMap,
+    pub(super) raw_len: usize,
     pub(super) width: f32,
     pub(super) kind: Kind,
 }
@@ -292,6 +293,7 @@ fn span_for(
     Span {
         range,
         model: tok.model.clone(),
+        raw_len: tok.raw_len,
         font,
         color,
         bg,
@@ -300,8 +302,6 @@ fn span_for(
         border: None,
         strike,
         link,
-        link_anchor: None,
-        inline_html_link: false,
         hidden: false,
         shift,
         x_height,

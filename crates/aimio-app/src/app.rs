@@ -233,6 +233,8 @@ pub(crate) struct App {
     pub(crate) clear_cache_confirm: bool,
     /// 文档子窗口（编辑页 Ctrl/点击本地 md 新窗口打开；独立 App 会话，十一轮）。
     pub(crate) doc_windows: crate::doc_windows::DocWindows,
+    /// 最近一帧 `App::ui` 所属窗口（`App::paint` 据此取根/子会话的转场位图计划）。
+    pub(crate) paint_window: Option<cpui::Window>,
     // ===== 视图 =====
     pub(crate) main_view: MainView,
     /// 侧栏当前分组(主页 / 资料库;未实现分组后续扩展)。
@@ -442,29 +444,11 @@ impl App {
     }
 }
 
-impl cpui::App for App {
-    /// 窗口最小化时 `ui` 不运行，外部打开请求只在 `update` 里收得到。
-    /// 覆盖默认实现必须保留「最后一个窗口关闭即退出」：否则关窗后进程留在后台，
-    /// 继续持有单实例互斥锁，之后双击文档/图标只会被转发给无窗口的僵尸进程。
-    fn update(&mut self, app: &mut cpui::AppControl<'_>) {
-        crate::single_instance::poll_incoming(self, app);
-        // 关窗事件后回收已关闭的文档子窗口会话（主窗口/仍开着的子窗口保留）。
-        self.doc_windows.retain(app.windows());
-        if app.windows().is_empty() {
-            app.quit();
-        }
-    }
-
-    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
-        // 多窗口（十一轮）：文档子窗口的帧派给各自独立会话，主窗口走原单窗流程。
-        let window = ui.window();
-        if window != cpui::Window::MAIN
-            && let Some(child) = self.doc_windows.session(window)
-        {
-            cpui::App::ui(child, ui);
-            return;
-        }
+impl App {
+    /// 单窗口界面构建（根窗口与文档子窗口共用；调用方已按 `ui.window()` 选定会话）。
+    pub(crate) fn ui_inner(&mut self, ui: &mut cpui::Ui<'_>) {
         self.ui_waker = Some(ui.waker());
+        self.remote_images.begin_frame();
         self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
@@ -544,7 +528,38 @@ impl cpui::App for App {
         }
         crate::shell::shortcuts::handle_capture(self, ui);
         self.menu.end_frame();
-        // 本帧 Ctrl+点击排队的本地 md 请求 → 帧末开新窗口并挂独立会话。
+        self.remote_images.end_frame(ui);
+    }
+}
+
+impl cpui::App for App {
+    /// 窗口最小化时 `ui` 不运行，外部打开请求只在 `update` 里收得到。
+    /// 覆盖默认实现必须保留「最后一个窗口关闭即退出」：否则关窗后进程留在后台，
+    /// 继续持有单实例互斥锁，之后双击文档/图标只会被转发给无窗口的僵尸进程。
+    fn update(&mut self, app: &mut cpui::AppControl<'_>) {
+        // 先回收已关闭窗口的文档子会话，再按存活窗口路由外部打开请求。
+        self.doc_windows.retain(app.windows());
+        crate::single_instance::poll_incoming(self, app);
+        if app.windows().is_empty() {
+            app.quit();
+        }
+    }
+
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        // 多窗口（十一轮 / 审计 36 Must 2）：根注册表按窗口派发到子会话内部渲染入口，
+        // 子会话不再走 trait `ui` 回查表；派发后统一兑现共享队列的新窗口请求。
+        let window = ui.window();
+        self.paint_window = Some(window);
+        let mut handled = false;
+        if window != cpui::Window::MAIN
+            && let Some(child) = self.doc_windows.session(window)
+        {
+            child.ui_inner(ui);
+            handled = true;
+        }
+        if !handled {
+            self.ui_inner(ui);
+        }
         crate::doc_windows::drain(
             &mut self.doc_windows,
             &self.config,

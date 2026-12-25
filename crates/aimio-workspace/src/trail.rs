@@ -38,7 +38,7 @@ pub fn document_trail(document: &Path, workspaces: &[PathBuf]) -> Vec<(String, O
         .map(str::to_owned)
         .unwrap_or_else(|| root.display().to_string());
     let mut trail = vec![(root_label, Some(root.clone()))];
-    let Ok(relative) = document.strip_prefix(&root) else {
+    let Some(relative) = crate::path::strip_path_prefix(document, &root) else {
         return trail;
     };
     let components: Vec<_> = relative.components().collect();

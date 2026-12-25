@@ -372,6 +372,15 @@
 6. **测试**：`aimio-workspace::links` 单测覆盖 `open_target` 全部类别（http/https/mailto、其它协议忽略、锚点、md 含 anchor、PDF/图片本地文件、不存在忽略、无当前文档路径忽略）；app `tests_phase22_links.rs` 新测试——编辑页 Ctrl+点击本地 `target.md#intro` 后主窗口 `document_path`/`editor`/`source` 保持不变、`doc_windows.sessions` 出现 1 个独立会话（`layout=Preview`、`offscreen_unlock=true`、`pending_anchor=Some("intro")`、`document_path=target.md`），把该子会话交给 `Harness::with` 驱动直到 `is_editing_page()` 且内容为 `Target doc`，证明新窗口独立进入编辑页。
 7. 验证：fmt / clippy `-D warnings` / 全量测试 **1175 通过 0 失败 1 ignored** / `check-size` / `check-secrets` 全通过；文档（设计稿 §1/§7、方案 §17、roadmap、checklist C02、CHANGELOG、CONTEXT、P-065）同步；八~十一轮已由所有者实机验收通过（2026-12-25）并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B。
 
+## 17b. 审计 36 修复记录（2026-12-26，Q-217 全量修复）
+
+1. **多窗口会话（Must 2）**：`DocWindows.sessions` 只挂根 `App`，跨会话共享 `DocWindowQueue`（`Arc<Mutex<{next_id, pending}>>`）由根 `drain` 分配全局唯一 id；`App::ui` 分派命中后走 `ui_inner`（不重入 trait `ui`）；子会话构造先注入共享队列与 `ui.waker()`；`paint_window` 让 `paint_layer::plans_for` 按窗口取 `paint_plans`；`single_instance::incoming_route` 在主窗口关闭后把外部打开路由到存活子窗口。子窗口再 Ctrl+点击不再串会话，关窗按真实会话检查脏状态。
+2. **本地文件链接收紧（Must 6）**：`aimio-workspace::links::resolve_local_file` 限定目标在文档目录内（canonicalize 前缀校验）且扩展名属于安全白名单（pdf / 图片 / 纯文本等）；可执行、脚本、快捷方式（exe/bat/cmd/ps1/vbs/js/lnk/msi/scr 等）与 `..`/UNC/绝对路径/百分号逃逸一律 `Ignored`；`open_in_default_app` 只消费 `open_target` 放行的 `LocalFile`。
+3. **导出覆盖保护（Must 5）**：`aimio-translate::export::{is_source_target, export_is_expected}` 改统一路径判定（精确 → `normalized_path_text` → 两侧 `canonicalize`），`../` 与大小写别名不能绕过原文保护。
+4. **排版/编辑正确性（Must 1/4、Should 7/9~13）**：`source_scan` 字节域比较防 UTF-8 切片 panic、跳注释/行内公式并线性扫描；`SourcePiece/Span.raw_len` 映射 HTML 实体保持 raw 完整；HTML 扫描器与语义层同忽略规则；`move_block_to` 去重复段且原位不改选区；宽表横滚平移媒体槽与滚动区 chrome；表格多图换行与列宽合计；空渲染 HTML 块占位与源码入口。
+5. **状态/路径/清理（Should 8/14~20、Nice）**：路径归一统一（`normalized_path_text` + app `path_norm`）；`forget_dir_cache_under` 清 `sidebar_loaded`/`expanded`；只读源码卡收起不弹光标；子窗口 waker；远程图帧末收割与离页清 watch；`Document::Loaded` 才解锁；SSE 实际消费计数；`gallery::same_path` 不再把两缺失路径判等；`suppress_sidebar_sync` 早退清理；删休眠链接写回 API/死菜单；源码卡静态缓存；`bg_pool` 共享 4 worker；`DirNode.dir_mtime_nanos` 与失败读不持久化；慢盘骨架；异常线程清在途；越界 `source_media` 清理；选中链接可移除；子窗口转场位图层。
+6. **测试**：全量 **1222 通过 0 失败 1 ignored**；fmt / clippy `-D warnings` / check-size / check-secrets 通过（明细见 CHANGELOG Q-217 与调研 36）。待所有者实机验收后重建安装版。
+
 ## 18. 十二轮修订记录（2026-12-25，图片 / 徽标蓝色焦点环贴合媒体本体）
 
 1. **问题**：所有者反馈图片的蓝色焦点环比图片大出一圈（外扩 8z），视觉难看，要求环跟着图片大小走。根因是二轮为统一媒体域，`typeset/media_card.rs::register_media` 对非公式/图表媒体 `ring_rect = chrome_rect` 四边外扩 `RING_PAD * z`（8z），且 `ring_radius = max(spec.radius, 8z)`；图片槽 `chrome_rect == rect`（图片本体）本可直接贴合。

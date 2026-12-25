@@ -26,7 +26,6 @@ pub enum ActionKind {
     MediaSourceClose,
     MediaSourceCopy,
     MediaZoom,
-    MediaLinkEdit,
 }
 
 /// 逻辑像素坐标。
@@ -377,8 +376,6 @@ pub enum HitPayload {
         url: String,
         title: Option<String>,
         underline: Option<LinkUnderline>,
-        /// 文本链接编辑目标（核心事务元数据；编辑页普通点击落光标编辑、Ctrl+点击打开链接）。
-        edit: Option<crate::typeset::LinkEditTarget>,
     },
     /// 编辑页带链接图片/徽标命中：整块图片供 Ctrl+点击打开链接与悬停气泡显示地址。
     ImageLinkOpen {
@@ -411,13 +408,6 @@ pub enum HitPayload {
         kind: ActionKind,
         scope: u64,
         payload: String,
-    },
-    /// 链接图片 / 徽标悬停 Link 按钮：携带该徽标的模型位置、名称（alt）与外层链接地址。
-    ImageLinkEdit {
-        pos: crate::document::DocPos,
-        index: u32,
-        name: String,
-        url: String,
     },
     ScrollRegion {
         axis: ScrollAxis,

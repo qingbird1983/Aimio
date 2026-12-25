@@ -199,6 +199,53 @@
     }
 
     #[test]
+    fn single_buffer_many_lines_do_not_overcount_total_read() {
+        // 审计 36·18:同一 BufReader 缓冲里多行逐行 fill_buf 时,旧实现每行都重复
+        // 累加整个剩余缓冲,约 60KB 的真实响应会被误判超过 16MB 上限。
+        let cancel = CancelToken::new();
+        let mut body = String::new();
+        for _ in 0..800 {
+            body.push_str(&format!(": {}\n", "x".repeat(70)));
+        }
+        body.push_str("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n");
+        body.push_str("data: [DONE]\n");
+        assert!(body.len() < 64 * 1024);
+        let reader = std::io::BufReader::with_capacity(64 * 1024, std::io::Cursor::new(body));
+        let out = read_sse_stream(reader, &cancel, &mut |_| {}).unwrap();
+        assert_eq!(out, "ok");
+    }
+
+    #[test]
+    fn large_sse_response_across_buffers_below_limit_is_accepted() {
+        let cancel = CancelToken::new();
+        let mut body = String::new();
+        let line = format!(": {}\n", "x".repeat(60_000));
+        for _ in 0..240 {
+            body.push_str(&line);
+        }
+        body.push_str("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n");
+        body.push_str("data: [DONE]\n");
+        assert!(body.len() <= MAX_SSE_READ_BYTES);
+        let reader = std::io::BufReader::new(std::io::Cursor::new(body));
+        let out = read_sse_stream(reader, &cancel, &mut |_| {}).unwrap();
+        assert_eq!(out, "ok");
+    }
+
+    #[test]
+    fn sse_response_over_total_byte_limit_is_rejected() {
+        let cancel = CancelToken::new();
+        let mut body = String::new();
+        let line = format!(": {}\n", "x".repeat(60_000));
+        for _ in 0..300 {
+            body.push_str(&line);
+        }
+        assert!(body.len() > MAX_SSE_READ_BYTES);
+        let reader = std::io::BufReader::new(std::io::Cursor::new(body));
+        let result = read_sse_stream(reader, &cancel, &mut |_| {});
+        assert!(matches!(result, Err(ProviderError::Protocol(_))));
+    }
+
+    #[test]
     fn oversized_sse_line_is_rejected() {
         let cancel = CancelToken::new();
         let mut body = String::new();

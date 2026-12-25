@@ -208,6 +208,87 @@ fn pruning_gone_children_removes_ghost_node_files() {
 }
 
 #[test]
+fn dir_mtime_keeps_nanosecond_precision_and_detects_same_second_change() {
+    let base = scratch("nanos");
+    let root = base.join("ws");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a.md"), "# a").unwrap();
+    let modified = std::fs::symlink_metadata(&root)
+        .unwrap()
+        .modified()
+        .unwrap();
+    let node = read_node(&root, &root);
+    assert_eq!(node.dir_mtime, unix_secs(Some(modified)));
+    assert_eq!(node.dir_mtime_nanos, unix_nanos(Some(modified)));
+
+    let nodes = base.join("nodes");
+    let _ = load_dir_listing(Some(&nodes), &root, &root);
+    // 同一秒内新增文件:秒级基线会漏检,纳秒基线必须触发 live 重读并看到新文件。
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    std::fs::write(root.join("b.md"), "# b").unwrap();
+    let (listing, pending) = load_dir_listing_deferred(Some(&nodes), &root, &root);
+    let names: Vec<&str> = listing.files.iter().map(|f| f.name.as_str()).collect();
+    assert!(names.contains(&"b.md"), "{names:?}");
+    assert!(pending.is_some(), "nanos mismatch must trigger live reread");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn legacy_node_without_nanos_is_reread_and_rewritten() {
+    let base = scratch("legacy-mtime");
+    let root = base.join("ws");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a.md"), "# a").unwrap();
+    let nodes = base.join("nodes");
+    let _ = load_dir_listing(Some(&nodes), &root, &root);
+    let path = node_path(&nodes, &root, &root);
+    let mut legacy = read_saved_node(&nodes, &root, &root).unwrap();
+    legacy.dir_mtime_nanos = None;
+    std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+
+    let listing = load_dir_listing(Some(&nodes), &root, &root);
+    assert_eq!(listing.files.len(), 1);
+    assert!(
+        read_saved_node(&nodes, &root, &root)
+            .unwrap()
+            .dir_mtime_nanos
+            .is_some(),
+        "old node without nanos must be reread and rewritten with nanos"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn unreadable_directory_is_not_persisted_as_valid_empty_node() {
+    let base = scratch("unreadable");
+    let root = base.join("ws");
+    let dir = root.join("gone");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.md"), "# a").unwrap();
+    let nodes = base.join("nodes");
+    let _ = load_dir_listing(Some(&nodes), &root, &dir);
+    let path = node_path(&nodes, &root, &dir);
+    let before = std::fs::read(&path).unwrap();
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    let (listing, pending) = load_dir_listing_deferred(Some(&nodes), &root, &dir);
+    assert!(listing.files.is_empty() && listing.folders.is_empty());
+    assert!(
+        pending.is_none(),
+        "failed read_dir must not produce a persistable node"
+    );
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        before,
+        "failed read_dir must not overwrite the previous node"
+    );
+    let empty = read_node(&root, &dir);
+    assert_eq!(empty.dir_mtime_nanos, None);
+    assert_eq!(empty.dir_mtime, None);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
 fn stale_node_rereads_when_directory_mtime_changes() {
     // 审计 35·4:外部编辑器增删文件会更新目录自身 mtime;节点命中校验比对
     // mtime 不一致时走 live 重读,外部修改不再永久不可见。

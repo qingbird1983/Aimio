@@ -68,10 +68,16 @@ pub(super) fn column_widths(
             for inline in &cell.inlines {
                 collect_cell_images(&inline.node, &mut images);
             }
-            for image in images {
-                if let ImageSizing::Px(px) = image.sizing {
-                    mins[column] = mins[column].max(px * z + spec.pad_x * 2.0);
-                }
+            let explicit: f32 = images
+                .iter()
+                .filter_map(|image| match image.sizing {
+                    ImageSizing::Px(px) => Some(px * z),
+                    _ => None,
+                })
+                .sum();
+            if explicit > 0.0 {
+                // 单元格多图按合计宽度作列宽下限（单行并排可读；窄列再换行）。
+                mins[column] = mins[column].max(explicit + spec.pad_x * 2.0);
             }
         }
     }

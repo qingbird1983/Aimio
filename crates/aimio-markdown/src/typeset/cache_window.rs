@@ -128,7 +128,6 @@ impl LayoutCache {
         let skeleton = self.skeleton_key.as_ref()?;
         if skeleton.display != request_key.display
             || skeleton.doc != request_key.doc
-            || skeleton.ui != request_key.ui
             || skeleton.base_path != request_key.base_path
             || skeleton.scale_bits != request_key.scale_bits
             || skeleton.media_revision != request_key.media_revision
@@ -157,6 +156,21 @@ impl LayoutCache {
             }
             cursor += 1;
         }
+        // 交互态（如源码卡展开进度）变化只重排受影响块，不重建整窗骨架。
+        let mut ui_changed = false;
+        for idx in 0..len {
+            let row = self.skeleton_rows.get(idx)?;
+            let block = doc.blocks.get(row.index)?;
+            if row.key.ui != ui.of(block.id) {
+                ui_changed = true;
+                if !to_lay.contains(&idx) {
+                    to_lay.push(idx);
+                }
+            }
+        }
+        if ui_changed {
+            to_lay.sort_unstable();
+        }
         let mut misses = 0usize;
         if !to_lay.is_empty() {
             let meta = self.window_meta.as_ref()?;
@@ -175,6 +189,7 @@ impl LayoutCache {
                 options: env.options,
                 meta,
                 highlight: &self.highlight,
+                source_cards: &self.source_cards,
                 base_path: env.base_path,
                 scale_factor: env.scale_factor,
                 ui,
@@ -182,28 +197,46 @@ impl LayoutCache {
             };
             let mut first_changed = len;
             for &idx in &to_lay {
-                let row = &self.skeleton_rows[idx];
+                let row = self.skeleton_rows.get(idx)?;
                 let block = doc.blocks.get(row.index)?;
+                let inherited = row.inherited;
+                let block_env = row.block_env;
+                let before = row.before;
+                let after = row.after;
+                let current_ui = ui.of(block.id);
+                let old_key = row.key.clone();
+                let key = if old_key.ui == current_ui {
+                    old_key.clone()
+                } else {
+                    self.entries.remove(&old_key);
+                    let mut key = old_key;
+                    key.ui = current_ui;
+                    self.skeleton_rows[idx].key = key.clone();
+                    key
+                };
                 let normalized = normalize_group(
                     block,
                     meta,
-                    row.inherited,
+                    inherited,
                     env.style.colors.is_dark,
                     env.options.editing,
                 );
-                let laid_block = Rc::new(layout_group_top(&ctx, &normalized, row.block_env));
+                let laid_block = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                 self.entries.insert(
-                    row.key.clone(),
+                    key,
                     CachedBlock {
                         laid: Rc::clone(&laid_block),
-                        before: row.before,
-                        after: row.after,
+                        before,
+                        after,
                     },
                 );
                 laid.blocks[idx] = laid_block;
                 laid.estimated[idx] = false;
                 first_changed = first_changed.min(idx);
                 misses += 1;
+            }
+            if let Some(skeleton) = self.skeleton_key.as_mut() {
+                skeleton.ui = request_key.ui;
             }
             if first_changed < len {
                 let mut running = 0.0f32;

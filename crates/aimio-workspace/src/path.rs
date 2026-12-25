@@ -1,7 +1,7 @@
 //! 路径规范化、前缀比较与工作区根匹配（纯逻辑，不碰 UI）。
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use aimio_config::{Config, RecentDocument, RecentWorkspace};
 
@@ -47,32 +47,56 @@ pub fn plain(path: &Path) -> PathBuf {
     PathBuf::from(text)
 }
 
-/// 路径前缀剥离：Windows 上按分量做 ASCII 大小写不敏感比较（盘符/目录写法不同
-/// 也必须命中改名、移动、删除后的状态迁移）；其他平台保持大小写敏感。
-pub fn strip_path_prefix(path: &Path, prefix: &Path) -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        let (path, prefix) = (plain(path), plain(prefix));
-        let mut rest = path.components();
-        for wanted in prefix.components() {
-            let got = rest.next()?;
-            if !got
-                .as_os_str()
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&wanted.as_os_str().to_string_lossy())
-            {
-                return None;
+/// 路径写法折叠（纯文本、保留原大小写）：去 `\\?\`（UNC 还原）、Windows 下
+/// `/`→`\`、折叠 `.`/`..` 组件并去尾分隔符（与 `aimio_translate::normalized_path_text`
+/// 同口径，只是不折叠大小写——映射后的相对路径要保留真实写法）。
+fn folded_path(path: &Path) -> PathBuf {
+    let path = plain(&native(path));
+    let relative = !path.is_absolute();
+    let mut folded = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(folded.components().next_back(), Some(Component::Normal(_))) {
+                    folded.pop();
+                } else if relative {
+                    folded.push("..");
+                }
             }
+            other => folded.push(other.as_os_str()),
         }
-        Some(rest.as_path().to_path_buf())
     }
-    #[cfg(not(windows))]
-    {
-        path.strip_prefix(prefix).ok().map(Path::to_path_buf)
-    }
+    folded
 }
 
-/// 同一路径判定（Windows 忽略大小写写法差异；不做 IO）。
+#[cfg(windows)]
+fn component_eq(a: Component<'_>, b: Component<'_>) -> bool {
+    a.as_os_str().to_string_lossy().to_lowercase() == b.as_os_str().to_string_lossy().to_lowercase()
+}
+
+#[cfg(not(windows))]
+fn component_eq(a: Component<'_>, b: Component<'_>) -> bool {
+    a.as_os_str() == b.as_os_str()
+}
+
+/// 路径前缀剥离：先统一分隔符/折叠 `.`/`..`/去尾分隔符（审计 36·8），Windows 上
+/// 按分量做 Unicode 大小写不敏感比较（盘符/目录写法不同也必须命中改名、移动、删除后的
+/// 状态迁移）；其他平台保持大小写敏感。
+pub fn strip_path_prefix(path: &Path, prefix: &Path) -> Option<PathBuf> {
+    let path = folded_path(path);
+    let prefix = folded_path(prefix);
+    let mut rest = path.components();
+    for wanted in prefix.components() {
+        let got = rest.next()?;
+        if !component_eq(got, wanted) {
+            return None;
+        }
+    }
+    Some(rest.as_path().to_path_buf())
+}
+
+/// 同一路径判定（统一分隔符/`.`/`..`，Windows 忽略大小写写法差异；不做 IO）。
 pub fn same_path(a: &Path, b: &Path) -> bool {
     a == b || strip_path_prefix(a, b).is_some_and(|rest| rest.as_os_str().is_empty())
 }
@@ -104,17 +128,11 @@ fn normalize_path_text(raw: &str) -> String {
     } else {
         path
     };
-    plain(&path).to_string_lossy().into_owned()
+    folded_path(&path).to_string_lossy().into_owned()
 }
 
-#[cfg(windows)]
 fn path_dedupe_key(path: &str) -> String {
-    path.to_ascii_lowercase()
-}
-
-#[cfg(not(windows))]
-fn path_dedupe_key(path: &str) -> String {
-    path.to_owned()
+    aimio_translate::normalized_path_text(Path::new(path))
 }
 
 /// 把配置里的路径全部规范化成绝对路径：工作区与最近文档各来一遍。
@@ -192,7 +210,7 @@ pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf
     workspaces
         .iter()
         .map(|root| root.canonicalize().unwrap_or_else(|_| root.clone()))
-        .filter(|root| path.starts_with(root))
+        .filter(|root| strip_path_prefix(&path, root).is_some())
         .max_by_key(|root| root.as_os_str().len())
 }
 
@@ -211,6 +229,62 @@ mod tests {
         );
         assert_eq!(plain(Path::new(r"\\?\C:\Docs")), PathBuf::from(r"C:\Docs"));
         assert_eq!(plain(Path::new(r"C:\Docs")), PathBuf::from(r"C:\Docs"));
+    }
+
+    #[test]
+    fn strip_and_same_path_fold_dotdot_relative_components() {
+        assert_eq!(
+            strip_path_prefix(Path::new("docs/sub/../a.md"), Path::new("docs/")),
+            Some(PathBuf::from("a.md"))
+        );
+        assert!(same_path(
+            Path::new("docs/sub/../a.md"),
+            Path::new("docs/a.md")
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn path_helpers_fold_separators_dots_and_case() {
+        assert!(same_path(
+            Path::new(r"E:\Docs\Sub\..\Note.MD"),
+            Path::new("e:/docs/note.md")
+        ));
+        assert_eq!(
+            strip_path_prefix(Path::new("E:/Docs/Sub/../note.md"), Path::new(r"e:\docs")),
+            Some(PathBuf::from("note.md"))
+        );
+        assert_eq!(
+            strip_path_prefix(Path::new(r"E:\Docs\A.md"), Path::new(r"e:\docs\")),
+            Some(PathBuf::from("A.md"))
+        );
+        assert!(
+            strip_path_prefix(Path::new(r"E:\Docs2\a.md"), Path::new(r"E:\Docs")).is_none(),
+            "prefix match must respect component boundaries"
+        );
+        assert_eq!(
+            map_path(
+                Path::new(r"E:\Docs\A.md"),
+                Path::new(r"e:\docs"),
+                Path::new(r"F:\Moved")
+            ),
+            Some(PathBuf::from(r"F:\Moved\A.md"))
+        );
+        assert_eq!(
+            workspace_root_for(
+                Path::new("e:/docs/sub/../note.md"),
+                &[PathBuf::from(r"E:\Docs2"), PathBuf::from(r"E:\Docs")]
+            ),
+            Some(PathBuf::from(r"E:\Docs"))
+        );
+        assert_eq!(
+            workspace_root_for(
+                Path::new(r"E:\Docs\Sub\note.md"),
+                &[PathBuf::from(r"E:\Docs"), PathBuf::from(r"e:\docs\sub")]
+            ),
+            Some(PathBuf::from(r"e:\docs\sub")),
+            "longest matching workspace root wins"
+        );
     }
 
     #[cfg(windows)]

@@ -75,14 +75,118 @@ pub(crate) fn poll_incoming(app: &mut App, control: &mut cpui::AppControl<'_>) {
     if incoming.paths.is_empty() && !incoming.focus {
         return;
     }
-    for path in incoming.paths {
-        let path = crate::workspace::absolute(&crate::workspace::native(&path));
-        if path.is_dir() {
-            crate::workspace::sidebar::add_workspace(app, path);
-        } else if path.is_file() {
-            app.open_external_file(path);
+    let Some(route) = incoming_route(app, control.windows()) else {
+        return;
+    };
+    deliver_incoming(app, route, incoming.paths);
+    // 路径转发与无路径重新启动（双击桌面图标）都恢复置前实际落点窗口：
+    // 主窗口关闭后落到存活文档子窗口，不能对失效的 MAIN 调 focus_window（审计 36 Nice）。
+    control.focus_window(route);
+}
+
+/// 外部打开/聚焦事件的落点：主窗口存活优先落根会话；主窗口关闭后选存活文档子窗口。
+fn incoming_route(app: &App, windows: &[cpui::Window]) -> Option<cpui::Window> {
+    if windows.contains(&cpui::Window::MAIN) {
+        return Some(cpui::Window::MAIN);
+    }
+    if windows.is_empty() {
+        return None;
+    }
+    app.doc_windows
+        .sessions
+        .keys()
+        .copied()
+        .find(|window| windows.contains(window))
+}
+
+/// 把转发路径投递到落点会话（主窗口根 App 或对应文档子会话）。
+fn deliver_incoming(app: &mut App, route: cpui::Window, paths: Vec<std::path::PathBuf>) {
+    if paths.is_empty() {
+        return;
+    }
+    if route == cpui::Window::MAIN {
+        for path in paths {
+            apply_incoming_path(app, path);
+        }
+    } else if let Some(child) = app.doc_windows.session(route) {
+        for path in paths {
+            apply_incoming_path(child, path);
         }
     }
-    // 路径转发与无路径重新启动（双击桌面图标）都恢复并置前已有主窗口。
-    control.focus_window(cpui::Window::MAIN);
+}
+
+fn apply_incoming_path(app: &mut App, raw: std::path::PathBuf) {
+    let path = crate::workspace::absolute(&crate::workspace::native(&raw));
+    if path.is_dir() {
+        crate::workspace::sidebar::add_workspace(app, path);
+    } else if path.is_file() {
+        app.open_external_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incoming_routes_to_surviving_child_when_main_is_closed() {
+        let root = std::env::temp_dir().join(format!(
+            "aimio-incoming-route-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let target = root.join("target.md");
+        std::fs::write(&target, "# Target\n").unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        let child_window = cpui::Window::named(("doc", 0));
+        let child = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.doc_windows
+            .sessions
+            .insert(child_window, Box::new(child));
+
+        assert_eq!(
+            incoming_route(&app, &[cpui::Window::MAIN, child_window]),
+            Some(cpui::Window::MAIN),
+            "open main window keeps receiving external opens"
+        );
+        assert_eq!(
+            incoming_route(&app, &[child_window]),
+            Some(child_window),
+            "main closed: external open routes to the surviving document window"
+        );
+        assert_eq!(incoming_route(&app, &[]), None);
+
+        deliver_incoming(&mut app, child_window, vec![target.clone()]);
+        assert!(
+            app.document_path.is_none(),
+            "root session must not silently load a document when MAIN is closed"
+        );
+        assert_eq!(
+            app.doc_windows
+                .session_ref(child_window)
+                .and_then(|child| child.document_path.as_deref()),
+            Some(target.as_path()),
+            "the visible child session opens the forwarded document"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

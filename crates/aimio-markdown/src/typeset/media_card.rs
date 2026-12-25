@@ -2,6 +2,8 @@
 //! 所有媒体（公式 / 图表 / 全部图片语法）登记 `MediaSlot`，按钮几何在排版期一次算好；
 //! 悬停显隐与悬停色由场景命中 + app 覆盖层按瞬时状态消费，不触发布局重排。
 
+use std::hash::{Hash, Hasher};
+
 use crate::document::PlacePath;
 use crate::scene::{Align, FontSpec as Font, IconName, Rect};
 use crate::semantic::LinkTarget;
@@ -9,6 +11,8 @@ use crate::semantic::image::ImageNode;
 
 use super::inline_flat::{synthetic_highlighted_at, synthetic_text};
 use super::layout::{BuiltBlock, Ctx, append_inline_impl};
+pub(super) use super::source_card::SourceCardCache;
+use super::source_card::{CachedSourceCard, perf_key_tail, shift_item_y};
 use super::types::{ActionKind, BlockUiState, Item, MediaButton, MediaKind, MediaLink, MediaSlot};
 
 pub(super) const BTN: f32 = 24.0;
@@ -41,10 +45,7 @@ pub(super) fn plain_text(text: &str) -> Vec<super::inline_flat::FlatInline> {
     use crate::semantic::source::{InlineSource, SourcePiece};
     let mut atoms = synthetic_text(text);
     for atom in &mut atoms {
-        atom.source = InlineSource::Text(vec![SourcePiece {
-            len: text.len(),
-            offset: None,
-        }]);
+        atom.source = InlineSource::Text(vec![SourcePiece::even(text.len(), None)]);
     }
     atoms
 }
@@ -149,12 +150,13 @@ fn button_rects(anchor: Rect, count: usize, inset: f32) -> Vec<Rect> {
     let start = if anchor.width >= total + inset * 2.0 {
         anchor.x + anchor.width - inset - total
     } else {
-        anchor.x + (anchor.width - total) * 0.5
+        // 窄徽标居中不向左溢出压到邻字/邻槽（放不下时贴左缘）。
+        anchor.x + ((anchor.width - total) * 0.5).max(0.0)
     };
     let top = if anchor.height >= BTN + inset * 2.0 {
         anchor.y + inset
     } else {
-        anchor.y + (anchor.height - BTN) * 0.5
+        anchor.y + ((anchor.height - BTN) * 0.5).max(0.0)
     };
     (0..count)
         .map(|i| Rect::new(start + i as f32 * (BTN + BTN_GAP), top, BTN, BTN))
@@ -322,8 +324,7 @@ fn item_bottom(item: &Item) -> f32 {
         | Item::NativeIcon { rect, .. }
         | Item::Label { rect, .. }
         | Item::A11yImage { rect, .. }
-        | Item::Action { rect, .. }
-        | Item::ImageLinkAction { rect, .. } => rect.y + rect.height,
+        | Item::Action { rect, .. } => rect.y + rect.height,
         Item::Math {
             baseline_y, rect, ..
         } => (*baseline_y + rect.height * 0.5).max(rect.y + rect.height),
@@ -423,37 +424,72 @@ pub(super) fn layout_source_card(
     let text_x = origin_x + pad_x;
     let full_w = (card_w - pad_x * 2.0).max(1.0);
     let first_w = (copy_x - 8.0 * z - text_x).max(1.0);
-    // 先在临时块里排完整正文，得到完整内容高与文本项（避免污染 out 的 spans/lines）。
-    let mut temp = BuiltBlock::new(out.id);
-    let atoms = synthetic_highlighted_at(
-        source,
-        base_offset,
-        language,
-        &colors.syntax,
-        colors.code_text,
-    );
-    let laid = append_inline_impl(
-        ctx,
-        &mut temp,
-        path,
-        &atoms,
-        Font::mono(spec.size),
-        spec.size,
-        colors.code_text,
-        spec.line_height,
-        text_x,
-        origin_y + pad_y,
-        full_w,
-        Some(first_w),
-        false,
-        Align::Left,
-        None,
-    );
-    let content_h = laid.height;
-    let full_h = (pad_y * 2.0 + content_h).max(BTN + RING_PAD * z);
-    let btn_y = origin_y
-        + (pad_y + (spec.line_height - BTN) * 0.5)
-            .clamp(2.0 * z, (full_h - BTN - 2.0 * z).max(2.0 * z));
+    // 静态正文按内容键缓存（以 y=0 排版）；动画帧只克隆、裁剪与平移，不重排文本/重高亮。
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    out.id.hash(&mut hasher);
+    base_offset.hash(&mut hasher);
+    origin_x.to_bits().hash(&mut hasher);
+    card_w.to_bits().hash(&mut hasher);
+    first_w.to_bits().hash(&mut hasher);
+    spec.size.to_bits().hash(&mut hasher);
+    spec.line_height.to_bits().hash(&mut hasher);
+    colors.code_text.r.to_bits().hash(&mut hasher);
+    colors.code_text.g.to_bits().hash(&mut hasher);
+    colors.code_text.b.to_bits().hash(&mut hasher);
+    ctx.style.colors.is_dark.hash(&mut hasher);
+    language.map(|language| language.id).hash(&mut hasher);
+    source.hash(&mut hasher);
+    perf_key_tail(ctx, ui, &mut hasher);
+    let key = hasher.finish();
+    let cached = ctx.source_cards.borrow().entries.get(&key).cloned();
+    let cached = match cached {
+        Some(cached) => cached,
+        None => {
+            let mut temp = BuiltBlock::new(out.id);
+            let atoms = synthetic_highlighted_at(
+                source,
+                base_offset,
+                language,
+                &colors.syntax,
+                colors.code_text,
+            );
+            let laid = append_inline_impl(
+                ctx,
+                &mut temp,
+                path,
+                &atoms,
+                Font::mono(spec.size),
+                spec.size,
+                colors.code_text,
+                spec.line_height,
+                text_x,
+                pad_y,
+                full_w,
+                Some(first_w),
+                false,
+                Align::Left,
+                None,
+            );
+            let content_h = laid.height;
+            let full_h = (pad_y * 2.0 + content_h).max(BTN + RING_PAD * z);
+            let btn_top = (pad_y + (spec.line_height - BTN) * 0.5)
+                .clamp(2.0 * z, (full_h - BTN - 2.0 * z).max(2.0 * z));
+            let built = CachedSourceCard {
+                temp,
+                full_h,
+                btn_top,
+            };
+            let _ = content_h;
+            let mut cache = ctx.source_cards.borrow_mut();
+            if cache.entries.len() >= 32 {
+                cache.entries.clear();
+            }
+            cache.entries.insert(key, built.clone());
+            built
+        }
+    };
+    let full_h = cached.full_h;
+    let btn_y = origin_y + cached.btn_top;
     let copy_rect = Rect::new(copy_x, btn_y, BTN, BTN);
     let close_rect = Rect::new(close_x, btn_y, BTN, BTN);
     let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
@@ -462,7 +498,7 @@ pub(super) fn layout_source_card(
     } else {
         full_h * progress
     };
-    let bottom = origin_y + visible_h;
+    let full = reveal >= 1000;
     out.items.push(Item::Fill {
         rect: Rect::new(origin_x, origin_y, card_w, visible_h),
         color: colors.code_fill,
@@ -505,30 +541,37 @@ pub(super) fn layout_source_card(
             String::new(),
         );
     }
-    let full = reveal >= 1000;
-    let body_items: Vec<Item> = temp
-        .items
-        .into_iter()
-        .filter(|item| full || item_bottom(item) <= bottom + 0.5)
-        .collect();
-    out.items.extend(body_items);
-    if full && editable && !temp.text.is_empty() {
+    for item in &cached.temp.items {
+        if !full && item_bottom(item) > visible_h + 0.5 {
+            continue;
+        }
+        let mut item = item.clone();
+        shift_item_y(&mut item, origin_y);
+        out.items.push(item);
+    }
+    if full && editable && !cached.temp.text.is_empty() {
         if !out.text.is_empty() {
             out.text.push('\n');
         }
         let base = out.text.len();
-        out.text.push_str(&temp.text);
-        for mut span in temp.spans {
+        out.text.push_str(&cached.temp.text);
+        for span in &cached.temp.spans {
+            let mut span = span.clone();
             span.range = span.range.start + base..span.range.end + base;
             out.spans.push(span);
         }
-        for mut line in temp.lines {
+        for line in &cached.temp.lines {
+            let mut line = line.clone();
             line.range = line.range.start + base..line.range.end + base;
+            line.top += origin_y;
+            line.baseline_y += origin_y;
             line.source_card = true;
             out.lines.push(line);
         }
-        for mut leaf in temp.leaves {
+        for leaf in &cached.temp.leaves {
+            let mut leaf = leaf.clone();
             leaf.range = leaf.range.start + base..leaf.range.end + base;
+            leaf.rect.y += origin_y;
             out.leaves.push(leaf);
         }
     }

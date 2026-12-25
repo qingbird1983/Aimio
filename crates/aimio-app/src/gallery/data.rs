@@ -238,6 +238,31 @@ fn harvest_roots_load(app: &mut App, epoch: u64, locale: aimio_i18n::Locale, sor
     }
 }
 
+/// 资料库根视图是否在等待后台根摘要（超时后的骨架态；有别于真正的空库）。
+pub(crate) fn roots_loading(app: &App) -> bool {
+    if app.roots_load.is_none()
+        || app.config.display.library.formats.is_empty()
+        || app.workspaces.is_empty()
+    {
+        return false;
+    }
+    cached_roots_entries(app, app.scan_epoch, aimio_i18n::locale(), roots_sort(app)).is_none()
+}
+
+/// 当前目录两层视图是否仍在后台加载（100ms 等待超时后渲染骨架而非空目录）。
+pub(crate) fn dir_loading(app: &App) -> bool {
+    let Some(dir) = current_dir(app) else {
+        return false;
+    };
+    let plain = crate::workspace::plain(&dir);
+    if app.dir_cache.contains_key(&dir) || app.dir_cache.contains_key(&plain) {
+        return false;
+    }
+    app.dir_load.as_ref().is_some_and(|inflight| {
+        inflight.pending.contains_key(&plain) || inflight.pending.contains_key(&dir)
+    })
+}
+
 /// 资料库根视图的工作区文件夹卡片（现有 `card_data` 从已排序条目派生）。
 pub(crate) fn roots_cards(app: &mut App) -> Vec<Card> {
     roots_entries(app).iter().map(card_data).collect()

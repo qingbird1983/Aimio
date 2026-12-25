@@ -14,11 +14,7 @@ pub(crate) fn node_root(app: &App) -> Option<PathBuf> {
 
 /// 路径所属工作区根（纯组件前缀匹配，不走 canonicalize IO）。
 pub(crate) fn workspace_root_for_plain(app: &App, path: &Path) -> Option<PathBuf> {
-    app.workspaces
-        .iter()
-        .filter(|root| crate::workspace::strip_path_prefix(path, root).is_some())
-        .max_by_key(|root| root.as_os_str().len())
-        .cloned()
+    crate::workspace::workspace_root_for_normalized(path, &app.workspaces)
 }
 
 fn ensure_scanned_root(app: &mut App, root: &Path) -> usize {
@@ -41,7 +37,7 @@ fn find_entry_mut<'a>(
 ) -> Option<&'a mut workspace::Entry> {
     entries.iter_mut().find_map(|entry| {
         if matches!(entry.kind, workspace::Kind::Directory)
-            && crate::workspace::same_path(&entry.path, path)
+            && crate::workspace::path_eq(&entry.path, path)
         {
             return Some(entry);
         }
@@ -56,7 +52,7 @@ fn find_entry_mut<'a>(
 
 /// 在扫描树里补出目标路径的占位目录链（不读盘；加载该目录自身视图时替换真实子项）。
 fn ensure_scanned_placeholders(app: &mut App, root: &Path, dir: &Path) {
-    let Some(relative) = crate::workspace::strip_path_prefix(dir, root) else {
+    let Some(relative) = crate::workspace::relative_under(dir, root) else {
         return;
     };
     let index = ensure_scanned_root(app, root);
@@ -69,7 +65,7 @@ fn ensure_scanned_placeholders(app: &mut App, root: &Path, dir: &Path) {
         current.push(part);
         let position = entries.iter().position(|entry| {
             matches!(entry.kind, workspace::Kind::Directory)
-                && crate::workspace::same_path(&entry.path, &current)
+                && crate::workspace::path_eq(&entry.path, &current)
         });
         let index = match position {
             Some(index) => index,
@@ -96,7 +92,7 @@ fn merge_loaded_children(entries: &mut [workspace::Entry], previous: &[workspace
         if matches!(entry.kind, workspace::Kind::Directory)
             && let Some(old) = previous.iter().find(|old| {
                 matches!(old.kind, workspace::Kind::Directory)
-                    && crate::workspace::same_path(&old.path, &entry.path)
+                    && crate::workspace::path_eq(&old.path, &entry.path)
             })
             && !old.unloaded
         {
@@ -111,7 +107,7 @@ fn apply_listing_to_scanned(app: &mut App, root: &Path, listing: &aimio_workspac
     let mut entries = aimio_workspace::listing_entries(&listing.dir, listing);
     let index = ensure_scanned_root(app, root);
     let outcome = &mut app.scanned[index].1;
-    if crate::workspace::same_path(&listing.dir, root) {
+    if crate::workspace::path_eq(&listing.dir, root) {
         let previous = std::mem::take(&mut outcome.entries);
         merge_loaded_children(&mut entries, &previous);
         outcome.entries = entries;
@@ -186,33 +182,51 @@ const DIR_LOAD_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis
 pub(crate) struct DirLoadInflight {
     pub(crate) tx: std::sync::mpsc::Sender<(PathBuf, PathBuf, aimio_workspace::DirListing)>,
     pub(crate) rx: std::sync::mpsc::Receiver<(PathBuf, PathBuf, aimio_workspace::DirListing)>,
-    /// 已 spawn 后台读盘的目录（结果未回填前不重复发起）。
-    pub(crate) pending: std::collections::HashSet<PathBuf>,
+    /// 已提交后台读盘的目录 → 任务句柄（结果未回填前不重复发起；任务异常结束要清掉允许重试）。
+    pub(crate) pending: std::collections::HashMap<PathBuf, crate::bg_pool::JobHandle>,
 }
 
 /// 收割后台目录读盘结果并回填（任何目录；不阻塞）。
 fn harvest_dir_load(app: &mut App) {
-    let mut done = false;
     loop {
         let next = app.dir_load.as_ref().map(|inflight| inflight.rx.try_recv());
         match next {
             None => break,
             Some(Ok((root, dir, listing))) => {
                 apply_dir_load(app, root, dir, listing);
-                done = true;
             }
             Some(Err(std::sync::mpsc::TryRecvError::Empty)) => break,
             Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) => {
                 app.dir_load = None;
-                break;
+                return;
             }
         }
     }
-    if done
-        && app
-            .dir_load
-            .as_ref()
-            .is_none_or(|inflight| inflight.pending.is_empty())
+    // 线程 panic/异常结束（句柄已完成但未送结果）：清掉 pending 让后续调用可重试；
+    // 否则 `ensure_dir_loaded` 见 pending 命中永不重读，该目录永久假空。
+    let finished: Vec<PathBuf> = app
+        .dir_load
+        .as_ref()
+        .map(|inflight| {
+            inflight
+                .pending
+                .iter()
+                .filter(|(_, handle)| handle.is_finished())
+                .map(|(dir, _)| dir.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    if !finished.is_empty()
+        && let Some(inflight) = app.dir_load.as_mut()
+    {
+        for dir in finished {
+            inflight.pending.remove(&dir);
+        }
+    }
+    if app
+        .dir_load
+        .as_ref()
+        .is_some_and(|inflight| inflight.pending.is_empty())
     {
         app.dir_load = None;
     }
@@ -300,20 +314,19 @@ pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
     let not_inflight = !app
         .dir_load
         .as_ref()
-        .is_some_and(|inflight| inflight.pending.contains(&dir));
+        .is_some_and(|inflight| inflight.pending.contains_key(&dir));
     if not_inflight {
         ensure_dir_load_channel(app);
         let tx = {
             let Some(inflight) = app.dir_load.as_mut() else {
                 return false;
             };
-            inflight.pending.insert(dir.clone());
             inflight.tx.clone()
         };
         let nodes = node_root(app);
         let waker = app.ui_waker.clone();
         let (t_root, t_dir) = (root.clone(), dir.clone());
-        std::thread::spawn(move || {
+        let handle = crate::bg_pool::submit(move || {
             let (listing, pending) =
                 aimio_workspace::load_dir_listing_deferred(nodes.as_deref(), &t_root, &t_dir);
             if let (Some(nodes), Some(node)) = (nodes, pending) {
@@ -324,6 +337,9 @@ pub(crate) fn ensure_dir_loaded(app: &mut App, dir: &Path) -> bool {
                 waker.wake();
             }
         });
+        if let Some(inflight) = app.dir_load.as_mut() {
+            inflight.pending.insert(dir.clone(), handle);
+        }
         // 首次发起的这一帧短暂等待（本地盘等效同步）。
         wait_for_dir_load(app, &dir);
         if app.dir_cache.contains_key(&dir) {
@@ -340,7 +356,7 @@ fn ensure_dir_load_channel(app: &mut App) {
         app.dir_load = Some(DirLoadInflight {
             tx,
             rx,
-            pending: std::collections::HashSet::new(),
+            pending: std::collections::HashMap::new(),
         });
     }
 }
@@ -402,18 +418,22 @@ pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
 }
 
 /// 忘掉某路径子树的内存目录缓存（删除/移动后防止旧节点映射残留）；
-/// 同前缀清理侧栏等待登记与在途后台读盘（审计 35·3）。
+/// 同前缀清理侧栏已加载/展开、等待登记与在途后台读盘（审计 35·3 / 36 Must 3）。
 pub(crate) fn forget_dir_cache_under(app: &mut App, path: &Path) {
     app.dir_cache
-        .retain(|entry, _| crate::workspace::strip_path_prefix(entry, path).is_none());
+        .retain(|entry, _| !crate::workspace::path_starts_with(entry, path));
     app.dir_cache_used
-        .retain(|entry, _| crate::workspace::strip_path_prefix(entry, path).is_none());
+        .retain(|entry, _| !crate::workspace::path_starts_with(entry, path));
+    app.sidebar_loaded
+        .retain(|entry| !crate::workspace::path_starts_with(entry, path));
+    app.expanded
+        .retain(|entry| !crate::workspace::path_starts_with(entry, path));
     app.sidebar_wants
-        .retain(|entry| crate::workspace::strip_path_prefix(entry, path).is_none());
+        .retain(|entry| !crate::workspace::path_starts_with(entry, path));
     if let Some(inflight) = app.dir_load.as_mut() {
         inflight
             .pending
-            .retain(|entry| crate::workspace::strip_path_prefix(entry, path).is_none());
+            .retain(|entry, _| !crate::workspace::path_starts_with(entry, path));
     }
 }
 

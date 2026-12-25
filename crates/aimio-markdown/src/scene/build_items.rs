@@ -79,7 +79,6 @@ pub(super) fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'stat
             }
         }
         ActionKind::MediaZoom => "richtext-media-zoom",
-        ActionKind::MediaLinkEdit => "richtext-media-link-edit",
     }
 }
 #[allow(clippy::too_many_arguments)]
@@ -112,8 +111,7 @@ pub(crate) fn emit_items(
             Item::Task { .. }
             | Item::Label { .. }
             | Item::A11yImage { .. }
-            | Item::Action { .. }
-            | Item::ImageLinkAction { .. } => super::build_hits::emit_hit_a11y_items(
+            | Item::Action { .. } => super::build_hits::emit_hit_a11y_items(
                 scene,
                 item,
                 block_id,

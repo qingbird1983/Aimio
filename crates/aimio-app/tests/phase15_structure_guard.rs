@@ -156,8 +156,8 @@ fn external_open_requests_are_polled_in_update_not_ui() {
     );
     let single = fs::read_to_string(src.join("single_instance.rs")).expect("single_instance.rs");
     assert!(
-        single.contains("control.focus_window(cpui::Window::MAIN)"),
-        "incoming paths must focus (restore + raise) the main window"
+        single.contains("control.focus_window(route)") && single.contains("fn incoming_route"),
+        "incoming paths must focus (restore + raise) the surviving destination window"
     );
     assert!(
         boot.contains("send_focus_to_running()"),

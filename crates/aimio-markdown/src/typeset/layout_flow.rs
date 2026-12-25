@@ -210,19 +210,17 @@ pub(super) fn layout_html_group(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     blocks: &[LayoutBlock],
+    group_source: Option<&str>,
     env: BlockEnv,
 ) -> f32 {
     let block_source = ctx
         .options
         .editing
         .then(|| {
-            blocks.first().and_then(|block| {
-                let text = block.edit_source.clone()?;
+            group_source.map(|text| super::layout::BlockSource {
                 // 编辑页全局可编辑：HTML 块级 raw（含含图/表格块）一律可编辑，不再按内容锁只读。
-                Some(super::layout::BlockSource {
-                    text,
-                    editable: true,
-                })
+                text: text.to_owned(),
+                editable: true,
             })
         })
         .flatten();
