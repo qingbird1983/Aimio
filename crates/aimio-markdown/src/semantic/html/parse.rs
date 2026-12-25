@@ -2,9 +2,18 @@
 //!
 //! 只做渲染所需的最小解析：不执行脚本/样式，容错 HTML 片段（不要求单根或 XML 合法）。
 
+use crate::semantic::source::{SourcePiece, push_source_piece};
+
+#[derive(Debug, Clone)]
+pub(crate) struct TextNode {
+    pub(crate) text: String,
+    /// 解码文本 → raw 起始字节的源片段（段长之和等于 `text` 字节长；实体拆为独立段）。
+    pub(crate) source: Vec<SourcePiece>,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Node {
-    Text(String),
+    Text(TextNode),
     Element(Element),
 }
 
@@ -41,17 +50,17 @@ pub(crate) fn parse(input: &str) -> Vec<Node> {
     let mut i = 0;
     while i < input.len() {
         let Some(rel) = input[i..].find('<') else {
-            push_text(&mut stack, &mut root, &input[i..]);
+            push_text(&mut stack, &mut root, &input[i..], i);
             break;
         };
         let lt = i + rel;
         if stack.len() >= MAX_HTML_DEPTH {
             // 超深嵌套按纯文本收尾：继续递归建树会让渲染/析构栈溢出。
-            push_text(&mut stack, &mut root, &input[lt..]);
+            push_text(&mut stack, &mut root, &input[lt..], lt);
             break;
         }
         if lt > i {
-            push_text(&mut stack, &mut root, &input[i..lt]);
+            push_text(&mut stack, &mut root, &input[i..lt], i);
         }
         let rest = &input[lt..];
         if rest.starts_with("<!--") {
@@ -69,7 +78,7 @@ pub(crate) fn parse(input: &str) -> Vec<Node> {
             continue;
         }
         let Some(end) = find_tag_end(input, lt) else {
-            push_text(&mut stack, &mut root, &input[lt..]);
+            push_text(&mut stack, &mut root, &input[lt..], lt);
             break;
         };
         let raw = &input[lt + 1..end];
@@ -247,28 +256,23 @@ fn parse_attrs(content: &str, mut pos: usize) -> Vec<(String, String)> {
     attrs
 }
 
-fn push_text(stack: &mut [Frame], root: &mut Vec<Node>, raw: &str) {
-    let text = decode_entities(raw);
+fn push_text(stack: &mut [Frame], root: &mut Vec<Node>, raw: &str, base: usize) {
+    let (text, source) = decode_text(raw, base);
     if text.is_empty() {
         return;
     }
-    let node = Node::Text(text);
-    if let Some((_, _, children)) = stack.last_mut() {
-        if let Some(Node::Text(previous)) = children.last_mut() {
-            previous.push_str(match &node {
-                Node::Text(value) => value,
-                Node::Element(_) => "",
-            });
-        } else {
-            children.push(node);
-        }
-    } else if let Some(Node::Text(previous)) = root.last_mut() {
-        previous.push_str(match &node {
-            Node::Text(value) => value,
-            Node::Element(_) => "",
-        });
+    let target = if let Some((_, _, children)) = stack.last_mut() {
+        children
     } else {
-        root.push(node);
+        root
+    };
+    if let Some(Node::Text(previous)) = target.last_mut() {
+        previous.text.push_str(&text);
+        for piece in &source {
+            push_source_piece(&mut previous.source, piece.len, piece.offset);
+        }
+    } else {
+        target.push(Node::Text(TextNode { text, source }));
     }
 }
 
@@ -302,58 +306,72 @@ fn close_tag(stack: &mut Vec<Frame>, root: &mut Vec<Node>, name: &str) {
 
 /// 常见命名实体与数字实体（`&amp;` / `&#38;` / `&#x26;`）；未知实体保留原文。
 pub(crate) fn decode_entities(input: &str) -> String {
-    if !input.contains('&') {
-        return input.to_owned();
-    }
+    decode_text(input, 0).0
+}
+
+/// 同 [`decode_entities`]，同时返回解码文本每段对应的 raw 起始字节（`base` 为 `input` 在整段 raw 中的偏移）。
+fn decode_text(input: &str, base: usize) -> (String, Vec<SourcePiece>) {
     let mut out = String::with_capacity(input.len());
+    let mut source = Vec::new();
+    if !input.contains('&') {
+        push_source_piece(&mut source, input.len(), Some(base));
+        out.push_str(input);
+        return (out, source);
+    }
     let mut i = 0;
     while let Some(rel) = input[i..].find('&') {
         let amp = i + rel;
-        out.push_str(&input[i..amp]);
+        if amp > i {
+            out.push_str(&input[i..amp]);
+            push_source_piece(&mut source, amp - i, Some(base + i));
+        }
         // find_limit 按字节数截断，可能落在多字节字符中间；先退到字符边界再切片。
         let mut limit = find_limit(input, amp);
         while limit > amp && !input.is_char_boundary(limit) {
             limit -= 1;
         }
-        let Some(semi_rel) = input[amp..limit].find(';') else {
-            out.push('&');
-            i = amp + 1;
-            continue;
-        };
-        let semi = amp + semi_rel;
-        let body = &input[amp + 1..semi];
-        let decoded = if let Some(hex) = body.strip_prefix("#x").or_else(|| body.strip_prefix("#X"))
-        {
-            u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
-        } else if let Some(dec) = body.strip_prefix('#') {
-            dec.parse::<u32>().ok().and_then(char::from_u32)
-        } else {
-            match body {
-                "amp" => Some('&'),
-                "lt" => Some('<'),
-                "gt" => Some('>'),
-                "quot" => Some('"'),
-                "apos" | "#39" => Some('\''),
-                "nbsp" => Some('\u{00a0}'),
-                "copy" => Some('©'),
-                "mdash" => Some('—'),
-                "ndash" => Some('–'),
-                "hellip" => Some('…'),
-                "middot" => Some('·'),
-                "times" => Some('×'),
-                _ => None,
-            }
-        };
-        if let Some(ch) = decoded {
+        let decoded = input[amp..limit].find(';').and_then(|semi_rel| {
+            let semi = amp + semi_rel;
+            let body = &input[amp + 1..semi];
+            let ch = if let Some(hex) = body.strip_prefix("#x").or_else(|| body.strip_prefix("#X"))
+            {
+                u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+            } else if let Some(dec) = body.strip_prefix('#') {
+                dec.parse::<u32>().ok().and_then(char::from_u32)
+            } else {
+                match body {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" | "#39" => Some('\''),
+                    "nbsp" => Some('\u{00a0}'),
+                    "copy" => Some('©'),
+                    "mdash" => Some('—'),
+                    "ndash" => Some('–'),
+                    "hellip" => Some('…'),
+                    "middot" => Some('·'),
+                    "times" => Some('×'),
+                    _ => None,
+                }
+            }?;
+            Some((ch, semi + 1))
+        });
+        if let Some((ch, end)) = decoded {
             out.push(ch);
-            i = semi + 1;
+            push_source_piece(&mut source, ch.len_utf8(), Some(base + amp));
+            i = end;
         } else {
             out.push('&');
+            push_source_piece(&mut source, 1, Some(base + amp));
             i = amp + 1;
         }
     }
-    out.push_str(&input[i..]);
-    out
+    if i < input.len() {
+        out.push_str(&input[i..]);
+        push_source_piece(&mut source, input.len() - i, Some(base + i));
+    }
+    (out, source)
 }
 
 fn find_limit(input: &str, amp: usize) -> usize {
@@ -500,7 +518,7 @@ mod tests {
         fn texts(nodes: &[Node], out: &mut String) {
             for node in nodes {
                 match node {
-                    Node::Text(value) => out.push_str(value),
+                    Node::Text(node) => out.push_str(&node.text),
                     Node::Element(el) => texts(&el.children, out),
                 }
             }
@@ -547,7 +565,7 @@ mod tests {
         let Node::Element(strong) = &p.children[0] else {
             panic!("expected strong");
         };
-        assert!(matches!(strong.children.first(), Some(Node::Text(t)) if t == "x"));
+        assert!(matches!(strong.children.first(), Some(Node::Text(t)) if t.text == "x"));
     }
 
     #[test]

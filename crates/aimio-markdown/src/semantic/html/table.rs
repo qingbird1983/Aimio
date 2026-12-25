@@ -117,6 +117,7 @@ fn cell_pieces(
                 link: None,
                 link_title: None,
                 link_anchor: None,
+                source: Vec::new(),
             });
         }
     };

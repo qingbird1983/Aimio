@@ -418,6 +418,7 @@ fn push_fast_code_line(
             line_h,
             baseline_y: origin_y + line.top + baseline,
             source_card: false,
+            html_table: false,
         });
     }
     if !text.is_empty() && text != "\u{200b}" {

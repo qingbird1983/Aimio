@@ -235,15 +235,16 @@ pub fn hit_editable_pos(
 ) -> Option<DocPos> {
     let hit = super::hit_test(doc, engine, point)?;
     let model = hit.model?;
-    // 编辑态 HTML 块：渲染外观（所见即所得预览）不可落光标，仅展开源码卡的 raw 行可编辑。
+    // 编辑态 HTML 块：rendered 预览文字不可落光标；仅展开源码卡的 raw 行与 HTML 表格单元格文字行可编辑。
     if matches!(
         rich.find_block(model.block).map(|block| &block.kind),
         Some(BlockKind::HtmlBlock { .. })
     ) && let (Some(block), Some(offset)) = (doc.blocks.get(hit.block), hit.text_offset)
-        && !block
-            .lines
-            .iter()
-            .any(|line| line.source_card && offset >= line.range.start && offset <= line.range.end)
+        && !block.lines.iter().any(|line| {
+            (line.source_card || line.html_table)
+                && offset >= line.range.start
+                && offset <= line.range.end
+        })
     {
         return None;
     }

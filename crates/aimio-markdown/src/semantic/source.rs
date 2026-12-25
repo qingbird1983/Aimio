@@ -18,6 +18,32 @@ pub struct SourcePiece {
     pub offset: Option<usize>,
 }
 
+/// 追加一个源片段：相邻且映射连续的片段合并，避免实体/空白切碎后碎片膨胀。
+pub(crate) fn push_source_piece(dst: &mut Vec<SourcePiece>, len: usize, offset: Option<usize>) {
+    if len == 0 {
+        return;
+    }
+    if let Some(last) = dst.last_mut() {
+        let contiguous = match (last.offset, offset) {
+            (Some(a), Some(b)) => a + last.len == b,
+            (None, None) => true,
+            _ => false,
+        };
+        if contiguous {
+            last.len += len;
+            return;
+        }
+    }
+    dst.push(SourcePiece { len, offset });
+}
+
+/// 把一组源片段合并追加到目标序列。
+pub(crate) fn append_source_pieces(dst: &mut Vec<SourcePiece>, src: &[SourcePiece]) {
+    for piece in src {
+        push_source_piece(dst, piece.len, piece.offset);
+    }
+}
+
 /// 行内语义节点的源位置映射（结构跟随 `InlineNode`：容器节点用 `Children` 与子节点等长）。
 #[derive(Clone, Debug, PartialEq)]
 pub enum InlineSource {
@@ -123,6 +149,8 @@ pub struct LayoutCell {
     pub align: Option<Align>,
     /// HTML `<table>` 单元格图片在整块 raw 中的 `<img>` 序号（非表格/GFM 为空）。
     pub image_ordinals: Vec<u32>,
+    /// HTML `<table>` 单元格图片源码（与 `image_ordinals` 同序）：raw `<img>` 标签与起始字节。
+    pub image_tags: Vec<Option<(String, usize)>>,
 }
 
 /// 带模型路径/源范围的语义块。

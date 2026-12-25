@@ -100,7 +100,7 @@ pub(super) fn html_blocks_to_layout(
             }
             HtmlBlock::Table(table) => out.push(LayoutBlock::empty(
                 PlacePath::Text,
-                LayoutFamily::Table(html_table_to_layout(&table, &mut image_ordinal)),
+                LayoutFamily::Table(html_table_to_layout(raw, &table, &mut image_ordinal)),
                 inherited,
                 0..0,
             )),
@@ -109,26 +109,19 @@ pub(super) fn html_blocks_to_layout(
     out
 }
 
-fn html_table_to_layout(table: &HtmlTable, image_ordinal: &mut usize) -> LayoutTable {
-    let cols = table
-        .rows
-        .iter()
-        .map(|row| row.cells.len())
-        .max()
-        .unwrap_or(0);
+fn html_table_to_layout(raw: &str, table: &HtmlTable, image_ordinal: &mut usize) -> LayoutTable {
     let rows = table
         .rows
         .iter()
-        .enumerate()
-        .map(|(row_index, row)| LayoutRow {
+        .map(|row| LayoutRow {
             header: row.header,
             cells: row
                 .cells
                 .iter()
-                .enumerate()
-                .map(|(column, cell)| {
+                .map(|cell| {
                     let mut inlines = Vec::new();
                     let mut image_ordinals = Vec::new();
+                    let mut image_tags = Vec::new();
                     for image in &cell.images {
                         let node = ImageNode::pending(
                             &image.src,
@@ -138,19 +131,27 @@ fn html_table_to_layout(table: &HtmlTable, image_ordinal: &mut usize) -> LayoutT
                             image.width.unwrap_or(ImageSizing::Natural),
                             image.link.clone(),
                         );
-                        image_ordinals.push(*image_ordinal as u32);
+                        let ordinal = *image_ordinal as u32;
+                        image_ordinals.push(ordinal);
+                        image_tags.push(crate::document::html_image_tag_at(raw, ordinal as usize));
                         *image_ordinal += 1;
-                        push_inline(&mut inlines, InlineNode::Image(node));
+                        super::inline::push_sourced(
+                            &mut inlines,
+                            InlineNode::Image(node),
+                            InlineSource::Synthetic,
+                        );
                     }
-                    for node in pieces_to_inlines(&cell.pieces) {
-                        push_inline(&mut inlines, node);
+                    for sourced in table_pieces_to_sourced(&cell.pieces) {
+                        super::inline::push_sourced(&mut inlines, sourced.node, sourced.source);
                     }
                     LayoutCell {
-                        path: PlacePath::Cell((row_index * cols + column) as u32),
-                        inlines: sourced_from_plain_nodes(inlines),
+                        // HTML 表格文字直接映射整块 raw（PlacePath::Text 的字节偏移）；GFM 单元格仍走 Cell。
+                        path: PlacePath::Text,
+                        inlines,
                         width: cell.width,
                         align: cell.align,
                         image_ordinals,
+                        image_tags,
                     }
                 })
                 .collect(),
@@ -160,6 +161,105 @@ fn html_table_to_layout(table: &HtmlTable, image_ordinal: &mut usize) -> LayoutT
         rows,
         from_html: true,
     }
+}
+
+fn piece_text_source(piece: &Piece) -> InlineSource {
+    if piece.text.is_empty() {
+        return InlineSource::Text(Vec::new());
+    }
+    if piece.source.iter().map(|part| part.len).sum::<usize>() == piece.text.len() {
+        InlineSource::Text(piece.source.clone())
+    } else {
+        InlineSource::Text(vec![SourcePiece {
+            len: piece.text.len(),
+            offset: None,
+        }])
+    }
+}
+
+fn sourced_piece_node(piece: &Piece) -> SourcedInline {
+    let text_node = || InlineNode::Text {
+        text: piece.text.clone(),
+        style: TextStyle {
+            bold: piece.bold,
+            italic: piece.italic,
+            delete: false,
+            highlight: false,
+        },
+    };
+    let text_source = piece_text_source(piece);
+    let (node, source) = if piece.kbd {
+        (
+            InlineNode::Kbd {
+                children: vec![text_node()],
+            },
+            InlineSource::Children(vec![text_source]),
+        )
+    } else if piece.sub {
+        (
+            InlineNode::Sub {
+                children: vec![text_node()],
+            },
+            InlineSource::Children(vec![text_source]),
+        )
+    } else if piece.sup {
+        (
+            InlineNode::Sup {
+                children: vec![text_node()],
+            },
+            InlineSource::Children(vec![text_source]),
+        )
+    } else if piece.code {
+        (
+            InlineNode::InlineCode {
+                text: piece.text.clone(),
+            },
+            text_source,
+        )
+    } else {
+        (text_node(), text_source)
+    };
+    SourcedInline::new(node, source)
+}
+
+/// HTML 表格单元格文字/链接按 Piece 源片段转换为可映射 raw 的行内节点。
+fn table_pieces_to_sourced(pieces: &[Piece]) -> Vec<SourcedInline> {
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < pieces.len() {
+        let piece = &pieces[index];
+        if let Some(url) = &piece.link {
+            let title = piece.link_title.clone();
+            let mut child_sourced = Vec::new();
+            let mut end = index;
+            while end < pieces.len()
+                && pieces[end].link.as_deref() == Some(url.as_str())
+                && pieces[end].link_title == title
+            {
+                child_sourced.push(sourced_piece_node(&pieces[end]));
+                end += 1;
+            }
+            let sources = child_sourced.iter().map(|c| c.source.clone()).collect();
+            let children = child_sourced.into_iter().map(|c| c.node).collect();
+            out.push(SourcedInline::new(
+                InlineNode::Link {
+                    target: LinkTarget::Url {
+                        url: url.clone(),
+                        title,
+                    },
+                    children,
+                    anchor: pieces[index].link_anchor,
+                    raw_html: false,
+                },
+                InlineSource::Children(sources),
+            ));
+            index = end;
+        } else {
+            out.push(sourced_piece_node(piece));
+            index += 1;
+        }
+    }
+    out
 }
 
 fn sourced_from_plain_nodes(nodes: Vec<InlineNode>) -> Vec<SourcedInline> {
@@ -235,32 +335,5 @@ fn pieces_to_inlines(pieces: &[Piece]) -> Vec<InlineNode> {
 }
 
 fn piece_node(piece: &Piece) -> InlineNode {
-    let text_node = || InlineNode::Text {
-        text: piece.text.clone(),
-        style: TextStyle {
-            bold: piece.bold,
-            italic: piece.italic,
-            delete: false,
-            highlight: false,
-        },
-    };
-    if piece.kbd {
-        InlineNode::Kbd {
-            children: vec![text_node()],
-        }
-    } else if piece.sub {
-        InlineNode::Sub {
-            children: vec![text_node()],
-        }
-    } else if piece.sup {
-        InlineNode::Sup {
-            children: vec![text_node()],
-        }
-    } else if piece.code {
-        InlineNode::InlineCode {
-            text: piece.text.clone(),
-        }
-    } else {
-        text_node()
-    }
+    sourced_piece_node(piece).node
 }

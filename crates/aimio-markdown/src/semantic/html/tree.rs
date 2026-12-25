@@ -7,6 +7,7 @@ use super::attrs::{element_align, find_descendant, image_attrs};
 use super::parse::{self, Element, Node};
 use super::table::parse_html_table;
 use crate::semantic::image::ImageSizing;
+use crate::semantic::source::{SourcePiece, append_source_pieces, push_source_piece};
 use crate::semantic::{Align, LinkTarget};
 
 pub use super::table::HtmlTable;
@@ -38,6 +39,8 @@ pub struct Piece {
     pub link: Option<String>,
     pub link_title: Option<String>,
     pub link_anchor: Option<u32>,
+    /// 展示文字 → HTML raw 的源片段（空白折叠后仍逐字映射；分隔空格为空 = 合成）。
+    pub source: Vec<SourcePiece>,
 }
 
 #[derive(Clone)]
@@ -95,7 +98,7 @@ pub(super) fn collect(
 ) {
     for node in nodes {
         match node {
-            Node::Text(text) => push_text(text, runs, style),
+            Node::Text(text) => push_text(&text.text, &text.source, runs, style),
             Node::Element(element) => collect_element(element, blocks, runs, style, dark, anchors),
         }
     }
@@ -243,17 +246,33 @@ fn collect_element(
     }
 }
 
-fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
+fn raw_offset_at(source: &[SourcePiece], pos: usize) -> Option<usize> {
+    let mut start = 0usize;
+    for piece in source {
+        let end = start + piece.len;
+        if pos >= start && pos < end {
+            return piece.offset.map(|offset| offset + (pos - start));
+        }
+        start = end;
+    }
+    None
+}
+
+fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &InlineStyle) {
     let mut flat = String::new();
+    let mut flat_source: Vec<SourcePiece> = Vec::new();
     let mut last_space = false;
-    for ch in text.chars() {
+    for (byte, ch) in text.char_indices() {
         if ch.is_whitespace() {
-            if !last_space {
-                flat.push(' ');
-                last_space = true;
+            if last_space {
+                continue;
             }
+            flat.push(' ');
+            push_source_piece(&mut flat_source, 1, raw_offset_at(source, byte));
+            last_space = true;
         } else {
             flat.push(ch);
+            push_source_piece(&mut flat_source, ch.len_utf8(), raw_offset_at(source, byte));
             last_space = false;
         }
     }
@@ -272,6 +291,7 @@ fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
         && last.link_anchor == style.link_anchor
     {
         last.text.push_str(&flat);
+        append_source_pieces(&mut last.source, &flat_source);
         return;
     }
     runs.push(Piece {
@@ -285,6 +305,7 @@ fn push_text(text: &str, runs: &mut Vec<Piece>, style: &InlineStyle) {
         link: style.link.clone(),
         link_title: style.link_title.clone(),
         link_anchor: style.link_anchor,
+        source: flat_source,
     });
 }
 
@@ -295,7 +316,21 @@ pub(super) fn flush_runs(blocks: &mut Vec<Block>, runs: &mut Vec<Piece>, style: 
     let mut pieces = std::mem::take(runs);
     if let Some(last) = pieces.last_mut() {
         let trimmed = last.text.trim_end().to_owned();
+        let removed = last.text.len() - trimmed.len();
         last.text = trimmed;
+        let mut left = removed;
+        while left > 0 {
+            let Some(tail) = last.source.last_mut() else {
+                break;
+            };
+            if tail.len <= left {
+                left -= tail.len;
+                last.source.pop();
+            } else {
+                tail.len -= left;
+                left = 0;
+            }
+        }
         if last.text.is_empty() {
             pieces.pop();
         }

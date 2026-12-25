@@ -11,25 +11,6 @@ use super::inline_query;
 use super::layout::{BlockEnv, BuiltBlock, Ctx};
 use super::types::{Item, ScrollRegion};
 
-fn table_tsv(table: &LayoutTable, row_count: usize) -> String {
-    let mut lines = Vec::with_capacity(row_count);
-    for row in table.rows.iter().take(row_count) {
-        let cells: Vec<String> = row
-            .cells
-            .iter()
-            .map(|cell| {
-                let mut text = String::new();
-                for inline in &cell.inlines {
-                    crate::semantic::source::collect_plain_inline(&inline.node, &mut text);
-                }
-                text.replace(['\t', '\n', '\r'], " ").trim().to_owned()
-            })
-            .collect();
-        lines.push(cells.join("\t"));
-    }
-    lines.join("\n")
-}
-
 fn shift_item_y(item: &mut Item, delta: f32) {
     if delta == 0.0 {
         return;
@@ -177,6 +158,18 @@ pub(super) fn layout_table(
                     anchors.push(anchor);
                 }
                 let align = cell.align.unwrap_or(Align::Left);
+                let image_sources: Vec<Option<super::images::RowSource>> = (0..images.len())
+                    .map(|index| {
+                        cell.image_tags
+                            .get(index)
+                            .and_then(|entry| entry.as_ref())
+                            .map(|(text, offset)| super::images::RowSource {
+                                text: text.clone(),
+                                offset: *offset,
+                                editable: true,
+                            })
+                    })
+                    .collect();
                 let (images_h, image_items, media_slots) = if images.is_empty() {
                     (0.0, Vec::new(), Vec::new())
                 } else {
@@ -187,7 +180,7 @@ pub(super) fn layout_table(
                         &mut tmp,
                         &refs,
                         &anchors,
-                        &[],
+                        &image_sources,
                         align,
                         inner_w,
                         0.0,
@@ -196,12 +189,19 @@ pub(super) fn layout_table(
                         0.0,
                     );
                     super::images::extend_requests(out, tmp.media_requests);
+                    // 表格内图片源码卡统一用整表宽在表下方展开（不挤在窄单元格列里折行）。
+                    for slot in &mut tmp.media {
+                        if slot.source.is_some() {
+                            slot.source_x = origin_x;
+                            slot.source_width = width;
+                        }
+                    }
                     (h, tmp.items, tmp.media)
                 };
                 let text_atoms: Vec<FlatInline> =
                     atoms.into_iter().filter(|atom| !atom.is_image()).collect();
                 let pieces = if text_atoms.is_empty() {
-                    if images.is_empty() && env.editing {
+                    if images.is_empty() && env.editing && !table.from_html {
                         Some(inline::empty_anchor_line(
                             ctx.engine,
                             out.id,
@@ -316,7 +316,13 @@ pub(super) fn layout_table(
                 };
                 let items = inline_query::items(laid, ctx.engine, cell.x, text_y, out.id);
                 out.items.extend(items);
+                let first_line = out.lines.len();
                 out.push_inline(ctx.engine, cell.x, text_y, laid);
+                if table.from_html {
+                    for line in &mut out.lines[first_line..] {
+                        line.html_table = true;
+                    }
+                }
             }
         }
         y += row_h;
@@ -337,15 +343,11 @@ pub(super) fn layout_table(
         radius: spec.radius,
         inside: true,
     });
-    // 表格复制胶囊：几何/文案在排版期预生成，悬停显隐与悬停底色由场景按瞬时 UiState 消费。
+    // 表格复制图标（纯图标、无文字）：移到表格右上边外侧，悬停显隐与底色由场景按瞬时 UiState 消费。
+    // HTML 表格的块级源码按钮由 finish_block_chrome 在同一列正下方堆叠。
     {
-        let code_spec = &typo.code;
-        let pill_font = Font::ui(code_spec.pill_font);
-        let text = if ui.copied {
-            ctx.localizer.text("preview-table-copied")
-        } else {
-            ctx.localizer.text("preview-table-copy")
-        };
+        let copy = super::media_card::BTN;
+        let icon_size = super::media_card::ICON;
         let icon = if ui.copied {
             crate::scene::IconName::Check
         } else {
@@ -355,38 +357,30 @@ pub(super) fn layout_table(
             (colors.code_copied_fill, colors.code_copied_ink, None)
         } else {
             (
-                colors.code_pill_fill,
+                colors.code_fill,
                 colors.code_header_ink,
-                Some(colors.code_pill_hover),
+                Some(colors.code_border_hover),
             )
         };
-        let icon_size = code_spec.pill_font + 2.0;
-        let pill_gap = 6.0;
-        let text_w = ctx.engine.width(pill_font, &text);
-        let pill_w = code_spec.pill_pad_x * 2.0 + icon_size + pill_gap + text_w;
-        let pill_h = code_spec.pill_height;
-        let pill_x = origin_x + total - 8.0 - pill_w;
-        let pill_y = origin_y + 6.0;
+        let right_edge = origin_x + total.min(width);
+        let btn_x = right_edge + 4.0 * z;
+        let btn_y = origin_y;
+        let inset = (copy - icon_size) * 0.5;
         out.chrome.push(super::types::BlockChrome {
             kind: super::types::ActionKind::TableCopy,
-            rect: Rect::new(pill_x, pill_y, pill_w, pill_h),
-            radius: code_spec.pill_radius,
+            rect: Rect::new(btn_x, btn_y, copy, copy),
+            radius: super::media_card::BTN_RADIUS,
             icon,
-            icon_rect: Rect::new(
-                pill_x + code_spec.pill_pad_x,
-                pill_y + (pill_h - icon_size) * 0.5,
-                icon_size,
-                icon_size,
-            ),
-            text,
-            text_x: pill_x + code_spec.pill_pad_x + icon_size + pill_gap,
-            baseline_y: pill_y + inline::baseline_in(&ctx.engine.font_metrics(pill_font), pill_h),
-            font: pill_font,
+            icon_rect: Rect::new(btn_x + inset, btn_y + inset, icon_size, icon_size),
+            text: String::new(),
+            text_x: 0.0,
+            baseline_y: 0.0,
+            font: Font::ui(typo.code.pill_font),
             fill,
             hover_fill,
             ink,
             visible: ui.copied,
-            payload: table_tsv(table, row_limit),
+            payload: super::table::tsv(table, row_limit),
         });
     }
     if scroll {

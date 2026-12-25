@@ -205,6 +205,24 @@ fn base_code_and_table_actions_work() {
 }
 
 #[test]
+fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
+    let markdown = "<table>\n<tr>\n<td><strong>支持 <a href=\"https://e.com/x\">Kestray</a></strong></td>\n</tr>\n</table>\n";
+    let (mut harness, root) = open_doc("html-table-copy", markdown, 1000, 700);
+    let table_pt =
+        block_point(&harness, |k| matches!(k, BlockKind::HtmlBlock { .. })).expect("table block");
+    harness.move_to(table_pt);
+    harness.settle();
+    let table_copy = aimio_i18n::t!("preview-table-copy").to_string();
+    let out = harness.click(Role::Button, &table_copy);
+    let copied = out.clipboard.unwrap_or_default();
+    assert!(
+        copied.contains("Kestray"),
+        "reading HTML table copy icon works outside the table: {copied:?}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn base_frontmatter_toggle_expands_entries() {
     let markdown = "---\ntitle: Demo\nauthor: Aimio\n---\n\n正文。\n";
     let (mut harness, root) = open_doc("frontmatter", markdown, 1000, 600);

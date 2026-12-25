@@ -192,7 +192,7 @@ fn inline_html_bare_image_gains_anchor_and_slots_line_up() {
 }
 
 #[test]
-fn html_image_blocks_expose_folded_sources_and_tables_stay_media_only() {
+fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
     let markdown = "<p align=\"center\"><img src=\"https://e.com/logo.png\" alt=\"logo\"></p>\n\n\
                     <table><tr><td><img src=\"https://e.com/cell.png\"></td></tr></table>\n\n\
                     | 场景 | 值 |\n| --- | --- |\n| a | 1 |\n\n\
@@ -327,7 +327,7 @@ fn html_image_blocks_expose_folded_sources_and_tables_stay_media_only() {
             && chrome.payload == "<img src=\"https://e.com/logo.png\" alt=\"logo\">"
     }));
 
-    // HTML 表格块：表格内图片不走文档媒体源码槽。
+    // HTML 表格块：表格内图片也带 raw `<img>` 标签源码与源码按钮，展开卡用整表宽落在表下。
     let html_table = doc
         .blocks
         .iter()
@@ -335,11 +335,48 @@ fn html_image_blocks_expose_folded_sources_and_tables_stay_media_only() {
             matches!(&block.kind, BlockKind::HtmlBlock { raw } if raw.starts_with("<table>"))
         })
         .expect("html table block");
+    let BlockKind::HtmlBlock { raw } = &doc.blocks[html_table].kind else {
+        unreachable!();
+    };
+    let tag = "<img src=\"https://e.com/cell.png\">";
+    let tag_offset = raw.find(tag).expect("cell img raw offset");
+    let cell_slot = &folded.blocks[html_table].media[0];
+    assert_eq!(cell_slot.source.as_deref(), Some(tag));
     assert!(
-        folded.blocks[html_table]
-            .media
-            .iter()
-            .all(|slot| slot.source.is_none()),
-        "html table cell images keep no media source"
+        cell_slot.source_editable,
+        "table img tag source is editable"
     );
+    assert_eq!(cell_slot.source_offset, tag_offset);
+    assert_eq!(cell_slot.source_x, 0.0);
+    assert_eq!(
+        cell_slot.source_width, 400.0,
+        "table img card spans table width"
+    );
+    assert!(
+        cell_slot
+            .buttons
+            .iter()
+            .any(|button| button.kind == ActionKind::MediaSourceToggle),
+        "table image hover exposes the source toggle"
+    );
+    let mut open_cell = UiState::default();
+    open_cell.block_mut(doc.blocks[html_table].id).source_reveal = 1000;
+    open_cell.block_mut(doc.blocks[html_table].id).source_media = Some(0);
+    let cell_opened = LayoutCache::default().layout(&doc, &env, None, &open_cell);
+    let vb = &cell_opened.blocks[html_table];
+    assert!(
+        vb.chrome
+            .iter()
+            .any(|chrome| { chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == tag }),
+        "table image source card copies only the img tag"
+    );
+    assert!(vb.text.contains(tag), "table img tag card is editable raw");
+    let tag_pos = DocPos {
+        block: doc.blocks[html_table].id,
+        path: PlacePath::Text,
+        offset: tag_offset,
+    };
+    let tag_caret = query::caret_rect(&cell_opened, &MockText, &tag_pos)
+        .expect("table img tag caret maps into raw");
+    assert!(tag_caret.height > 0.0);
 }

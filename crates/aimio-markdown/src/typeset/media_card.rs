@@ -12,9 +12,9 @@ use super::layout::{BuiltBlock, Ctx, append_inline_impl};
 use super::types::{ActionKind, BlockUiState, Item, MediaButton, MediaKind, MediaLink, MediaSlot};
 
 pub(super) const BTN: f32 = 24.0;
-const BTN_RADIUS: f32 = 6.0;
-const ICON: f32 = 16.0;
-const BTN_GAP: f32 = 4.0;
+pub(super) const BTN_RADIUS: f32 = 6.0;
+pub(super) const ICON: f32 = 16.0;
+pub(super) const BTN_GAP: f32 = 4.0;
 /// 焦点环 / 按钮组外扩与编辑态文档顶留白（同一 z 尺度）。
 pub(super) const RING_PAD: f32 = 8.0;
 /// 公式 / 图表焦点环上下外扩（z 尺度）：比源码卡间距 8z 少 6z，环底与卡顶留 6z 缝不叠边。
@@ -161,17 +161,29 @@ fn button_rects(anchor: Rect, count: usize, inset: f32) -> Vec<Rect> {
         .collect()
 }
 
-/// HTML 块级源码按钮（块行右侧纯图标，悬停显隐）：展开/切换/收起块级源码卡。
+/// HTML 块级源码按钮（纯图标，悬停显隐）：展开/切换/收起块级源码卡。
+/// HTML 表格已有表外复制图标时，源码按钮在复制图标正下方同列堆叠（表右上边外）。
 fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
     let z = z(ctx);
     let colors = ctx.style.colors;
     let open = ctx.ui.of(out.id).source_open_block();
-    // 块行右侧贴内容列右缘；单行文本块放不下时垂直居中。
-    let x = (ctx.width - BTN - 4.0 * z).max(0.0);
-    let y = if height >= BTN + 8.0 * z {
-        4.0 * z
-    } else {
-        ((height - BTN) * 0.5).max(0.0)
+    let table_copy = out
+        .chrome
+        .iter()
+        .find(|chrome| chrome.kind == ActionKind::TableCopy)
+        .map(|chrome| chrome.rect);
+    // 非表格 HTML 块仍贴内容列右缘；单行文本块放不下时垂直居中。
+    let (x, y) = match table_copy {
+        Some(copy) => (copy.x, copy.y + copy.height + BTN_GAP),
+        None => {
+            let x = (ctx.width - BTN - 4.0 * z).max(0.0);
+            let y = if height >= BTN + 8.0 * z {
+                4.0 * z
+            } else {
+                ((height - BTN) * 0.5).max(0.0)
+            };
+            (x, y)
+        }
     };
     let inset = (BTN - ICON) * 0.5;
     out.chrome.push(super::types::BlockChrome {

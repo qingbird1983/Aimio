@@ -20,3 +20,23 @@ pub fn total_width(widths: &[f32], border: f32) -> f32 {
     let dividers = border * widths.len().saturating_sub(1) as f32;
     widths.iter().sum::<f32>() + dividers
 }
+
+/// 表格复制载荷：前 `row_count` 行的纯文本 TSV（制表符分列、换行分行）。
+pub(super) fn tsv(table: &crate::semantic::source::LayoutTable, row_count: usize) -> String {
+    let mut lines = Vec::with_capacity(row_count);
+    for row in table.rows.iter().take(row_count) {
+        let cells: Vec<String> = row
+            .cells
+            .iter()
+            .map(|cell| {
+                let mut text = String::new();
+                for inline in &cell.inlines {
+                    crate::semantic::source::collect_plain_inline(&inline.node, &mut text);
+                }
+                text.replace(['\t', '\n', '\r'], " ").trim().to_owned()
+            })
+            .collect();
+        lines.push(cells.join("\t"));
+    }
+    lines.join("\n")
+}

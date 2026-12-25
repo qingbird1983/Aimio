@@ -301,10 +301,11 @@ fn html_text_block_smart_markup_never_turns_rendered_appearance_into_markdown_st
 }
 
 #[test]
-fn html_table_with_images_keeps_preview_non_editable_and_source_card_editable() {
+fn html_table_text_is_directly_editable_and_block_source_card_stays_editable() {
     let raw = r#"<table><tr><td width="76" align="center" valign="middle"><a href="https://kestray.wl.do"><img src="https://kestray.wl.do/media/kestray-64.png" width="52" height="52" alt="Kestray" /></a></td><td><strong>✨ 如果觉得产品不错，也可以支持下我的其他产品：<a href="https://kestray.wl.do">Kestray</a></strong></td></tr></table>"#;
     let doc = import(&format!("{raw}\n\nTail\n")).unwrap();
     let id = doc.blocks[0].id;
+    let kestray_raw = raw.find("Kestray</a>").expect("body link raw offset");
     assert!(
         aimio_markdown::semantic::html_block_has_image(raw),
         "table sample contains an image"
@@ -317,26 +318,32 @@ fn html_table_with_images_keeps_preview_non_editable_and_source_card_editable() 
         "raw starts collapsed: {:?}",
         block.text
     );
-    let preview = block.items.iter().find_map(|item| match item {
-        Item::Text {
-            text,
-            x,
-            baseline_y,
-            font,
-            ..
-        } if text.contains("Kestray") => Some(Point::new(
-            *x + 2.0,
-            folded.tops[0] + *baseline_y - font.size * 0.3,
-        )),
-        _ => None,
-    });
-    let preview = preview.expect("rendered table preview text");
+    let preview = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Link { label, rect, .. } if label == "Kestray" => Some(Point::new(
+                rect.x + rect.width * 0.5,
+                folded.tops[0] + rect.y + rect.height * 0.5,
+            )),
+            _ => None,
+        })
+        .expect("rendered table preview link text");
+    let hit_preview = query::caret::hit_editable_pos(&folded, &doc, &MockText, preview)
+        .expect("rendered table text accepts the caret");
+    assert_eq!(hit_preview.block, id);
+    assert_eq!(hit_preview.path, PlacePath::Text);
     assert!(
-        query::caret::hit_editable_pos(&folded, &doc, &MockText, preview).is_none(),
-        "rendered table preview must not accept the caret"
+        hit_preview.offset >= kestray_raw && hit_preview.offset <= kestray_raw + "Kestray".len(),
+        "rendered table text maps into raw HTML: offset={} target={kestray_raw}",
+        hit_preview.offset
+    );
+    assert!(
+        block.lines.iter().any(|line| line.html_table),
+        "table cell text lines are marked for HTML block caret mapping"
     );
 
-    // 展开块级 raw 卡：可点击落入并编辑（不再因含图被锁只读）；表格渲染预览仍不可落光标。
+    // 展开块级 raw 卡：可点击落入并编辑；表格渲染文字仍可直接落光标。
     let mut open = UiState::default();
     open.block_mut(id).source_reveal = 1000;
     let opened = lay(&doc, &open);
@@ -361,8 +368,8 @@ fn html_table_with_images_keeps_preview_non_editable_and_source_card_editable() 
     .expect("table raw card is clickable");
     assert_eq!(hit.block, id);
     assert!(
-        query::caret::hit_editable_pos(&opened, &doc, &MockText, preview).is_none(),
-        "expanded table keeps rendered preview non-editable"
+        query::caret::hit_editable_pos(&opened, &doc, &MockText, preview).is_some(),
+        "expanded table keeps rendered table text editable"
     );
 }
 

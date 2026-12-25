@@ -302,8 +302,21 @@ pub(super) fn layout_html_group(
         y += height;
     }
     if ctx.options.editing {
-        // 编辑态渲染外观（所见即所得预览）不可落光标：模型映射只留给源码卡追加的 raw spans。
+        // 编辑态渲染外观（所见即所得预览）不可落光标：模型映射只留给源码卡追加的 raw spans
+        // 与 HTML 表格单元格文字（直接映射整块 raw，可原地编辑单元格文字）。
+        let table_ranges: Vec<std::ops::Range<usize>> = out
+            .lines
+            .iter()
+            .filter(|line| line.html_table)
+            .map(|line| line.range.clone())
+            .collect();
         for span in &mut out.spans {
+            if table_ranges
+                .iter()
+                .any(|range| span.range.start >= range.start && span.range.end <= range.end)
+            {
+                continue;
+            }
             span.model = super::types::ModelMap::Synthetic;
         }
     }

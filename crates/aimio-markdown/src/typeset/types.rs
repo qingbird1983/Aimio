@@ -426,8 +426,10 @@ pub struct LaidLine {
     pub line_h: f32,
     /// 基线（块内 y）。
     pub baseline_y: f32,
-    /// 是否来自展开源码卡的 raw 行（编辑态 HTML 块仅源码卡行可落光标，渲染外观行不可编辑）。
+    /// 是否来自展开源码卡的 raw 行（编辑态 HTML 块仅源码卡行与表格文字行可落光标）。
     pub source_card: bool,
+    /// 是否来自 HTML 表格单元格文字行（映射整块 raw，可直接落光标编辑）。
+    pub html_table: bool,
 }
 
 /// 横向滚动区（宽表/不折行代码）。

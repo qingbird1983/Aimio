@@ -432,16 +432,33 @@ fn interactive_block_at_inner(
     width: f32,
     html: bool,
 ) -> Option<BlockId> {
-    if point.x < 0.0 || point.x > width || point.y < 0.0 {
+    if point.x < 0.0 || point.y < 0.0 {
         return None;
     }
     for (index, block) in doc.blocks.iter().enumerate() {
         let top = *doc.tops.get(index)?;
-        if point.y >= top && point.y <= top + block.height {
-            let source = *doc.sources.get(index)?;
-            let kind = rich.blocks.get(source).map(|b| &b.kind);
-            return interactive_kind(kind, html).then_some(block.id);
+        let point_abs = Point::new(point.x, point.y - top);
+        let in_block = point.y >= top && point.y <= top + block.height;
+        let chrome_hit = block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.rect.contains(point_abs));
+        if !in_block && !chrome_hit {
+            continue;
         }
+        let source = *doc.sources.get(index)?;
+        let kind = rich.blocks.get(source).map(|b| &b.kind);
+        let interactive = interactive_kind(kind, html) || !block.chrome.is_empty();
+        if !interactive {
+            return None;
+        }
+        // 表格复制/源码图标在内容列右侧外；悬停容差覆盖到 chrome 最右缘（含表外按钮列）。
+        let chrome_right = block
+            .chrome
+            .iter()
+            .map(|chrome| chrome.rect.x + chrome.rect.width)
+            .fold(0.0f32, f32::max);
+        return (point.x <= width.max(chrome_right)).then_some(block.id);
     }
     None
 }
