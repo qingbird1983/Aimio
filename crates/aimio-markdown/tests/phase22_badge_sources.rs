@@ -85,6 +85,25 @@ fn paragraph_badges_have_read_only_sources_and_shared_switchable_card() {
         block.media[1].source.as_deref(),
         Some(format!("[![Docs]({DATA_PNG})](https://docs.example)").as_str())
     );
+    // 行内徽标焦点环贴合徽标本体（不外扩 8z）、圆角跟随图片自身圆角。
+    let badge_radius = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Image { radius, .. } => Some(*radius),
+            _ => None,
+        })
+        .expect("badge image radius");
+    for slot in &block.media {
+        assert!((slot.ring_rect.x - slot.rect.x).abs() < 0.01);
+        assert!((slot.ring_rect.y - slot.rect.y).abs() < 0.01);
+        assert!((slot.ring_rect.width - slot.rect.width).abs() < 0.01);
+        assert!((slot.ring_rect.height - slot.rect.height).abs() < 0.01);
+        assert!(
+            (slot.ring_radius - badge_radius).abs() < 0.01,
+            "badge ring radius follows badge corner radius"
+        );
+    }
     assert!(
         block.media.iter().all(|slot| !slot.source_editable),
         "markdown inline badge sources stay read-only"

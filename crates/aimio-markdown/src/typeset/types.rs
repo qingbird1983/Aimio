@@ -508,7 +508,7 @@ pub struct MediaSlot {
     pub chrome_rect: Rect,
     /// 悬停命中盒（媒体本体 ∪ 焦点环 ∪ 按钮；排版期算好）。
     pub hit_rect: Rect,
-    /// 焦点环外框（已含 8z 外扩）与圆角。
+    /// 焦点环外框与圆角（图片 / 徽标贴合媒体本体；公式 / 图表上下外扩 8z）。
     pub ring_rect: Rect,
     pub ring_radius: f32,
     /// 全部可用按钮（左→右：放大 / 源码 / 链接）。

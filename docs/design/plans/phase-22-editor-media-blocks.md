@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**十一轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十轮见下 + **十一轮**：编辑页 Ctrl/Command+点击本地 Markdown 链接 → cpui 新窗口独立会话（所见即所得编辑页）打开目标文档、不改当前窗口编辑状态；其它本地文件（PDF 等）→ 系统默认关联程序打开；URL 仍本机默认浏览器；后续 Block 4+ 下次继续）**
+- 状态：**十二轮修订已落（2026-12-25；八~十一轮所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B；二~十一轮见下 + **十二轮**：图片 / 徽标蓝色焦点环改为贴合媒体本体（不再外扩 8z，圆角跟随图片圆角），公式 / 图表环保持内容列全宽 + 上下 8z；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -370,4 +370,11 @@
 4. **多窗口独立会话（新模块 `crates/aimio-app/src/doc_windows.rs`）**：`DocWindows { next_id, pending: Vec<PendingDoc>, sessions: HashMap<Window, Box<App>> }`；`drain` 在主窗口 `ui_frame` 末尾兑现队列——`ui.open_window(Window::named(("doc", id)), Options::new(标题).size(...).min_size(...).centered().decorations(false).app_id("Aimio-MD").icon(...))`（独立窗口，非 `parent`，尺寸/最小尺寸复用 `boot` 常量）+ 子会话 `App::new(None, mock, config.clone(), None, None, provider.clone())`：`config_file=None`（子窗口不写配置，避免与主窗口并发覆盖；`remember_document`/`save_config` 自动 no-op）、`startup_done=true`（跳过启动维护/规范写回/未配置提示）、`open_document(path)` 后 `layout=Preview`、`pending_anchor=anchor`、`offscreen_unlock=true`（文档解析就绪后 `poll_offscreen_unlock` → `toggle_lock()` 进入所见即所得编辑页，与来源编辑页一致）、`provider` Arc 共享。`App::ui` 入口按 `ui.window()` 分派：非 `Window::MAIN` 且命中 `sessions` → 子会话 `ui_frame(ui)` 并 return；主窗口走原 `ui_frame` 后在末尾 `drain`。`App::update` 增加 `doc_windows.retain(app.windows())` 回收已关闭窗口会话（保留原「最后窗口关闭即退出」）。`close_requested(window)` 按窗口分派 `handle_close_request`（子窗口脏 → 复用 `unsaved_dialog`，确认后 `ui.request_close()` 只关当前窗口；无脏 → 落盘缓存后放行）。
 5. **边界**：主窗口关闭后若仍有子窗口，单实例 IPC（双击/文件关联转交）仍落在主 App 且 `focus_window(MAIN)` 不会显示已关闭主窗口（保留现状，记边界）；子窗口不参与主窗口「最近打开」/配置持久化与设置即时同步；同一文件重复 Ctrl+点击每次开新窗口（无按路径去重）；阅读页普通点击仍同窗口打开 Markdown（本轮仅编辑页 Ctrl+点击）；子窗口转场快照 `custom_area` 的 `App::paint` 仍取主 App 状态（子窗口导航转场不绘制快照，不影响文档渲染）。
 6. **测试**：`aimio-workspace::links` 单测覆盖 `open_target` 全部类别（http/https/mailto、其它协议忽略、锚点、md 含 anchor、PDF/图片本地文件、不存在忽略、无当前文档路径忽略）；app `tests_phase22_links.rs` 新测试——编辑页 Ctrl+点击本地 `target.md#intro` 后主窗口 `document_path`/`editor`/`source` 保持不变、`doc_windows.sessions` 出现 1 个独立会话（`layout=Preview`、`offscreen_unlock=true`、`pending_anchor=Some("intro")`、`document_path=target.md`），把该子会话交给 `Harness::with` 驱动直到 `is_editing_page()` 且内容为 `Target doc`，证明新窗口独立进入编辑页。
-7. 验证：fmt / clippy `-D warnings` / 全量测试 **1175 通过 0 失败 1 ignored** / `check-size` / `check-secrets` 全通过；文档（设计稿 §1/§7、方案 §17、roadmap、checklist C02、CHANGELOG、CONTEXT、P-065）同步；待所有者复验八~十一轮，未重建安装版。
+7. 验证：fmt / clippy `-D warnings` / 全量测试 **1175 通过 0 失败 1 ignored** / `check-size` / `check-secrets` 全通过；文档（设计稿 §1/§7、方案 §17、roadmap、checklist C02、CHANGELOG、CONTEXT、P-065）同步；八~十一轮已由所有者实机验收通过（2026-12-25）并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B。
+
+## 18. 十二轮修订记录（2026-12-25，图片 / 徽标蓝色焦点环贴合媒体本体）
+
+1. **问题**：所有者反馈图片的蓝色焦点环比图片大出一圈（外扩 8z），视觉难看，要求环跟着图片大小走。根因是二轮为统一媒体域，`typeset/media_card.rs::register_media` 对非公式/图表媒体 `ring_rect = chrome_rect` 四边外扩 `RING_PAD * z`（8z），且 `ring_radius = max(spec.radius, 8z)`；图片槽 `chrome_rect == rect`（图片本体）本可直接贴合。
+2. **改动**：`register_media` 把图片 / 徽标 / 表格图槽的 `ring_rect` 改为 `spec.chrome_rect`（不加减 pad）；`ring_radius` 改为 `spec.radius`（图片 = 图片自身圆角 `image_corner_radius`，小徽标圆角随短边缩放；公式 / 图表 `spec.radius = 8z` 与原一致）；删除不再使用的 `RING_RADIUS` 常量。公式 / 图表 `ring_rect`（横向内容列全宽、上下外扩 8z）与按钮组 `button_rects(chrome_rect, …, RING_PAD * z)` 位置均不变。`hit_rect` = `rect ∪ ring_rect ∪ buttons` 随之收紧为图片本体 ∪ 按钮；`media_hover_at` 第 3 步（`ring_rect.contains`）对图片不再有外扩容差（悬停更精确，不会因图片外 8px 空白出环），源码卡展开态环仍贴合图片本体。
+3. **测试**：`phase22_source_card::editing_and_reading_share_same_top_without_ring_inset` 改断言独占图片 `ring_rect == rect`（x/y/宽/高）、`ring_rect.y >= 0` 不再上溢、`ring_radius == Item::Image.radius`；`phase22_badge_sources::paragraph_badges_have_read_only_sources_and_shared_switchable_card` 加行内两徽标槽 `ring_rect == rect` 且圆角跟随徽标圆角；`phase22_media_blocks` 公式槽断言（环横向 = 400 列宽、上下 8z）不变且通过；全量 **1175 通过 0 失败 1 ignored**。
+4. **文档**：设计稿 §1/§4/§9/§10、方案 §18、roadmap、checklist D09、CHANGELOG、CONTEXT 同步。待所有者复验十二轮，验收后再重建安装版；未重建前 `dist` 仍为十一轮验收包。

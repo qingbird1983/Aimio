@@ -17,7 +17,6 @@ const ICON: f32 = 16.0;
 const BTN_GAP: f32 = 4.0;
 /// 焦点环 / 按钮组外扩与编辑态文档顶留白（同一 z 尺度）。
 pub(super) const RING_PAD: f32 = 8.0;
-const RING_RADIUS: f32 = 8.0;
 const CARD_GAP: f32 = 8.0;
 
 pub(super) fn z(ctx: &Ctx<'_>) -> f32 {
@@ -106,7 +105,7 @@ fn union_rect(a: Rect, b: Rect) -> Rect {
 pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpec) {
     let z = z(ctx);
     let pad = RING_PAD * z;
-    // 公式 / 图表焦点环水平贴合内容列宽；图片环围绕媒体本体外扩。
+    // 公式 / 图表焦点环水平贴合内容列宽、上下外扩 8z；图片 / 徽标焦点环贴合媒体本体（不再外扩）。
     let ring_rect = match spec.kind {
         Some(MediaKind::Math | MediaKind::Mermaid) => Rect::new(
             spec.chrome_rect.x,
@@ -114,12 +113,7 @@ pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpe
             spec.chrome_rect.width,
             spec.chrome_rect.height + pad * 2.0,
         ),
-        _ => Rect::new(
-            spec.chrome_rect.x - pad,
-            spec.chrome_rect.y - pad,
-            spec.chrome_rect.width + pad * 2.0,
-            spec.chrome_rect.height + pad * 2.0,
-        ),
+        _ => spec.chrome_rect,
     };
     let hit_rect = union_rect(spec.rect, ring_rect);
     out.media.push(MediaSlot {
@@ -128,7 +122,8 @@ pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpe
         chrome_rect: spec.chrome_rect,
         hit_rect,
         ring_rect,
-        ring_radius: spec.radius.max(RING_RADIUS * z),
+        // 环圆角跟随媒体自身圆角（图片 = 图片圆角；公式 / 图表 = 8z），贴合不露角。
+        ring_radius: spec.radius,
         buttons: Vec::new(),
         zoomable: spec.zoomable,
         source: spec.source,

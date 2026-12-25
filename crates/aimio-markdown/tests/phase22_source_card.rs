@@ -130,8 +130,27 @@ fn editing_and_reading_share_same_top_without_ring_inset() {
     );
     assert!((editing.tops[0] - reading.tops[0]).abs() < 0.01);
     assert!((editing.total_height - reading.total_height).abs() < 0.01);
-    // 焦点环外溢到块顶之上，由页面 page.top（48px）与不裁剪自身的画布容纳（P-015 / P-062）。
-    assert!(editing.blocks[0].media[0].ring_rect.y < 0.0);
+    // 焦点环贴合图片本体（不再外扩 8z）：环 rect 与图片 rect 一致、圆角跟随图片圆角，
+    // 不再越出块顶（编辑/阅读同坐标 P-062 仍成立）。
+    let slot = &editing.blocks[0].media[0];
+    assert!((slot.ring_rect.x - slot.rect.x).abs() < 0.01);
+    assert!((slot.ring_rect.y - slot.rect.y).abs() < 0.01);
+    assert!((slot.ring_rect.width - slot.rect.width).abs() < 0.01);
+    assert!((slot.ring_rect.height - slot.rect.height).abs() < 0.01);
+    assert!(slot.ring_rect.y >= 0.0, "ring stays inside block top");
+    let image_radius = editing.blocks[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Image { radius, .. } => Some(*radius),
+            _ => None,
+        })
+        .expect("image item radius");
+    assert!(
+        (slot.ring_radius - image_radius).abs() < 0.01,
+        "ring radius follows image corner radius: {} vs {image_radius}",
+        slot.ring_radius
+    );
 }
 
 #[test]
