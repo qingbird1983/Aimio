@@ -165,14 +165,35 @@ fn html_image_blocks_keep_preview_and_skip_editing() {
         mixed_edit.blocks[0].text
     );
     let text = import("<p>Hello <b>World</b></p>\n").unwrap();
+    let text_id = text.blocks[0].id;
     let text_pos = DocPos {
-        block: text.blocks[0].id,
+        block: text_id,
         path: PlacePath::Text,
         offset: 0,
     };
     assert!(query::caret::editable_pos(&text, &text_pos));
     let text_edit = lay(&text, true, &UiState::default());
-    assert!(text_edit.blocks[0].text.contains("<p>Hello"));
+    assert!(text_edit.blocks[0].text.contains("Hello World"));
+    assert!(
+        !text_edit.blocks[0].text.contains("<p>"),
+        "editing HTML renders appearance by default: {:?}",
+        text_edit.blocks[0].text
+    );
+    assert!(
+        !text_edit.blocks[0]
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Border { .. })),
+        "source card starts collapsed"
+    );
+    let mut open = UiState::default();
+    open.block_mut(text_id).source_reveal = 1000;
+    let text_open = lay(&text, true, &open);
+    assert!(
+        text_open.blocks[0]
+            .text
+            .contains("<p>Hello <b>World</b></p>")
+    );
 }
 
 #[test]
@@ -234,7 +255,7 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
     );
     assert_eq!(editor.export(), before);
 
-    // HTML：编辑态源码框可点击/编辑；阅读态展开预览无源码映射。
+    // HTML：编辑态默认渲染外观；源码卡展开后可点击/编辑；阅读态展开预览无源码映射。
     let html = import("<p>Hello <b>World</b></p>\n\nTail\n").unwrap();
     let html_id = html.blocks[0].id;
     let html_pos = DocPos {
@@ -243,10 +264,19 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
         offset: 0,
     };
     assert!(query::caret::editable_pos(&html, &html_pos));
-    let edit = lay(&html, true, &UiState::default());
+    let folded = lay(&html, true, &UiState::default());
+    assert!(folded.blocks[0].text.contains("Hello World"));
+    assert!(
+        !folded.blocks[0].text.contains("<p>"),
+        "editing HTML default renders appearance: {:?}",
+        folded.blocks[0].text
+    );
+    let mut open = UiState::default();
+    open.block_mut(html_id).source_reveal = 1000;
+    let edit = lay(&html, true, &open);
     assert!(
         edit.blocks[0].text.contains("<p>Hello <b>World</b></p>"),
-        "editing HTML renders source box: {:?}",
+        "expanded HTML source card: {:?}",
         edit.blocks[0].text
     );
     let hit = query::caret::hit_editable_pos(&edit, &html, &MockText, hit_point(&edit, &html_pos))

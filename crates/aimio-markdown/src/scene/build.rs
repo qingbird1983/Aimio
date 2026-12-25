@@ -132,11 +132,8 @@ fn emit_media_chrome(
     let state = ui.of(block.id);
     for (index, slot) in block.media.iter().enumerate() {
         let hovered = ui.media_hover == Some((block.id, index as u32));
-        let reveal = if slot.source.is_some() {
-            state.source_reveal
-        } else {
-            0
-        };
+        let open = slot.source.is_some() && state.source_open_media(index, block.block_source);
+        let reveal = if open { state.source_reveal } else { 0 };
         if !hovered && reveal == 0 {
             continue;
         }
@@ -170,18 +167,27 @@ fn emit_media_chrome(
                     });
                 }
                 kind => {
-                    let name = localizer.text(action_label_key(kind, &state));
+                    let name = match kind {
+                        crate::scene::ActionKind::MediaSourceToggle => localizer.text(if open {
+                            "richtext-media-source-close"
+                        } else {
+                            "richtext-media-source-open"
+                        }),
+                        _ => localizer.text(action_label_key(kind, &state)),
+                    };
                     scene.a11y.push(A11yNode {
                         role: A11yRole::Button,
                         name,
                         rect: abs,
                         children: Vec::new(),
                     });
-                    let payload = if kind == crate::scene::ActionKind::MediaZoom {
-                        index.to_string()
-                    } else {
-                        String::new()
-                    };
+                    let payload = matches!(
+                        kind,
+                        crate::scene::ActionKind::MediaZoom
+                            | crate::scene::ActionKind::MediaSourceToggle
+                    )
+                    .then(|| index.to_string())
+                    .unwrap_or_default();
                     scene.hits.push(HitRegion {
                         rect: abs,
                         payload: HitPayload::Action {

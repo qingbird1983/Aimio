@@ -72,7 +72,8 @@ pub(super) fn html_blocks_to_layout(
                     align.or(inherited),
                     0..0,
                 );
-                // HTML 图序（与 raw 中有效 `<img>` 顺序一致）：链接编辑据此定位原始标签。
+                // HTML 图序（与 raw 中有效 `<img>` 顺序一致）：链接编辑与此处媒体源码据此定位原始标签。
+                laid.image_tag = crate::document::html_image_tag(raw, image_ordinal);
                 laid.object_anchor = Some(image_ordinal);
                 image_ordinal += 1;
                 out.push(laid);

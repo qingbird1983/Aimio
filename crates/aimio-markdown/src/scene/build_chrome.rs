@@ -37,9 +37,17 @@ pub(super) fn emit_block_chrome(
             emit_chrome_paint(scene, chrome, top, action_hover);
         }
         let a11y = scene.a11y.len();
+        let name = match chrome.kind {
+            ActionKind::MediaSourceToggle => localizer.text(if state.source_open_block() {
+                "richtext-media-source-close"
+            } else {
+                "richtext-media-source-open"
+            }),
+            _ => localizer.text(action_label_key(chrome.kind, &state)),
+        };
         scene.a11y.push(A11yNode {
             role: A11yRole::Button,
-            name: localizer.text(action_label_key(chrome.kind, &state)),
+            name,
             rect,
             children: Vec::new(),
         });

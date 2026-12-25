@@ -192,17 +192,13 @@ fn inline_html_bare_image_gains_anchor_and_slots_line_up() {
 }
 
 #[test]
-fn html_images_and_tables_have_no_source_card_in_editing() {
+fn html_image_blocks_expose_folded_sources_and_tables_stay_media_only() {
     let markdown = "<p align=\"center\"><img src=\"https://e.com/logo.png\" alt=\"logo\"></p>\n\n\
                     <table><tr><td><img src=\"https://e.com/cell.png\"></td></tr></table>\n\n\
                     | 场景 | 值 |\n| --- | --- |\n| a | 1 |\n\n\
                     <a href=\"https://e.com/x\"><img src=\"https://e.com/x.png\" alt=\"x\"></a>\n\n\
                     ![独占图](https://e.com/m.png)\n";
     let doc = import(markdown).unwrap();
-    let mut ui = UiState::default();
-    for block in &doc.blocks {
-        ui.block_mut(block.id).source_reveal = 1000;
-    }
     let style = RenderStyle::new(
         false,
         16,
@@ -222,7 +218,12 @@ fn html_images_and_tables_have_no_source_card_in_editing() {
         base_path: None,
         scale_factor: 1.0,
     };
-    let laid = LayoutCache::default().layout(&doc, &env, None, &ui);
+    let folded = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
+    let mut open = UiState::default();
+    for block in &doc.blocks {
+        open.block_mut(block.id).source_reveal = 1000;
+    }
+    let opened = LayoutCache::default().layout(&doc, &env, None, &open);
     assert!(
         doc.blocks
             .iter()
@@ -235,32 +236,110 @@ fn html_images_and_tables_have_no_source_card_in_editing() {
     );
     let mut exclusive_image_has_source = false;
     for (index, doc_block) in doc.blocks.iter().enumerate() {
-        let block = &laid.blocks[index];
-        if matches!(doc_block.kind, BlockKind::Image { .. }) {
-            exclusive_image_has_source = block.media.iter().any(|slot| slot.source.is_some());
-            continue;
+        let block = &folded.blocks[index];
+        let opened_block = &opened.blocks[index];
+        match &doc_block.kind {
+            BlockKind::HtmlBlock { raw } => {
+                assert!(block.block_source, "HTML block {index} has block source");
+                assert!(
+                    block
+                        .chrome
+                        .iter()
+                        .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle),
+                    "HTML block {index} has a block source button"
+                );
+                assert!(
+                    block.chrome.iter().all(|chrome| !matches!(
+                        chrome.kind,
+                        ActionKind::MediaSourceCopy | ActionKind::MediaSourceClose
+                    )) && !block.text.contains(raw.as_str()),
+                    "HTML source card {index} starts folded"
+                );
+                assert!(
+                    opened_block.chrome.iter().any(|chrome| {
+                        chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == *raw
+                    }),
+                    "expanded HTML block {index} copies full raw"
+                );
+                assert!(
+                    !opened_block.text.contains(raw.as_str()),
+                    "read-only HTML source card {index} adds no caret text"
+                );
+                for slot in &block.media {
+                    if let Some(source) = &slot.source {
+                        assert!(
+                            source.starts_with("<img"),
+                            "HTML media source is the img tag only: {source:?}"
+                        );
+                        assert!(!slot.source_editable, "HTML img source is read-only");
+                        assert!(
+                            slot.buttons
+                                .iter()
+                                .any(|button| button.kind == ActionKind::MediaSourceToggle)
+                        );
+                    }
+                }
+            }
+            BlockKind::Table { .. } => {
+                assert!(!block.block_source, "GFM table has no HTML block source");
+                assert!(block.media.is_empty(), "GFM table has no media slots");
+                assert!(block.chrome.iter().all(|chrome| !matches!(
+                    chrome.kind,
+                    ActionKind::MediaSourceCopy
+                        | ActionKind::MediaSourceClose
+                        | ActionKind::MediaSourceToggle
+                )));
+            }
+            BlockKind::Image { .. } => {
+                assert!(!block.block_source);
+                exclusive_image_has_source = block
+                    .media
+                    .iter()
+                    .any(|slot| slot.source.is_some() && slot.source_editable);
+            }
+            _ => {}
         }
-        assert!(
-            block.media.iter().all(|slot| slot.source.is_none()),
-            "HTML image / table block {index} must not expose source slots"
-        );
-        assert!(
-            block.chrome.iter().all(|chrome| !matches!(
-                chrome.kind,
-                ActionKind::MediaSourceCopy | ActionKind::MediaSourceClose
-            )),
-            "HTML image / table block {index} must not render a source card"
-        );
-        assert!(
-            block.media.iter().all(|slot| slot
-                .buttons
-                .iter()
-                .all(|button| button.kind != ActionKind::MediaSourceToggle)),
-            "HTML image / table block {index} must not expose a source toggle"
-        );
     }
     assert!(
         exclusive_image_has_source,
         "Markdown exclusive image keeps its editable source"
+    );
+
+    // HTML 图片块的图片级源码卡：只显示解析后的 `<img>` 标签。
+    let logo = doc
+        .blocks
+        .iter()
+        .position(
+            |block| matches!(&block.kind, BlockKind::HtmlBlock { raw } if raw.contains("logo.png")),
+        )
+        .expect("logo block");
+    let logo_id = doc.blocks[logo].id;
+    assert_eq!(
+        folded.blocks[logo].media[0].source.as_deref(),
+        Some("<img src=\"https://e.com/logo.png\" alt=\"logo\">")
+    );
+    let mut open_tag = UiState::default();
+    open_tag.block_mut(logo_id).source_reveal = 1000;
+    open_tag.block_mut(logo_id).source_media = Some(0);
+    let tag_laid = LayoutCache::default().layout(&doc, &env, None, &open_tag);
+    assert!(tag_laid.blocks[logo].chrome.iter().any(|chrome| {
+        chrome.kind == ActionKind::MediaSourceCopy
+            && chrome.payload == "<img src=\"https://e.com/logo.png\" alt=\"logo\">"
+    }));
+
+    // HTML 表格块：表格内图片不走文档媒体源码槽。
+    let html_table = doc
+        .blocks
+        .iter()
+        .position(|block| {
+            matches!(&block.kind, BlockKind::HtmlBlock { raw } if raw.starts_with("<table>"))
+        })
+        .expect("html table block");
+    assert!(
+        folded.blocks[html_table]
+            .media
+            .iter()
+            .all(|slot| slot.source.is_none()),
+        "html table cell images keep no media source"
     );
 }

@@ -153,11 +153,20 @@ fn frontmatter_sources_html_and_footnote_edit() {
     assert!(harness.app.rich_editor.frontmatter_open.is_empty());
     let _ = std::fs::remove_dir_all(&root);
 
-    // HTML：编辑态源码框可点击编辑；其余块保留原字节。
+    // HTML：默认渲染外观、源码卡折叠；点渲染文本不展开，展开后点源码卡编辑。
     let html = "<p>Hello <b>World</b></p>\n\nBody\n";
     let (mut harness, root) = open_document("m2b-html", html);
     unlock(&mut harness);
-    let (x, y) = paragraph_screen_point(&harness, "Hello");
+    assert!(harness.app.rich_editor.source_open.is_empty());
+    let (x, y) = paragraph_screen_point(&harness, "Hello World");
+    harness.click_at((x, y));
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.source_open.is_empty(),
+        "clicking rendered HTML text does not open source"
+    );
+    super::reveal_source_containing(&mut harness, "<p>Hello");
+    let (x, y) = paragraph_screen_point(&harness, "<p>Hello");
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);

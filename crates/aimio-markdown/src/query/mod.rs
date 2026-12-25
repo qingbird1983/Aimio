@@ -418,19 +418,19 @@ pub fn block_at(doc: &LaidDoc, point: Point) -> Option<usize> {
     (point.y <= top + block.height).then_some(index)
 }
 
-fn interactive_kind(kind: Option<&BlockKind>) -> bool {
+fn interactive_kind(kind: Option<&BlockKind>, html: bool) -> bool {
     matches!(
         kind,
         Some(BlockKind::CodeBlock { .. } | BlockKind::Table { .. })
-    )
+    ) || (html && matches!(kind, Some(BlockKind::HtmlBlock { .. })))
 }
 
-/// 上一帧排版中的悬停交互块（仅代码/表格；旧阅读覆盖层胶囊显示口径）。
-pub fn interactive_block_at(
+fn interactive_block_at_inner(
     doc: &LaidDoc,
     rich: &RichDoc,
     point: Point,
     width: f32,
+    html: bool,
 ) -> Option<BlockId> {
     if point.x < 0.0 || point.x > width || point.y < 0.0 {
         return None;
@@ -440,10 +440,30 @@ pub fn interactive_block_at(
         if point.y >= top && point.y <= top + block.height {
             let source = *doc.sources.get(index)?;
             let kind = rich.blocks.get(source).map(|b| &b.kind);
-            return interactive_kind(kind).then_some(block.id);
+            return interactive_kind(kind, html).then_some(block.id);
         }
     }
     None
+}
+
+/// 上一帧排版中的悬停交互块（代码/表格；阅读覆盖层胶囊显示口径）。
+pub fn interactive_block_at(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+    point: Point,
+    width: f32,
+) -> Option<BlockId> {
+    interactive_block_at_inner(doc, rich, point, width, false)
+}
+
+/// 编辑页悬停交互块：代码 / 表格 + HTML 块（HTML 块行空白出块级源码按钮，阅读页不生效）。
+pub fn interactive_block_at_editing(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+    point: Point,
+    width: f32,
+) -> Option<BlockId> {
+    interactive_block_at_inner(doc, rich, point, width, true)
 }
 
 /// 大纲锚点：可见块中标题块的 `(源块索引, 内容坐标 y)`。

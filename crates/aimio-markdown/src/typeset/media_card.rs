@@ -168,14 +168,54 @@ fn button_rects(anchor: Rect, count: usize, inset: f32) -> Vec<Rect> {
         .collect()
 }
 
+/// HTML 块级源码按钮（块行右侧纯图标，悬停显隐）：展开/切换/收起块级源码卡。
+fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
+    let z = z(ctx);
+    let colors = ctx.style.colors;
+    let open = ctx.ui.of(out.id).source_open_block();
+    // 块行右侧贴内容列右缘；单行文本块放不下时垂直居中。
+    let x = (ctx.width - BTN - 4.0 * z).max(0.0);
+    let y = if height >= BTN + 8.0 * z {
+        4.0 * z
+    } else {
+        ((height - BTN) * 0.5).max(0.0)
+    };
+    let inset = (BTN - ICON) * 0.5;
+    out.chrome.push(super::types::BlockChrome {
+        kind: ActionKind::MediaSourceToggle,
+        rect: Rect::new(x, y, BTN, BTN),
+        radius: BTN_RADIUS,
+        icon: if open {
+            IconName::Close
+        } else {
+            IconName::AngleBrackets
+        },
+        icon_rect: Rect::new(x + inset, y + inset, ICON, ICON),
+        text: String::new(),
+        text_x: 0.0,
+        baseline_y: 0.0,
+        font: Font::ui(ctx.style.typo.code.pill_font),
+        fill: colors.code_pill_fill,
+        hover_fill: Some(colors.code_pill_hover),
+        ink: colors.code_header_ink,
+        visible: false,
+        payload: String::new(),
+    });
+}
+
 /// 每块排版收尾：为全部媒体槽预计算按钮几何 / 命中盒，并在展开态追加统一源码卡。
+/// 展开目标由 `source_media` 决定：HTML 块 `None` 为块级 raw、`Some(i)` 为第 i 个图片槽。
 pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) -> f32 {
-    if out.media.is_empty() {
+    let has_block_source = out.block_source.is_some();
+    if out.media.is_empty() && !has_block_source {
         return height;
     }
     let ui = ctx.ui.of(out.id);
     let z = z(ctx);
     let mut total_h = height;
+    if has_block_source {
+        push_block_source_chrome(ctx, out, height);
+    }
     let slot_count = out.media.len();
     for index in 0..slot_count {
         let (chrome_rect, zoomable, has_source, has_link) = {
@@ -210,7 +250,11 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         out.media[index].buttons = buttons;
         out.media[index].hit_rect = hit_rect;
 
-        let reveal = if has_source { ui.source_reveal } else { 0 };
+        let reveal = if has_source && ui.source_open_media(index, has_block_source) {
+            ui.source_reveal
+        } else {
+            0
+        };
         if reveal == 0 {
             continue;
         }
@@ -238,6 +282,27 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         if visible > 0.0 {
             let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
             out.media[index].hit_rect = union_rect(out.media[index].hit_rect, card_rect);
+            total_h = total_h.max(card_y + visible);
+        }
+    }
+    if let Some(source) = out.block_source.clone()
+        && ui.source_open_block()
+    {
+        let progress = (ui.source_reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
+        let card_y = height + source_gap(ctx) * progress;
+        let visible = layout_source_card(
+            ctx,
+            out,
+            &PlacePath::Text,
+            &source.text,
+            0.0,
+            card_y,
+            ctx.width,
+            ui.source_reveal,
+            source.editable,
+            &ui,
+        );
+        if visible > 0.0 {
             total_h = total_h.max(card_y + visible);
         }
     }

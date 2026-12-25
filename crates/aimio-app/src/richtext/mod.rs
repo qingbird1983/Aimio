@@ -95,6 +95,7 @@ impl RichEditorState {
         self.hover_media = None;
         self.action_hover = None;
         self.source_open.clear();
+        self.source_media.clear();
         self.image_link_edit = None;
         self.scroll_x.clear();
         if let Some(editor) = self.editor.as_mut() {
@@ -121,6 +122,7 @@ impl RichEditorState {
         self.dragging = None;
         self.drag_origin = None;
         self.source_open.clear();
+        self.source_media.clear();
         self.image_link_edit = None;
         self.hover = None;
         self.hover_media = None;

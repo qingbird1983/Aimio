@@ -162,6 +162,7 @@ pub(super) fn layout_paragraph(
                     out,
                     &images,
                     &anchors,
+                    &[],
                     flow_align,
                     width,
                     8.0 * z,
@@ -175,46 +176,25 @@ pub(super) fn layout_paragraph(
     y - origin_y
 }
 
-/// HTML 展开块组是否含图片（独占图片块、行内图片或表格单元图片）——图片类编辑另开版，
-/// 编辑态保持图片渲染不退化源码。
-fn html_blocks_have_image(blocks: &[LayoutBlock]) -> bool {
-    let inline_image = |inlines: &[crate::semantic::SourcedInline]| {
-        inlines
-            .iter()
-            .any(|inline| matches!(&inline.node, crate::semantic::InlineNode::Image(_)))
-    };
-    blocks.iter().any(|block| match &block.family {
-        LayoutFamily::ImageBlock(_) => true,
-        LayoutFamily::Table(table) => table
-            .rows
-            .iter()
-            .any(|row| row.cells.iter().any(|cell| inline_image(&cell.inlines))),
-        _ => inline_image(&block.inlines),
-    })
-}
-
 /// HTML 块展开：连续同对齐图片按统一图片流（不显题注），其余语义子块按 6z 间距竖排。
+/// 编辑态始终按渲染外观显示；原始 HTML 默认折叠在内容下方（块级源码卡）。
 pub(super) fn layout_html_group(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     blocks: &[LayoutBlock],
     env: BlockEnv,
 ) -> f32 {
-    // 编辑态纯文本 HTML 块显示源码框（保留原文可编辑，不展开子块）；含图片的 HTML 块保持
-    // 原图片渲染（图片类编辑另开版，不退化源码）。智能标记模式下平时按渲染外观，仅光标
-    // 落入该 HTML 块（点击渲染态由覆盖层把光标放到块首）时显示源码框。
-    if ctx.options.editing
-        && !html_blocks_have_image(blocks)
-        && (ctx.options.mark_visibility != super::types::MarkVisibility::Smart
-            || ctx.ui.of(out.id).caret.is_some())
-        && let Some((path, source)) = blocks
-            .first()
-            .and_then(|block| Some((block.path.clone(), block.edit_source.clone()?)))
-    {
-        return super::source_box::layout_editable_source(
-            ctx, out, &path, &source, 0.0, 0.0, ctx.width,
-        );
-    }
+    let block_source = ctx
+        .options
+        .editing
+        .then(|| {
+            blocks.first().and_then(|block| {
+                let text = block.edit_source.clone()?;
+                let editable = !crate::semantic::html_block_has_image(&text);
+                Some(super::layout::BlockSource { text, editable })
+            })
+        })
+        .flatten();
     let typo = &ctx.style.typo;
     let z = typo.body.size / 16.0;
     let gap = 6.0 * z;
@@ -240,6 +220,7 @@ pub(super) fn layout_html_group(
             };
             let mut images: Vec<&ImageNode> = vec![image];
             let mut anchors: Vec<Option<(crate::document::DocPos, u32)>> = vec![html_anchor(block)];
+            let mut image_sources = vec![block.image_tag.clone()];
             let mut next = index + 1;
             while next < blocks.len() {
                 match &blocks[next].family {
@@ -248,6 +229,7 @@ pub(super) fn layout_html_group(
                     {
                         images.push(next_image);
                         anchors.push(html_anchor(&blocks[next]));
+                        image_sources.push(blocks[next].image_tag.clone());
                         next += 1;
                     }
                     _ => break,
@@ -258,7 +240,17 @@ pub(super) fn layout_html_group(
             }
             first = false;
             y += layout_image_row(
-                ctx, out, &images, &anchors, align, ctx.width, image_gap, true, 0.0, y,
+                ctx,
+                out,
+                &images,
+                &anchors,
+                &image_sources,
+                align,
+                ctx.width,
+                image_gap,
+                true,
+                0.0,
+                y,
             );
             index = next;
             continue;
@@ -271,5 +263,6 @@ pub(super) fn layout_html_group(
         let height = layout_block_into(ctx, out, block, 0.0, y, ctx.width, env);
         y += height;
     }
+    out.block_source = block_source;
     y
 }

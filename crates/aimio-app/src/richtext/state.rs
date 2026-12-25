@@ -42,8 +42,11 @@ pub(crate) struct RichEditorState {
     /// 当前悬停的块内媒体项序号（Phase-22；多徽标按单个徽标定位）。
     pub(crate) hover_media: Option<u32>,
     pub(crate) action_hover: Option<(BlockId, crate::md_base::ActionKind)>,
-    /// 本会话展开源码的媒体块（默认全部折叠）。
+    /// 本会话展开源码的媒体/HTML 块（默认全部折叠）。
     pub(crate) source_open: HashSet<BlockId>,
+    /// 展开源码卡的目标（`None` = 块级源码/唯一媒体源码；`Some(i)` = 第 i 个媒体槽）；
+    /// 收起后保留以覆盖收起动画帧。
+    pub(crate) source_media: HashMap<BlockId, Option<u32>>,
     /// 链接图片 / 徽标浮层状态（Phase-22）。
     pub(crate) image_link_edit: Option<media_link::ImageLinkEdit>,
     pub(crate) scroll_x: HashMap<BlockId, i32>,

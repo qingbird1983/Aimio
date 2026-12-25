@@ -148,6 +148,7 @@ pub(super) fn layout_table(
                         &mut tmp,
                         &refs,
                         &anchors,
+                        &[],
                         align,
                         inner_w,
                         0.0,

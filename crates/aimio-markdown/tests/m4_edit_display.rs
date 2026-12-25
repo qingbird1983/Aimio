@@ -1,6 +1,6 @@
 //! 编辑显示态：`DisplayOptions.editing = true` 公式 / Mermaid / 独占图片默认折叠源码
-//! （Phase-22），`source_reveal = 1000` 时媒体下方展开源码卡；HTML 编辑态为源码框、
-//! frontmatter 展开编辑态为源码框。
+//! （Phase-22），`source_reveal = 1000` 时媒体下方展开源码卡；HTML 编辑态默认渲染外观、
+//! 源码卡展开后显示原始 raw；frontmatter 展开编辑态为源码框。
 
 use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
@@ -246,7 +246,8 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     )));
     assert!(!has_border(&remote_edit.blocks[0]));
 
-    // HTML（M2b）：阅读态渲染展开预览；编辑态显示可编辑源码框（保留原文，不展开子块）。
+    // HTML（M2b/Phase-22）：阅读与编辑默认都渲染展开外观；编辑态源码卡默认折叠，
+    // 展开后显示原始 raw（纯文本 HTML 的源码卡可点击编辑）。
     let html_doc = import("<p>Hello <b>World</b></p>\n").expect("import");
     let mut cache = LayoutCache::default();
     let read = cache.layout(
@@ -266,8 +267,18 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     assert!(!read_block.text.contains("<p>"));
     assert!(!has_border(read_block));
     let edit_block = &edit.blocks[0];
-    assert_eq!(edit_block.text, "<p>Hello <b>World</b></p>");
-    assert!(has_border(edit_block));
+    assert!(edit_block.text.contains("Hello World"));
+    assert!(
+        !edit_block.text.contains("<p>"),
+        "raw stays folded by default"
+    );
+    assert!(!has_border(edit_block));
+    let mut open = UiState::default();
+    open.block_mut(html_doc.blocks[0].id).source_reveal = 1000;
+    let opened = cache.layout(&html_doc, &env(&style, &codec, 400.0, true), None, &open);
+    let opened_block = &opened.blocks[0];
+    assert!(opened_block.text.contains("<p>Hello <b>World</b></p>"));
+    assert!(has_border(opened_block));
 
     // frontmatter：折叠编辑态保持阅读摘要行；展开编辑态为可编辑源码框（阅读态展开仍是键值卡）。
     let fm_doc = import("---\ntitle: Hello\ntags: [a]\n---\n\nbody\n").expect("import");

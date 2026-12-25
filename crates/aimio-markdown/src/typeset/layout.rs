@@ -102,6 +102,13 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
     out.finish(height)
 }
 
+/// HTML 块编辑态块级源码（默认折叠，由块级源码按钮在内容下方展开）。
+#[derive(Clone)]
+pub(super) struct BlockSource {
+    pub(super) text: String,
+    pub(super) editable: bool,
+}
+
 pub(super) struct BuiltBlock {
     pub(super) id: BlockId,
     pub(super) items: Vec<Item>,
@@ -114,6 +121,8 @@ pub(super) struct BuiltBlock {
     pub(super) media_requests: Vec<MediaRequest>,
     /// 媒体槽（统一媒体域；顺序即块内媒体序号）。
     pub(super) media: Vec<super::types::MediaSlot>,
+    /// 块级 HTML 源码（编辑态 HTML 块设置）。
+    pub(super) block_source: Option<BlockSource>,
     /// 块级悬停操作胶囊（悬停显隐由场景瞬时消费）。
     pub(super) chrome: Vec<super::types::BlockChrome>,
 }
@@ -131,6 +140,7 @@ impl BuiltBlock {
             scrolls: Vec::new(),
             media_requests: Vec::new(),
             media: Vec::new(),
+            block_source: None,
             chrome: Vec::new(),
         }
     }
@@ -141,6 +151,7 @@ impl BuiltBlock {
             height: height.max(0.0),
             items: self.items,
             media: self.media,
+            block_source: self.block_source.is_some(),
             chrome: self.chrome,
             text: self.text,
             spans: self.spans,

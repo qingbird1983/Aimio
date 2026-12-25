@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**三轮修订已落（2026-12-25 所有者确认 D1~D8；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条修订，待所有者实机验收）**
+- 状态：**四轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条修订 + 四轮 ArcMD README 逐块案例 Block 1/2，待所有者实机验收）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -76,14 +76,18 @@
   `RawHtml` 图片链接编辑、1px 像素对齐发丝焦点环（公式 / 图表全内容列宽）、点击源码 / 放大不跳文首、
   编辑链接「移除链接」同底色、预览代码块 / 表格复制钮悬停卡顿修复。
 - **三轮修订（2026-12-25，验收反馈）**：取消点击图片 / 引用图的顶部裸态编辑条；源码卡无发丝分隔线、
-  距媒体视觉框 8px（编辑态独占图片不排 alt 题注）；源码框点击激活蓝环；锁定 HTML 图片 / 表格无源码卡。
+  距媒体视觉框 8px（编辑态独占图片不排 alt 题注）；源码框点击激活蓝环。
+- **四轮（ArcMD README 逐块案例）**：按 `F:\Warehouse\Github\ArcMD\README.md` 逐块实现；先做 Block 1（HTML 图片
+  块：行悬停右侧源码钮展开完整 raw、图片悬停按钮旁源码钮展开解析后 `<img>` 标签）与 Block 2（HTML 属性文本块：
+  默认渲染居中粗体，块行悬停右侧源码钮展开完整 raw 可编辑）；所有源码卡默认折叠，点击渲染文本不自动展开。
 
 ### 不做（明确排除；二轮修订后仍排除）
 
 - 阅读态 / 译文 / 缩略图：行为不变（悬停控件、焦点环、放大按钮仅编辑态出现）。
 - 行内公式 `$…$` 与行内图片编辑面板：保持既有就地浮层 / 顶部条（统一浮层归 Q-201）；行内图片
   仅有悬停环 + 放大 / `Link` 槽按钮，图片编辑表单仍随 Q-178 另开版。
-- HTML 图片无源码卡（只读渲染）；HTML 表格单元格内的图片暂只有槽 + 环 + 放大，不含链接编辑。
+- HTML 块（四轮）：块级完整 raw 与 HTML 独占图 `<img>` 标签只读/可编辑源码卡见 §10；GFM 表 / 行内 HTML 图 /
+  徽标无媒体源码卡；HTML 表格单元格内的图片暂只有槽 + 环 + 放大，不含链接编辑。
 - 只对 `http://` / `https://` 网络链接出现链接图标（Markdown `marks.link` 与 HTML 外层 `<a href>`）；
   相对链接、`#anchor`、`mailto:` 等不出现。
 - 不新增渲染器 / 外部依赖、不改 cpui 快照、不改 ADR-0013 模型形状与 ADR-0017 显示层唯一基座；
@@ -233,10 +237,44 @@
    - 源码框点击激活编辑：`BlockUiState.source_active`（app `ui_state` 按「编辑页聚焦且光标在源码块」置位）为真
      且 `reveal == 1000` 时源码卡边框改 1px `ui_accent` 发丝线（`inside: true` 像素对齐），失焦 / 外部点击恢复
      `code_border`。
-   - 锁定 HTML 图片 / 徽标 / 行内图 / 表格编辑态无 source 槽与源码钮 / 源码卡（仅公式 / Mermaid / Markdown
-     独占图片可展开源码）；新增 core/app 回归；截图里 HTML 图片与表格显示源码来自上一版构建的旧行为。
+   - 三轮曾临时锁定 HTML 图片 / 徽标 / 行内图 / 表格无 source 槽（仅公式 / Mermaid / Markdown 独占图片可展开）；
+     四轮按 ArcMD README 逐块案例改写为 HTML 块级 raw + HTML 独占图 `<img>` 标签源码，见 §10。
    - 测试：`phase22_media_blocks.rs::source_card_is_8px_below_media_without_divider_and_uses_accent_when_active`、
      `phase22_source_card.rs::image_source_card_is_8px_below_image_without_caption_and_accents_when_active`、
-     `phase22_html_media.rs::html_images_and_tables_have_no_source_card_in_editing`；app
-     `inline_image_click_no_longer_opens_bare_edit_bar`、`html_images_and_markdown_tables_have_no_source_card_in_editing`、
-     `image_block_source_card_is_editable`（蓝环开关断言）。
+     `image_block_source_card_is_editable`（蓝环开关断言）；HTML 源码回归见 §10。
+
+## 10. 四轮修订记录（2026-12-25，ArcMD README 逐块案例：Block 1 / Block 2）
+
+所有者改为案例驱动逐块实现：以 `F:\Warehouse\Github\ArcMD\README.md` 为验收样本，先实现前两块（源码第 1、3 行，
+第 2 行空行），验收后再续块。
+
+1. **块级源码统一走 HTML 组**：`layout_html_group` 删除编辑态整块替换源码框；编辑态始终按渲染外观，记录
+   `BuiltBlock.block_source`（raw + 可编辑性 = `!html_block_has_image(raw)`；纯文本 HTML 可编辑，含图只读）→
+   `LaidBlock.block_source`。`finish_block_chrome` 在编辑态为块生成右侧纯图标 `BlockChrome(MediaSourceToggle,
+   payload="")`（`visible=false`，`ui.block_hover` 显隐；x = width − 24 − 4z，高块 y = 4z，单行垂直居中）。
+2. **源码卡目标互斥**：`BlockUiState.source_media: Option<u32>`（`None` = 块级 raw / 唯一媒体槽；`Some(i)` = 第 i
+   媒体槽）；`BlockUiState::{source_open_block, source_open_media}`；`LaidBlock.block_source` 区分 HTML 块级目标与
+   普通媒体块默认槽。`finish_block_chrome` 仅展开当前目标的卡：媒体卡基 `MediaSlot.content_bottom`，HTML 块级卡基 =
+   块内容底 `height`（均 +8z 动画间距，整列宽）。app `RichEditorState.source_media: HashMap<BlockId, Option<u32>>`
+   （收起后保留到关闭动画结束，`media_reveals` retain）；`toggle_source(app, block, target)` 同目标再点收起、
+   不同目标切换（块级 raw ↔ `<img>` 标签）；只读目标不移动光标；`source_card_editable` 判定可编辑性。
+3. **HTML 独占图片 `<img>` 标签源码**：`LayoutBlock.image_tag`，`html_bridge` 用 `document::html_image_tag(raw, ordinal)`
+   提取有效 `<img ...>` 原文（不含外层 `<p>`/`<a>`，`skip_tables` 与语义图序对齐）；`layout_image_row` 增加并行
+   `sources` 参数，登记媒体槽时写入只读 `source`（整列宽）；`layout_html_group` 为连续同对齐图片组收集 `image_tag`。
+   媒体按钮顺序保持「放大 → 源码」（源码钮在放大旁）；媒体按钮 `MediaSourceToggle` 的 payload 改为槽序号字符串。
+4. **悬停与场景**：`query::interactive_kind` 纳入 `BlockKind::HtmlBlock`（块行空白 → `block_hover` → 块级源码钮）；
+   `query::media_hover_at` 第 3 步改用 `ring_rect`（不再用与源码卡合并后的 `hit_rect` bounding box），避免 HTML 图片
+   源码卡展开后整列卡区吞掉块行悬停（否则无法在卡上显示块级钮切回 raw）；`emit_media_chrome` / `emit_block_chrome` /
+   `paint_media_chrome` 按当前目标计算 open 状态、图标与 open/close 标签；删除 app `html_head_at`（点击渲染文本不再
+   自动落块首显源码）；HTML 块不进入键盘自动展开（默认折叠保持不变）。
+5. **测试**：核心新增 `tests/phase22_html_source.rs`（ArcMD Block 1：默认折叠 / 块级按钮右侧几何 / 场景命中 payload /
+   块级完整 raw 只读卡 8px / 图片级 `<img>` 标签卡 / 图标与 a11y 随目标切换 / loaded 图按钮顺序 zoom→source；
+   Block 2：默认渲染文本 / 点击渲染文本不落光标 / 展开可编辑 raw 卡 8px / Consecutive 模型映射 + 可点击源码卡）；
+   旧 core `m2_containers` / `m4_edit_display` / `phase22_html_media` 按新行为更新（HTML 表格内图无媒体源码，独占图
+   保留可编辑）；app 新增 `tests_phase22_html.rs`（Block 1 行悬停 → 块级 raw、图片悬停 → `<img>`、切回与再点收起、
+   悬停 `last_misses == 0`；Block 2 默认渲染、点渲染不展开、右侧按钮展开可编辑 raw、输入写回/撤销、Esc 收起移出到
+   下一块；GFM 表无源码）；更新 `tests_m2b` / `tests_m3` HTML 段（先展开再点源码卡编辑）与 `tests_phase22`（移除旧
+   “HTML 图无源码”测试）。
+6. **验证**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
+   `cargo test --workspace --locked --no-fail-fast`（见 CHANGELOG 计数）、`scripts/check-size`、`scripts/check-secrets`；
+   待所有者按 ArcMD README Block 1/2 实机验收，未验收不重建安装版。

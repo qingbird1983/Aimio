@@ -283,11 +283,12 @@ fn structured_plain_and_source_box_paste() {
     assert_eq!(harness.app.editor, markdown);
     let _ = std::fs::remove_dir_all(&root);
 
-    // HTML 源码框内粘贴同样走源事务。
+    // HTML 源码卡内粘贴同样走源事务（先展开默认折叠的源码卡）。
     let html = "<p>Hello</p>\n\nTail\n";
     let (mut harness, root) = open_document("m3-paste-html", html);
     unlock(&mut harness);
-    let (x, y) = paragraph_screen_point(&harness, "Hello");
+    super::reveal_source_containing(&mut harness, "<p>Hello");
+    let (x, y) = paragraph_screen_point(&harness, "<p>Hello");
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);

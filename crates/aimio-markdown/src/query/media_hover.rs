@@ -65,9 +65,10 @@ pub fn media_hover_at(
                 return Some((block.id, media_index as u32));
             }
         }
-        // 3) 焦点环 / 源码卡命中盒。
+        // 3) 焦点环外扩容差（不取与源码卡合并后的 bounding box：HTML 图片源码卡展开后
+        //    整列卡区域仍应算块行悬停，块级源码按钮才能在卡片上出现/切回块级 raw）。
         for (media_index, slot) in block.media.iter().enumerate() {
-            if slot.hit_rect.contains(point_abs) {
+            if slot.ring_rect.contains(point_abs) {
                 return Some((block.id, media_index as u32));
             }
         }

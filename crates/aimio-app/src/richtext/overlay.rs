@@ -26,11 +26,8 @@ pub(crate) fn paint_media_chrome(
         let state = ui.of(block.id);
         for (index, slot) in block.media.iter().enumerate() {
             let hovered = ui.media_hover == Some((block.id, index as u32));
-            let reveal = if slot.source.is_some() {
-                state.source_reveal
-            } else {
-                0
-            };
+            let open = slot.source.is_some() && state.source_open_media(index, block.block_source);
+            let reveal = if open { state.source_reveal } else { 0 };
             if !hovered && reveal == 0 {
                 continue;
             }
@@ -62,10 +59,10 @@ pub(crate) fn paint_media_chrome(
                 let icon = match button.kind {
                     aimio_markdown::scene::ActionKind::MediaZoom => cpui::IconName::Expand,
                     aimio_markdown::scene::ActionKind::MediaSourceToggle => {
-                        if reveal == 0 {
-                            cpui::IconName::AngleBrackets
-                        } else {
+                        if open {
                             cpui::IconName::Close
+                        } else {
+                            cpui::IconName::AngleBrackets
                         }
                     }
                     aimio_markdown::scene::ActionKind::MediaLinkEdit => cpui::IconName::Link,

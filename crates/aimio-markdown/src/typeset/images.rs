@@ -267,6 +267,7 @@ struct RowEntry {
     width: f32,
     height: f32,
     anchor: Option<LinkAnchor>,
+    source: Option<String>,
     kind: RowKind,
 }
 
@@ -292,6 +293,7 @@ pub(super) fn layout_image_row(
     out: &mut BuiltBlock,
     images: &[&ImageNode],
     anchors: &[Option<LinkAnchor>],
+    sources: &[Option<String>],
     align: Align,
     available: f32,
     gap: f32,
@@ -309,6 +311,7 @@ pub(super) fn layout_image_row(
     let mut entries: Vec<RowEntry> = Vec::with_capacity(images.len());
     for (index, image) in images.iter().enumerate() {
         let anchor = anchors.get(index).cloned().flatten();
+        let source = sources.get(index).cloned().flatten();
         let resolved = resolve_image_node(ctx, image, available);
         push_request(out, resolved.request);
         if let Some(loaded) = resolved.loaded {
@@ -316,6 +319,7 @@ pub(super) fn layout_image_row(
                 width: loaded.display.0,
                 height: loaded.display.1,
                 anchor,
+                source,
                 kind: RowKind::Image {
                     content: loaded.content,
                     radius: loaded.radius,
@@ -330,6 +334,7 @@ pub(super) fn layout_image_row(
                 width,
                 height: typo.body.line_height,
                 anchor,
+                source,
                 kind: RowKind::Placeholder {
                     text,
                     a11y: image_a11y_name(image),
@@ -444,6 +449,16 @@ pub(super) fn layout_image_row(
                 );
                 spec.zoomable = zoomable;
                 spec.link = link;
+                if let Some(source) = &entry.source {
+                    // HTML 独占图片的 `<img>` 标签源码：只读，整列宽展开在媒体下方。
+                    spec = spec.source(
+                        source.clone(),
+                        false,
+                        crate::document::PlacePath::Text,
+                        origin_x,
+                        available,
+                    );
+                }
                 super::media_card::register_media(ctx, out, spec);
             }
             x += entry.width + gap;

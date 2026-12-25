@@ -353,38 +353,6 @@ fn image_block_source_card_is_editable() {
 }
 
 #[test]
-fn html_images_and_markdown_tables_have_no_source_card_in_editing() {
-    let markdown = "<p align=\"center\"><img src=\"https://e.com/logo.png\" alt=\"logo\"></p>\n\n| 场景 | 值 |\n| --- | --- |\n| a | 1 |\n\nTail\n";
-    let (mut harness, root) = open_document("phase22-no-source", markdown);
-    unlock(&mut harness);
-    let media = media_points(&harness);
-    assert_eq!(media.len(), 1, "HTML image is hoverable");
-    harness.move_to(media[0]);
-    harness.settle();
-    assert!(
-        action_point(&harness, ActionKind::MediaSourceToggle).is_none(),
-        "HTML image must not expose a source toggle"
-    );
-    let laid = harness.app.rich_editor.laid.as_ref().unwrap();
-    let table = laid
-        .blocks
-        .iter()
-        .find(|block| {
-            block
-                .chrome
-                .iter()
-                .any(|chrome| chrome.kind == ActionKind::TableCopy)
-        })
-        .expect("table block");
-    assert!(table.media.is_empty(), "table has no media/source slots");
-    assert!(table.chrome.iter().all(|chrome| !matches!(
-        chrome.kind,
-        ActionKind::MediaSourceCopy | ActionKind::MediaSourceClose
-    )));
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn html_inline_link_panel_edits_html_run_and_removes_link() {
     let markdown = "<a href=\"https://e.com/a\"><img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"a\"></a>\n\nTail\n";
     let (mut harness, root) = open_document("phase22-html-link", markdown);

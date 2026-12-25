@@ -324,6 +324,13 @@ fn images(raw: &str, skip_tables: bool) -> Vec<ImageSpan> {
     out
 }
 
+/// 第 `ordinal` 张 HTML 独占图片的原始 `<img ...>` 标签文本（不含外层 `<p>` / `<a>`；
+/// 表格内图片不计，与语义层 `Block::Image` 图序一致）。
+pub fn image_tag(raw: &str, ordinal: usize) -> Option<String> {
+    let img = images(raw, true).get(ordinal).copied()?;
+    raw.get(img.start..img.end).map(str::to_owned)
+}
+
 /// 读取第 `ordinal` 张 HTML 图片的（alt，外层 href）；属性值按语义层同口径解码实体。
 pub(super) fn info(
     raw: &str,

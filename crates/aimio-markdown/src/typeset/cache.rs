@@ -586,6 +586,7 @@ fn placeholder(id: BlockId, height: f32) -> LaidBlock {
         height: height.max(1.0),
         items: Vec::new(),
         media: Vec::new(),
+        block_source: false,
         chrome: Vec::new(),
         text: String::new(),
         spans: Vec::new(),

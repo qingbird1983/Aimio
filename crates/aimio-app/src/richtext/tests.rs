@@ -66,12 +66,16 @@ pub(super) fn reveal_source_containing(harness: &mut Harness<App>, needle: &str)
             aimio_markdown::document::BlockKind::CodeBlock { .. } => {
                 block.text.text.contains(needle)
             }
+            aimio_markdown::document::BlockKind::HtmlBlock { raw } => raw.contains(needle),
             _ => false,
         })
         .map(|block| block.id)
         .collect();
     assert!(!ids.is_empty(), "media source containing {needle:?}");
-    harness.app.rich_editor.source_open.extend(ids);
+    for id in ids {
+        harness.app.rich_editor.source_open.insert(id);
+        harness.app.rich_editor.source_media.insert(id, None);
+    }
     harness.settle();
 }
 
@@ -568,3 +572,6 @@ mod phase20_m4;
 
 #[path = "tests_phase22.rs"]
 mod phase22;
+
+#[path = "tests_phase22_html.rs"]
+mod phase22_html;

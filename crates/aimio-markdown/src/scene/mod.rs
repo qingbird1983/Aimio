@@ -498,6 +498,7 @@ mod tests {
             id: 7,
             height: 260.0,
             media: Vec::new(),
+            block_source: false,
             chrome: Vec::new(),
             items: vec![Item::Mermaid {
                 vector: layout,

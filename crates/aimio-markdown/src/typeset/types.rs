@@ -51,8 +51,27 @@ pub struct BlockUiState {
     pub caret: Option<DocPos>,
     /// 媒体块源码块展开进度（0..=1000 量化；0 折叠、1000 展开、中间值为动画帧）。
     pub source_reveal: u16,
+    /// 源码卡当前展开目标：`None` = 块级源码（HTML 块）或唯一媒体槽（公式/图表/独占图片）；
+    /// `Some(index)` = 第 `index` 个媒体槽源码（HTML 图片等）。影响排版内容，进缓存键。
+    pub source_media: Option<u32>,
     /// 源码卡处于编辑激活态（光标在源码框内且编辑页聚焦 → 蓝色 1px 发丝焦点环）。
     pub source_active: bool,
+}
+
+impl BlockUiState {
+    /// 块级 HTML 源码卡是否展开（仅 `block_source` 块有意义）。
+    pub fn source_open_block(&self) -> bool {
+        self.source_reveal > 0 && self.source_media.is_none()
+    }
+
+    /// 第 `media` 个媒体槽的源码卡是否展开：无块级源码的普通媒体块，`None` 视作第 0 槽。
+    pub fn source_open_media(&self, media: usize, block_has_source: bool) -> bool {
+        self.source_reveal > 0
+            && match self.source_media {
+                Some(index) => index as usize == media,
+                None => !block_has_source && media == 0,
+            }
+    }
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座）；块表进入排版缓存键，
@@ -496,6 +515,8 @@ pub struct LaidBlock {
     pub items: Vec<Item>,
     /// 本块全部媒体项（唯一媒体域登记表；顺序即块内媒体序号）。
     pub media: Vec<MediaSlot>,
+    /// 本块是否有块级 HTML 源码卡（`source_media == None` 表示块级目标而非首个媒体槽）。
+    pub block_source: bool,
     /// 块级悬停操作胶囊（代码折行/复制、表格复制、源码卡头按钮；悬停显隐由场景瞬时消费）。
     pub chrome: Vec<BlockChrome>,
     /// 块内可选中文字（容器/表格各叶以换行衔接）；范围为 `spans`/`lines` 的坐标系。
