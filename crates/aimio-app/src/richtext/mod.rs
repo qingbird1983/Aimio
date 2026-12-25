@@ -359,70 +359,64 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
 
-    let (canvas, scroll_resp) = ui
-        .scroll()
-        .w_fill()
-        .h_fill()
-        // 与阅读壳一致：始终预留滚动槽 14，列居中区固定、24 页边内放得下表外操作图标。
-        .scrollbar_gutter()
-        .children_with_response(|ui| {
-            ui.column().w_fill().items_center().children(|ui| {
-                ui.column()
-                    .w(geo.column)
-                    .pt(page_top)
-                    .pb(page.bottom)
-                    .children(|ui| {
-                        // 媒体元素先绘制、画布后绘制：画布上的焦点环 / 按钮 / 选区显示在图片之上。
-                        crate::md_base::paint_media(
-                            ui,
-                            &fonts,
-                            &scene,
-                            crate::md_base::PaintConfig {
-                                width: canvas_w,
-                                height: total_h,
-                                offset: (0.0, page_top),
-                                still: style.still,
-                                passive: false,
-                                gifs: Some(&mut gifs),
-                            },
-                        );
-                        ui.canvas(canvas_w, total_h)
-                            .ime()
-                            .track_pointer()
-                            .aria_role(cpui::accesskit::Role::MultilineTextInput)
-                            .aria_label(label)
-                            .aria_value(&*aria_value)
-                            .paint(|p| {
-                                for (rect, color) in &find_highlights {
-                                    p.rect(*rect, *color);
-                                }
-                                if let Some(selection) = selection.as_ref() {
-                                    overlay::paint_selection(
-                                        p,
-                                        &laid,
-                                        &engine,
-                                        selection,
-                                        selection_color,
-                                    );
-                                }
-                                crate::md_base::paint_ops(p, &fonts, &scene);
-                                overlay::paint_media_chrome(p, &laid, &ui_state, &style);
-                                if focused && let Some(selection) = selection.as_ref() {
-                                    overlay::paint_caret(
-                                        p,
-                                        &laid,
-                                        &engine,
-                                        selection,
-                                        preedit_underline.as_ref(),
-                                        &style,
-                                        caret_visible,
-                                        ink,
-                                    );
-                                }
-                            })
-                    })
-            })
-        });
+    let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
+        ui.column().w_fill().items_center().children(|ui| {
+            ui.column()
+                .w(geo.column)
+                .pt(page_top)
+                .pb(page.bottom)
+                .children(|ui| {
+                    // 媒体元素先绘制、画布后绘制：画布上的焦点环 / 按钮 / 选区显示在图片之上。
+                    crate::md_base::paint_media(
+                        ui,
+                        &fonts,
+                        &scene,
+                        crate::md_base::PaintConfig {
+                            width: canvas_w,
+                            height: total_h,
+                            offset: (0.0, page_top),
+                            still: style.still,
+                            passive: false,
+                            gifs: Some(&mut gifs),
+                        },
+                    );
+                    ui.canvas(canvas_w, total_h)
+                        .ime()
+                        .track_pointer()
+                        .aria_role(cpui::accesskit::Role::MultilineTextInput)
+                        .aria_label(label)
+                        .aria_value(&*aria_value)
+                        .paint(|p| {
+                            for (rect, color) in &find_highlights {
+                                p.rect(*rect, *color);
+                            }
+                            if let Some(selection) = selection.as_ref() {
+                                overlay::paint_selection(
+                                    p,
+                                    &laid,
+                                    &engine,
+                                    selection,
+                                    selection_color,
+                                );
+                            }
+                            crate::md_base::paint_ops(p, &fonts, &scene);
+                            overlay::paint_media_chrome(p, &laid, &ui_state, &style);
+                            if focused && let Some(selection) = selection.as_ref() {
+                                overlay::paint_caret(
+                                    p,
+                                    &laid,
+                                    &engine,
+                                    selection,
+                                    preedit_underline.as_ref(),
+                                    &style,
+                                    caret_visible,
+                                    ink,
+                                );
+                            }
+                        })
+                })
+        })
+    });
     app.gifs = gifs;
     let restore = app.rich_editor.scroll_to.take();
     let restore_anchor = app.rich_editor.pending_anchor.take();

@@ -59,9 +59,6 @@ pub const NARROW: f32 = 680.;
 pub const STANDARD: f32 = 820.;
 /// 较宽档列宽。
 pub const WIDE: f32 = 1040.;
-/// 竖向滚动条预留槽宽（cpui `GUTTER` = 条最宽 10 + 两侧 inset 2×2）；
-/// 文档页滚动容器用 `scrollbar_gutter()` 始终预留，版面居中区与页边按 `pane - SCROLLBAR_GUTTER` 计算。
-pub const SCROLLBAR_GUTTER: f32 = 14.;
 
 /// 单栏视图的正文列宽；`None` = 铺满可用宽度（全宽档）。
 pub fn column_width(width: ColumnWidth) -> Option<f32> {
@@ -85,15 +82,15 @@ pub struct ReadingGeometry {
 }
 
 impl ReadingGeometry {
-    /// 正文列左侧留白（全宽/窄窗时正好为最小页边 24）：列宽上限生效时大于最小页边。
-    /// 滚动槽在 `pane` 最右侧，不含在 `side_space` 内（列右到槽左也是此值）。
+    /// 正文列两侧实际留白（左右对称；全宽/窄窗时正好为最小页边 24）：列宽上限生效时大于最小页边。
+    /// 不为滚动条让位（滚动条 overlay 在容器右缘，不参与列居中）。
     pub fn side_space(self) -> f32 {
-        ((self.pane - SCROLLBAR_GUTTER - self.column) / 2.).max(self.margin)
+        ((self.pane - self.column) / 2.).max(self.margin)
     }
 }
 
 /// `capped` 为真时套正文列宽上限（单栏）；分栏不设上限，只保留最小页边。
-/// `pane` 为不带滚动条的可用宽；右侧先扣 [`SCROLLBAR_GUTTER`] 再分页边与列宽。
+/// `pane` 为可用宽；列与左右页边在整块 pane 内对称分配，不扣滚动条（owner 口径：左右数值一样）。
 pub fn geometry(
     pane: f32,
     width: ColumnWidth,
@@ -101,8 +98,7 @@ pub fn geometry(
     typo: &crate::render::typography::Typography,
 ) -> ReadingGeometry {
     let margin = typo.page.margin_x;
-    let usable = (pane - SCROLLBAR_GUTTER).max(1.);
-    let available = (usable - margin * 2.).max(1.);
+    let available = (pane - margin * 2.).max(1.);
     let column = match (capped, column_width(width)) {
         (true, Some(cap)) => cap.min(available),
         _ => available,
@@ -127,8 +123,9 @@ mod geometry_tests {
     fn standard_column_is_capped_and_centered() {
         let geo = geometry(1400., ColumnWidth::Standard, true, &typo());
         assert_eq!(geo.column, STANDARD);
-        // 1400 - 14 滚动槽 = 1386；列居中后两侧各 283。
-        assert!((geo.side_space() - 283.).abs() < 0.01);
+        // 左右对称：列在整块 pane 内居中，不扣滚动条（1400 - 820）/ 2 = 290。
+        assert!((geo.side_space() - 290.).abs() < 0.01);
+        assert!((2. * geo.side_space() + geo.column - geo.pane).abs() < 0.01);
     }
 
     #[test]
@@ -141,23 +138,27 @@ mod geometry_tests {
             geometry(1400., ColumnWidth::Wide, true, &typo()).column,
             WIDE
         );
+        // 全宽：左右各 24 页边相等，不为滚动条让位。
         let full = geometry(1400., ColumnWidth::Full, true, &typo());
-        assert_eq!(full.column, 1338.);
+        assert_eq!(full.column, 1352.);
         assert_eq!(full.side_space(), 24.);
+        assert!((2. * full.side_space() + full.column - full.pane).abs() < 0.01);
     }
 
     #[test]
     fn narrow_pane_keeps_minimal_margins() {
         let geo = geometry(600., ColumnWidth::Standard, true, &typo());
-        assert_eq!(geo.column, 538.);
+        assert_eq!(geo.column, 552.);
         assert_eq!(geo.side_space(), 24.);
+        assert!((2. * geo.side_space() + geo.column - geo.pane).abs() < 0.01);
     }
 
     #[test]
     fn split_pane_has_no_column_cap() {
         let geo = geometry(700., ColumnWidth::Standard, false, &typo());
-        assert_eq!(geo.column, 638.);
+        assert_eq!(geo.column, 652.);
         assert_eq!(geo.side_space(), 24.);
+        assert!((2. * geo.side_space() + geo.column - geo.pane).abs() < 0.01);
     }
 
     #[test]

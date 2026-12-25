@@ -506,6 +506,20 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
             copy.rect,
             state.col_w
         );
+        // 左右页边对称：列 + 两侧 24 页边 = 整个 pane 宽（不为滚动条让位）。
+        let window_w = harness.snapshot().width as f32;
+        let rail = if harness.app.sidebar_visible(window_w) {
+            harness.app.sidebar_width
+        } else {
+            0.0
+        };
+        let pane_w = window_w - rail;
+        assert!(
+            (2.0 * state.col_x + state.col_w - pane_w).abs() < 0.5,
+            "full-width column is centered symmetrically: col_x={} col_w={} pane={pane_w}",
+            state.col_x,
+            state.col_w
+        );
     }
     let _ = std::fs::remove_dir_all(&root);
 }
