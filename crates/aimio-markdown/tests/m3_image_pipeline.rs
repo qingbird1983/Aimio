@@ -261,11 +261,14 @@ fn paragraph_mixed_images_share_single_wrapping_flow() {
     // 第一段 a/c 两图与中间缺图占位同处一行（同 y），非图可见文字段与图片段分成独立两段。
     assert_eq!(wide_images[0].0.y, wide_images[1].0.y);
     assert!(wide_images[0].0.x < wide_images[1].0.x);
-    // 第二段 2 图同一行居中。
+    // 第二段 2 图同一行；无显式 align 时跟随文档默认左对齐（不硬编码居中）。
     assert_ne!(wide_images[0].0.y, wide_images[2].0.y);
     assert_eq!(wide_images[2].0.y, wide_images[3].0.y);
-    let row_w = wide_images[3].0.x + wide_images[3].0.width - wide_images[2].0.x;
-    assert!((wide_images[2].0.x - (700.0 - row_w) * 0.5).abs() < 1.0);
+    assert!(
+        wide_images[2].0.x.abs() < 1.0,
+        "paragraph image flow follows document default alignment: x={}",
+        wide_images[2].0.x
+    );
 
     // 缺图仍占同一流中的一个原子槽位（紧凑占位文字 + A11yImage），不产生空行。
     let placeholder_text = wide

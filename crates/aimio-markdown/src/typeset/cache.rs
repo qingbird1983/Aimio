@@ -328,7 +328,8 @@ impl LayoutCache {
         let mut estimated: Vec<bool> = Vec::new();
         let mut rows: Vec<SkeletonRow> = Vec::with_capacity(doc.blocks.len());
         let mut used: HashSet<BlockCacheKey> = HashSet::new();
-        let mut running_y = super::media_card::top_inset(env.options, env.style);
+        // 编辑页与阅读页共用同一排版坐标（chrome 环外溢由 page.top 容纳，不加编辑态顶留）。
+        let mut running_y = 0.0f32;
         let mut previous_after = 0.0f32;
         let mut visible_index = 0usize;
         let mut align_stack: Vec<(String, Option<crate::semantic::Align>)> = Vec::new();

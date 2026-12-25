@@ -159,9 +159,9 @@ fn layout_image_editing(
     origin_x: f32,
     origin_y: f32,
     width: f32,
+    align: Align,
 ) -> f32 {
     let items_before = out.items.len();
-    let align = block.align.unwrap_or(Align::Center);
     let media_h = super::images::layout_image_block(
         ctx,
         out,
@@ -239,9 +239,16 @@ pub(super) fn layout_editing_block(
             kind: crate::semantic::DiagramKind::Mermaid,
             source,
         } => layout_mermaid_editing(ctx, out, path, source, origin_x, origin_y, width),
-        LayoutFamily::ImageBlock(image) => {
-            layout_image_editing(ctx, out, block, image, origin_x, origin_y, width)
-        }
+        LayoutFamily::ImageBlock(image) => layout_image_editing(
+            ctx,
+            out,
+            block,
+            image,
+            origin_x,
+            origin_y,
+            width,
+            block.align.unwrap_or(env.align),
+        ),
         LayoutFamily::Definition { raw } => {
             layout_editable_source(ctx, out, path, raw, origin_x, origin_y, width)
         }

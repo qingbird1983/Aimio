@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**八轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色 + 七轮统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮编辑态独占图片恢复 alt 题注与预览一致，待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**九轮修订已落（2026-12-25；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条 + 四轮 ArcMD README Block 1/2 + 五轮验收反馈 + 六轮全局源码框内可编辑 / 渲染外观不可落光标 / 媒体悬停不透明底色 + 七轮统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮编辑态独占图片恢复 alt 题注与预览一致 + 九轮撤销编辑态顶留（两页同坐标）/ 图片与徽标默认跟随文档对齐，待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -281,7 +281,7 @@
 
 ## 11. 五轮修订记录（2026-12-25，Block 1/2 验收反馈 5 项）
 
-1. **焦点环上缘不裁**：`LayoutCache::layout` 编辑态首块 `running_y = media_card::top_inset(editing, style)`
+1. **焦点环上缘不裁**（九轮已撤销该顶留，见 §15）：`LayoutCache::layout` 编辑态首块 `running_y = media_card::top_inset(editing, style)`
    （`8z`；阅读态 0）；首块媒体 `ring_rect` 顶部落在画布 y≥0；`selection_toolbar` 首行选区上方可容纳工具条
    （测试改为不遮挡选区断言）。
 2. **源码卡自适应 + 首行按钮同行**：`media_card::layout_source_card` 删固定 `28z` 卡头与分隔线；卡高
@@ -343,3 +343,11 @@
 3. **修复**：`layout_image_editing` 改传 `show_caption=true`，编辑态独占图片（Markdown 独占图、链接包图徽标、HTML 独占图块）与阅读态同排 alt 题注；媒体槽 / 焦点环仍围绕图片本体（`MediaSpec.rect` = 图片 rect），题注计入块内容高，源码卡沿用五轮统一卡位公式在块内容（含题注）下 8px（`height + 8z * progress`），不再追求「距图片本体 8px」而隐藏题注。
 4. **测试**：`m4_edit_display::image_stays_preview_and_html_frontmatter_sources_in_editing` 改断言编辑态保留 `Alt text` 题注且块高与阅读一致；`phase22_source_card.rs` 测试更名 `image_source_card_sits_8px_below_caption_and_accents_when_active`（题注存在、源码卡顶 = 折叠块高 + 8、位于图片与源码卡之间、题注在图片下）；新增 `linked_badge_caption_shows_in_editing_like_reading`（链接包图徽标两态同排题注、块高一致、媒体槽仍带链接）。
 5. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1169 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿 484 行；待所有者复验，验收前不重建安装版。
+
+## 15. 九轮修订记录（2026-12-25，两页同坐标 + 默认对齐跟随文档）
+
+1. **编辑页不再整体下移（P-062）**：所有者反馈预览 / 编辑切换高度不一致——五轮为避免首块焦点环被裁，在 `LayoutCache::layout` 给编辑态 `running_y` 加 `top_inset = 8z`（阅读态 0）。实际焦点环上溢在共用 `page.top = 48px` 内且 cpui 画布不裁剪自身矩形（P-015），顶留多余。修复：删除 `media_card::top_inset` 与 `cache.rs` 的编辑态顶留，两态 `running_y` 都从 0 起，共用 `tops`/`total_height`；`phase22_source_card::editing_top_inset_keeps_first_image_focus_ring_unclipped` 改为 `editing_and_reading_share_same_top_without_ring_inset`（两态顶为 0、总高相等、`ring_rect.y < 0` 仍可外溢）。
+2. **图片 / 徽标默认对齐跟随文档（P-063）**：所有者反馈无 align 文档（`F:\Warehouse\Github\gpui-kit\README.md` 第 9 行徽标）徽标被统一居中；根因是 `layout_flow.rs` 段落图片流 `flow_align`、`layout_html_group` 连续 HTML 图片组、`layout.rs` / `source_box.rs` 独占 `ImageBlock` 共五处 `unwrap_or(Align::Center)` 覆盖了文档默认 `env.align`（Left）。修复：全部改 `block.align.unwrap_or(env.align)`（段落图片流直接用已算出的 `align`）；`layout_image_block` 的 alt 题注也跟随 `align` 不再硬编码居中；显式 `<div align="center">` / `<p align="center">` / `<center>` 继承仍居中且闭合后不泄漏。
+3. **测试**：新增 `tests/phase22_align.rs` 3 条（无 align 文档：段落徽标行 / 独占徽标 / HTML 徽标行左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown）；`m3_image_pipeline::paragraph_mixed_images_share_single_wrapping_flow` 的段落图片流居中断言改为左对齐；`phase22_source_card` 两条题注/顶留测试同步。
+4. **记坑**：`.agents/pitfalls/P-062-editing-reading-must-share-layout-coordinates.md`、`P-063-default-alignment-follows-document-not-hardcoded-center.md`。
+5. **验证**：fmt / clippy `-D warnings` / `cargo test --workspace --locked --no-fail-fast`（**1172 通过 0 失败 1 ignored**）/ `check-size` / `check-secrets` 全通过；设计稿保持在 500 行内；待所有者复验，验收前不重建安装版。

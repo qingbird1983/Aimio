@@ -115,28 +115,23 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
 }
 
 #[test]
-fn editing_top_inset_keeps_first_image_focus_ring_unclipped() {
+fn editing_and_reading_share_same_top_without_ring_inset() {
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let codec = SizedCodec;
     let doc = import(&format!("![Alt text]({DATA_PNG})\n")).expect("import");
     let ui = UiState::default();
     let editing = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
-    let ring_y = editing.tops[0] + editing.blocks[0].media[0].ring_rect.y;
+    let reading = LayoutCache::default().layout(&doc, &env(&style, &codec, false), None, &ui);
+    // 编辑/阅读共用同一排版坐标：不再为焦点环给编辑页整体加顶留（切换不跳高度）。
     assert!(
-        editing.tops[0] >= 8.0 - 0.01,
-        "editing document leaves top room for the ring: top={}",
+        editing.tops[0].abs() < 0.01,
+        "editing layout starts at 0 like reading: top={}",
         editing.tops[0]
     );
-    assert!(
-        ring_y >= -0.01,
-        "first image focus ring must not be clipped: ring_y={ring_y}"
-    );
-    let reading = LayoutCache::default().layout(&doc, &env(&style, &codec, false), None, &ui);
-    assert!(
-        reading.tops[0].abs() < 0.01,
-        "reading layout keeps its top at 0: {}",
-        reading.tops[0]
-    );
+    assert!((editing.tops[0] - reading.tops[0]).abs() < 0.01);
+    assert!((editing.total_height - reading.total_height).abs() < 0.01);
+    // 焦点环外溢到块顶之上，由页面 page.top（48px）与不裁剪自身的画布容纳（P-015 / P-062）。
+    assert!(editing.blocks[0].media[0].ring_rect.y < 0.0);
 }
 
 #[test]

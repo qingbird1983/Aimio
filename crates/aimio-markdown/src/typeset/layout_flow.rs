@@ -4,7 +4,7 @@
 //! 可见文字/公式走 InlineFlow，段间 6z；HTML 块展开组按同对齐连续图片成流。
 
 use crate::document::{BlockId, DocPos, PlacePath};
-use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::scene::{FontSpec as Font, Rect};
 use crate::semantic::image::ImageNode;
 use crate::semantic::source::{InlineSource, LayoutBlock, LayoutFamily};
 
@@ -167,14 +167,13 @@ pub(super) fn layout_paragraph(
                     }
                 }
                 let images: Vec<&ImageNode> = owned.iter().collect();
-                let flow_align = block.align.unwrap_or(Align::Center);
                 y += layout_image_row(
                     ctx,
                     out,
                     &images,
                     &anchors,
                     &[],
-                    flow_align,
+                    align,
                     width,
                     8.0 * z,
                     true,
@@ -219,7 +218,7 @@ pub(super) fn layout_html_group(
     while index < blocks.len() {
         let block = &blocks[index];
         if let LayoutFamily::ImageBlock(image) = &block.family {
-            let align = block.align.unwrap_or(Align::Center);
+            let align = block.align.unwrap_or(env.align);
             let html_anchor = |block: &LayoutBlock| {
                 block.object_anchor.map(|ordinal| {
                     (
@@ -245,7 +244,7 @@ pub(super) fn layout_html_group(
             while next < blocks.len() {
                 match &blocks[next].family {
                     LayoutFamily::ImageBlock(next_image)
-                        if blocks[next].align.unwrap_or(Align::Center) == align =>
+                        if blocks[next].align.unwrap_or(env.align) == align =>
                     {
                         images.push(next_image);
                         anchors.push(html_anchor(&blocks[next]));

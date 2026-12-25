@@ -512,15 +512,3 @@ pub(super) fn layout_source_card(
 pub(super) fn source_gap(ctx: &Ctx<'_>) -> f32 {
     CARD_GAP * z(ctx)
 }
-
-/// 编辑态文档顶留白：容纳首块媒体焦点环的上方外扩（8z），不被画布上边界裁剪。
-pub(super) fn top_inset(
-    options: super::types::DisplayOptions,
-    style: &super::style::RenderStyle,
-) -> f32 {
-    if options.editing {
-        RING_PAD * style.typo.body.size / 16.0
-    } else {
-        0.0
-    }
-}

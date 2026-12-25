@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**八轮修订已落（2026-12-25；统一媒体域 / 瞬时悬停 / HTML 图片链接 / 源码卡与图片裸条 + ArcMD README Block 1/2 + 五轮：焦点环顶部余量 / 源码卡自适应按钮 / 单源码框 / 统一卡位 + 六轮：全局源码框内可编辑不锁只读、渲染外观不可落光标、媒体悬停胶囊不透明底色 + 七轮：统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮：编辑态独占图片恢复 alt 题注与预览一致，待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**九轮修订已落（2026-12-25；统一媒体域 / 瞬时悬停 / HTML 图片链接 / 源码卡与图片裸条 + ArcMD README Block 1/2 + 五轮：焦点环顶部余量 / 源码卡自适应按钮 / 单源码框 / 统一卡位 + 六轮：全局源码框内可编辑不锁只读、渲染外观不可落光标、媒体悬停胶囊不透明底色 + 七轮：统一链接浮层 / 徽标链接识别（已验收并重建安装版）+ 八轮：编辑态独占图片恢复 alt 题注与预览一致 + 九轮：撤销编辑态顶留（两页同坐标）、图片/徽标默认跟随文档对齐，待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -144,7 +144,7 @@ pub struct BlockUiState {
 
 ### 4.1 折叠态（`source_reveal == 0`）
 
-`layout_editing_block`（`source_box.rs`）对三类块的编辑态处理改为：编辑态文档顶留 `8z` 焦点环外扩余量（`LayoutCache::layout` 首块 `running_y = top_inset`，阅读态仍从 0 起，避免首块媒体焦点环被画布上边界裁切）：
+`layout_editing_block`（`source_box.rs`）对三类块的编辑态处理改为：编辑 / 阅读共用同一排版坐标（`LayoutCache::layout` 的 `running_y` 两态都从 0 起；**九轮**删除五轮的编辑态顶留 `8z`——焦点环上溢由共用 `page.top` 48px 与不裁剪自身的画布容纳，见 P-062）：
 
 - **公式 `MathBlock`**：走阅读态 `layout_math`（公式盒 rect / 基线 / 居中与阅读一致；失败仍走 `layout_fallback_source` 错误 + 源码卡常显）。不排源码卡、不生成源码 spans；登记 1 个槽。
 - **Mermaid**（`CodeBlock{lang=mermaid}` 与 `Diagram{kind=Mermaid}`）：走阅读态 `layout_mermaid`（成功 = 居中图表画布
@@ -382,7 +382,7 @@ enum ViewerContent {
   `image_source_card_is_8px_below_image_...`）；1000 时源码卡完整含复制 / 关闭 chrome（payload = 源码原文）
   与可编辑 spans、`source_active` 时边框 1px accent；进度中间值只读；失败回退；`source_reveal` 进缓存键；五轮新增
   `source_card_buttons_share_first_line_and_text_wraps_before_them`（单行同行按钮 / 首行避让 / 次行全宽）与
-  `editing_top_inset_keeps_first_image_focus_ring_unclipped`（编辑态顶留 8z 环不裁）。
+  `editing_and_reading_share_same_top_without_ring_inset`（九轮：两态 `tops[0]=0`、`total_height` 相等，环上溢仍由 `page.top` 容纳）；新增 `tests/phase22_align.rs` 3 条（无 align 文档段落徽标 / HTML 徽标 / 独占徽标左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown；P-063）。
 - `phase22_html_source.rs`（四轮 / 六轮 Block 1/2）：HTML 块默认绑定渲染外观；块级按钮在行右侧、媒体按钮在放大旁；
   `source_media=None` 展开完整 raw、`Some(0)` 展开解析后 `<img>` 标签（两者均可编辑：`ModelMap::Consecutive`，标签卡映射整块 raw 偏移）；
   折叠 / 展开渲染外观（含图片表格预览）点击不落光标；`html_table_with_images_...` 锁定含图表格不锁只读；独立场景标签随当前目标切换；
@@ -479,6 +479,6 @@ enum ViewerContent {
     块级 raw 与 HTML 独占图 `<img>` 标签源码卡均默认折叠；**六轮：编辑页全局不锁只读**，全部源码卡（含图 / 表格 HTML 块级 raw、
     `<img>` 标签源码、公式 / 图表 / 图片）都能在源码框内编辑；**渲染外观 / 所见即所得预览不可落光标编辑**（渲染 spans 置
     `Synthetic`，仅 `source_card` raw 行可编辑）；媒体悬停按钮底色取不透明 `code_fill` / `code_border_hover` 防徽标透底；
-    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；源码卡激活蓝环用 `source_active`（进缓存键）。**五轮**：编辑态文档顶留 8z 防首块焦点环
+    **八轮**：编辑态独占图片与阅读态同排 alt 题注（恢复预览页已有内容，不在编辑页自造一套缺题注的排版；源码卡按统一卡位在块内容含题注下 8px）；**九轮**：撤销编辑态顶留，编辑 / 阅读共用同一排版坐标（切页不跳高度，P-062）；未显式 align 时图片流 / 徽标行 / 独占图与题注跟随文档默认 `env.align`（Left），仅显式 `<div align="center">` / `<p align="center">` 继承才居中（P-063）；源码卡激活蓝环用 `source_active`（进缓存键）。**五轮**：编辑态文档顶留 8z 防首块焦点环
     上裁；源码卡取消固定卡头、按钮居右上与首行同行并让首行避让换行；全页单源码框（换块 / 换目标立即替换，显式关闭保留渐退）；
     所有源码卡统一 `height + 8z * progress` 卡位；后续续块。

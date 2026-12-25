@@ -210,7 +210,7 @@ pub(super) fn layout_image_block(
                 y,
                 width,
                 false,
-                Align::Center,
+                align,
             );
             y += laid.height;
         }

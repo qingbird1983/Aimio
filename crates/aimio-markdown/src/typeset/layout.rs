@@ -437,7 +437,7 @@ pub(super) fn layout_block_into(
             &block.path,
             image,
             block.object_anchor,
-            block.align.unwrap_or(Align::Center),
+            block.align.unwrap_or(env.align),
             origin_x,
             origin_y,
             width,
