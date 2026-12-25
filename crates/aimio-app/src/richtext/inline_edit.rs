@@ -1,6 +1,6 @@
-//! 行内对象就地编辑（M1b）：行内公式锚定浮层（TeX 输入 + 实时预览）与行内图片/引用图顶部条；
-//! 命中与锚点几何来自基座 `Scene.hits`（`HitPayload::InlineObject`/`ImageLightbox.anchor`），
-//! 写入经 `RichEditor::set_inline_image_full`/`set_inline_image_ref`/`set_inline_math`。
+//! 行内对象就地编辑：行内公式锚定浮层（TeX 输入 + 实时预览）。
+//! 图片 / 引用图不再从点击弹出顶部裸条（链接编辑走 Phase-22 锚定「编辑链接」浮层）；
+//! 命中与锚点几何来自基座 `Scene.hits`（`HitPayload::InlineObject`/`ImageLightbox.anchor`）。
 
 use aimio_i18n::t;
 use aimio_markdown::document::{BlockId, DocPos, InlineObject, PlacePath, RichDoc};
@@ -13,26 +13,6 @@ use crate::app::App;
 
 use super::command::{after_edit, toast_unsupported, with_editor};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ImageKind {
-    Image,
-    ImageRef,
-}
-
-/// 行内图片 / 引用图编辑状态（顶部条，三字段）。
-pub(crate) struct ImageEdit {
-    pub(crate) block: BlockId,
-    pub(crate) path: PlacePath,
-    pub(crate) offset: usize,
-    pub(crate) kind: ImageKind,
-    /// 图片 URL 或引用图 `identifier`。
-    pub(crate) url: String,
-    pub(crate) alt: String,
-    pub(crate) title: String,
-    pub(crate) label: String,
-    pub(crate) focus: bool,
-}
-
 /// 行内公式 TeX 编辑浮层状态（锚定对象命中区，输入框每帧保持焦点）。
 pub(crate) struct MathEdit {
     pub(crate) block: BlockId,
@@ -42,16 +22,6 @@ pub(crate) struct MathEdit {
 }
 
 impl MathEdit {
-    fn pos(&self) -> DocPos {
-        DocPos {
-            block: self.block,
-            path: self.path.clone(),
-            offset: self.offset,
-        }
-    }
-}
-
-impl ImageEdit {
     fn pos(&self) -> DocPos {
         DocPos {
             block: self.block,
@@ -120,167 +90,33 @@ pub(crate) fn selected_object_pos(app: &App) -> Option<DocPos> {
     Some(start)
 }
 
-/// 打开行内对象编辑入口：公式 → 锚定浮层；图片/引用图 → 顶部条。
-pub(crate) fn open_at(app: &mut App, pos: DocPos) {
-    let Some(object) = app
+/// 对象选区按 Enter：仅行内公式打开浮层（图片 / 引用图返回 false 走正常回车）。
+pub(crate) fn open_selected(app: &mut App) -> bool {
+    selected_object_pos(app).is_some_and(|pos| open_at(app, pos))
+}
+
+/// 打开行内对象编辑入口：仅行内公式弹锚定浮层；图片 / 引用图不弹顶部条（返回 false 让点击落光标）。
+pub(crate) fn open_at(app: &mut App, pos: DocPos) -> bool {
+    let Some(InlineObject::Math(tex)) = app
         .rich_editor
         .editor
         .as_ref()
         .and_then(|editor| inline_object_at(&editor.doc, &pos))
     else {
-        return;
+        return false;
     };
-    match object {
-        InlineObject::Math(tex) => {
-            app.rich_editor.link_edit = None;
-            app.rich_editor.image_edit = None;
-            app.rich_editor.math_edit = Some(MathEdit {
-                block: pos.block,
-                path: pos.path,
-                offset: pos.offset,
-                tex,
-            });
-        }
-        InlineObject::Image { url, alt, title } => {
-            app.rich_editor.link_edit = None;
-            app.rich_editor.math_edit = None;
-            app.rich_editor.image_edit = Some(ImageEdit {
-                block: pos.block,
-                path: pos.path,
-                offset: pos.offset,
-                kind: ImageKind::Image,
-                url,
-                alt,
-                title: title.unwrap_or_default(),
-                label: String::new(),
-                focus: true,
-            });
-        }
-        InlineObject::ImageRef {
-            identifier,
-            label,
-            alt,
-        } => {
-            let label = label
-                .filter(|value| value != &identifier)
-                .unwrap_or_default();
-            app.rich_editor.link_edit = None;
-            app.rich_editor.math_edit = None;
-            app.rich_editor.image_edit = Some(ImageEdit {
-                block: pos.block,
-                path: pos.path,
-                offset: pos.offset,
-                kind: ImageKind::ImageRef,
-                url: identifier,
-                alt,
-                title: String::new(),
-                label,
-                focus: true,
-            });
-        }
-        _ => return,
-    }
+    app.rich_editor.link_edit = None;
+    app.rich_editor.math_edit = Some(MathEdit {
+        block: pos.block,
+        path: pos.path,
+        offset: pos.offset,
+        tex,
+    });
     if let Some(editor) = app.rich_editor.editor.as_mut() {
         editor.clear_pending();
     }
     app.rich_editor.focused = false;
-}
-
-/// 行内图片 / 引用图编辑条（每帧在编辑滚动区之前渲染）：三字段 + 应用/取消。
-pub(crate) fn render_image_bar(app: &mut App, ui: &mut Ui<'_>) {
-    let Some(mut edit) = app.rich_editor.image_edit.take() else {
-        return;
-    };
-    let escape = ui.take_key(Key::Escape);
-    let theme = ui.theme();
-    let mut submit = false;
-    let mut cancel = escape;
-    let label = t!("richtext-image-label");
-    let apply_label = t!("richtext-link-apply");
-    let cancel_label = t!("workspace-cancel");
-    let alt_placeholder = t!("richtext-image-alt-placeholder").to_string();
-    let (placeholders, arias): (Vec<String>, Vec<String>) = match edit.kind {
-        ImageKind::Image => {
-            let url = t!("richtext-image-url-placeholder").to_string();
-            let title = t!("richtext-image-title-placeholder").to_string();
-            (
-                vec![url.clone(), alt_placeholder.clone(), title.clone()],
-                vec![url, alt_placeholder.clone(), title],
-            )
-        }
-        ImageKind::ImageRef => {
-            let ident = t!("richtext-image-ref-placeholder").to_string();
-            let label = t!("richtext-image-ref-label-placeholder").to_string();
-            let alt = t!("richtext-image-ref-alt-placeholder").to_string();
-            (
-                vec![ident.clone(), alt.clone(), label.clone()],
-                vec![ident, alt, label],
-            )
-        }
-    };
-    let take_focus = edit.focus;
-    edit.focus = false;
-    let mut fields: [&mut String; 3] = match edit.kind {
-        ImageKind::Image => [&mut edit.url, &mut edit.alt, &mut edit.title],
-        ImageKind::ImageRef => [&mut edit.url, &mut edit.alt, &mut edit.label],
-    };
-    ui.flow()
-        .w_fill()
-        .items_center()
-        .gap(6)
-        .p(6)
-        .px(8)
-        .bg(theme.surface)
-        .children(|ui| {
-            ui.text(label).muted();
-            for (index, field) in fields.iter_mut().enumerate() {
-                let mut input = crate::ui::input::TextField::new(field)
-                    .placeholder(placeholders[index].as_str())
-                    .aria_label(arias[index].as_str())
-                    .w(if index == 0 { 200 } else { 150 });
-                if take_focus && index == 0 {
-                    input = input.autofocus();
-                }
-                if ui.add(input).submitted() {
-                    submit = true;
-                }
-            }
-            if ui.button(apply_label).small().clicked() {
-                submit = true;
-            }
-            if ui.button(cancel_label).ghost().small().clicked() {
-                cancel = true;
-            }
-        });
-    if cancel {
-        app.rich_editor.refocus = true;
-        return;
-    }
-    if submit {
-        let pos = edit.pos();
-        let kind = edit.kind;
-        let ok = with_editor(app, |editor| match kind {
-            ImageKind::Image => editor
-                .set_inline_image_full(&pos, &edit.url, &edit.alt, Some(edit.title.as_str()))
-                .is_ok(),
-            ImageKind::ImageRef => editor
-                .set_inline_image_ref(
-                    &pos,
-                    &edit.url,
-                    Some(edit.label.as_str()),
-                    edit.alt.as_str(),
-                )
-                .is_ok(),
-        });
-        if ok {
-            after_edit(app, true);
-            app.rich_editor.refocus = true;
-            return;
-        }
-        toast_unsupported(app);
-        edit.focus = true;
-    }
-    app.rich_editor.image_edit = Some(edit);
+    true
 }
 
 fn object_hit_rect(scene: &Scene, pos: &DocPos) -> Option<aimio_markdown::scene::Rect> {

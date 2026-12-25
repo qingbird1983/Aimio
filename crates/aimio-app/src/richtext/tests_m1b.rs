@@ -315,81 +315,36 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
 }
 
 #[test]
-fn inline_image_and_ref_panels_edit_fields() {
+fn inline_image_click_no_longer_opens_bare_edit_bar() {
     let markdown =
         "Use $x^2$ and ![alt](pic.png) and ![r][ref].\n\n[ref]: https://e.test/pic.png\n";
     let (mut harness, root) = open_document("m1b-inline", markdown);
     unlock(&mut harness);
 
-    // 点击行内图片命中 → 三字段（url/alt/title）；修改 alt/title 后往返。
-    click_object(
-        &mut harness,
-        |object| matches!(object, InlineObject::Image { url, .. } if url == "pic.png"),
-    );
+    // 点击行内图片 / 引用图不再从顶部弹出裸态编辑条；文档保持不变。
+    for hits_image in [true, false] {
+        click_object(&mut harness, |object| match object {
+            InlineObject::Image { url, .. } if hits_image => url == "pic.png",
+            InlineObject::ImageRef { identifier, .. } if !hits_image => identifier == "ref",
+            _ => false,
+        });
+        harness.settle();
+        assert!(
+            harness.all(Role::TextInput).is_empty(),
+            "no bare image edit bar on click"
+        );
+        assert_eq!(
+            harness.app.editor,
+            "Use $x^2$ and ![alt](pic.png) and ![r][ref].\n\n[ref]: https://e.test/pic.png\n"
+        );
+    }
+    // 点击行内公式仍弹锚定浮层。
+    click_object(&mut harness, |object| {
+        matches!(object, InlineObject::Math(_))
+    });
     assert!(
-        harness.app.rich_editor.image_edit.is_some(),
-        "clicking image hit opens panel"
-    );
-    assert_eq!(harness.all(Role::TextInput).len(), 3, "image url/alt/title");
-    let inputs = harness.all(Role::TextInput);
-    let alt_pt = inputs[1].center();
-    let title_pt = inputs[2].center();
-    harness.click_at(alt_pt);
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("new alt");
-    harness.settle();
-    harness.click_at(title_pt);
-    harness.settle();
-    harness.type_text("Title");
-    harness.settle();
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness.app.editor.contains("![new alt](pic.png \"Title\")"),
-        "editor={:?}",
-        harness.app.editor
-    );
-
-    // 再次打开并 Esc 取消：不改文档。
-    click_object(
-        &mut harness,
-        |object| matches!(object, InlineObject::Image { url, .. } if url == "pic.png"),
-    );
-    assert!(harness.app.rich_editor.image_edit.is_some());
-    harness.key(Key::Escape);
-    harness.settle();
-    assert!(harness.app.rich_editor.image_edit.is_none());
-    assert!(harness.app.editor.contains("![new alt](pic.png \"Title\")"));
-
-    // 点击引用图占位命中 → 标识/label/alt 面板；改标识与 alt。
-    click_object(
-        &mut harness,
-        |object| matches!(object, InlineObject::ImageRef { identifier, .. } if identifier == "ref"),
-    );
-    assert!(
-        harness.app.rich_editor.image_edit.is_some(),
-        "clicking image ref opens panel"
-    );
-    assert_eq!(harness.all(Role::TextInput).len(), 3, "image ref fields");
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("newref");
-    harness.settle();
-    let inputs = harness.all(Role::TextInput);
-    harness.click_at(inputs[1].center());
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("new alt");
-    harness.settle();
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness.app.editor.contains("![new alt][newref]"),
-        "editor={:?}",
-        harness.app.editor
+        harness.app.rich_editor.math_edit.is_some(),
+        "inline math popup still opens"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

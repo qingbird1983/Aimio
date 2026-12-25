@@ -172,6 +172,7 @@ fn layout_image_editing(
         origin_x,
         origin_y,
         width,
+        false,
     );
     let mut info: Option<(Rect, f32, bool)> = None;
     for item in &out.items[items_before..] {
@@ -197,7 +198,8 @@ fn layout_image_editing(
                 name: image.alt.clone(),
                 url: url.to_owned(),
             });
-        let mut spec = MediaSpec::new(MediaKind::Image, rect, rect, radius);
+        let mut spec =
+            MediaSpec::new(MediaKind::Image, rect, rect, radius).content_bottom(origin_y + media_h);
         spec.zoomable = zoomable;
         spec.link = link;
         if let Some(source) = &block.edit_source {

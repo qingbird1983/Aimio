@@ -296,6 +296,17 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+fn source_border_color(harness: &Harness<App>) -> aimio_markdown::scene::Color {
+    harness.app.rich_editor.laid.as_ref().expect("laid").blocks[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { color, .. } => Some(*color),
+            _ => None,
+        })
+        .expect("source card border")
+}
+
 #[test]
 fn image_block_source_card_is_editable() {
     let (mut harness, root) = open_document("phase22-image", "![Alt](pic.png)\n\nTail\n");
@@ -309,9 +320,26 @@ fn image_block_source_card_is_editable() {
     harness.click_at(toggle);
     harness.settle();
     assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    let active_border = source_border_color(&harness);
+    // 光标移出源码框：焦点环回到常态边框色（源码卡保持展开）。
+    let (tx, ty) = super::paragraph_screen_point(&harness, "Tail");
+    harness.click_at((tx, ty));
+    harness.settle();
+    assert!(harness.app.rich_editor.source_open.contains(&block_id));
+    assert_ne!(
+        source_border_color(&harness),
+        active_border,
+        "clicking outside drops the blue focus ring"
+    );
+    // 点击源码框：激活编辑并恢复蓝色焦点环。
     let (x, y) = super::paragraph_screen_point(&harness, "![Alt](pic.png)");
     harness.click_at((x, y));
     harness.settle();
+    assert_eq!(
+        source_border_color(&harness),
+        active_border,
+        "clicking source card activates the blue focus ring"
+    );
     harness.key(Key::End);
     harness.settle();
     harness.type_text("!");
@@ -321,6 +349,38 @@ fn image_block_source_card_is_editable() {
         "image source edits markdown: {:?}",
         harness.app.editor
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn html_images_and_markdown_tables_have_no_source_card_in_editing() {
+    let markdown = "<p align=\"center\"><img src=\"https://e.com/logo.png\" alt=\"logo\"></p>\n\n| 场景 | 值 |\n| --- | --- |\n| a | 1 |\n\nTail\n";
+    let (mut harness, root) = open_document("phase22-no-source", markdown);
+    unlock(&mut harness);
+    let media = media_points(&harness);
+    assert_eq!(media.len(), 1, "HTML image is hoverable");
+    harness.move_to(media[0]);
+    harness.settle();
+    assert!(
+        action_point(&harness, ActionKind::MediaSourceToggle).is_none(),
+        "HTML image must not expose a source toggle"
+    );
+    let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+    let table = laid
+        .blocks
+        .iter()
+        .find(|block| {
+            block
+                .chrome
+                .iter()
+                .any(|chrome| chrome.kind == ActionKind::TableCopy)
+        })
+        .expect("table block");
+    assert!(table.media.is_empty(), "table has no media/source slots");
+    assert!(table.chrome.iter().all(|chrome| !matches!(
+        chrome.kind,
+        ActionKind::MediaSourceCopy | ActionKind::MediaSourceClose
+    )));
     let _ = std::fs::remove_dir_all(&root);
 }
 

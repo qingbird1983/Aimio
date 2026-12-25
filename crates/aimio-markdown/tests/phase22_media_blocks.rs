@@ -248,3 +248,72 @@ fn badge_hover_tracks_media_slot_and_link_action_rect() {
     let away = Point::new(400.0, top + block.height + 40.0);
     assert_eq!(query::media_hover_at(&laid, &doc, away, 400.0), None);
 }
+
+#[test]
+fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() {
+    use aimio_markdown::scene::Color;
+    let doc = import("$$\nE = mc^2\n$$\n").unwrap();
+    let id = doc.blocks[0].id;
+    let mut style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    style.ui_accent = Color::hex(0x3574f0);
+    let env = LayoutEnv {
+        style: &style,
+        text: &MockText,
+        codec: &common::EmptyCodec,
+        localizer: &common::KeyLocalizer,
+        width: 400.0,
+        options: DisplayOptions {
+            editing: true,
+            ..DisplayOptions::default()
+        },
+        base_path: None,
+        scale_factor: 1.0,
+    };
+    let mut ui = UiState::default();
+    ui.block_mut(id).source_reveal = 1000;
+    let laid = LayoutCache::default().layout(&doc, &env, None, &ui);
+    let block = &laid.blocks[0];
+    let math_bottom = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Math { rect, .. } => Some(rect.y + rect.height),
+            _ => None,
+        })
+        .expect("math rect");
+    let border = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border {
+                rect, color, width, ..
+            } => Some((*rect, *color, *width)),
+            _ => None,
+        })
+        .expect("source card border");
+    assert!(
+        (border.0.y - (math_bottom + 8.0)).abs() < 0.01,
+        "source card sits 8px below media: card={} media_bottom={}",
+        border.0.y,
+        math_bottom
+    );
+    assert_eq!(border.1, style.colors.code_border);
+    assert!(
+        block
+            .items
+            .iter()
+            .all(|item| !matches!(item, Item::Fill { color, .. } if *color == style.colors.code_header_divider)),
+        "source card has no header hairline divider"
+    );
+
+    ui.block_mut(id).source_active = true;
+    let active = LayoutCache::default().layout(&doc, &env, None, &ui);
+    assert!(
+        active.blocks[0].items.iter().any(|item| matches!(
+            item,
+            Item::Border { color, width, .. }
+                if *color == style.ui_accent && (*width - 1.0).abs() < f32::EPSILON
+        )),
+        "active source card shows 1px accent focus ring"
+    );
+}

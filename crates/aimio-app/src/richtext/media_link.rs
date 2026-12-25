@@ -43,7 +43,6 @@ fn openable_url(url: &str) -> bool {
 
 fn close_other_panels(app: &mut App) {
     app.rich_editor.link_edit = None;
-    app.rich_editor.image_edit = None;
     app.rich_editor.math_edit = None;
     app.rich_editor.lang_edit = None;
     app.rich_editor.callout_edit = None;

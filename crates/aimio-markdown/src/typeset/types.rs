@@ -51,6 +51,8 @@ pub struct BlockUiState {
     pub caret: Option<DocPos>,
     /// 媒体块源码块展开进度（0..=1000 量化；0 折叠、1000 展开、中间值为动画帧）。
     pub source_reveal: u16,
+    /// 源码卡处于编辑激活态（光标在源码框内且编辑页聚焦 → 蓝色 1px 发丝焦点环）。
+    pub source_active: bool,
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座）；块表进入排版缓存键，
@@ -480,6 +482,8 @@ pub struct MediaSlot {
     /// 源码卡所在内容列（x 与宽；媒体下方展开卡用）。
     pub source_x: f32,
     pub source_width: f32,
+    /// 媒体内容视觉底边（块内坐标；图片含 alt 题注，公式 / 图表为媒体框底；源码卡距此 8z）。
+    pub content_bottom: f32,
     pub link: Option<MediaLink>,
 }
 

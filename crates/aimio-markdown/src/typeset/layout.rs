@@ -426,6 +426,7 @@ pub(super) fn layout_block_into(
             origin_x,
             origin_y,
             width,
+            true,
         ),
         LayoutFamily::Table(table) => layout_table(ctx, out, table, origin_x, origin_y, width, env),
         LayoutFamily::List { ordered, start } => layout_list(

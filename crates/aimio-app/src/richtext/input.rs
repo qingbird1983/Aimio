@@ -186,7 +186,6 @@ pub(crate) fn handle_input(
         return;
     }
     if app.rich_editor.link_edit.is_some()
-        || app.rich_editor.image_edit.is_some()
         || app.rich_editor.math_edit.is_some()
         || app.rich_editor.image_link_edit.is_some()
         || app.rich_editor.lang_edit.is_some()
@@ -250,8 +249,9 @@ pub(crate) fn handle_input(
         if pressed && canvas.pressed() && inside {
             if on_action {
                 // 代码卡/表格操作按钮：不落光标、不开始拖选（按钮层自己处理点击）。
-            } else if let Some(pos) = super::inline_edit::object_pos_at(scene, local_x, local_y) {
-                super::inline_edit::open_at(app, pos);
+            } else if let Some(pos) = super::inline_edit::object_pos_at(scene, local_x, local_y)
+                && super::inline_edit::open_at(app, pos)
+            {
                 app.rich_editor.dragging = None;
             } else {
                 ui.focus(canvas);
@@ -432,8 +432,7 @@ pub(crate) fn handle_input(
                     changed |= ok;
                 }
                 Key::Enter => {
-                    if !shift && let Some(pos) = super::inline_edit::selected_object_pos(app) {
-                        super::inline_edit::open_at(app, pos);
+                    if !shift && super::inline_edit::open_selected(app) {
                         continue;
                     }
                     let ok = if caret_in_source(app) {

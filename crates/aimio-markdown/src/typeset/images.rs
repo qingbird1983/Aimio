@@ -165,6 +165,7 @@ pub(super) fn layout_image_block(
     origin_x: f32,
     origin_y: f32,
     width: f32,
+    show_caption: bool,
 ) -> f32 {
     let anchor = object_anchor.map(|offset| DocPos {
         block: out.id,
@@ -193,7 +194,7 @@ pub(super) fn layout_image_block(
             anchor,
         });
         let mut y = origin_y + loaded.display.1;
-        if !image.alt.is_empty() {
+        if show_caption && !image.alt.is_empty() {
             y += 8.0 * z;
             let atoms = super::media_card::plain_text(&image.alt);
             let laid = append_inline_at(

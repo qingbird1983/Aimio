@@ -74,7 +74,6 @@ impl RichEditorState {
         self.remote_watch.clear();
         self.find = Default::default();
         self.link_edit = None;
-        self.image_edit = None;
         self.math_edit = None;
         self.lang_edit = None;
         self.callout_edit = None;
@@ -144,7 +143,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     links::render_bar(app, ui);
     lang_bar::render_bar(app, ui);
     callout_bar::render_bar(app, ui);
-    inline_edit::render_image_bar(app, ui);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),

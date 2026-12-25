@@ -222,7 +222,9 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
             .iter()
             .any(|text| text.contains("![Alt text]"))
     );
-    assert!((edit_block.height - read.blocks[0].height).abs() < 0.01);
+    // 编辑态独占图片不排 alt 题注（阅读态保留）。
+    assert!(edit_block.height + 0.5 < read.blocks[0].height);
+    assert!(!text_items(edit_block).contains(&"Alt text"));
 
     // 远程图片在编辑态同样走远程占位（不渲染成源码框）。
     let remote = import("![Remote logo](https://example.com/logo.png)\n").expect("import");

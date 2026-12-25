@@ -68,7 +68,6 @@ pub(crate) fn open_panel(app: &mut App) {
                 editor.clear_pending();
             }
             app.rich_editor.math_edit = None;
-            app.rich_editor.image_edit = None;
             app.rich_editor.focused = false;
             app.rich_editor.link_edit = Some(LinkEdit::from(context));
         }

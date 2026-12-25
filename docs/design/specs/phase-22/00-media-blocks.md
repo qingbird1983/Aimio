@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**二轮修订已落（2026-12-25 所有者确认 D1~D8；统一媒体域 / 瞬时悬停 / HTML 图片链接，待所有者实机验收）**
+- 状态：**三轮修订已落（2026-12-25 所有者确认 D1~D8；统一媒体域 / 瞬时悬停 / HTML 图片链接 / 源码卡与图片裸条修订，待所有者实机验收）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -53,8 +53,9 @@
 - 媒体范围（统一媒体域，全部登记 `MediaSlot`）：公式（`MathBlock`）；Mermaid（`CodeBlock{lang=mermaid}`
   与 `Diagram{kind=Mermaid}`）；全部图片语法——Markdown 独占 `BlockKind::Image`（源码卡可编辑，D2）/
   单图段落 / 徽标行，HTML 块 `<img>`/`<picture>`、行内 HTML `<a><img>`（`RawHtml` run 拆分）、表格
-  单元格图片（仅槽 + 焦点环 + 放大，暂不含链接编辑）。HTML 图片无源码卡（只读渲染）；行内公式与
-  行内图片保持既有浮层 / 顶部条（归 Q-201）。
+  单元格图片（仅槽 + 焦点环 + 放大，暂不含链接编辑）。**源码卡仅公式 / Mermaid / Markdown 独占图片**
+  提供（HTML 图片 / 徽标 / 行内图 / 表格不注册 source 槽、不出源码钮与源码卡）；行内公式保持锚定浮层，
+  行内图片 / 引用图不再弹顶部裸条（`ImageEdit` 移除，点击落光标；链接走锚定编辑链接浮层）。
 - 链接图标对解析出 `http://` / `https://`（大小写不敏感）链接的槽出现（Markdown `marks.link` 与 HTML
   外层 `<a href>`）；相对链接、`#anchor`、`mailto:` 等不出现。
 - 不新增依赖、不改 cpui 快照、不改模型形状（仅新增纯事务与查询）；代码卡 / 表格 / 源码卡悬停胶囊
@@ -94,7 +95,7 @@ pub struct BlockUiState {
   槽按钮）与 `block_hover: Option<BlockId>` / `block_hover_action`（代码卡 / 表格 / 源码卡胶囊）不进
   `BlockCacheKey` / 窗口签名；换悬停不重排（`LayoutCache.last_misses == 0`），只重发场景 chrome。
 - `MediaSlot` / `BlockChrome` 随 `LaidBlock` 缓存复用：槽含 `kind/rect/chrome_rect/hit_rect/ring_rect/
-  ring_radius/buttons/zoomable/source*/link`；块级胶囊含 `kind/rect/icon/text/fill/hover_fill/ink/visible`。
+  ring_radius/buttons/zoomable/source*/content_bottom/link`；胶囊含 `kind/rect/icon/text/fill/hover_fill/ink/visible`。
 - `DisplayOptions` / `DisplayKey` 不需要新增字段（`editing` 已是显示键）。
 
 ### 3.2 `ActionKind` 新增（核心 `scene/mod.rs`）
@@ -168,12 +169,12 @@ pub struct BlockUiState {
 2. 源码卡（统一组件，公式 / Mermaid / 图片同款）：
    - 卡片：底色 `colors.code_fill`、1px `colors.code_border`（`inside: true`）、圆角沿用
      `typo.code.fallback_radius`；宽度 = 内容列宽（`width.max(40)`）。
-   - 卡头：高 `28.0 * z`（`z = body.size/16`），底部分隔线 `code_header_divider`；左侧可留空（不放
-     语言 pill / 标题），右侧 2 个 24×24 图标按钮（复制 / 关闭，间距 2，距右 4，垂直居中）。
+   - 卡头：高 `28.0 * z`（`z = body.size/16`），**无分隔线**；左侧留空（不放语言 pill / 标题），右侧
+     2 个 24×24 图标按钮（复制 / 关闭，间距 2，距右 4，垂直居中）。
    - 正文：mono 源码文本（`typo.code` 规格，`append_inline_at` 映射模型 `PlacePath::Text`；复用
      `synthetic_text` 的连续映射），内边距沿用 `code` 规格（`fallback_pad_x/pad_y`）。
-   - 卡片位于 `origin_y + media_h + gap`，`gap = 8.0 * z`（公式 / 图片 / 图表统一）；下方块 tops 由
-     块高自然累加而位移。
+   - 卡片顶 = `MediaSlot.content_bottom + 8z * progress`（媒体视觉框底下方恰好 8z：公式 / 图表为媒体
+     绘制框底、图片为图片本体底；编辑态独占图片不排 alt 题注，阅读态保留）；下方块 tops 由块高累加。
    - 完整高度 `full_h = header_h + content_h`；进度 `p = source_reveal / 1000.0`：
      - `visible_h = full_h * p`；卡片 `Fill` / `Border` 高度裁为 `visible_h`（顶对齐，底部圆角仍用
        原圆角）；
@@ -181,7 +182,7 @@ pub struct BlockUiState {
        ≤ `visible_h` 才发出（逐行显现；不依赖裁剪 API）；
      - `spans` / `leaves` / 模型映射仅在 `source_reveal == 1000` 时完整发出（动画期间只读，见 §6.3）；
      - `source_reveal == 1000`：完整卡片（编辑换行导致的内容高变化即时反映，不再走动画）。
-   - 返回块高 = `media_h + gap + visible_h`（`p == 0` 时不加 gap）。
+   - 返回块高 = `max(media_h, card_y + visible_h)`（保持媒体高度、源码卡展开后自然让位）。
 3. `source_reveal` 中间值时媒体 `Item::Math` / `Item::Mermaid` / `Item::Image` 的 rect / 坐标 /
    绘制内容**完全不变**（满足“媒体不动”）。
 
@@ -235,6 +236,8 @@ pub struct BlockUiState {
   占位 / 未就绪图片不生成放大钮；同块多图逐槽独立按钮。
 - 源码卡头按钮**完整展开后常显**（`reveal == 1000` 才 push 到 `BlockChrome`），不随悬停隐藏；
   动画中间进度（`0 < source_reveal < 1000`）不生成卡头命中，避免误点 / 光标落到未排好的源码框。
+- 源码卡激活态：`BlockUiState.source_active`（光标在该块源码框且编辑页聚焦；进缓存键的持久态）为真且
+  `reveal >= 1000` 时边框改 1px `ui_accent` 发丝线（`inside: true` 像素对齐），失焦 / 移出恢复 `code_border`。
 - 悬停徽标按钮的命中与悬停区关系：按钮显示后，指针落在按钮 rect 上仍视为悬停同一徽标（不切到
   相邻徽标、不闪烁）；移到另一个徽标本体即 `media_hover` 切到新槽，旧徽标按钮消失、新徽标按钮
   出现（同一帧切场景 chrome，不重排）。
@@ -278,7 +281,9 @@ pub(crate) source_open: HashSet<BlockId>,  // 本会话展开源码的媒体块�
 - `Esc`：源码框内（光标在该媒体块的 `PlacePath::Text`）且无浮层 / 菜单 / 斜杠打开时，收起该块
   源码并移出光标，消费按键（在 `input.rs` Esc 链中处理，保持既有浮层 Esc 优先）。
 - 点击媒体本体：不展开源码、不弹 viewer（D5）；不触发失焦 / 拖选（现有文本命中无 spans → 无光标
-  落点）。
+  落点）。图片 / 引用图不再从点击弹顶部裸态编辑条（`ImageEdit` 状态 / 渲染 / 触发移除）；点击落光标
+  或走对象命中，链接编辑走锚定「编辑链接」浮层；`inline_edit::open_at` 仅对行内公式打开锚定浮层。
+- 点击源码框文本进入源码编辑（落光标）；激活态由 `ui_state` 置 `source_active`，边框显示蓝色焦点环。
 
 ### 6.3 源码编辑
 
@@ -332,7 +337,7 @@ pub(crate) source_open: HashSet<BlockId>,  // 本会话展开源码的媒体块�
   `block/path/offset`（该徽标 `DocPos`）、`index`（槽内图片序号）、`name`（alt）、`url`、`title`、
   `anchor: (x,y,w,h)`（点击的 `Link` 按钮窗口坐标）、`focus: bool`（首帧/切换目标时地址框取焦）。
 - 打开：`blocks::render_hits` 收到 `HitPayload::ImageLinkEdit { pos, index, name, url }` 点击 → 关闭互斥
-  面板（`math_edit`/`image_edit`/`link_edit` 同现有口径）→ 预填该徽标 `name`/`url`（`title` 从
+  面板（`math_edit`/`link_edit` 同现有口径）→ 预填该徽标 `name`/`url`（`title` 从
   `image_link_context` 取，`anchor` = canvas 原点 + hit rect，`focus = true`）；不修改文档、不落
   画布光标。`richtext::render` 在 canvas 之后调用 `media_link::render_panel(app, ui, &canvas)`
   （与 `render_math_panel` 同级；之后才处理画布输入）。
@@ -410,10 +415,10 @@ enum ViewerContent {
 ### 9.1 核心单测（`aimio-markdown` / `aimio-editor`）
 
 - `typeset`：`editing=true` + `source_reveal=0` 时 MathBlock / Mermaid / Image 块无源码框 items 与
-  spans、媒体高度与阅读态一致；`source_reveal` 0 / 500 / 1000 的块高单调递增、媒体 item rect 不变、
-  源码卡位于媒体下方；1000 时源码卡完整含复制 / 关闭 Action（payload = 源码原文）与可编辑 spans；
-  进度中间值只读（无 Action 命中）；失败回退排版不变；`source_reveal` 进入块缓存键（不同进度仅
-  该块 miss）。
+  spans（编辑态独占图片不排 alt 题注，阅读态保留）；`source_reveal` 0 / 500 / 1000 块高单调递增、
+  媒体 item rect 不变、源码卡距媒体视觉框 8px 且无卡头分隔线（`source_card_is_8px_below_media_...` /
+  `image_source_card_is_8px_below_image_...`）；1000 时源码卡完整含复制 / 关闭 chrome（payload = 源码原文）
+  与可编辑 spans、`source_active` 时边框 1px accent；进度中间值只读；失败回退；`source_reveal` 进缓存键。
 - `scene` / `build_chrome`：4 个 `ActionKind` 与媒体槽按钮按瞬时 `UiState`（`media_hover` /
   `block_hover` / `*_action_hover`）发射 HitRegion / A11y 与换色；`IconName`（含 `Link`）映射；
   `MediaLinkEdit` 命中为 `HitPayload::ImageLinkEdit { pos, index, name, url }`；代码 / 表格悬停胶囊
@@ -431,17 +436,19 @@ enum ViewerContent {
   - `remove_image_link_at`：Markdown 清外层链接、HTML 去外层 `<a>` 保留 `<img>`/`<picture>`；一步撤销。
   - `typeset` / `scene` / `query`：`MediaLinkEdit` 只在编辑态 + 网络链接 + 槽按钮生成；`ImageLinkEdit`
     携带 `DocPos`/`index`/alt/url（同段多图按序号区分）；非网络链接不产出；`IconName::Link` 映射。
+  - `html_images_and_tables_have_no_source_card_in_editing`：HTML 图片 / 行内图 / 表格无 source 槽与
+    源码钮 / 卡（即使 `source_reveal=1000`）；Markdown 独占图片保留可编辑源码。
 
 ### 9.2 App Harness（`aimio-app`）
 
 - 几何：悬停媒体本体显出按钮（位置 / 尺寸 / 图标）与焦点环；移出即隐；展开后按钮变 × 且常显；
-  源码卡在媒体下方、媒体 rect 不变、下方块 top 下移；收起反向；悬停帧 `cache.last_misses == 0`
-  （媒体 / 代码 / 表格均为瞬时 chrome，不触发布局重排）。
-- 交互：点击源码钮展开（光标落源码框首行、可直接键入、一步撤销）；再点 / 关闭钮 / Esc 收起且
-  光标移出；复制 → `Check` 1.5s 后回 `Copy`（`copied` 反馈）；点放大打开 viewer（图表矢量 /
-  图片），滚轮 / 按钮缩放、拖动平移、Esc / 遮罩 / 关闭退出；点击按钮不落光标不拖选、不跳回文首
-  （滚动位置保持：`scrolled_media_hover_and_action_click_keeps_scroll`）；滚轮缩放不带动页面
-  （`scrolled_media_zoom_keeps_scroll`）；键盘 ↑/↓ 进入折叠媒体块自动展开。
+  源码卡距媒体视觉框 8px、无分隔线、媒体 rect 不变、下方块 top 下移；收起反向；悬停帧
+  `cache.last_misses == 0`（媒体 / 代码 / 表格均为瞬时 chrome，不触发布局重排）。
+- 交互：点击源码钮展开（光标落源码框首行、可直接键入、一步撤销）；源码框激活时边框为 accent 蓝环，
+  点外部 / 移出恢复常态；再点 / 关闭钮 / Esc 收起且光标移出；复制 → `Check` 1.5s 后回 `Copy`
+  （`copied` 反馈）；点放大打开 viewer（图表矢量 / 图片），滚轮 / 按钮缩放、拖动平移、Esc / 遮罩 /
+  关闭退出；点击按钮不落光标不拖选、不跳回文首（滚动保持 `scrolled_media_hover_and_action_click_keeps_scroll`
+  / `scrolled_media_zoom_keeps_scroll`）；键盘 ↑/↓ 进入折叠媒体块自动展开。
 - 动效：手动步进时间采样 `source_reveal` 中间值（0→1 非瞬跳）、中途反向、`reduce_motion` 直切；
   展开期间媒体 item rect 稳定。
 - 文案 / 无障碍：每个新按钮的 aria 名 = tooltip 文案（`action_label_key` 经 `Strings` 出中文 /
@@ -454,7 +461,9 @@ enum ViewerContent {
   （打开 / 移除 / 应用）；打开链接不调用真实浏览器（测试注入或仅断言协议门控 / 按钮禁用态）；
   移除 / 应用一步撤销并关闭面板 + 回焦；Esc / 外点取消不改文档；面板开着点另一徽标 `Link` 钮切换
   目标并预填新值、应用 / 移除只改该徽标；同排其它徽标不变；HTML 行内 / 块链接图可编辑（只改目标
-  run，`html_inline_link_panel_edits_html_run_and_removes_link`）；HTML 表格内图片无 `Link` 钮。
+  run，`html_inline_link_panel_edits_html_run_and_removes_link`）；HTML 表格内图片无 `Link` 钮；
+  点击行内图片 / 引用图不弹顶部裸条（`inline_image_click_no_longer_opens_bare_edit_bar`），行内公式浮层保留；
+  HTML 图片与 Markdown 表格编辑态无源码钮（`html_images_and_markdown_tables_have_no_source_card_in_editing`）。
 
 ### 9.3 流程与门禁
 
@@ -470,26 +479,22 @@ enum ViewerContent {
 ## 10. 风险、备选与实施顺序
 
 1. **动画帧路径成本**：`UiState` 每帧变化使 `WindowKey.ui` 变、`try_scroll_layout` 不命中，走完整
-   `layout()` 遍历（每块块缓存命中，仍是 O(块数) 查找 + 骨架重建）。若 3000 块文档动画帧超预算：
-   备选把 `source_reveal` 从全局 `ui_signature` 拆出（窗口骨架不含它，仅块级 `BlockCacheKey` 含），
-   `layout` 复用骨架、只重排变化块并重算后续 tops（`try_scroll_layout` 同款收尾）。先测再决定。
+   `layout()`（块缓存命中，仍 O(块数) 查找 + 骨架重建）；若 3000 块动画帧超预算，把 `source_reveal`
+   从全局 `ui_signature` 拆出只重排变化块（先测再决定）。
 2. **中间进度缓存键**：每个动画帧生成新的 `BlockCacheKey` 变体；动画结束确保上一进度键不长期
    驻留（`CACHE_LIMIT` 兜底，必要时在 `layout` 收尾 prune 非当前 `used` 键）。
 3. **无裁剪 API**：源码卡展开按进度裁高度 + 逐行显现（§4.2）；不引入 cpui 快照补丁；若视觉走查
    认为逐行显现生硬，再评估给 `Painter` 补裁剪并登记上游候选（先不改快照）。
-4. **光标可达性**：折叠态媒体块无 spans，核心 `query::caret` 必须显式处理上下导航落点与关闭移出；
-   实施时先补核心纯函数单测再接 app。图片源码（D2）先扩 `editable_pos` / `source_context` + 往返
-   测试；若选只读则源码卡不排可编辑 spans、只生成复制按钮。
-5. **多徽标悬停身份**：一排徽标共用同一段落源码块 → 槽序号仅定位悬停 / 绘制，命中 / 面板 / 写回
-   按 `(DocPos, index)`；小徽标放不下时按钮居中（`button_rects`）避免外溢叠到相邻图造成串项；
-   先补核心命中 + 事务单测（多徽标逐个）再接浮层。
-6. **链接浮层与遮罩**：面板打开期间要同时支持「点另一徽标 Link 钮直接切换」与「点外部取消」——
-   遮罩 pressed 时先查场景 `ImageLinkEdit` 命中再决定切换或取消；`open_in_browser` 只允许既有
-   安全协议白名单，测试不启动真实浏览器。
-7. 实施顺序：**核心契约（§3 / §4）→ app 展开集合与动效（§6.1）→ 悬停 chrome / 动作（§5 + §6.2）
-   → 源码编辑闭环（§6.3）→ viewer（§8）→ 链接图片 / 徽标面板（§7）→ 回归与走查**；每批按
-   M1 / M2 / M3 / M4 收口并经所有者实机验收（默认重建安装版、不升版本号）。
-8. **HTML 限制**：表格单元格图片仅槽 / 环 / 放大（无链接编辑）；HTML 图片无源码卡；相对链接按 D7
-   口径不出现 `Link` 钮；远程图未加载 / 失败时槽仍可悬停但无放大钮（加载完成后出现）。
+4. **光标可达性**：折叠态媒体块无 spans，`query::caret` 显式处理上下导航落点与关闭移出；图片源码
+   （D2）已扩 `editable_pos` / `source_context` + 往返测试。
+5. **多徽标悬停身份**：一排徽标共用段落 → 槽序号仅定位悬停 / 绘制，命中 / 面板 / 写回按
+   `(DocPos, index)`；小徽标按钮居中（`button_rects`）避免外溢串项；核心命中 + 事务单测覆盖。
+6. **链接浮层与遮罩**：面板打开时支持点另一徽标 `Link` 钮直接切换与点外部取消（遮罩 pressed 先查
+   `ImageLinkEdit` 命中）；`open_in_browser` 仅既有协议白名单，测试不启动真实浏览器。
+7. 实施顺序：**核心契约（§3 / §4）→ app 展开与动效（§6.1）→ 悬停 chrome（§5 + §6.2）→ 源码编辑
+   （§6.3）→ viewer（§8）→ 链接面板（§7）→ 回归走查**；M1~M4 收口经所有者实机验收（默认重建安装版）。
+8. **HTML 限制**：表格单元格图片仅槽 / 环 / 放大（无链接编辑）；HTML 图片无源码卡；相对链接按 D7 不出现 `Link` 钮；占位远程图无放大钮（就绪出现）。
 9. **悬停瞬态与缓存统计**：`UiState` 悬停字段不入排版键；整窗缓存命中需同步清零 `last_misses`
    并回填 `last_hits`/`last_estimated`（`cache::record_window_hit`），避免旧统计误报重排。
+10. **三轮验收口径**：源码卡只属公式 / Mermaid / Markdown 独占图片；HTML 图片 / 徽标 / 行内图 / 表格无
+    source 槽；编辑态独占图片不排 alt 题注（阅读态保留）；源码卡激活蓝环用 `source_active`（进缓存键）。

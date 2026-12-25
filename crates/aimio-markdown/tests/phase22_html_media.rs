@@ -6,7 +6,7 @@ use aimio_markdown::document::{
     remove_image_link_at, set_image_link_at,
 };
 use aimio_markdown::query;
-use aimio_markdown::scene::Point;
+use aimio_markdown::scene::{ActionKind, Point};
 use aimio_markdown::typeset::{DisplayOptions, LayoutCache, LayoutEnv, RenderStyle, UiState};
 
 mod common;
@@ -189,4 +189,78 @@ fn inline_html_bare_image_gains_anchor_and_slots_line_up() {
     assert!(out.contains("href=\"https://e.com/new\""));
     assert!(out.contains("href=\"mygo.json\""));
     assert!(!out.contains("href=\"https://e.com/three\""), "{out}");
+}
+
+#[test]
+fn html_images_and_tables_have_no_source_card_in_editing() {
+    let markdown = "<p align=\"center\"><img src=\"https://e.com/logo.png\" alt=\"logo\"></p>\n\n\
+                    <table><tr><td><img src=\"https://e.com/cell.png\"></td></tr></table>\n\n\
+                    | 场景 | 值 |\n| --- | --- |\n| a | 1 |\n\n\
+                    <a href=\"https://e.com/x\"><img src=\"https://e.com/x.png\" alt=\"x\"></a>\n\n\
+                    ![独占图](https://e.com/m.png)\n";
+    let doc = import(markdown).unwrap();
+    let mut ui = UiState::default();
+    for block in &doc.blocks {
+        ui.block_mut(block.id).source_reveal = 1000;
+    }
+    let style = RenderStyle::new(
+        false,
+        16,
+        1.625,
+        aimio_markdown::scene::Color::hex(0x1f2329),
+    );
+    let env = LayoutEnv {
+        style: &style,
+        text: &MockText,
+        codec: &common::EmptyCodec,
+        localizer: &common::KeyLocalizer,
+        width: 400.0,
+        options: DisplayOptions {
+            editing: true,
+            ..DisplayOptions::default()
+        },
+        base_path: None,
+        scale_factor: 1.0,
+    };
+    let laid = LayoutCache::default().layout(&doc, &env, None, &ui);
+    assert!(
+        doc.blocks
+            .iter()
+            .any(|block| matches!(block.kind, BlockKind::HtmlBlock { .. }))
+    );
+    assert!(
+        doc.blocks
+            .iter()
+            .any(|block| matches!(block.kind, BlockKind::Table { .. }))
+    );
+    let mut exclusive_image_has_source = false;
+    for (index, doc_block) in doc.blocks.iter().enumerate() {
+        let block = &laid.blocks[index];
+        if matches!(doc_block.kind, BlockKind::Image { .. }) {
+            exclusive_image_has_source = block.media.iter().any(|slot| slot.source.is_some());
+            continue;
+        }
+        assert!(
+            block.media.iter().all(|slot| slot.source.is_none()),
+            "HTML image / table block {index} must not expose source slots"
+        );
+        assert!(
+            block.chrome.iter().all(|chrome| !matches!(
+                chrome.kind,
+                ActionKind::MediaSourceCopy | ActionKind::MediaSourceClose
+            )),
+            "HTML image / table block {index} must not render a source card"
+        );
+        assert!(
+            block.media.iter().all(|slot| slot
+                .buttons
+                .iter()
+                .all(|button| button.kind != ActionKind::MediaSourceToggle)),
+            "HTML image / table block {index} must not expose a source toggle"
+        );
+    }
+    assert!(
+        exclusive_image_has_source,
+        "Markdown exclusive image keeps its editable source"
+    );
 }

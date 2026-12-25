@@ -173,9 +173,20 @@ pub(crate) fn ui_state(
             ui.block_mut(id).copied = true;
         }
     }
+    let active_source = state
+        .focused
+        .then(|| {
+            state
+                .editor
+                .as_ref()
+                .map(|editor| editor.selection.caret.block)
+        })
+        .flatten();
     for (&id, &reveal) in reveals {
         if reveal > 0 {
-            ui.block_mut(id).source_reveal = reveal;
+            let block = ui.block_mut(id);
+            block.source_reveal = reveal;
+            block.source_active = reveal >= 1000 && active_source == Some(id);
         }
     }
     for (&id, &x) in &state.scroll_x {

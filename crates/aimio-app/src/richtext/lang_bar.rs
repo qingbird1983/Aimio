@@ -21,7 +21,6 @@ pub(crate) fn open(app: &mut App, block: BlockId, value: String) {
         editor.clear_pending();
     }
     app.rich_editor.link_edit = None;
-    app.rich_editor.image_edit = None;
     app.rich_editor.math_edit = None;
     app.rich_editor.callout_edit = None;
     app.rich_editor.focused = false;

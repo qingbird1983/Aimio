@@ -405,9 +405,10 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     let inline = read("richtext/inline_edit.rs");
     assert!(inline.contains("scene.hits"));
     assert!(inline.contains("HitPayload::InlineObject"));
-    assert!(inline.contains("set_inline_image_full("));
-    assert!(inline.contains("set_inline_image_ref("));
     assert!(inline.contains("set_inline_math("));
+    // 点击图片 / 引用图的顶部裸态编辑条已取消（链接编辑走 Phase-22 锚定浮层）。
+    assert!(!inline.contains("set_inline_image_full("));
+    assert!(!inline.contains("set_inline_image_ref("));
     assert_absent(
         "richtext/inline_edit.rs",
         &inline,

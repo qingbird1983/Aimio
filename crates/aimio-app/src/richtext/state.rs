@@ -72,8 +72,6 @@ pub(crate) struct RichEditorState {
     pub(crate) find: find::FindEdit,
     /// 链接面板（顶部条）；与 `Ctrl+K` 共用核心 `link_context`。
     pub(crate) link_edit: Option<links::LinkEdit>,
-    /// 行内图片/引用图面板（顶部条）。
-    pub(crate) image_edit: Option<inline_edit::ImageEdit>,
     /// 行内公式浮层。
     pub(crate) math_edit: Option<inline_edit::MathEdit>,
     /// 代码块语言顶部条（右键菜单入口）。

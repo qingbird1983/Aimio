@@ -61,6 +61,7 @@ pub(super) struct MediaSpec {
     pub source_path: Option<PlacePath>,
     pub source_x: f32,
     pub source_width: f32,
+    pub content_bottom: f32,
     pub link: Option<MediaLink>,
 }
 
@@ -71,8 +72,14 @@ impl MediaSpec {
             rect,
             chrome_rect,
             radius,
+            content_bottom: rect.y + rect.height,
             ..Default::default()
         }
+    }
+
+    pub(super) fn content_bottom(mut self, bottom: f32) -> Self {
+        self.content_bottom = bottom;
+        self
     }
 
     pub(super) fn source(
@@ -134,6 +141,7 @@ pub(super) fn register_media(ctx: &Ctx<'_>, out: &mut BuiltBlock, spec: MediaSpe
         source_path: spec.source_path,
         source_x: spec.source_x,
         source_width: spec.source_width,
+        content_bottom: spec.content_bottom,
         link: spec.link,
     });
 }
@@ -218,14 +226,19 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         };
         let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
         let gap = source_gap(ctx) * progress;
-        let card_y = total_h + gap;
+        let base = if index == 0 {
+            out.media[index].content_bottom
+        } else {
+            total_h
+        };
+        let card_y = base + gap;
         let visible = layout_source_card(
             ctx, out, &path, &source, x, card_y, width, reveal, editable, &ui,
         );
         if visible > 0.0 {
             let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
             out.media[index].hit_rect = union_rect(out.media[index].hit_rect, card_rect);
-            total_h = card_y + visible;
+            total_h = total_h.max(card_y + visible);
         }
     }
     total_h
@@ -357,25 +370,18 @@ pub(super) fn layout_source_card(
         color: colors.code_fill,
         radius,
     });
+    let active = ui.source_active && reveal >= 1000;
     out.items.push(Item::Border {
         rect: Rect::new(origin_x, origin_y, card_w, visible_h),
-        color: colors.code_border,
-        width: spec.border,
+        color: if active {
+            ctx.style.ui_accent
+        } else {
+            colors.code_border
+        },
+        width: if active { 1.0 } else { spec.border },
         radius,
         inside: true,
     });
-    if visible_h > header_h - 0.5 {
-        out.items.push(Item::Fill {
-            rect: Rect::new(
-                origin_x + pad_x.min(12.0 * z),
-                origin_y + header_h - 1.0,
-                (card_w - pad_x.min(12.0 * z) * 2.0).max(0.0),
-                1.0,
-            ),
-            color: colors.code_header_divider,
-            radius: 0.0,
-        });
-    }
     let (copy_rect, close_rect) =
         header_button_rects(Rect::new(origin_x, origin_y, card_w, full_h), z);
     if reveal >= 1000

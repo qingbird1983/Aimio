@@ -1,6 +1,6 @@
 # 方案：Phase 22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：折叠源码 · 悬停控件 · 放大查看）
 
-- 状态：**二轮修订已落（2026-12-25 所有者确认 D1~D8；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接，待所有者实机验收）**
+- 状态：**三轮修订已落（2026-12-25 所有者确认 D1~D8；M1~M4 + 二轮统一媒体域 / 瞬时悬停 / HTML 图片链接 + 三轮源码卡与裸条修订，待所有者实机验收）**
 - 日期：2026-12-25
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 ·
   [设计稿 00](../specs/phase-22/00-media-blocks.md) ·
@@ -75,6 +75,8 @@
   悬停瞬态化不重排（媒体 + 代码卡 / 表格 / 源码卡胶囊）、HTML `<a><img>` / `<picture>` / 行内
   `RawHtml` 图片链接编辑、1px 像素对齐发丝焦点环（公式 / 图表全内容列宽）、点击源码 / 放大不跳文首、
   编辑链接「移除链接」同底色、预览代码块 / 表格复制钮悬停卡顿修复。
+- **三轮修订（2026-12-25，验收反馈）**：取消点击图片 / 引用图的顶部裸态编辑条；源码卡无发丝分隔线、
+  距媒体视觉框 8px（编辑态独占图片不排 alt 题注）；源码框点击激活蓝环；锁定 HTML 图片 / 表格无源码卡。
 
 ### 不做（明确排除；二轮修订后仍排除）
 
@@ -193,7 +195,7 @@
 | 图片链接写回破坏同排其它徽标或丢失 title | 风险（数据） | 写回只改目标图片 run / 槽的 `marks.link` 与 alt（或 HTML `<a href>`/`<img alt>`），不重写整段源文本；保留既有 link title；引用式链接应用转内联；导出往返 + 一步撤销测试 |
 | HTML 表格内图片暂不能编辑链接 | 边界（D7） | 只出环 + 放大；表格 `<img>` 序号已从 HTML 块图片序列排除（`skip_tables`），不出现错误入口 |
 
-## 9. 二轮修订记录（2026-12-25，所有者验收反馈）
+## 9. 二轮 / 三轮修订记录（2026-12-25，所有者验收反馈）
 
 1. **统一媒体域**：`typeset::media_card::{register_media, finish_block_chrome}` 为每个媒体出现位置登记
    唯一 `MediaSlot`（种类 / rect / `chrome_rect` / `hit_rect` / `ring_rect` / 按钮 / `zoomable` / source /
@@ -222,3 +224,19 @@
    更新 `phase22_media_blocks.rs`（全宽公式环 / 槽命中）；app `richtext/tests_phase22.rs` 增
    `html_inline_link_panel_edits_html_run_and_removes_link`、`scrolled_media_zoom_keeps_scroll` 与
    `cache.last_misses == 0` 断言；`workspace/reading_base/tests.rs` 阅读页代码 / 表格悬停不重排断言。
+7. **三轮修订（2026-12-25，验收反馈）**：
+   - 取消点击图片 / 引用图弹出的顶部裸态编辑条：移除 `ImageEdit` 状态、渲染与触发，`inline_edit::open_at`
+     仅对行内公式打开锚定浮层（返回 bool；图片分支返回 false 让点击走落光标）；`structure_guard` 反向锁定。
+   - 源码卡：删除卡头上端 `code_header_divider` 发丝分隔线；`MediaSlot.content_bottom` 记录媒体视觉框底，
+     源码卡顶 = `content_bottom + 8z * progress`（公式 / 图表 = 媒体绘制框底、图片 = 图片本体底）；编辑态独占
+     图片不排 alt 题注（阅读态保留），块高 = `max(media_h, card_y + visible_h)`。
+   - 源码框点击激活编辑：`BlockUiState.source_active`（app `ui_state` 按「编辑页聚焦且光标在源码块」置位）为真
+     且 `reveal == 1000` 时源码卡边框改 1px `ui_accent` 发丝线（`inside: true` 像素对齐），失焦 / 外部点击恢复
+     `code_border`。
+   - 锁定 HTML 图片 / 徽标 / 行内图 / 表格编辑态无 source 槽与源码钮 / 源码卡（仅公式 / Mermaid / Markdown
+     独占图片可展开源码）；新增 core/app 回归；截图里 HTML 图片与表格显示源码来自上一版构建的旧行为。
+   - 测试：`phase22_media_blocks.rs::source_card_is_8px_below_media_without_divider_and_uses_accent_when_active`、
+     `phase22_source_card.rs::image_source_card_is_8px_below_image_without_caption_and_accents_when_active`、
+     `phase22_html_media.rs::html_images_and_tables_have_no_source_card_in_editing`；app
+     `inline_image_click_no_longer_opens_bare_edit_bar`、`html_images_and_markdown_tables_have_no_source_card_in_editing`、
+     `image_block_source_card_is_editable`（蓝环开关断言）。
