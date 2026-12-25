@@ -231,6 +231,8 @@ pub(crate) struct App {
     pub(crate) settings_edit: Option<crate::settings::settings_editor::ProviderEdit>,
     /// 清除译文缓存确认挂起。
     pub(crate) clear_cache_confirm: bool,
+    /// 文档子窗口（编辑页 Ctrl/点击本地 md 新窗口打开；独立 App 会话，十一轮）。
+    pub(crate) doc_windows: crate::doc_windows::DocWindows,
     // ===== 视图 =====
     pub(crate) main_view: MainView,
     /// 侧栏当前分组(主页 / 资料库;未实现分组后续扩展)。
@@ -446,12 +448,22 @@ impl cpui::App for App {
     /// 继续持有单实例互斥锁，之后双击文档/图标只会被转发给无窗口的僵尸进程。
     fn update(&mut self, app: &mut cpui::AppControl<'_>) {
         crate::single_instance::poll_incoming(self, app);
+        // 关窗事件后回收已关闭的文档子窗口会话（主窗口/仍开着的子窗口保留）。
+        self.doc_windows.retain(app.windows());
         if app.windows().is_empty() {
             app.quit();
         }
     }
 
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        // 多窗口（十一轮）：文档子窗口的帧派给各自独立会话，主窗口走原单窗流程。
+        let window = ui.window();
+        if window != cpui::Window::MAIN
+            && let Some(child) = self.doc_windows.session(window)
+        {
+            cpui::App::ui(child, ui);
+            return;
+        }
         self.ui_waker = Some(ui.waker());
         self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
@@ -532,6 +544,14 @@ impl cpui::App for App {
         }
         crate::shell::shortcuts::handle_capture(self, ui);
         self.menu.end_frame();
+        // 本帧 Ctrl+点击排队的本地 md 请求 → 帧末开新窗口并挂独立会话。
+        crate::doc_windows::drain(
+            &mut self.doc_windows,
+            &self.config,
+            self.mock,
+            &self.provider,
+            ui,
+        );
     }
 
     /// 位图层（转场 / 编辑页图片）：`App::paint` 直通渲染器画像素（`custom_area` 的 tag 分发）。
@@ -540,7 +560,13 @@ impl cpui::App for App {
     }
 
     /// 关窗拦截:有未保存改动先确认;否则落盘缓存与防抖中的配置后放行。
-    fn close_requested(&mut self, _window: cpui::Window) -> bool {
+    /// 文档子窗口按 `window` 分派到自己的会话（确认后 `ui.request_close()` 只关当前窗口）。
+    fn close_requested(&mut self, window: cpui::Window) -> bool {
+        if window != cpui::Window::MAIN
+            && let Some(child) = self.doc_windows.session(window)
+        {
+            return crate::files::save::handle_close_request(child);
+        }
         crate::files::save::handle_close_request(self)
     }
 }

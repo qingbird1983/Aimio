@@ -173,6 +173,7 @@ impl App {
             clear_cache_confirm: false,
             layout,
             page_locked: true,
+            doc_windows: Default::default(),
             suppress_sidebar_sync: false,
             rich_editor: {
                 let mut rich = crate::richtext::RichEditorState::default();

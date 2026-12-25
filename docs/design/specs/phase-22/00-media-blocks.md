@@ -1,6 +1,6 @@
 # Phase 22 设计稿 00：编辑器媒体块交互（公式 / Mermaid 图表 / 图片）
 
-- 状态：**十轮修订已落（2026-12-25；二~九轮见下 + **十轮**：移除链接浮层（P-064）→ 普通点击落光标编辑、悬停气泡（地址 + Ctrl 提示）、按住 Ctrl/Command 变手型点击打开；行内徽标/图片只读源码按钮与源码卡（原文片段、一行多徽标共用卡位按槽切换、HTML `<img>` 标签保持可编辑），待所有者复验；后续 Block 4+ 下次继续）**
+- 状态：**十一轮修订已落（2026-12-25；二~十轮见下 + **十一轮**：编辑页 Ctrl/Command+点击本地 Markdown 链接 → cpui 新窗口独立会话（所见即所得编辑页）打开目标文档、不改当前窗口编辑状态；其它本地文件（PDF 等）→ 系统默认关联程序打开；URL 仍本机默认浏览器；待所有者复验；后续 Block 4+ 下次继续）**
 - 日期：2026-12-25
 - 关联：[Phase-22 方案](../../plans/phase-22-editor-media-blocks.md) ·
   [Phase-13 设计稿 00](../phase-13/00-editor-experience.md) ·
@@ -58,7 +58,9 @@
   `<img>` 标签源码；**六轮**编辑页全局不锁只读：HTML 块级 raw（含含图 / 表格块）与 `<img>` 标签源码均可编辑（标签卡映射
   整块 raw 偏移），仅渲染外观（所见即所得预览）不可落光标编辑；行内图 / 表格图仍无媒体源码卡；行内公式保持锚定浮层，
   行内图片 / 引用图不弹顶部裸条（`ImageEdit` 移除）。
-- **十轮链接交互标准**：链接浮层已整体移除；普通点击文字链接 / 图片 / 徽标照常落光标、选字、编辑（不弹面板）；悬停链接显示气泡（完整地址 + 小字 `richtext-link-ctrl-hint`「按住 Ctrl 键可点击进入链接的地址」）；按住 Ctrl/Command 悬停光标变手型，Ctrl+点击打开链接（`http(s)/mailto` 走 `open_in_browser` 白名单，本地相对/`#anchor` 走 `handle_link_click(LinkClick::Link)`；非空 `LinkTarget::Url` 全识别，`media_card::linked_url`）。
+- **十轮链接交互标准**：链接浮层已整体移除；普通点击文字链接 / 图片 / 徽标照常落光标、选字、编辑（不弹面板）；悬停链接显示气泡（完整地址 + 小字 `richtext-link-ctrl-hint`「按住 Ctrl 键可点击进入链接的地址」）；按住 Ctrl/Command 悬停光标变手型，Ctrl+点击打开链接（`http(s)/mailto` 走 `open_in_browser` 白名单；非空 `LinkTarget::Url` 全识别，`media_card::linked_url`）。
+- **十一轮链接打开方式（编辑页 Ctrl/Command+点击）**：打开目标分类纯逻辑归 `aimio_workspace::links::open_target(raw, current_document) -> OpenTarget`——`Url`（`http(s)/mailto`）→ 默认浏览器；`Anchor`（同文档 `#slug`）→ 当前窗口 `jump_to_anchor`；`Document { path, anchor }`（存在的相对 Markdown）→ **cpui 新窗口**打开目标文档，**不改当前窗口编辑状态**（新窗口独立 `App` 会话、进入所见即所得编辑页）；`LocalFile(path)`（存在的其它本地文件，如 PDF / 图片）→ 系统默认关联程序打开（Windows `ShellExecuteW("open")` / macOS `open` / Linux `xdg-open`）；`Ignored`（不存在、非白名单协议 `javascript:`/`file:`、无当前文档路径）→ 静默忽略。阅读页普通点击行为不变（仍同窗口导航 / 浏览器）。
+- **多窗口会话（`richtext` 外 `doc_windows.rs`）**：`DocWindows { pending: Vec<{path, anchor}>, sessions: HashMap<Window, Box<App>> }`；Ctrl+点击只 `queue(path, anchor)`；主窗口下一帧 `ui.open_window(Window::named(("doc", n)), options)`（`decorations(false)` / `min_size` / `centered` / 独立窗口非 parent）+ 子 `App::new(None, mock, config.clone(), None, None, provider)`（`config_file=None` 不写盘避免并发覆盖、`startup_done=true` 跳过启动维护与 IPC）；`open_document(path)` 后 `layout=Preview`、`pending_anchor=anchor`、`offscreen_unlock=true`（解析就绪后自动解锁编辑页）；`App::ui` 首按 `ui.window()` 分派到子会话 `ui_frame`；`App::update` 回收 `app.windows()` 中已不存在的会话；`close_requested(window)` 按窗口分派 `handle_close_request`（子窗口未保存确认复用 `unsaved_dialog` + 当前窗口 `ui.request_close()`）。
 - 点击由主画布 `richtext/hits.rs::{hit_link_target, link_cursor, open_link_at}` 与 `render_link_hint` 消费（`Action` 放大/源码钮优先；不盖透明 overlay，右键菜单/选区不受遮挡）；文字链接编辑保留 `Ctrl+K` / 右键顶部条（`links.rs`），不再有胶囊 `Link` 按钮。
 - 不新增依赖、不改 cpui 快照、不改模型形状（仅新增纯事务与查询）；代码卡 / 表格 / 源码卡悬停胶囊
   一并改走同一瞬时 chrome 路径（修既有悬停重排卡顿）。
@@ -285,7 +287,7 @@ pub(crate) source_media: HashMap<BlockId, Option<u32>>, // 展开目标：None=�
 
 - **链接浮层已整体移除**（删除 `richtext/media_link.rs`、`RichEditorState.image_link_edit`、胶囊 `Link` 按钮与 `ImageLinkEdit` 发射）：普通点击带链接文字 / 图片 / 徽标照常落光标、选字、编辑，不再弹任何面板；文字链接编辑保留 Ctrl+K / 右键顶部条（`links.rs`）。多目标浮层（文字 / 徽标 / 图片）的全窗遮罩与主画布 early-return 在同帧争抢点击、吞点击与 `refocus` 旧光标是根因（P-064）。
 - **悬停气泡**：悬停链接文字或带链接图片/徽标 → `hits::render_link_hint` 在链接下方 8px 显示气泡（放不下翻上方、clamp 窗口、无响应不挡点击）：第一行链接地址（13px 单行截断），第二行小字 `richtext-link-ctrl-hint`（「按住 Ctrl 键可点击进入链接的地址」，11px 次要色）。地址取 `HitPayload::Link.url` / `HitPayload::ImageLinkOpen.url`。
-- **Ctrl/Command + 点击打开**：`ui.input().command` 按住时悬停链接光标变 `Pointer`；按下帧不落光标/不拖选（`input.rs` `ctrl_on_link`），点击帧 `hits::open_link_at`：`http(s)/mailto` 走 `open_in_browser` 安全白名单，本地相对 / `#anchor` 走 `App::handle_link_click(LinkClick::Link)`；命中链接消费点击（不落光标）。不支持协议静默忽略。
+- **Ctrl/Command + 点击打开**：`ui.input().command` 按住时悬停链接光标变 `Pointer`；按下帧不落光标/不拖选（`input.rs` `ctrl_on_link`），点击帧 `hits::open_link_at` 按 `aimio_workspace::open_target` 分类执行（十一轮）：`Url`（`http(s)/mailto`）→ `open_in_browser` 安全白名单；`Anchor` → 当前窗口跳锚点；`Document { path, anchor }`（相对本地 Markdown）→ `doc_windows.queue` → cpui 新窗口独立 `App` 会话以编辑页打开（不改当前窗口编辑状态）；`LocalFile(path)`（PDF / 图片等存在的其它本地文件）→ `open_in_default_app`（Windows `ShellExecuteW("open")` / macOS `open` / Linux `xdg-open`，不走 shell）；`Ignored`（不存在、非白名单协议、无当前文档路径）静默忽略。命中链接消费点击（不落光标）。
 - 识别范围不变：非空 `LinkTarget::Url`（本地相对/绝对、网络、锚点，`media_card::linked_url`）；HTML 表格/混合段落徽标补 `FlatInline.link`；`HitPayload::ImageLinkOpen { pos, index, name, url }` 编辑态每槽始终发射（整块图片 rect，a11y Link 名 = 徽标 alt/URL）；`HitPayload::Link` 所有文本链接（含 `edit: None` 系统链接）都可气泡 / Ctrl 打开。
 
 ### 7.2 行内徽标 / 图片源码卡（十轮）
@@ -383,8 +385,12 @@ enum ViewerContent {
   （1× 与 2× 尺寸关系）。
 - 链接与徽标源码卡（十轮；旧七轮浮层用例已删除，核心链接事务单测保留）：`tests_phase22_links.rs`
   3 条——悬停文字 / 徽标 / HTML 图片链接显示地址 + `richtext-link-ctrl-hint` 气泡、移出消失；普通点击
-  链接文字落光标可编辑且 `Ctrl+K` 顶部条仍打开；普通点击徽标不打开链接；Ctrl+点击本地徽标打开目标文档
-  （`hold_command`）；`badge_source_buttons_expand_shared_card_and_switch_by_badge` 悬停出源码按钮、
+  链接文字落光标可编辑且 `Ctrl+K` 顶部条仍打开；普通点击徽标不打开链接；Ctrl+点击本地徽标 → 新窗口子会话
+  （主窗口文档/内容不变）；`ctrl_click_local_markdown_opens_new_window_editing_without_touching_current_editor`
+  驱动子会话直到读盘落地 → 自动解锁进入编辑页并显示目标文档，主窗口内容/路径不变；核心
+  `aimio-workspace::links` 单测 `open_target_classifies_urls_markdown_and_local_files` 覆盖 URL 白名单 /
+  锚点 / Markdown / 本地文件（PDF、百分号编码、`#fragment`）/ 忽略（`javascript:`、`file:`、盘符绝对路径、
+  不存在、无当前文档路径）；`badge_source_buttons_expand_shared_card_and_switch_by_badge`：悬停出源码按钮、
   同段两徽标切换源码卡位置不变/内容切换、同目标再点收起；核心 `phase22_badge_sources.rs` 2 条 +
   `source_scan` 单测 1 条（Markdown 链接包图/引用式/行内 `<a><img></a>` 原文源码只读、HTML 块 `<img>`
   标签仍可编辑；同段两徽标卡位与块高一致、内容按 `source_media` 切换）；
@@ -425,6 +431,7 @@ enum ViewerContent {
 7. 实施顺序：**核心契约（§3 / §4）→ app 展开与动效（§6.1）→ 悬停 chrome（§5 + §6.2）→ 源码编辑
    （§6.3）→ viewer（§8）→ 链接面板（§7）→ 回归走查**；M1~M4 收口经所有者实机验收（默认重建安装版）。
 8. **HTML / 源码卡限制（十轮更新）**：行内 Markdown 徽标 / 图片与行内 HTML 徽标源码卡为只读展示/复制（原文片段；源码框内编辑留后续）；GFM / HTML 表格内图片暂无源码卡；HTML 块（含独占图）`<img>` 标签源码可编辑；链接悬停气泡与 Ctrl+点击对本地/网络统一；占位远程图可 Ctrl+打开/气泡但无放大钮（就绪出现）；行内 RawHtml 链接名称改写仅支持单纯文本 run（嵌套格式仅可改 href）。
+9. **多窗口边界（十一轮）**：编辑页 Ctrl+点击相对本地 Markdown 新开独立会话窗口（不按路径去重，每次新窗）；子会话 `config_file=None`，不写配置/「最近打开」、不同步主窗口后续设置变更；子窗口关闭时有未保存确认（复用 `unsaved_dialog` + `ui.request_close`）；主窗口关闭后若仍有子窗口，单实例 IPC 转交仍落主 App（不重开主窗口）；阅读页普通点击本地 Markdown 仍同窗口导航（本轮仅编辑页 Ctrl+点击）；子窗口转场快照的 `App::paint` 仍取主 App 状态（导航转场不画快照，不影响文档渲染）；相对路径仅支持（盘符绝对路径 / `file:` 忽略）。
 9. **悬停瞬态与缓存统计**：`UiState` 悬停字段不入排版键；整窗缓存命中需同步清零 `last_misses`
    并回填 `last_hits`/`last_estimated`（`cache::record_window_hit`），避免旧统计误报重排。
 10. **四~六轮 case 驱动口径（取代原三轮无源码规则）**：ArcMD README 逐块案例先做 Block 1/2——HTML 块默认渲染外观，

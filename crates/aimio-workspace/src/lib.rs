@@ -38,8 +38,8 @@ pub use files::{
 };
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
 pub use links::{
-    LinkTarget, heading_slugs, is_markdown_link, normalize_anchor, percent_decode, resolve_link,
-    same_file,
+    LinkTarget, OpenTarget, heading_slugs, is_markdown_link, normalize_anchor, open_target,
+    percent_decode, resolve_link, same_file,
 };
 pub use outline::{extract_outline, heading_plain, plain_titles};
 pub use path::{

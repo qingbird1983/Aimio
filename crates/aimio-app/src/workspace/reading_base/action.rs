@@ -124,6 +124,52 @@ pub(crate) fn open_in_browser(url: &str) {
     let _ = command.spawn();
 }
 
+/// 用系统默认关联程序打开本地文件（PDF / 图片等非 Markdown 链接目标）。
+///
+/// Windows 直接调 `ShellExecuteW("open")`，不经过 shell（路径不拼命令串，避免注入）；
+/// macOS `open`；Linux `xdg-open`。
+pub(crate) fn open_in_default_app(path: &std::path::Path) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStrExt;
+
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn ShellExecuteW(
+                hwnd: *mut std::ffi::c_void,
+                operation: *const u16,
+                file: *const u16,
+                parameters: *const u16,
+                directory: *const u16,
+                show: i32,
+            ) -> *mut std::ffi::c_void;
+        }
+        fn wide(value: &std::ffi::OsStr) -> Vec<u16> {
+            value.encode_wide().chain(std::iter::once(0)).collect()
+        }
+        let verb = wide(std::ffi::OsStr::new("open"));
+        let file = wide(path.as_os_str());
+        let _ = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+            )
+        };
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(path).spawn();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

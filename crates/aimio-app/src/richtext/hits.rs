@@ -9,7 +9,7 @@ use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Place, Style, Ui};
 
 use crate::app::App;
-use crate::workspace::reading_base::{LinkClick, open_in_browser};
+use crate::workspace::reading_base::LinkClick;
 
 use super::blocks::apply_action;
 
@@ -79,38 +79,27 @@ pub(crate) fn hover_cursor(
     }
 }
 
-fn browser_url(url: &str) -> bool {
-    let lower = url.trim().to_ascii_lowercase();
-    ["http://", "https://", "mailto:"]
-        .iter()
-        .any(|scheme| lower.starts_with(scheme))
-}
+use aimio_workspace::OpenTarget;
 
-/// 无协议的本地面包屑/相对链接与文内锚点（拒绝 `javascript:` / `file:` 等任意协议）。
-fn local_url(url: &str) -> bool {
-    let trimmed = url.trim();
-    if trimmed.is_empty() || browser_url(trimmed) {
-        return false;
-    }
-    let Some(colon) = trimmed.find(':') else {
-        return true;
-    };
-    trimmed
-        .find(['/', '?', '#'])
-        .is_some_and(|delimiter| delimiter < colon)
-}
-
-/// Ctrl/Command + 点击链接：网络走安全协议白名单外部打开，本地相对 / 锚点走文档链接解析；
-/// 命中链接即消费点击（不落光标），无法打开的协议静默忽略。
+/// Ctrl/Command + 点击链接：按 `aimio-workspace::open_target` 分类执行——
+/// 网络走默认浏览器；同文档锚点跳转；本地 Markdown 在 cpui 新窗口独立会话打开
+/// （不改当前窗口编辑状态）；其它本地文件交系统默认关联程序；未识别协议/不存在静默忽略。
+/// 命中链接即消费点击（不落光标）。
 pub(crate) fn open_link_at(app: &mut App, scene: &Scene, origin: (f32, f32), local: Point) -> bool {
     let Some(link) = hit_link_target(scene, origin, local) else {
         return false;
     };
-    let url = link.url.trim().to_owned();
-    if browser_url(&url) {
-        open_in_browser(&url);
-    } else if local_url(&url) {
-        app.handle_link_click(LinkClick::Link(url));
+    let target = aimio_workspace::open_target(&link.url, app.document_path.as_deref());
+    match target {
+        OpenTarget::Url(url) => crate::workspace::reading_base::open_in_browser(&url),
+        OpenTarget::Anchor(anchor) => {
+            app.handle_link_click(LinkClick::Link(format!("#{anchor}")));
+        }
+        OpenTarget::Document { path, anchor } => app.doc_windows.queue(path, anchor),
+        OpenTarget::LocalFile(path) => {
+            crate::workspace::reading_base::open_in_default_app(&path);
+        }
+        OpenTarget::Ignored => {}
     }
     true
 }

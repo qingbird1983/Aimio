@@ -16,11 +16,11 @@ use crate::settings::config_store::save_config;
 use crate::workspace::document::ConfigFailure;
 
 /// 主窗口初始尺寸(与原 Aimio 一致)。
-const WINDOW_WIDTH: f64 = 1400.;
-const WINDOW_HEIGHT: f64 = 900.;
+pub(crate) const WINDOW_WIDTH: f64 = 1400.;
+pub(crate) const WINDOW_HEIGHT: f64 = 900.;
 /// 窗口最小尺寸(480×480,原版口径)。
-const WINDOW_MIN_WIDTH: f64 = 480.;
-const WINDOW_MIN_HEIGHT: f64 = 480.;
+pub(crate) const WINDOW_MIN_WIDTH: f64 = 480.;
+pub(crate) const WINDOW_MIN_HEIGHT: f64 = 480.;
 
 /// 启动主窗口;命令行第一个非开关参数作为要打开的路径(Markdown 文件或文件夹)。
 ///

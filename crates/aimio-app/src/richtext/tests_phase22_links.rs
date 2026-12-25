@@ -8,9 +8,9 @@ use aimio_i18n::tr;
 use aimio_markdown::scene::{ActionKind, HitPayload};
 use aimio_markdown::typeset::Item;
 use cpui::{Key, Shortcut};
-use cpui_test::{Harness, Role};
+use cpui_test::{Harness, Role, Setup};
 
-use crate::app::App;
+use crate::app::{App, Layout};
 
 use super::{editor_rect, open_document, unlock};
 
@@ -88,24 +88,6 @@ fn source_text(harness: &Harness<App>) -> String {
             _ => None,
         })
         .collect()
-}
-
-fn wait_for_document(harness: &mut Harness<App>, file_name: &str) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !harness
-        .app
-        .document_path
-        .as_ref()
-        .is_some_and(|path| path.file_name().is_some_and(|name| name == file_name))
-    {
-        assert!(
-            Instant::now() < deadline,
-            "document navigation to {file_name} timed out"
-        );
-        harness.frame();
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    harness.settle();
 }
 
 #[test]
@@ -202,7 +184,9 @@ fn link_hover_hint_ctrl_click_open_and_plain_click_caret_on_text_badges_and_imag
         "plain click on a linked badge does not open its link"
     );
 
-    // Ctrl+点击本地图片徽标：打开 target.md 文档。
+    // Ctrl+点击本地图片徽标：新窗口打开 target.md，主窗口仍停留在 doc.md（编辑状态不变）。
+    let main_document = harness.app.document_path.clone();
+    let main_editor = harness.app.editor.clone();
     harness.hold_command(true);
     let (image_x, image_y) = media_point(&harness, 3, 0);
     harness.move_to((image_x, image_y));
@@ -210,12 +194,108 @@ fn link_hover_hint_ctrl_click_open_and_plain_click_caret_on_text_badges_and_imag
     harness.click_at((image_x, image_y));
     harness.settle();
     harness.hold_command(false);
-    wait_for_document(&mut harness, "target.md");
-    assert!(
-        harness.app.editor.contains("Target doc"),
-        "ctrl+click opened the local document: {:?}",
-        harness.app.editor
+    harness.settle();
+    assert_eq!(harness.app.document_path, main_document);
+    assert_eq!(harness.app.editor, main_editor);
+    assert_eq!(
+        harness.app.doc_windows.sessions.len(),
+        1,
+        "ctrl+click queued and opened one document window"
     );
+    let child = harness.app.doc_windows.sessions.values().next().unwrap();
+    assert!(
+        child
+            .document_path
+            .as_ref()
+            .is_some_and(|path| path.ends_with("target.md")),
+        "new window targets the linked document: {:?}",
+        child.document_path
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn ctrl_click_local_markdown_opens_new_window_editing_without_touching_current_editor() {
+    let markdown = "Intro text\n\n[Other](target.md#intro)\n";
+    let (mut harness, root) = open_document("phase22-links-window", markdown);
+    let target = root.join("target.md");
+    std::fs::write(&target, "# Intro\n\nTarget doc\n").unwrap();
+    unlock(&mut harness);
+    let main_path = harness.app.document_path.clone();
+    let main_editor = harness.app.editor.clone();
+
+    let (x, y) = link_point(&harness, "Other");
+    harness.hold_command(true);
+    harness.move_to((x, y));
+    harness.settle();
+    harness.click_at((x, y));
+    harness.settle();
+    harness.hold_command(false);
+    harness.settle();
+
+    // 当前窗口：文档、内容、光标与编辑页状态全部不变。
+    assert_eq!(harness.app.document_path, main_path);
+    assert_eq!(harness.app.editor, main_editor);
+    assert!(harness.app.is_editing_page());
+    assert!(
+        harness
+            .app
+            .document_path
+            .as_ref()
+            .is_some_and(|path| path.ends_with("doc.md"))
+    );
+
+    let window = *harness
+        .app
+        .doc_windows
+        .sessions
+        .keys()
+        .next()
+        .expect("new document window session queued");
+    let child = *harness.app.doc_windows.sessions.remove(&window).unwrap();
+    assert_eq!(child.layout, Layout::Preview);
+    assert!(
+        child.offscreen_unlock,
+        "new window unlocks into editing once loaded"
+    );
+    assert_eq!(child.pending_anchor.as_deref(), Some("intro"));
+    assert!(
+        child
+            .document_path
+            .as_ref()
+            .is_some_and(|path| path.ends_with("target.md")),
+        "child session targets target.md: {:?}",
+        child.document_path
+    );
+
+    // 独立驱动子会话：文档读盘/解析落地后自动进入所见即所得编辑页。
+    let mut child_harness = Harness::with(Setup::new().size(1000, 700), child);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !(child_harness.app.is_editing_page()
+        && child_harness.app.units_ready
+        && child_harness.app.editor.contains("Target doc"))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "new window did not enter editing page: locked={} ready={} editor={:?}",
+            child_harness.app.page_locked,
+            child_harness.app.units_ready,
+            child_harness.app.editor
+        );
+        child_harness.frame();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(
+        child_harness
+            .app
+            .document_path
+            .as_ref()
+            .is_some_and(|path| path.ends_with("target.md"))
+    );
+    assert!(child_harness.app.editor.contains("Target doc"));
+    // 主窗口会话仍保持原文档与原内容。
+    assert_eq!(harness.app.document_path, main_path);
+    assert_eq!(harness.app.editor, main_editor);
     let _ = std::fs::remove_dir_all(&root);
 }
 

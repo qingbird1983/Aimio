@@ -85,6 +85,90 @@ pub fn is_markdown_link(path: &str) -> bool {
     crate::scan::is_markdown(Path::new(path))
 }
 
+/// Ctrl/点击链接的打开目标分类（纯逻辑；App 只消费结果执行打开/跳转）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenTarget {
+    /// 明确协议的网络/邮件链接（http/https/mailto，交本机默认浏览器）。
+    Url(String),
+    /// 同文档标题锚点（已归一）。
+    Anchor(String),
+    /// 存在的另一篇 Markdown 文档（编辑页 Ctrl+点击 → 新窗口打开）。
+    Document {
+        path: PathBuf,
+        anchor: Option<String>,
+    },
+    /// 存在的其它本地文件（PDF / 图片等，交系统默认关联程序打开）。
+    LocalFile(PathBuf),
+    /// 空链接、非白名单协议、目标不存在或无当前文档路径。
+    Ignored,
+}
+
+/// 解析点击链接的打开方式：URL 白名单 → 同文档锚点 / 相对 Markdown → 其它存在的本地文件。
+pub fn open_target(raw: &str, current_document: Option<&Path>) -> OpenTarget {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return OpenTarget::Ignored;
+    }
+    if has_url_scheme(raw) {
+        return if openable_url(raw) {
+            OpenTarget::Url(raw.to_owned())
+        } else {
+            OpenTarget::Ignored
+        };
+    }
+    let Some(current) = current_document else {
+        return OpenTarget::Ignored;
+    };
+    match resolve_link(raw, current) {
+        LinkTarget::Anchor(anchor) => OpenTarget::Anchor(anchor),
+        LinkTarget::Document { path, anchor } => OpenTarget::Document { path, anchor },
+        LinkTarget::Unsupported => {
+            resolve_local_file(raw, current).map_or(OpenTarget::Ignored, OpenTarget::LocalFile)
+        }
+    }
+}
+
+/// `scheme:` 在首个 `/` `?` `#` 之前（盘符 `C:` 也按 scheme 拒绝，仅支持相对本地路径）。
+fn has_url_scheme(url: &str) -> bool {
+    let Some(colon) = url.find(':') else {
+        return false;
+    };
+    if url
+        .find(['/', '?', '#'])
+        .is_some_and(|delimiter| delimiter < colon)
+    {
+        return false;
+    }
+    let scheme = &url[..colon];
+    !scheme.is_empty()
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+/// 只开放明确协议：文档内容不可信，不把任意 scheme 交给系统。
+fn openable_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+}
+
+/// 非 Markdown 的存在的本地文件（去掉 `#fragment` 并解码百分号）。
+fn resolve_local_file(raw: &str, current: &Path) -> Option<PathBuf> {
+    let path_part = raw.split_once('#').map_or(raw, |(path, _)| path);
+    if path_part.is_empty() {
+        return None;
+    }
+    let path_part = percent_decode(path_part);
+    if is_markdown_link(&path_part) {
+        return None;
+    }
+    let target = current.parent().unwrap_or(Path::new("")).join(path_part);
+    target.is_file().then_some(target)
+}
+
 /// 同一文件判定：能 canonicalize 时按规范化路径比较，否则按原路径。
 pub fn same_file(a: &Path, b: &Path) -> bool {
     match (a.canonicalize(), b.canonicalize()) {
@@ -213,6 +297,69 @@ mod tests {
             resolve_link("doc.md#hi", &doc),
             LinkTarget::Anchor("hi".into())
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn open_target_classifies_urls_markdown_and_local_files() {
+        let base = std::env::temp_dir().join(format!("aimio-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("sub")).unwrap();
+        let doc = base.join("doc.md");
+        let other = base.join("sub").join("other.md");
+        let pdf = base.join("sub").join("report 1.pdf");
+        let missing = base.join("missing.pdf");
+        std::fs::write(&doc, "# hi").unwrap();
+        std::fs::write(&other, "# hi").unwrap();
+        std::fs::write(&pdf, "%PDF").unwrap();
+        let _ = missing;
+
+        assert_eq!(
+            open_target("https://example.com/a?b=1", Some(&doc)),
+            OpenTarget::Url("https://example.com/a?b=1".into())
+        );
+        assert_eq!(
+            open_target("mailto:a@example.com", Some(&doc)),
+            OpenTarget::Url("mailto:a@example.com".into())
+        );
+        assert_eq!(
+            open_target("javascript:alert(1)", Some(&doc)),
+            OpenTarget::Ignored
+        );
+        assert_eq!(
+            open_target("file:///C:/Windows/win.ini", Some(&doc)),
+            OpenTarget::Ignored
+        );
+        assert_eq!(
+            open_target("#Hello World", Some(&doc)),
+            OpenTarget::Anchor("hello world".into())
+        );
+        assert_eq!(
+            open_target("sub/other.md#Target", Some(&doc)),
+            OpenTarget::Document {
+                path: other.clone(),
+                anchor: Some("target".into())
+            }
+        );
+        assert_eq!(
+            open_target("sub/report%201.pdf#page=2", Some(&doc)),
+            OpenTarget::LocalFile(pdf.clone())
+        );
+        assert_eq!(
+            open_target("sub/missing.pdf", Some(&doc)),
+            OpenTarget::Ignored
+        );
+        assert_eq!(open_target("missing.md", Some(&doc)), OpenTarget::Ignored);
+        assert_eq!(
+            open_target("C:\\temp\\report.pdf", Some(&doc)),
+            OpenTarget::Ignored
+        );
+        assert_eq!(open_target("sub/other.md", None), OpenTarget::Ignored);
+        assert_eq!(
+            open_target("https://example.com", None),
+            OpenTarget::Url("https://example.com".into())
+        );
+        assert_eq!(open_target("  ", Some(&doc)), OpenTarget::Ignored);
         let _ = std::fs::remove_dir_all(&base);
     }
 }
