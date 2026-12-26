@@ -1,6 +1,6 @@
 # UI 组件与状态归一化标准（活文档）
 
-- 状态：生效（2026-12-24，所有者定调；细则可随组件评估补全）
+- 状态：生效（2026-12-24 所有者定调；2026-12-26 补锚定输入浮层宿主条目；细则可随组件评估补全）
 - 何时读：新增/改造任何可见控件、弹层、设置行、按钮、表单、列表或状态反馈之前；评审 UI 改动时。
 - 关联：[ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) · [motion-standards](motion-standards.md) ·
   [action-standards](action-standards.md) · [layout-standards](layout-standards.md) · [typography](typography.md) ·
@@ -84,6 +84,7 @@
 | 形态 | 规格 | 交互 / 关闭 | 动效 | 现有 owner / 状态 |
 |---|---|---|---|---|
 | 锚定浮层 / 下拉面板（菜单、选择列表、工具栏浮层、快速打开、数学浮层） | 菜单 / 下拉 / 右键 / 三点面板（`ui/menu_panel.rs` 共用）圆角 **`theme.radius`(8)**（与原生 cpui `menu_panel` 一致，不用 12）；其它大浮层（`quick_open` / 选区工具栏 / 行内数学 / 弹出列表）沿用 `theme.radius_lg`(12)。1px `border`、底色 `surface`、阴影 **`shadow(16, 4, theme.shadow)`**；内边距 4~8；锚定距目标 4px，下方不足自动翻上，四周留 4px；最大高 ≤ 视口 60%（列表）或内容自然高；宽 = 触发器宽 / 最小 160~220 / 最大不越窗；菜单行高 30、高亮 28、行间 0；列表行高 32；空态/加载态保持面板尺寸不跳 | 外点/Esc 关闭；方向键/Enter 选择（菜单）；关闭/选中后回焦触发方或编辑器；不穿透遮罩 | `panel` + 可选 `slot(progress, 4.0)`；列表滚动走原生；**高亮平滑游走**（原生 `indicator` 同款）按所有者 2026-12-24 决定暂缓，后续统一接（下拉/三点/右键面板一起） | `ui/menu_system.rs` + `menu_panel.rs`（shadow 16,4）、`richtext/popup_list.rs`、`inline_edit.rs` 数学浮层、`shell/quick_open.rs`（已接 `panel`）、`selection_toolbar.rs`（已统一 16,4）；**Q-201 统一宿主后全部接 `panel`** |
+| **锚定输入浮层**（编辑辅助：链接编辑 / Callout 头部 / 代码语言；查找替换 Q-201-B 接入） | 唯一宿主 `ui/anchor_overlay.rs`：锚点下方优先、距目标 4px，下方不足翻上；左右与上下 clamp 窗口内、四周留 4px；宽按面板约束不越窗，高自然高或 ≤ 视口 60%；`surface` 底、1px `border`、`theme.radius_lg`、`shadow(16, 4, theme.shadow)`，内边距 6~12；亮暗随主题 | 全屏透明遮罩接住外点 → 取消关闭、回焦编辑器、**外点不穿透正文**；Esc 取消关闭回焦；提交成功一步撤销并关闭，失败保持打开并现有提示；焦点在面板内 Tab 可达（1px accent 环）；**不占正文流、不改正文块顶坐标与滚动偏移** | 入场 `panel` 淡入（`opacity`）；关闭即清状态；`reduce_motion`/`theme.motion == 0` 直显；透明遮罩不改观感 | **Q-201-A 已实现待所有者实机验收**（链接 / Callout / 代码语言）；查找条 Q-201-B 接；菜单/下拉/右键/模态不迁（留 Q-204） |
 | 模态弹窗（确认/未保存/设置编辑/添加服务） | 原生 `ui.dialog` / `ui.alert_dialog`：默认宽 512、面板内边距 20、圆角 12、1px 边框、`surface`；标题/上楣与页脚固定，内容区滚动 `max_h = window_h − 220`（最小 240）；内容左右视觉 24（`pl4/pr20` 含面板 20）；滚动条距面板边 6；页脚右对齐 gap 8（ghost 取消 + primary 保存/危险确认）；`settings-models.md` §5 的 512 宽决策保留 | 遮罩 `theme.scrim`；Esc/点遮罩/取消关闭（alert 按 cpui 语义）；提交/取消后回焦并丢弃草稿；P-012：`dialog_dismissed` 在声明后同帧查 | cpui 内建 `float_shown`（`theme.motion`）；自定义模态用 `panel` + 遮罩淡入 | `core` via cpui `ui.dialog` + `settings_editor.rs` / `settings_provider.rs` / `prompts.rs` / `document.rs`；T3 GUI-only |
 | 侧滑面板 / 抽屉（侧栏变体、详情/设置大面板，新组件） | 贴窗口左/右缘，宽 `clamp(320, 窗口宽×0.32, 420)`，高满（顶栏下）；底色 `surface`、靠内容侧 1px `border`、`shadow(16,4,theme.shadow)`；上楣/页脚固定 + 内容滚动；标题 17 + 关闭图标 24 | 外点/Esc 关闭回焦；焦点限制在面板内；遮罩 `scrim` 低透明或无遮罩但可外点 | `panel` + `dx = slot(progress, width)`（左滑/右滑） | **未建统一组件**（G-01/Q-201 宿主 + Q-204 动效）；先定标准后接线，不得各页面自造 |
 | 内嵌卡片 / 设置行卡（非浮层） | 设置卡圆角 16、1px `border`、底色 `surface/background`、行内距 18/17、行最小高 62、行间 1px `border` 分隔；列表行卡（服务卡）最小高 62、圆角 16、左右 16、gap 8；面包屑/普通内容卡圆角 8~12 | 无遮罩；整行/按钮各自命中；键盘 Tab 顺序按视觉顺序 | 无进入动画（内容常驻）；状态变化用 `hover` 反馈 | `settings/mod.rs`、`settings_provider.rs`、`gallery` 卡片按 gallery-cards |
@@ -132,13 +133,14 @@
 | 图标按钮（常规/工具条） | 原生（原生达标评估中） | `ui/buttons.rs::icon_button` / `toolbar_button` | 当前委托 `ui.button`（复用原生焦点/读屏）；`More` 自绘；焦点环随全局标准 1px accent |
 | 按钮（主/次/幽灵/危险） | 原生经 theme | 直接 `ui.button`（待收口到统一入口） | 需在 Q-201/后续评估 primary/outline/ghost/danger/small 与弹层按钮排是否全部经 theme 达标（G-04） |
 | 开关/分段/下拉/滑块/复选 | 原生经 theme（评估中） | 直接 `ui.switch` / `segmented` / `select` / `slider` / `checkbox` | 焦点环已统一 1px accent；尺寸/状态/无障碍标签仍按 §2~§4 评估（G-02/G-06） |
-| 弹层/浮层宿主 | 待定（Q-201） | 现有先例：`richtext/popup_list.rs`、`inline_edit.rs` 数学浮层、`shell/quick_open.rs`、`ui/menu_system.rs`、`ui.dialog` | 先定唯一宿主（G-01），再迁编辑辅助面板/查找条与自定义弹层 |
+| 弹层/浮层宿主（菜单/下拉/模态） | 待定（Q-204） | 现有先例：`richtext/popup_list.rs`、`inline_edit.rs` 数学浮层、`shell/quick_open.rs`、`ui/menu_system.rs`、`ui.dialog` | 继续走各自现有入口；迁移与统一留 Q-204，不再扩成「全量浮层一次性重构」 |
+| 锚定输入浮层宿主 | 自定义组件（原生原子件 + overlay） | `ui/anchor_overlay.rs`（`prime`/`show`）、`richtext/panels.rs`（各面板锚点与入口） | Q-201-A 已实现待所有者实机验收：只收锚定输入浮层；定位/遮罩/关闭回焦/入场淡入由宿主负责，业务事务留调用方；查找替换 Q-201-B 接；链接悬停气泡在面板打开时必须停显（P-069） |
 | 菜单/下拉面板 | 自研组件（原生原子件组合） | `ui/menu_system.rs`、`menu_panel.rs`、`menu_row.rs` | 自研视觉已验收；焦点环随全局标准 |
 | 侧栏树行/导航行 | 自研组件（原生 canvas 原子件） | `ui/components.rs::nav_row`、`workspace/sidebar/*` | 自绘行；焦点环随全局标准（canvas `.focusable()`） |
 | 设置页左导航/卡片行 | 自研组件（原生原子件组合） | `settings/mod.rs`、`ui/components.rs` | 行/卡片自绘；内部控件按上表评估 |
 | 供应商带图下拉 | 自研组件（原生原子件组合） | `ui/provider_select.rs` | logo 组合；焦点环随全局标准 |
 | 源码编辑器 | 自研组件 | `editor/view/*` | ADR-0011；光标/选区自绘；外部查找条待迁浮层 |
-| 富编辑页覆盖层 | 自研组件（基座 + 原生原子件） | `richtext/*`、`md_base/*` | ADR-0017；辅助面板/查找条按 Q-201 迁统一浮层 |
+| 富编辑页覆盖层 | 自研组件（基座 + 原生原子件） | `richtext/*`、`md_base/*` | ADR-0017；链接/Callout/代码语言已迁统一锚定输入浮层（Q-201-A 待验收）；查找条 Q-201-B 接 |
 | 对话框（设置/确认/未保存） | 原生经 theme | `ui.dialog` / `ui.alert_dialog` | 现有 `settings-models` 512 决策保留；G-05 定稿 |
 
 ## 10. 执行器与守卫（从源头堵死）
@@ -149,7 +151,9 @@
 - `tests/structure_guard.rs::manual_motion_timings_are_forbidden`：禁止页面手写 `Motion::new` / `ui.animate_with`（白名单迁移项除外）。
 - `tests/input_focus_style.rs`：输入框发丝线边框 + 原生按钮/自定义导航行键盘焦点均为 **1px accent** 环（像素断言）。
 - `src/ui/tokens.rs` 单测：`app_theme` 亮暗 `focus_ring_width == 1.0` 且 `ring == accent`；行高亮唯一真源。
-- 后续补：G-01 浮层宿主几何断言、G-03/G-04 控件尺寸/状态测试、截断 tooltip 守卫、`aria_label` 覆盖检查、
-  颜色 token 守卫（禁止页面 `Color::hex`）。
+- `tests/q201_guard.rs`：`anchored_editor_panels_use_shared_overlay_host`（三条面板必须走 `anchor_overlay::show`、宿主保留 `Place::Anchored`/`Place::Fill`/Esc/motion，`richtext/mod.rs` 不得回潮 `render_bar`）；`link_hover_hint_stays_off_while_an_anchor_panel_is_open`（P-069）。
+  几何/交互回归：`richtext/tests_q201.rs`（不位移、外点/Esc 不穿透、底部翻上、面板互斥）。
+- 后续补：G-03/G-04 控件尺寸/状态测试、截断 tooltip 守卫、`aria_label` 覆盖检查、
+  颜色 token 守卫（禁止页面 `Color::hex`）；菜单/下拉/模态等浮层的统一留 Q-204。
 - 代码评审清单：新控件必须在 §9 登记并按阶梯给出理由；页面不得新增 3px 环/裸原生输入/私有色值/私有按钮样式/
   手写动效时长；同属性/动作/状态查 §2~§8 唯一标准，不得各自为政；新动作查 [action-standards](action-standards.md)。

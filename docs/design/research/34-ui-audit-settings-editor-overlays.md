@@ -31,6 +31,8 @@
   - 模型配置/添加模型商对话框尺寸（cpui `Dialog` 512 宽单栏）经所有者裁决暂不重构替换（`settings-models.md` §5 2026-12-18 更正）。
   - 原生非文本控件（开关/分段/下拉/滑块/复选/按钮）目前无例外条款，也没有绑定标准；本轮不判 finding，列为标准缺口。
 
+> 2026-12-26 补充：所有者已确认 G-01 口径并立项 Q-201（拆 A/B 两轮）。F-01 原列的行内图片/引用图条已在 Phase-22 取消、链接浮层已整体移除，当前待迁为链接编辑 / Callout 头部 / 代码语言三条；F-02 查找替换条归 Q-201-B。见 [Q-201 方案](../plans/q-201-unified-overlay-host.md)。
+
 ## Findings
 
 | # | Problem | Evidence | Proposed change | Scope | Confidence |

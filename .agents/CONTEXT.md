@@ -1,45 +1,33 @@
 # 会话交接接口
 
-- 更新：2026-12-26 · 会话主题：**分栏左右滚动跟随修复（已验收，安装版已重建 `dist\aimio-md-0.1.0-setup.exe` 8,346,176 B / 2026-12-26 18:49:49，0.1.0 未升）** · 分支 `main`
+- 更新：2026-12-26 · 会话主题：**Q-201-A 锚定输入浮层统一宿主 + 链接/Callout/代码语言迁移（已实现，待所有者实机验收）** · 分支 `main`
+- 下一轮方案：[Q-201 统一浮层宿主与编辑辅助面板浮层化](../docs/design/plans/q-201-unified-overlay-host.md)（已确认口径）
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **分栏滚动跟随「滚不动/卡顿」已验收（2026-12-26）**：`crates/aimio-app/src/workspace/scroll_sync.rs` 两处根因——① 同步写入对侧后的落点被当成用户滚动反拖主动侧（右栏滚轮 37→69→48 反复回弹），加程序写入回声抑制（一 tick），回声不算用户滚动；② 右栏只设 `viewport.pending_anchor` 导致跟随隔帧步进，改为按块锚点算偏移后同一次布局 `ui.set_scroll_offset(&right, …)` 并同步 `viewport.offset/anchor`、清 `pending_anchor`。回归：`panes_tests.rs` 两条双向上下滚轮（右栏主导/编辑器主导，主动侧不回弹、跟随侧不反向、右栏逐帧跟随），`scroll_sync` 单测 +2，`tests/phase23_guard.rs` 锁定直接写入与回声字段。`cargo fmt --check` / `clippy --workspace --all-targets -- -D warnings` / 全量 workspace 测试 / `check-size`（既有 briefs+tmp 提醒）/ `check-secrets` 通过；实现提交 `e0904b9`；所有者实机验收通过后重建安装版 `cargo build --release -p aimio --locked`（3m42s）→ `ISCC.exe installer\aimio-md.iss`（4.66s）→ `dist\aimio-md-0.1.0-setup.exe` **8,346,176 B**（2026-12-26 18:49:49，0.1.0 未升）。
-- **Phase-23 已验收封存（2026-12-26）**：所有者实机验收通过，安装版已重建 `dist\aimio-md-0.1.0-setup.exe` **8,342,286 B**（2026-12-26 14:58:14，0.1.0 未升）；全量测试 **1228 通过 0 失败 1 ignored**，fmt / clippy `-D warnings` / check-size（仅既有 briefs/tmp 提醒）/ check-secrets 通过；实现提交 `722bdf8`，文档验收记录随后一并提交。ADR-0023 + 设计稿 00 §7 + 方案；阶段 A~E 落地：
-  - A 基座：`BlockCacheKey` 含 `BlockId`；空段/空 HTML/尾随空白/折行两态同几何；估算缓存按内容共享、占位按块 id；`Definition` 源码框统一为基座块（预览与编辑同显）。
-  - B 单一活文档：预览/编辑共用 `RichEditor.doc` 与 `base_reading.cache`；前缀仅升级整篇一次；锁/解锁与后台派生解析不替换活文档/块 id；锁回保留内存编辑，磁盘只由保存写回。
-  - C 统一视口：新增 `workspace/doc_viewport.rs`（`offset`/`anchor`/`pending_anchor`/`reset_top`）为预览/编辑/译文共用；删除旧 `preview_scroll*`/`translation_scroll`/编辑 `scroll_to`/`view_offset`/双锚点；切换/回焦只传锚点。
-  - D 译文投影：`aimio-translate::project_translation` 在原 `RichDoc` 上做节点文本替换，保留结构与全部 `BlockId`，仅文本/高度变；译文片段经 `document::import_inline`/`import_table_cells` 解析并刷新 `origin_hash`；删除 `render_blocks*` 与逐行重排链路；对照在同块内追加译文/未译链接。
-  - E 分栏同步：源码字节 ↔ 块锚点双向映射（`scroll_sync::byte_to_anchor`/`anchor_to_byte`），切入分栏按来源页位置初始化；删除百分比同步。
-- **已验收封存链**：Q-194~198、Q-200~204、Phase-20 M1~M4、Phase-21、Q-211~217、Phase-22 一~二十轮（Q-217 安装版 `8,346,089 B` / 2026-12-26 08:03:20）。
-- **Phase-22 后续**：Block 4+ 示例按案例驱动下次续做。
-
-## 本轮完成了什么（分栏滚动跟随修复）
-
-- `scroll_sync.rs`：`ScrollSyncAnchor` 增 `editor_echo/right_echo`，`sync_step` 忽略程序写入后一 tick 的回声并在回声落定后吸收实际值；`tick` 的暂停分支清回声；`ToRight` 直接换算 clamp 后偏移并写右栏滚动容器、同步 `viewport.offset/anchor`，不再设 `pending_anchor`。
-- 测试：`panes_tests.rs` 抽出 `split_harness`/`wheel_split`/`assert_split_scroll`，新增 `split_wheel_on_right_keeps_scrolling_and_editor_follows`、`split_wheel_on_left_keeps_scrolling_and_right_follows`；`scroll_sync` 修正旧单测起点并新增两项回声抑制单测；`phase23_guard.rs` 断言无 `viewport.pending_anchor = Some` 且存在直接写入。
-- 文档：Phase-23 设计稿 §7 阶段 E、CHANGELOG Fixed、本交接。
-
-## 更早完成（Phase-23）
-
-- 新文档：ADR-0023、`docs/design/plans/phase-23-page-boundary-and-preview-baseline.md`、`docs/design/specs/phase-23/00-unified-preview-baseline.md`（§7 落地），roadmap/AGENTS 红线/CHANGELOG 同步。
-- 基座：`crates/aimio-markdown` 的 `cache.rs`/`cache_window.rs`/`cache_estimate.rs`/`layout.rs`/`blocks.rs`/`source_box.rs`/`wrap.rs`/`semantic/block.rs`/`query/mod.rs`；`import_inline`/`import_table_cells`；拆出 `EstimateKey` 占位复用与 `block_spacing` 守 600 行。
-- 译文：新增 `crates/aimio-translate/src/projection.rs`（单测覆盖结构/id/表格/对照）；删除 `render_blocks*`；app `translate/mod.rs` 改为 `translation_projection` + `translation_revision`，`translate_base.rs` 只消费投影。
-- app：`doc_viewport.rs`；`panes.rs`/`translate_base.rs`/`richtext/mod.rs`/`richtext/bridge.rs`/`editor/view/mod.rs`/`scroll_sync.rs`；`md_base/local.rs` 与编辑页共用缓存；`install_parsed_rich` 带 `live_prefix` 只允许前缀→整篇升级。
-- 回归：`aimio-markdown/tests/preview_edit_geometry.rs`（含 Definition）；app `tests_regressions.rs` 新增预览=编辑同几何/锁回单活文档与磁盘边界；`translate_base.rs` 新增译文投影保结构；`crates/aimio-app/tests/phase23_guard.rs` 结构守卫。
+- **Q-201-A 已实现待所有者实机验收（2026-12-26）**：方案定稿并同步 roadmap（Q-201-A 进行中 / Q-201-B 待接）、`component-standards` §5/§9/§10、`motion-standards`、`editing-flow-checklist`、调研 34 现状补充。所有者已确认：先 A（链接/Callout/代码语言）后 B（查找替换）；外点/Esc 取消关闭并回焦编辑器、外点不穿透；只收锚定输入浮层（菜单/下拉/右键/模态留 Q-204）；查找条 B 轮贴编辑区右上角。
+- **实现落点**：
+  - `ui/anchor_overlay.rs`：`prime` 每帧推进 `motion::panel` 入场进度（关闭态也推进）；`show` 用 cpui 官方 `Place::Anchored { side: Bottom, align: Center }`（下方优先、下方不足翻上、窗口 4px 避让）+ 全屏透明 `Place::Fill` 遮罩吃外点 + 统一消费 Esc；视觉 `surface`/1px `border`/`radius_lg`/`shadow(16,4)`；入场 opacity 淡入（`reduce_motion` 直显）。业务状态/校验/事务/一步撤销仍由各面板持有。
+  - `richtext/panels.rs`：每帧 prime + 按面板状态算锚点渲染；链接锚点=选区包围盒/光标行，Callout/代码语言=所属块顶（窗口坐标）；在正文画布与其余编辑覆盖层之后渲染。`richtext/mod.rs` 删除流内顶部条 `render_bar` 调用。
+  - `links.rs`/`callout_bar.rs`/`lang_bar.rs` 迁为锚定浮层（链接纵向三字段；Callout 类型 `flow` 换行 + 标题；语言标签 + 输入；页脚 ghost 取消 + primary 应用）；`bar.rs` 只留 `labeled_field`/`cancel_apply_row`/`block_anchor`/`cancel_overlay`/`finish_overlay_bar`。三条面板 open 互清其它面板。
+  - 链接悬停气泡在任一面板打开时停显（P-069：气泡压住浮层首行抢走首次点击焦点，导致链接“文字”字段点不进）。
+- **测试与自查**：`richtext/tests_q201.rs` 4 条（链接不位移/不改滚动、外点不穿透且不改选区、Esc 回焦；Callout/语言不位移不改滚动；底部锚点翻上；面板互斥）；`tests/q201_guard.rs` 2 条（必须走 `anchor_overlay::show`、`richtext/mod.rs` 不得回潮 `render_bar`；气泡停显门控）；原 `m1b`/`m2b`/`m1c` 回归。`shot` 自查：Callout 亮/暗、链接/语言亮色（`tmp/shots/q201-callout-{light,dark}.png`、`q201-link-light.png`、`q201-language-light.png`）。
+- **门禁**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast` **1238 通过 0 失败 1 ignored**（107 块）、`scripts/check-size`（既有 briefs 82 项超软上限 / tmp 超阈值提醒）、`scripts/check-secrets` 通过（Git Bash 运行）；全量并行首轮 1 例 `layout::translation_refills_translated_text` 5s 文档未落地，单跑 0.26s 与整轮复跑通过，已记入 roadmap §3.1 测试债务。
+- **尚未重建安装版**：待所有者实机验收后构建（0.1.0 不升）；未构建前不更新 dist。
+- **已验收封存**：Phase-23（单一活文档/预览唯一基准 + 分栏滚动跟随修复）、Phase-22 编辑器媒体块交互（2026-12-26 验收）、Q-211~217、Phase-18/20/21 等见 roadmap/CHANGELOG。
 
 ## 下一步
 
-1. 无遗留。既有 backlog 见 roadmap §3（Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令等）；Phase-22 Block 4+ 示例按案例驱动下次续做。
+1. 所有者实机验收 Q-201-A：编辑页三条入口（Ctrl+K/右键新建与编辑链接、Callout 头部、代码块语言）打开时正文不位移、滚动不动；输入 → 应用（一步撤销）/取消；外点与 Esc 关闭并回焦、外点不穿透；窗口底部翻上、窄窗不越界；亮暗与按钮层级。
+2. 通过后：构建安装版（`cargo build --release -p aimio --locked` → ISCC → `dist\aimio-md-0.1.0-setup.exe`，0.1.0 不升）；roadmap Q-201-A 移入已完成、F03/C02/D03/D04/F05 状态收口、重写 CONTEXT。
+3. 未通过按验收反馈修订，保持 0.1.0 与现有安装包；通过后接 **Q-201-B**：查找替换条迁同一宿主（贴编辑区右上角，收 F01/F02/F05 的无结果态/外点关闭/定位/回焦）。
 
 ## 风险 / 待留意
 
-- **Definition 行为变化（已验收）**：原「定义块阅读隐藏」为与编辑几何对齐改为预览/编辑同显（旧测试 `w4_content` 已按新口径更新）；所有者已实机验收。
-- **编辑态源码卡展开**：公式/图表/HTML 源码卡展开仍属共享折叠交互并改变该块高度（与预览代码块展开同属用户交互态）；默认折叠下预览/编辑几何一致。
-- **译文投影缓存**：`project_translation` 每次重建克隆整篇 `RichDoc` 并重新解析已译片段（`origin_hash` 刷新后进基座缓存）；流式 150ms 节拍在超长文档上可能较耗，若实机长文翻译卡顿可改为按命中块增量更新。
-- **对照模式文本**：对照在原文与译文之间加硬换行，同块高度随文本变化；原精确标签查找测试已改为包含匹配。
-- **布局缓存键不变量**：`origin_hash` 必须随内容刷新（投影/编辑均刷新），否则基座缓存命中旧几何；`BlockCacheKey` 必须含 `BlockId`。
-- **分栏字节映射**：按顶层块源码范围比例换算（嵌套/编辑后 stale source 为近似），范围边界的极精确对齐（行级）仍有近似余量；切入分栏仍走 `pending_anchor`，运行中同步由 `tick` 同次布局直接写右栏滚动容器。
-- **分栏回声抑制时序**：`scroll_sync` 依赖「同步写入本帧布局即生效、下一 tick 读到回声」，故右栏必须直接 `ui.set_scroll_offset`；`tests/phase23_guard.rs` 禁止回到 `viewport.pending_anchor = Some`（会隔帧步进），暂停同步（关闭开关/目录跳转动画）时清回声计数。
-- 历史风险：`bg_pool` 挂起 SMB、`LocalFile` 白名单、`source_scan` 等见上一轮；并行 flake 三例、check-size briefs/tmp 提醒仍有效。
+- **锚定浮层叠到侧栏**：宿主按窗口边界 clamp，链接靠近正文列左缘时浮层左半会盖住侧栏区域（链接样张可见）；当前方案/标准只要求窗口避让，若所有者验收觉得不合适，可给宿主传编辑区 bounds 或改为块锚点对齐（非本轮缺陷）。
+- **覆盖正文**：浮层会盖住锚点下方正文/Callout/代码块（锚点在底时翻上）；这是不占正文流的预期取舍，正文块几何与滚动偏移不变。
+- **高度**：宿主未限制高度（无 60% 上限），三条面板内容小；极窄窗口 Callout 类型按钮会多换行，需验收留意。
+- **动效**：仅入场 opacity 淡入（`motion::panel`），关闭即清状态；若需要退出淡出需保留 closing 状态，本轮不做（标准已按实际口径写）。
+- **P-069**：新增悬停提示/浮层时，先想“光标刚从原文移到浮层，上一帧的悬停层是否压住首个可聚焦控件”。
+- 历史风险：`bg_pool` 挂起 SMB、并行偶发失败三例、`reduce_motion` 主题等见前轮；`check-size` 既有 briefs/tmp 提醒仍有效。

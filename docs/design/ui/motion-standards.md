@@ -38,7 +38,7 @@
 | 效果 | 预设 / API | 用法（属性 → 函数） | 当前状态 |
 |---|---|---|---|
 | 展开 / 收起（垂直/水平/树/折叠头） | `motion::fold(ui,key,open)` / `fold_vertical(...)` + `reveal(progress)` | 高度/宽度/字块缩放乘 `fold` 进度；内容显隐用 `reveal`（70% 前不显） | 已用于设置导航、目录、侧栏树、设置折叠区、侧栏显隐；`fold_vertical` 已用于模型区折叠 |
-| 下拉 / 弹出面板（菜单、快速打开、选择列表、工具栏浮层） | `motion::panel(ui,key,open)` → 进度 0..1 | `opacity = progress`；可选 `dy = motion::slot(progress, 4.0)`（下方 4px 滑入）或 `scale = 0.98 + 0.02*progress` | `quick_open` 已接 `panel`；`menu_system`/`popup_list`/`selection_toolbar` 仍为瞬显，待 Q-204 迁移 |
+| 下拉 / 弹出面板（菜单、快速打开、选择列表、工具栏浮层） | `motion::panel(ui,key,open)` → 进度 0..1 | `opacity = progress`；可选 `dy = motion::slot(progress, 4.0)`（下方 4px 滑入）或 `scale = 0.98 + 0.02*progress` | `quick_open` 已接 `panel`；锚定输入浮层（Q-201-A）入场已接 `panel`（opacity，关闭即清）；`menu_system`/`popup_list`/`selection_toolbar` 仍为瞬显，待 Q-204 迁移 |
 | 弹窗面板（原生 dialog / 自绘模态） | 原生 `ui.dialog` 内建 `float_shown`（`theme.motion`）或 `motion::panel` + `scrim` | 遮罩淡入 + 面板 progress（opacity + 4px 上浮）；关闭反向；`reduce_motion` 直显 | 原生 dialog 已用内建；自绘模态 Q-204 统一 |
 | 左侧 / 右侧滑面板（侧滑抽屉、边栏） | `motion::panel(ui,key,open)` | `dx = motion::slot(progress, width)`（左滑入）或负值（右滑入）；内容随宽度/位移；不改变主内容布局 | 侧栏/目录已有 fold/reveal；通用侧滑面板 Q-204 统一 |
 | 高亮 / 选中块平滑游动（分段选中、tab 指示条、列表选中高亮） | `motion::glide(ui,key,target_px)` | 目标 = 选中项 x/y/w/h（像素）；用 `ui.spring` 从当前值追目标，可连续改目标；**只用于小指示条/高亮，不用于整块布局** | 待 Q-204 接入（现有分段/导航为静态高亮） |
@@ -71,7 +71,7 @@
 ## 6. 待办（Q-204 迁移清单）
 
 - [ ] `menu_system` 下拉面板 / `popup_list` / `selection_toolbar` 接入 `panel` 进入退出（保留指针行为）。
-- [ ] 统一浮层宿主（Q-201 G-01）内置 `panel` 进出场与遮罩淡入。
+- [ ] 统一浮层宿主（Q-201 G-01）内置 `panel` 进出场与遮罩淡入（Q-201-A 已落锚定输入子集；菜单/下拉/模态等留 Q-204）。
 - [ ] 分段/导航/列表选中高亮接 `glide`；编辑器光标与选区手柄接 `glide`（测 `reduce_motion` 与性能）。
 - [ ] 侧滑面板组件（`SideSheet` 规格见 component-standards §5）接 `panel` + `slot`。
 - [ ] 把白名单内遗留手写 `animate_with`（大纲跟随、侧栏树折叠、阅读滚动）迁入 `ui/motion` 出口。
