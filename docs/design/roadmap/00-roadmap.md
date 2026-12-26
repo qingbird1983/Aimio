@@ -28,12 +28,13 @@
 
 **进行中**
 
-- Q-204-C 颜色 token 守卫（三处裸色收口到 token/主题 owner + `ui_colors_come_from_tokens` 守卫）：实现完成、门禁通过，待所有者实机验收；[方案](../plans/phase-24-q204-color-token-guard.md)
+- （无在途任务；下一项按 §3.1 backlog 顺序取——Q-204 余项、Q-205/Q-206、测试债务等）
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 26）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-204-C 颜色 token 守卫（三处裸色收口到 token/主题 owner + `ui_colors_come_from_tokens` 守卫） | ✅ 2026-12-26 验收通过（所有者要求暂不重建安装版，0.1.0 未升）；[方案](../plans/phase-24-q204-color-token-guard.md) |
 | Q-204-B 动效出口收口（白名单手写 `animate_with` 迁入 `ui::motion`；守卫白名单收紧为出口自身） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-motion-outlet.md) |
 | Q-204-A 面板进出动效统一（菜单面板 / 弹层列表 / 选区工具栏含本体 / 图片灯箱接 `motion::panel`；opacity + 4px 滑入、遮罩淡入、关闭先播后清、`reduce_motion` 直显） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-panel-motion.md) |
 | Q-201-B 查找替换条迁统一锚定浮层（富编辑 + 源码；贴编辑区右上角 / 外点 Esc 关闭回焦 / 无结果计数） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-201-unified-overlay-host.md) |
@@ -131,7 +132,7 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地 / Q-201-B 首轮全量 `error: 1 target failed` 被过滤截断未定位、完整复跑通过 / Q-204-B 全量并行 gallery 列表快照、IME 输入、layout 4 条（full_width / 右键菜单 / 目录面板 / 宫格悬停）失败、单跑与复跑通过 / Q-204-C 全量并行 layout 5 条（full_width / editor_context_menu / outline_panel / outline_trigger / gallery_hover）失败、单跑 55 通过） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
-| 编辑器 | **Q-204 统一标准后续迁移（余项）**：侧滑面板（SideSheet）接 `motion::panel`+`slot`、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已实现、待验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态）；余项逐项闭环 |
+| 编辑器 | **Q-204 统一标准后续迁移（余项）**：侧滑面板（SideSheet）接 `motion::panel`+`slot`、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态）；余项逐项闭环 |
 | 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [动作标准](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
 | 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |

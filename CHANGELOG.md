@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Q-204-C 颜色 token 守卫（2026-12-26 实现完成、门禁通过，待所有者实机验收）**：
+- **Q-204-C 颜色 token 守卫（2026-12-26 所有者实机验收通过；安装版未重建，所有者要求暂不构建，0.1.0 未升）**：
   - 裸色收口：`ui/tokens.rs` 新增 `lightbox_scrim()`（`0x000000` α0.78）与 `lightbox_fg()`（`0xffffff`）；`preview/lightbox.rs` 删本地 `MASK`/`MASK_ALPHA`/`OVERLAY_FG` 与 `scrim()`/`overlay_fg()` 改调 token；`preview/document_theme.rs` 新增 `FIND_HIGHLIGHT_CURRENT`（`0xfab818`）；`editor/find_replace.rs` 删 `HIGHLIGHT_CURRENT`，`editor/view/paint.rs`、`richtext/find.rs`、`richtext/tests_m1a.rs` 改引 `document_theme::FIND_HIGHLIGHT_CURRENT`；色值/alpha/使用点逐字搬移，视觉零变化。
   - 守卫：`tests/structure_guard.rs::ui_colors_come_from_tokens` 扫描 `src/**/*.rs`（跳过 `tests*.rs`/`*_tests.rs` 与注释行），禁止 `Color::hex(`/`Color::rgb(`/`Color::rgba(`；白名单 `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、前缀 `gallery/card/`。
   - 测试：`tests/structure_guard.rs` 13 条通过（含新增守卫）；`--lib lightbox` 4 条、`--lib find` 14 条通过。
