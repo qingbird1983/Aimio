@@ -11,6 +11,7 @@ use cpui::{IconName, Key, Place, Sizing, Style, Ui};
 
 use crate::app::App;
 use crate::md_base::{CpuiText, LaidDoc};
+use crate::ui::motion;
 
 use super::RichEditorState;
 use super::command::{after_edit, toast_unsupported, with_editor};
@@ -457,8 +458,10 @@ pub(crate) fn render(
 ) {
     validate(&mut app.rich_editor);
     let Some(menu) = app.rich_editor.slash.as_ref() else {
+        render_closing(&mut app.rich_editor, ui);
         return;
     };
+    app.rich_editor.slash_closing = None;
     let block_id = menu.block;
     let path = menu.path.clone();
     let trigger = menu.trigger_offset;
@@ -543,16 +546,18 @@ pub(crate) fn render(
         app.rich_editor.refocus = true;
         return;
     }
-    let event = popup_list::render(
-        ui,
+    let snapshot = popup_list::Snapshot {
         x,
         y,
-        panel_w,
-        &rows,
-        has_match.then_some(selected),
+        width: panel_w,
+        rows,
+        selected: has_match.then_some(selected),
         first,
-        view_h,
-    );
+        viewport_h: view_h,
+    };
+    let progress = motion::panel(ui, "slash-popup", true);
+    app.rich_editor.slash_shown = Some(snapshot.clone());
+    let event = popup_list::render(ui, &snapshot, progress, true);
     if event.pressed {
         ui.focus(canvas);
         app.rich_editor.refocus = true;
@@ -563,5 +568,22 @@ pub(crate) fn render(
         let _ = accept(app, index);
         ui.focus(canvas);
         app.rich_editor.refocus = true;
+    }
+}
+
+/// Q-204-A：斜杠菜单关闭后按上一帧快照淡出，进度归零才丢弃；淡出中不接输入。
+fn render_closing(state: &mut RichEditorState, ui: &mut Ui<'_>) {
+    if let Some(shown) = state.slash_shown.take() {
+        state.slash_closing = Some(shown);
+    }
+    let Some(snapshot) = state.slash_closing.take() else {
+        // 未显示时以 0 预热键：cpui 首次见键即落 target，下次打开才能从 0 淡入。
+        let _ = motion::panel(ui, "slash-popup", false);
+        return;
+    };
+    let progress = motion::panel(ui, "slash-popup", false);
+    if progress > 0.0 {
+        popup_list::render(ui, &snapshot, progress, false);
+        state.slash_closing = Some(snapshot);
     }
 }

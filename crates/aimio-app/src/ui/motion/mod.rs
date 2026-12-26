@@ -90,8 +90,6 @@ pub(crate) fn panel(ui: &mut Ui<'_>, key: impl Hash, open: bool) -> f32 {
 }
 
 /// 归一化位移：progress 0→1 映射为 distance→0（进入时从偏移处滑到落位）。
-// Q-204 统一动效迁移：面板/侧滑接入时使用（motion-standards §3）。
-#[allow(dead_code)]
 pub(crate) fn slot(progress: f32, distance: f32) -> f32 {
     (1.0 - progress.clamp(0., 1.)) * distance
 }
@@ -186,5 +184,68 @@ mod tests {
         assert_eq!(slot(0.5, 4.), 2.);
         assert_eq!(slot(2., 4.), 0.);
         assert_eq!(slot(-1., 4.), 4.);
+    }
+
+    #[test]
+    fn panel_progress_animates_and_is_immediate_without_motion() {
+        use std::time::Duration;
+
+        struct Probe {
+            open: bool,
+            seen: Vec<f32>,
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                let progress = panel(ui, "probe-panel", self.open);
+                self.seen.push(progress);
+            }
+        }
+
+        let mut on = cpui_test::Harness::with(
+            cpui_test::Setup::new().motion(true),
+            Probe {
+                open: false,
+                seen: Vec::new(),
+            },
+        );
+        // cpui 首次见键即落在 target：关闭态先喂一帧把键放到 0，再打开才有进场。
+        assert_eq!(*on.app.seen.last().unwrap(), 0.0);
+        on.app.open = true;
+        on.frame();
+        let first = *on.app.seen.last().unwrap();
+        assert!(first < 1.0, "open must start below 1: {first}");
+        on.advance(Duration::from_millis(16));
+        let mid = *on.app.seen.last().unwrap();
+        assert!(
+            mid > first && mid < 1.0,
+            "open progresses: {first} -> {mid}"
+        );
+        on.settle();
+        assert!((*on.app.seen.last().unwrap() - 1.0).abs() < 0.01);
+        // 关闭反向回放，不瞬跳。
+        on.app.open = false;
+        on.frame();
+        let first_close = *on.app.seen.last().unwrap();
+        assert!(first_close > 0.0, "close must start above 0: {first_close}");
+        on.advance(Duration::from_millis(48));
+        let mid_close = *on.app.seen.last().unwrap();
+        assert!(mid_close < first_close && mid_close > 0.0);
+        on.settle();
+        assert!(*on.app.seen.last().unwrap() < 0.001);
+
+        // reduce_motion（默认 Setup：theme.motion == 0）：首帧直达终态。
+        let mut off = cpui_test::Harness::with(
+            cpui_test::Setup::new(),
+            Probe {
+                open: false,
+                seen: Vec::new(),
+            },
+        );
+        off.app.open = true;
+        off.frame();
+        assert_eq!(*off.app.seen.last().unwrap(), 1.0);
+        off.app.open = false;
+        off.frame();
+        assert_eq!(*off.app.seen.last().unwrap(), 0.0);
     }
 }

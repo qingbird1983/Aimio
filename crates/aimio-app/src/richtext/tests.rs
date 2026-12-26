@@ -11,6 +11,14 @@ use cpui_test::{Harness, Role, Setup};
 use crate::app::{App, Layout};
 
 pub(super) fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf) {
+    open_document_with(tag, markdown, false)
+}
+
+pub(super) fn open_document_with(
+    tag: &str,
+    markdown: &str,
+    motion: bool,
+) -> (Harness<App>, PathBuf) {
     let root =
         std::env::temp_dir().join(format!("aimio-markdown-doc-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -18,7 +26,7 @@ pub(super) fn open_document(tag: &str, markdown: &str) -> (Harness<App>, PathBuf
     let path = root.join("doc.md");
     std::fs::write(&path, markdown).unwrap();
     let mut harness = Harness::with(
-        Setup::new().size(1300, 820),
+        Setup::new().motion(motion).size(1300, 820),
         crate::boot::offscreen("preview", Some(path), Some(root.clone()), false),
     );
     harness.app.config_file = None;

@@ -61,6 +61,12 @@ pub(super) struct MenuPanelWidget<'c, 's, T> {
     pub(super) inner_w: f32,
     pub(super) entries: Vec<Entry<'c, T>>,
     pub(super) any_icon: bool,
+    /// 进入/退出进度 0..1（Q-204-A）：透明度即进度。
+    pub(super) progress: f32,
+    /// 本帧位移（像素；父菜单向下滑入、子菜单向右滑入），由 [`motion::slot`] 换算。
+    pub(super) slide: (f32, f32),
+    /// 关闭淡出中只绘制不响应指针/键盘，点击不产生选中。
+    pub(super) interactive: bool,
     pub(super) state: &'s mut PanelState<'c, T>,
 }
 
@@ -72,8 +78,12 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
             inner_w,
             entries,
             any_icon,
+            progress,
+            slide,
+            interactive,
             state,
         } = self;
+        let progress = progress.clamp(0., 1.);
         let scale = ui.scale_factor();
         let theme = ui.theme();
         let (_, response) = ui
@@ -87,7 +97,9 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                     .border(1, theme.border)
                     // 与原生 cpui `menu_panel` 同圆角（theme.radius 8；不用 radius_lg）。
                     .rounded(theme.radius)
-                    .shadow(16, 4, theme.shadow),
+                    .shadow(16, 4, theme.shadow)
+                    .opacity(progress)
+                    .offset(slide.0, slide.1),
             )
             .children_with_response(|ui| {
                 for entry in entries {
@@ -110,14 +122,15 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                             if disabled {
                                 continue;
                             }
-                            if row.hovered() {
+                            if interactive && row.hovered() {
                                 // 悬停普通项：收起已展开的子菜单。
                                 state.hovered_item = true;
                             }
-                            let activated = row.clicked()
-                                || (row.focused()
-                                    && (ui.key_pressed_on(&row, Key::Enter)
-                                        || ui.key_pressed_on(&row, Key::Space)));
+                            let activated = interactive
+                                && (row.clicked()
+                                    || (row.focused()
+                                        && (ui.key_pressed_on(&row, Key::Enter)
+                                            || ui.key_pressed_on(&row, Key::Space))));
                             if activated && state.chosen.is_none() {
                                 state.chosen = Some(value);
                             }
@@ -159,11 +172,12 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                             let index = state.submenus.len();
                             // 键盘激活与普通项同口径（审计 28·7）：焦点在父行上按
                             // Enter/Space 也展开子菜单，无鼠标路径可达。
-                            let activated = row.clicked()
-                                || (row.focused()
-                                    && (ui.key_pressed_on(&row, Key::Enter)
-                                        || ui.key_pressed_on(&row, Key::Space)));
-                            if row.hovered() || activated {
+                            let activated = interactive
+                                && (row.clicked()
+                                    || (row.focused()
+                                        && (ui.key_pressed_on(&row, Key::Enter)
+                                            || ui.key_pressed_on(&row, Key::Space))));
+                            if interactive && (row.hovered() || activated) {
                                 state.hovered_submenu = Some(index);
                             }
                             state.submenus.push((row.rect(), sub_entries));
@@ -172,7 +186,8 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                         Entry::Custom(f) => {
                             let state = &mut *state;
                             ui.column().w(inner_w).children(|ui| {
-                                if let Some(value) = f(ui)
+                                if interactive
+                                    && let Some(value) = f(ui)
                                     && state.chosen.is_none()
                                 {
                                     state.chosen = Some(value);

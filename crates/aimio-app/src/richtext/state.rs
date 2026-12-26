@@ -6,8 +6,8 @@ use std::time::Duration;
 use aimio_markdown::document::{BlockId, BlockKind, DocPos, RichDoc};
 
 use super::{
-    block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, selection_toolbar,
-    slash_menu,
+    block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, popup_list,
+    selection_toolbar, slash_menu,
 };
 
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
@@ -82,6 +82,10 @@ pub(crate) struct RichEditorState {
     pub(crate) toolbar: selection_toolbar::ToolbarState,
     /// 斜杠命令菜单状态。
     pub(crate) slash: Option<slash_menu::SlashMenu>,
+    /// 斜杠菜单的最近呈现快照（Q-204-A：关闭后按快照淡出）。
+    pub(crate) slash_shown: Option<popup_list::Snapshot>,
+    /// 斜杠菜单关闭淡出中的快照（Q-204-A）。
+    pub(crate) slash_closing: Option<popup_list::Snapshot>,
     /// 右键菜单打开时缓存的剪贴板文本（仅菜单存活帧）。
     pub(crate) menu_clipboard: Option<String>,
     /// 右键菜单展开的转换/插入分组。

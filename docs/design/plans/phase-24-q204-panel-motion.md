@@ -1,6 +1,6 @@
 # 方案：Phase 24 Q-204 后续迁移——面板进出动效统一
 
-- 状态：已定稿待实施（2026-12-26 两轮 grilling 所有者「按推荐」确认）
+- 状态：实现完成，待所有者验收（2026-12-26 两轮 grilling 按推荐确认后实施；自验见 §7）
 - 日期：2026-12-26
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 · [动效标准 §3/§6](../ui/motion-standards.md) · [组件标准 §5](../ui/component-standards.md) · [Q-201 方案](q-201-unified-overlay-host.md)
 - 何时读：接手 Q-204-A 面板进出动效统一（任务认领、实现、验收）时
@@ -55,7 +55,7 @@ Q-204 统一标准后续迁移的第一批落地：菜单面板、弹层列表�
 - [ ] A2 弹层列表与选区工具栏：选区工具栏出现/消失与转换下拉开关为统一淡入/滑出；斜杠菜单（共用 `popup_list`）开关一致；点击命中与选择结果不变。
 - [ ] A3 自绘模态：图片/图表查看器打开时遮罩与内容淡入（4px 上浮），关闭反向；关闭后立即再开从 0 起播，无残留。
 - [ ] A4 `reduce_motion`：打开「减少动效」后上述开关均瞬时到位（无残留渐隐/状态卡住）。
-- [ ] A5 全量门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked` 通过；`scripts/check-size`、`scripts/check-secrets` 通过。
+- [x] A5 全量门禁（2026-12-26 自验通过）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast` **1245 通过 0 失败 1 ignored**（107 targets）；`scripts/check-size`、`scripts/check-secrets` 通过。
 - [ ] A6 所有者实机目测通过后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`，0.1.0 不升）。
 
 ## 6. 风险与开放问题
@@ -68,3 +68,16 @@ Q-204 统一标准后续迁移的第一批落地：菜单面板、弹层列表�
 | 外部逻辑依赖关闭即 `open` 为 false | 风险 | 关闭态用独立字段承载淡出内容，`is_open` 等查询仍立即为 false，不改变外部读到的开关状态 |
 | `popup_list` 调用方不止一处（转换下拉、斜杠菜单等） | 风险 | 进度 key 由调用方传入或按用途区分，避免互串；实现轮逐调用点核对清单 |
 | 本轮不并入 G-01 后，菜单/下拉/模态仍各有宿主 | 待定 | 2026-12-26 评估暂不并入；若后续要求统一宿主，另立项重评（不在 Q-204-A 内顺手做） |
+
+## 7. 实现落点（2026-12-26）
+
+| 文件 | 落点 |
+|---|---|
+| `ui/motion/mod.rs` | `slot` 去掉 `#[allow(dead_code)]`（真实调用方接入）；`glide` 保留标注 |
+| `ui/menu_system.rs` / `ui/menu_system_controls.rs` / `ui/menu_panel.rs` | `OpenMenu` 增 `closing`/`entered`；`close_menu` 仅标 `closing` 并先还焦点，`render_open` 在 `motion::panel(("menu-panel", key), !closing)` 归零后才清 `open`；`is_open` 立即 false；`MenuPanelWidget` 加 `progress`/`slide`（向下 4px）/`interactive`；二级子菜单独立键 `("menu-sub", key, index)`；淡出中不接悬停/点击/键盘/子菜单切换，`entered=false` 首帧先以 0 喂键预热；开合状态控制移入 `menu_system_controls.rs` 守 600 行 |
+| `richtext/popup_list.rs` | `Row` 可克隆，新增 `Snapshot`（x/y/width/rows/selected/first/viewport_h）；`render(ui, &snapshot, progress, interactive)` 统一 `.opacity(progress).offset(0, slot(progress, 4.0))`；`interactive=false` 时不派发点击/按下 |
+| `richtext/selection_toolbar.rs` | `ToolbarState` 增 `bar: Option<BarSnapshot>`（几何、激活态、转换按钮矩形）；`draw_bar` 按进度绘制，`interactive=false` 时按钮不 `focusable`、不绑键、无 hover/tooltip、不响应激活；工具栏不可见/无选区时走 `fade_bar_out` 按快照淡出；转换下拉复用 `popup_list::Snapshot` 淡出 |
+| `richtext/slash_menu.rs` / `richtext/state.rs` | `RichEditorState` 增 `slash_shown`/`slash_closing` 快照；关闭后重绘淡出；无快照每帧以 0 预热 `"slash-popup"` |
+| `preview/lightbox.rs` | `Lightbox` 增 `closing`；根遮罩 `.bg(scrim()).opacity(progress)`（键 `"lightbox"`）；`is_open` 立即 false；未打开分支每帧以 0 预热；关闭先播后清（归零才 `open = None`）；淡出中滚轮/拖动/按钮/遮罩点击不生效 |
+| 测试 | `ui/motion/mod.rs::tests::panel_progress_animates_and_is_immediate_without_motion`；`ui/menu_system_tests.rs` 增 `menu_enter_and_exit_use_panel_motion_and_ignore_input_while_fading`、`menu_close_is_immediate_when_motion_is_disabled`；`richtext/tests_m1c.rs` 增 `selection_toolbar_enter_and_exit_use_panel_motion`（`richtext/tests.rs` 增 `open_document_with` 支持开动效的 Harness） |
+| 自验口径 | 动效为动态行为，静帧 `shot` 不适用（末帧与改前一致）；以 Harness 虚拟时间断言进度中间态/关闭淡出/淡出中不响应/`reduce_motion` 直显，再加所有者实机目测（§5） |

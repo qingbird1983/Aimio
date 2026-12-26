@@ -10,7 +10,7 @@ use cpui::{Font, IconName, Place, Rect, Sizing, Style, Ui};
 
 use crate::app::App;
 use crate::md_base::{CpuiText, LaidDoc};
-use crate::ui::{icons, tokens};
+use crate::ui::{icons, motion, tokens};
 
 use super::RichEditorState;
 use super::command::{apply_format, run_block_target};
@@ -30,6 +30,12 @@ pub(crate) struct ToolbarState {
     pub(crate) convert_open: bool,
     pub(crate) first: usize,
     pub(crate) seen: Option<DocSelection>,
+    /// Q-204-A：转换下拉最近一次呈现的快照（展开时刷新；关闭淡出时取用）。
+    pub(crate) shown: Option<popup_list::Snapshot>,
+    /// Q-204-A：正在淡出的下拉快照（进度归零后丢弃）。
+    pub(crate) closing: Option<popup_list::Snapshot>,
+    /// Q-204-A：工具栏最近一次呈现的快照（退出淡出时取用；进度归零后清空）。
+    pub(crate) bar: Option<BarSnapshot>,
 }
 
 /// 每帧输入前同步选区快照：选区变化重置 Esc 收起/关闭下拉。
@@ -94,18 +100,23 @@ fn icon_button(
     label: &str,
     active: bool,
     scale: f32,
+    interactive: bool,
 ) -> cpui::Response {
     let aria = label.to_owned();
-    let response = ui
-        .canvas(BTN, BTN)
-        .rounded(6.0)
-        .focusable()
-        .keys(&[cpui::Key::Enter, cpui::Key::Space])
+    let canvas = ui.canvas(BTN, BTN).rounded(6.0);
+    let canvas = if interactive {
+        canvas
+            .focusable()
+            .keys(&[cpui::Key::Enter, cpui::Key::Space])
+    } else {
+        canvas
+    };
+    let response = canvas
         .aria_role(Role::Button)
         .aria_label(aria)
         .paint(move |p| {
             let theme = *p.theme();
-            let hovered = p.response().hovered() || p.response().pressed();
+            let hovered = interactive && (p.response().hovered() || p.response().pressed());
             if active {
                 p.rounded(
                     Rect::new(0.0, 0.0, BTN, BTN),
@@ -126,8 +137,205 @@ fn icon_button(
             };
             icons::paint(p, icon, Rect::new(6.0, 6.0, 16.0, 16.0), ink, scale);
         });
-    ui.tooltip(&response, label);
+    if interactive {
+        ui.tooltip(&response, label);
+    }
     response
+}
+
+/// 选区工具栏最近一次呈现的静态快照（Q-204-A：退出时按此淡出，几何与激活态取自上一帧）。
+#[derive(Clone)]
+pub(crate) struct BarSnapshot {
+    x: f32,
+    y: f32,
+    width: f32,
+    convert: Rect,
+    marks: [bool; 5],
+    link: bool,
+    convert_active: bool,
+}
+
+struct BarAction {
+    mark: Option<FormatMark>,
+    link: bool,
+    convert: bool,
+    convert_rect: Rect,
+}
+
+/// 绘制工具栏本体（进度由 `motion::panel` 驱动）；`interactive=false` 时只画不接输入。
+fn draw_bar(ui: &mut Ui<'_>, snap: &BarSnapshot, progress: f32, interactive: bool) -> BarAction {
+    let theme = ui.theme();
+    let font = Font::ui(theme.font_size);
+    let scale = ui.scale_factor();
+    let convert_open = snap.convert_active;
+    let format_items: [(IconName, String, FormatMark, bool); 5] = [
+        (
+            IconName::Bold,
+            t!("settings-editor-selection-bold").to_string(),
+            FormatMark::Bold,
+            snap.marks[0],
+        ),
+        (
+            IconName::Italic,
+            t!("settings-editor-selection-italic").to_string(),
+            FormatMark::Italic,
+            snap.marks[1],
+        ),
+        (
+            IconName::Strikethrough,
+            t!("settings-editor-selection-strike").to_string(),
+            FormatMark::Delete,
+            snap.marks[2],
+        ),
+        (
+            IconName::Highlight,
+            t!("settings-editor-selection-highlight").to_string(),
+            FormatMark::Highlight,
+            snap.marks[3],
+        ),
+        (
+            IconName::Code,
+            t!("settings-editor-selection-code").to_string(),
+            FormatMark::Code,
+            snap.marks[4],
+        ),
+    ];
+    let link_label = t!("settings-editor-selection-link").to_string();
+    let convert_label = t!("richtext-menu-convert").to_string();
+    let convert_aria = convert_label.clone();
+    let metrics = ui.font_system().metrics(font);
+    let convert_text_y = (BTN - (metrics.ascent + metrics.descent)) * 0.5;
+    let cw = snap.convert.w;
+    let mut clicked_mark: Option<FormatMark> = None;
+    let mut clicked_link = false;
+    let mut clicked_convert = false;
+    let mut convert_rect = snap.convert;
+    ui.overlay(Place::At(snap.x, snap.y))
+        .style(
+            Style::row()
+                .w(snap.width)
+                .items_center()
+                .gap(GAP)
+                .p(PAD)
+                .bg(theme.surface)
+                .border(1, theme.border)
+                .rounded(theme.radius_lg)
+                .shadow(16, 4, theme.shadow)
+                .opacity(progress)
+                .offset(0.0, motion::slot(progress, 4.0)),
+        )
+        .children(|ui| {
+            for (icon, label, mark, active) in &format_items {
+                let resp = icon_button(ui, *icon, label.as_str(), *active, scale, interactive);
+                if interactive && crate::ui::components::activated(ui, &resp) {
+                    clicked_mark = Some(*mark);
+                }
+            }
+            let link = icon_button(
+                ui,
+                IconName::Link,
+                link_label.as_str(),
+                snap.link,
+                scale,
+                interactive,
+            );
+            if interactive && crate::ui::components::activated(ui, &link) {
+                clicked_link = true;
+            }
+            ui.column()
+                .w(SEP_W)
+                .h(18.0)
+                .mx(SEP_GAP)
+                .bg(theme.border)
+                .children(|_| {});
+            let aria = convert_aria.clone();
+            let label_paint = convert_label.clone();
+            let cfont = font;
+            let canvas = ui.canvas(cw, BTN).rounded(6.0);
+            let canvas = if interactive {
+                canvas
+                    .focusable()
+                    .keys(&[cpui::Key::Enter, cpui::Key::Space])
+            } else {
+                canvas
+            };
+            let resp = canvas
+                .aria_role(Role::Button)
+                .aria_label(aria)
+                .paint(move |p| {
+                    let theme = *p.theme();
+                    let hovered = interactive && (p.response().hovered() || p.response().pressed());
+                    if convert_open {
+                        p.rounded(
+                            Rect::new(0.0, 0.0, cw, BTN),
+                            6.0,
+                            tokens::nav_fill(&theme, 1.0),
+                        );
+                    } else if hovered {
+                        p.rounded(
+                            Rect::new(0.0, 0.0, cw, BTN),
+                            6.0,
+                            tokens::nav_fill(&theme, 0.5),
+                        );
+                    }
+                    let ink = if convert_open {
+                        theme.accent
+                    } else {
+                        theme.foreground
+                    };
+                    p.text(cfont, (8.0, convert_text_y), label_paint.as_str(), ink);
+                    icons::paint(
+                        p,
+                        IconName::ChevronDown,
+                        Rect::new(cw - 18.0, (BTN - 12.0) * 0.5, 12.0, 12.0),
+                        ink,
+                        scale,
+                    );
+                });
+            if interactive {
+                ui.tooltip(&resp, convert_label.as_str());
+            }
+            if interactive && crate::ui::components::activated(ui, &resp) {
+                clicked_convert = true;
+            }
+            convert_rect = resp.rect();
+        });
+    BarAction {
+        mark: clicked_mark,
+        link: clicked_link,
+        convert: clicked_convert,
+        convert_rect,
+    }
+}
+
+/// 工具栏不可见时的退出：按快照淡出；同时以 0 预热键，保证下次打开从 0 淡入。
+fn fade_bar_out(app: &mut App, ui: &mut Ui<'_>) {
+    let progress = motion::panel(ui, "selection-toolbar", false);
+    let Some(snapshot) = app.rich_editor.toolbar.bar.clone() else {
+        return;
+    };
+    if progress > 0.0 {
+        draw_bar(ui, &snapshot, progress, false);
+    } else {
+        app.rich_editor.toolbar.bar = None;
+    }
+}
+
+/// 转换下拉关闭后的淡出：按上一帧快照推进度，归零才丢弃；淡出中不接输入。
+fn render_dropdown_closing(app: &mut App, ui: &mut Ui<'_>) {
+    let toolbar = &mut app.rich_editor.toolbar;
+    if let Some(shown) = toolbar.shown.take() {
+        toolbar.closing = Some(shown);
+    }
+    let Some(snapshot) = toolbar.closing.take() else {
+        let _ = motion::panel(ui, "toolbar-convert-dropdown", false);
+        return;
+    };
+    let progress = motion::panel(ui, "toolbar-convert-dropdown", false);
+    if progress > 0.0 {
+        popup_list::render(ui, &snapshot, progress, false);
+        toolbar.closing = Some(snapshot);
+    }
 }
 
 /// 渲染选区浮动工具栏与展开的转换下拉（在编辑 canvas 之后调用）。
@@ -142,6 +350,9 @@ pub(crate) fn render(
 ) {
     sync(&mut app.rich_editor);
     if app.menu.is_open_on(canvas) || !toolbar_visible(&app.rich_editor) {
+        // Q-204-A：工具栏或下拉失焦/收起时按快照淡出（先播后清）；进度归零才丢弃。
+        fade_bar_out(app, ui);
+        render_dropdown_closing(app, ui);
         return;
     }
     let (activity, col_x, col_w, selection) = {
@@ -156,6 +367,8 @@ pub(crate) fn render(
     };
     let rects = query::selection_rects(laid, engine, &selection);
     let Some(&first_rect) = rects.first() else {
+        fade_bar_out(app, ui);
+        render_dropdown_closing(app, ui);
         return;
     };
     let last_rect = rects.last().copied().unwrap_or(first_rect);
@@ -166,7 +379,6 @@ pub(crate) fn render(
     let measure = |font: Font, text: &str| fonts.measure(font, text);
     let theme = ui.theme();
     let font = Font::ui(theme.font_size);
-    let scale = ui.scale_factor();
     let convert_label = t!("richtext-menu-convert").to_string();
     let convert_w = (measure(font, &convert_label) + 4.0 + 12.0 + 16.0).max(48.0);
     let width = PAD * 2.0 + BTN * 6.0 + GAP * 5.0 + SEP_W + SEP_GAP * 2.0 + convert_w;
@@ -198,151 +410,49 @@ pub(crate) fn render(
         app.rich_editor.refocus = true;
     }
 
-    let format_items: [(IconName, String, FormatMark, bool); 5] = [
-        (
-            IconName::Bold,
-            t!("settings-editor-selection-bold").to_string(),
-            FormatMark::Bold,
+    // Q-204-A：工具栏自身进出场走统一 panel 进度；退出时按 `bar` 快照重绘。
+    let snap = BarSnapshot {
+        x,
+        y,
+        width,
+        convert: Rect::new(x, y, convert_w, height),
+        marks: [
             activity.bold,
-        ),
-        (
-            IconName::Italic,
-            t!("settings-editor-selection-italic").to_string(),
-            FormatMark::Italic,
             activity.italic,
-        ),
-        (
-            IconName::Strikethrough,
-            t!("settings-editor-selection-strike").to_string(),
-            FormatMark::Delete,
             activity.delete,
-        ),
-        (
-            IconName::Highlight,
-            t!("settings-editor-selection-highlight").to_string(),
-            FormatMark::Highlight,
             activity.highlight,
-        ),
-        (
-            IconName::Code,
-            t!("settings-editor-selection-code").to_string(),
-            FormatMark::Code,
             activity.code,
-        ),
-    ];
-    let link_label = t!("settings-editor-selection-link").to_string();
-    let convert_aria = convert_label.clone();
-    let metrics = fonts.metrics(font);
-    let convert_text_y = (BTN - (metrics.ascent + metrics.descent)) * 0.5;
+        ],
+        link: activity.link,
+        convert_active: convert_open,
+    };
+    let progress = motion::panel(ui, "selection-toolbar", true);
+    let action = draw_bar(ui, &snap, progress, true);
+    let mut snap = snap;
+    snap.convert = action.convert_rect;
+    let convert_rect = snap.convert;
+    app.rich_editor.toolbar.bar = Some(snap);
 
-    let mut clicked_mark: Option<FormatMark> = None;
-    let mut clicked_link = false;
-    let mut clicked_convert = false;
-    let mut convert_rect: Option<Rect> = None;
-    ui.overlay(Place::At(x, y))
-        .style(
-            Style::row()
-                .w(width)
-                .items_center()
-                .gap(GAP)
-                .p(PAD)
-                .bg(theme.surface)
-                .border(1, theme.border)
-                .rounded(theme.radius_lg)
-                .shadow(16, 4, theme.shadow),
-        )
-        .children(|ui| {
-            for (icon, label, mark, active) in &format_items {
-                let resp = icon_button(ui, *icon, label.as_str(), *active, scale);
-                if crate::ui::components::activated(ui, &resp) {
-                    clicked_mark = Some(*mark);
-                }
-            }
-            let link = icon_button(
-                ui,
-                IconName::Link,
-                link_label.as_str(),
-                activity.link,
-                scale,
-            );
-            if crate::ui::components::activated(ui, &link) {
-                clicked_link = true;
-            }
-            ui.column()
-                .w(SEP_W)
-                .h(18.0)
-                .mx(SEP_GAP)
-                .bg(theme.border)
-                .children(|_| {});
-            let aria = convert_aria.clone();
-            let label_paint = convert_label.clone();
-            let cfont = font;
-            let cw = convert_w;
-            let resp = ui
-                .canvas(cw, BTN)
-                .rounded(6.0)
-                .focusable()
-                .keys(&[cpui::Key::Enter, cpui::Key::Space])
-                .aria_role(Role::Button)
-                .aria_label(aria)
-                .paint(move |p| {
-                    let theme = *p.theme();
-                    let hovered = p.response().hovered() || p.response().pressed();
-                    if convert_open {
-                        p.rounded(
-                            Rect::new(0.0, 0.0, cw, BTN),
-                            6.0,
-                            tokens::nav_fill(&theme, 1.0),
-                        );
-                    } else if hovered {
-                        p.rounded(
-                            Rect::new(0.0, 0.0, cw, BTN),
-                            6.0,
-                            tokens::nav_fill(&theme, 0.5),
-                        );
-                    }
-                    let ink = if convert_open {
-                        theme.accent
-                    } else {
-                        theme.foreground
-                    };
-                    p.text(cfont, (8.0, convert_text_y), label_paint.as_str(), ink);
-                    icons::paint(
-                        p,
-                        IconName::ChevronDown,
-                        Rect::new(cw - 18.0, (BTN - 12.0) * 0.5, 12.0, 12.0),
-                        ink,
-                        scale,
-                    );
-                });
-            ui.tooltip(&resp, convert_label.as_str());
-            if crate::ui::components::activated(ui, &resp) {
-                clicked_convert = true;
-            }
-            convert_rect = Some(resp.rect());
-        });
-
-    if let Some(mark) = clicked_mark {
+    if let Some(mark) = action.mark {
         let _ = apply_format(app, mark);
         ui.focus(canvas);
         app.rich_editor.refocus = true;
         ui.request_repaint();
     }
-    if clicked_link {
+    if action.link {
         super::links::open_panel(app);
         ui.request_repaint();
     }
-    if clicked_convert {
+    if action.convert {
         app.rich_editor.toolbar.convert_open = !app.rich_editor.toolbar.convert_open;
         app.rich_editor.toolbar.first = 0;
         ui.request_repaint();
     }
     if !app.rich_editor.toolbar.convert_open {
+        render_dropdown_closing(app, ui);
         return;
     }
-    let Some(trigger) = convert_rect else {
-        return;
-    };
+    let trigger = convert_rect;
     let choices = command_choices::convert_choices(app);
     if choices.is_empty() {
         return;
@@ -391,7 +501,18 @@ pub(crate) fn render(
         app.rich_editor.refocus = true;
         return;
     }
-    let event = popup_list::render(ui, dx, dy, DROPDOWN_WIDTH, &rows, None, first, view_h);
+    let snapshot = popup_list::Snapshot {
+        x: dx,
+        y: dy,
+        width: DROPDOWN_WIDTH,
+        rows,
+        selected: None,
+        first,
+        viewport_h: view_h,
+    };
+    let progress = motion::panel(ui, "toolbar-convert-dropdown", true);
+    app.rich_editor.toolbar.shown = Some(snapshot.clone());
+    let event = popup_list::render(ui, &snapshot, progress, true);
     if event.pressed {
         ui.focus(canvas);
         app.rich_editor.refocus = true;

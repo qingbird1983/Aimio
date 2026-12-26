@@ -14,6 +14,7 @@ use aimio_markdown::media::image::{ImageContent, ImageError};
 use aimio_markdown::scene::{DrawOp, HitPayload, Scene, SceneAsset, VectorAsset};
 
 use crate::md_base::{CpuiCodec, cpui_bitmap};
+use crate::ui::motion;
 
 const MASK: u32 = 0x000000;
 const MASK_ALPHA: f32 = 0.78;
@@ -65,14 +66,17 @@ struct Item {
 #[derive(Default)]
 pub(crate) struct Lightbox {
     open: Option<Item>,
+    /// Q-204-A：关闭淡出中（只绘制不接输入；进度归零后才清空会话）。
+    closing: bool,
 }
 
 impl Lightbox {
     pub(crate) fn is_open(&self) -> bool {
-        self.open.is_some()
+        self.open.is_some() && !self.closing
     }
 
     pub(crate) fn open(&mut self, content: ImageContent, alt: String, source: Option<PathBuf>) {
+        self.closing = false;
         self.open = Some(Item {
             content: ViewerContent::Image(content),
             alt,
@@ -86,6 +90,7 @@ impl Lightbox {
     }
 
     pub(crate) fn open_diagram(&mut self, vector: Rc<VectorAsset>, label: String) {
+        self.closing = false;
         self.open = Some(Item {
             content: ViewerContent::Diagram(vector),
             alt: label,
@@ -99,7 +104,9 @@ impl Lightbox {
     }
 
     pub(crate) fn close(&mut self) {
-        self.open = None;
+        if self.open.is_some() {
+            self.closing = true;
+        }
     }
 }
 
@@ -221,11 +228,19 @@ fn draw_scale(img: (f32, f32), window: (f32, f32), zoom: f32) -> f32 {
 
 /// 根层渲染 lightbox（作为覆盖全窗的遮罩层，最顶层）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    if !app.lightbox.is_open() {
+    if app.lightbox.open.is_none() {
+        // cpui 的 `animate_with` 首次见键即落在 target：未打开时以 0 预热，打开首帧才能从 0 淡入。
+        let _ = motion::panel(ui, "lightbox", false);
         return;
     }
     if ui.take_key(Key::Escape) {
         app.lightbox.close();
+    }
+    // Q-204-A：关闭淡出中也要绘制到进度归零；会话数据归零后才清空，重开从 0 起播。
+    let closing = app.lightbox.closing;
+    let progress = motion::panel(ui, "lightbox", !closing);
+    if closing && progress <= 0.0 {
+        app.lightbox.open = None;
         return;
     }
     let Some(mut item) = app.lightbox.open.take() else {
@@ -254,7 +269,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
     let (ww, wh) = ui.window_size();
-    let scroll = ui.input().scroll;
+    let scroll = if closing { 0.0 } else { ui.input().scroll };
     if scroll != 0.0 {
         let next = item.zoom * (-scroll * WHEEL_ZOOM).exp();
         apply_zoom(&mut item.zoom, &mut item.pan, next);
@@ -276,6 +291,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .w(ww)
         .h(wh)
         .bg(scrim())
+        .opacity(progress)
         .children_with_response(|ui| {
             let ((), image) = ui
                 .column()
@@ -285,7 +301,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .w(draw_w)
                 .h(draw_h)
                 .children_with_response(|ui| draw_item(ui, &item, draw_w, draw_h, &fonts));
-            if image.pressed()
+            if !closing
+                && image.pressed()
                 && item.drag.is_none()
                 && let Some(pointer) = ui.pointer()
             {
@@ -294,7 +311,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             if !ui.input().down {
                 item.drag = None;
             }
-            if let Some((start_pointer, start_pan)) = item.drag
+            if !closing
+                && let Some((start_pointer, start_pan)) = item.drag
                 && let Some(pointer) = ui.pointer()
             {
                 let raw = (
@@ -303,7 +321,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 );
                 item.pan = clamp_pan(raw, (draw_w, draw_h), (ww, wh));
             }
-            if image.hovered() {
+            if !closing && image.hovered() {
                 ui.set_cursor(CursorIcon::Pointer);
             }
 
@@ -312,7 +330,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             ui.column().absolute().right(20.).top(20.).children(|ui| {
                 if overlay_button(ui, close_hint, 36.0, |ui| {
                     crate::ui::icons::icon(ui, IconName::Close, 16., overlay_fg());
-                }) {
+                }) && !closing
+                {
                     close = true;
                 }
             });
@@ -338,7 +357,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .children(|ui| {
                             if overlay_button(ui, zoom_out_hint, 32.0, |ui| {
                                 glyph(ui, "−");
-                            }) {
+                            }) && !closing
+                            {
                                 let next = item.zoom - ZOOM_STEP;
                                 apply_zoom(&mut item.zoom, &mut item.pan, next);
                             }
@@ -355,23 +375,27 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 });
                             if overlay_button(ui, zoom_in_hint, 32.0, |ui| {
                                 glyph(ui, "+");
-                            }) {
+                            }) && !closing
+                            {
                                 let next = item.zoom + ZOOM_STEP;
                                 apply_zoom(&mut item.zoom, &mut item.pan, next);
                             }
                             if overlay_button(ui, reset_hint, 32.0, |ui| {
                                 glyph(ui, "1x");
-                            }) {
+                            }) && !closing
+                            {
                                 apply_zoom(&mut item.zoom, &mut item.pan, MIN_ZOOM);
                             }
                         });
                 });
         });
-    if overlay.clicked() {
+    if !closing && overlay.clicked() {
         close = true;
     }
-    if !close {
-        app.lightbox.open = Some(item);
+    // 关闭淡出期间保留会话，等进度归零（本函数顶部）再清空。
+    app.lightbox.open = Some(item);
+    if close {
+        app.lightbox.close();
     }
 }
 

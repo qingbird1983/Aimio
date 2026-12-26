@@ -294,3 +294,51 @@ fn canvas_dropdown_opens_with_keyboard_and_selects() {
     harness.settle();
     assert_eq!(harness.app.last, Some("alpha"));
 }
+
+#[test]
+fn menu_enter_and_exit_use_panel_motion_and_ignore_input_while_fading() {
+    let mut harness = Harness::with(Setup::new().motion(true).size(420, 320), MenuApp::new());
+    harness.settle();
+    harness.click(TestRole::Button, "More");
+    // 动效开启：打开后进度仍在途中，菜单已经渲染，可被找到。
+    harness.advance(std::time::Duration::from_millis(16));
+    harness.get(TestRole::MenuItem, "Open");
+    assert!(harness.app.menus.open.as_ref().is_some_and(|o| !o.closing));
+    harness.settle();
+
+    // 选中后立即：业务值已取到、逻辑上已关闭，但会话仍在按进度淡出。
+    harness.click(TestRole::MenuItem, "Delete");
+    assert_eq!(harness.app.last, Some("delete"));
+    let key = harness
+        .app
+        .menus
+        .open
+        .as_ref()
+        .expect("fading menu kept")
+        .key;
+    assert!(harness.app.menus.open.as_ref().is_some_and(|o| o.closing));
+    assert!(!harness.app.menus.is_open(key));
+    // 淡出中面板仍绘制（a11y 可见），但行不响应点击（不产生新的选中）。
+    harness.app.last = None;
+    harness.advance(std::time::Duration::from_millis(32));
+    harness.get(TestRole::MenuItem, "Open");
+    harness.click(TestRole::MenuItem, "Open");
+    assert_eq!(harness.app.last, None, "fading menu must ignore input");
+    // 进度归零后本体丢弃。
+    harness.settle();
+    assert!(harness.app.menus.open.is_none());
+    assert!(harness.find(TestRole::MenuItem, "Open").is_none());
+}
+
+#[test]
+fn menu_close_is_immediate_when_motion_is_disabled() {
+    let mut harness = Harness::with(Setup::new().size(420, 320), MenuApp::new());
+    harness.settle();
+    harness.click(TestRole::Button, "More");
+    harness.settle();
+    harness.click(TestRole::MenuItem, "Delete");
+    assert_eq!(harness.app.last, Some("delete"));
+    // reduce_motion（theme.motion == 0）：关闭直达终态，不留淡出会话。
+    assert!(harness.app.menus.open.is_none());
+    assert!(harness.find(TestRole::MenuItem, "Open").is_none());
+}

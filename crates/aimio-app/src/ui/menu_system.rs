@@ -19,6 +19,7 @@ use cpui::{Align, Font, IconName, Id, Key, Place, Rect, Response, Side, Sizing, 
 
 use crate::ui::menu_panel::{MenuPanelWidget, PanelState, panel_width};
 use crate::ui::menu_row::MenuRowWidget;
+use crate::ui::motion;
 
 pub(super) const MENU_MIN_WIDTH: f32 = 192.0;
 pub(super) const PANEL_PAD: f32 = 4.0;
@@ -40,6 +41,10 @@ struct OpenMenu {
     point: Option<(f32, f32)>,
     align: Align,
     just_opened: bool,
+    /// 关闭淡出中（Q-204-A）：只绘制不接输入，进度归零后本体才丢弃。
+    closing: bool,
+    /// 进场动画已启动（Q-204-A）：首帧先以 0 落位，之后才向打开态推进。
+    entered: bool,
     focus_taken: bool,
     return_focus: Option<Response>,
     /// 当前展开的子菜单行编号（跨帧保持，指针在二级面板上时不收起）。
@@ -47,76 +52,8 @@ struct OpenMenu {
     seen: u64,
 }
 
-impl MenuSystem {
-    /// 每帧（每个 pass）开头调用：推进帧号，供 `end_frame` 清理未再声明的菜单。
-    pub(crate) fn begin_frame(&mut self) {
-        self.frame = self.frame.wrapping_add(1);
-    }
-
-    /// `App::ui` 结尾调用：本帧没有再声明的打开菜单自动关闭（目标被滚出/切页）。
-    pub(crate) fn end_frame(&mut self) {
-        if self
-            .open
-            .as_ref()
-            .is_some_and(|open| open.seen != self.frame)
-        {
-            self.open = None;
-        }
-    }
-
-    /// 在指定点打开右键式菜单（卡片「⋯」等程序化入口）：`target` 的 id 作为菜单键。
-    pub(crate) fn open_at(&mut self, target: &Response, at: (f32, f32)) {
-        self.open = Some(OpenMenu {
-            key: target.id(),
-            anchor: target.rect(),
-            point: Some(at),
-            align: Align::Start,
-            just_opened: true,
-            focus_taken: false,
-            return_focus: Some(*target),
-            submenu: None,
-            seen: self.frame,
-        });
-    }
-
-    /// 锚定到指定矩形（如下方 4px、右对齐）：key 仍用 target 的 id，与右键菜单共用状态。
-    pub(crate) fn open_anchored(&mut self, target: &Response, anchor: Rect, align: Align) {
-        self.open = Some(OpenMenu {
-            key: target.id(),
-            anchor,
-            point: None,
-            align,
-            just_opened: true,
-            focus_taken: false,
-            return_focus: Some(*target),
-            submenu: None,
-            seen: self.frame,
-        });
-    }
-
-    /// 指定目标上是否有菜单打开（编辑页右键菜单/工具栏互斥用）。
-    pub(crate) fn is_open_on(&self, target: &Response) -> bool {
-        self.is_open(target.id())
-    }
-
-    pub(crate) fn is_open(&self, key: Id) -> bool {
-        self.open.as_ref().is_some_and(|open| open.key == key)
-    }
-
-    fn open_dropdown(&mut self, trigger: &Response, align: Align) {
-        self.open = Some(OpenMenu {
-            key: trigger.id(),
-            anchor: trigger.rect(),
-            point: None,
-            align,
-            just_opened: true,
-            focus_taken: false,
-            return_focus: trigger.focused().then_some(*trigger),
-            submenu: None,
-            seen: self.frame,
-        });
-    }
-}
+#[path = "menu_system_controls.rs"]
+mod controls;
 
 /// 菜单项声明（构建期数据；渲染由菜单系统完成）。
 #[derive(Clone, Debug)]
@@ -264,12 +201,17 @@ pub(crate) fn dropdown<'c, T>(
     body: impl FnOnce(&mut MenuBuilder<'c, T>),
 ) -> Option<T> {
     let key = trigger.id();
-    if menus.is_open(key) {
-        if let Some(open) = menus.open.as_mut() {
+    let ours = menus.open.as_ref().is_some_and(|open| open.key == key);
+    if ours {
+        if let Some(open) = menus.open.as_mut()
+            && !open.closing
+        {
             open.anchor = trigger.rect();
             open.align = align;
         }
-    } else if menus.open.is_none() && crate::ui::components::activated(ui, trigger) {
+    } else if menus.open.as_ref().is_none_or(|open| open.closing)
+        && crate::ui::components::activated(ui, trigger)
+    {
         menus.open_dropdown(trigger, align);
         // 触发器边框在展开态变 accent（对齐原生 select），下一帧才会知道已展开。
         ui.request_repaint();
@@ -287,8 +229,9 @@ pub(crate) fn context<'c, T>(
     body: impl FnOnce(&mut MenuBuilder<'c, T>),
 ) -> Option<T> {
     let key = target.id();
-    if !menus.is_open(key) {
-        if menus.open.is_none() && target.secondary_clicked() {
+    let ours = menus.open.as_ref().is_some_and(|open| open.key == key);
+    if !ours {
+        if menus.open.as_ref().is_none_or(|open| open.closing) && target.secondary_clicked() {
             let rect = target.rect();
             let at = ui
                 .pointer()
@@ -299,6 +242,8 @@ pub(crate) fn context<'c, T>(
                 point: Some(at),
                 align: Align::Start,
                 just_opened: true,
+                closing: false,
+                entered: false,
                 focus_taken: false,
                 return_focus: Some(*target),
                 submenu: None,
@@ -342,9 +287,13 @@ pub(crate) fn custom_item(ui: &mut Ui<'_>, item: Item, width: f32, any_icon: boo
 }
 
 fn close_menu(ui: &mut Ui<'_>, menus: &mut MenuSystem) {
-    let Some(open) = menus.open.take() else {
+    let Some(open) = menus.open.as_mut() else {
         return;
     };
+    if open.closing {
+        return;
+    }
+    open.closing = true;
     if open.focus_taken {
         // 关闭前清掉菜单行上的焦点；可聚焦的目标（编辑器/按钮）再接回焦点，
         // 不可聚焦的目标（侧栏行/卡片命中层）只清不挂空焦点。
@@ -364,11 +313,28 @@ fn render_open<'c, T>(
     // 本帧被声明：刷新 seen，取当前关闭/定位所需状态。
     let open = menus.open.as_mut()?;
     open.seen = menus.frame;
+    let key = open.key;
     let anchor = open.anchor;
     let point = open.point;
     let align = open.align;
+    let closing = open.closing;
+    let entered = open.entered;
+    open.entered = true;
 
-    if ui.take_key(Key::Escape) {
+    // Q-204-A：进入/退出进度由统一 panel 预设驱动；关闭进度归零后本体才真正丢弃。
+    // cpui 的 `animate_with` 首次见键即落在 target：进场首帧先以 0 落位，再向打开态推进。
+    let progress = if entered {
+        motion::panel(ui, ("menu-panel", key), !closing)
+    } else {
+        let _ = motion::panel(ui, ("menu-panel", key), false);
+        motion::panel(ui, ("menu-panel", key), !closing)
+    };
+    if closing && progress <= 0.0 {
+        menus.open = None;
+        return None;
+    }
+
+    if !closing && ui.take_key(Key::Escape) {
         // Windows 菜单惯例（审计 28·18）：子菜单展开时 Esc 先收子菜单，再按才关整个菜单。
         if menus
             .open
@@ -392,7 +358,7 @@ fn render_open<'c, T>(
         .style(Style::column().w(win_w).h(win_h))
         .children(|ui| {
             let mask = ui.canvas(Sizing::FILL, Sizing::FILL).paint(|_| {});
-            if mask.pressed() || mask.secondary_clicked() {
+            if !closing && (mask.pressed() || mask.secondary_clicked()) {
                 outside = true;
             }
         });
@@ -438,32 +404,62 @@ fn render_open<'c, T>(
         panel_w,
         entries,
         any_icon,
+        progress,
+        slide: (0.0, motion::slot(progress, 4.0)),
+        interactive: !closing,
         state: &mut state,
     };
     let _ = ui.add(widget).aria_role(Role::Menu).response();
 
-    let just_opened = menus.open.as_ref().is_some_and(|open| open.just_opened);
-    let active_submenu = match (state.hovered_submenu, state.hovered_item) {
-        (Some(index), _) => Some(index),
-        (None, true) => None,
-        (None, false) => prev_submenu,
+    let just_opened = menus
+        .open
+        .as_ref()
+        .is_some_and(|open| open.just_opened && !open.closing);
+    let active_submenu = if closing {
+        prev_submenu
+    } else {
+        match (state.hovered_submenu, state.hovered_item) {
+            (Some(index), _) => Some(index),
+            (None, true) => None,
+            (None, false) => prev_submenu,
+        }
     };
     let has_submenu = active_submenu.is_some();
-    let focused_pos = state.rows.iter().position(|row| row.focused());
-    if let Some(open) = menus.open.as_mut() {
-        open.just_opened = false;
-        open.submenu = active_submenu;
-        if !state.rows.is_empty() {
-            open.focus_taken = true;
+    let focused_pos = if closing {
+        None
+    } else {
+        state.rows.iter().position(|row| row.focused())
+    };
+    if !closing {
+        if let Some(open) = menus.open.as_mut() {
+            open.just_opened = false;
+            open.submenu = active_submenu;
+            if !state.rows.is_empty() {
+                open.focus_taken = true;
+            }
+        }
+        if let Some(value) = state.chosen.take() {
+            close_menu(ui, menus);
+            return Some(value);
         }
     }
 
-    if let Some(value) = state.chosen.take() {
-        close_menu(ui, menus);
-        return Some(value);
+    // 未展开的子菜单同样以 0 预热键：首次展开才能从 0 淡入（cpui 首次见键即落 target）。
+    for index in 0..state.submenus.len() {
+        if Some(index) != active_submenu {
+            let _ = motion::panel(ui, ("menu-sub", key, index as u64), false);
+        }
     }
-
     // 二级浮层（子菜单）：锚定父行右侧；选择后关闭整个菜单。
+    let sub_progress = active_submenu
+        .map(|index| motion::panel(ui, ("menu-sub", key, index as u64), !closing))
+        .unwrap_or(0.0);
+    if let Some(prev) = prev_submenu
+        && Some(prev) != active_submenu
+    {
+        // 子菜单收起：进度归零；再次展开从当前值接续。
+        let _ = motion::panel(ui, ("menu-sub", key, prev as u64), false);
+    }
     if let Some((anchor, entries)) = active_submenu.and_then(|index| {
         state
             .submenus
@@ -494,47 +490,52 @@ fn render_open<'c, T>(
             panel_w: sub_w,
             entries,
             any_icon: sub_any_icon,
+            progress: sub_progress,
+            slide: (motion::slot(sub_progress, 4.0), 0.0),
+            interactive: !closing,
             state: &mut sub_state,
         };
         let _ = ui.add(sub_widget).aria_role(Role::Menu).response();
-        if let Some(value) = sub_state.chosen.take() {
+        if !closing && let Some(value) = sub_state.chosen.take() {
             close_menu(ui, menus);
             return Some(value);
         }
     }
 
     // 键盘导航（焦点在菜单项行上时；方向键由行画布的 keys 接管）。
-    let mut moved = false;
-    if let Some(pos) = focused_pos {
-        let row = &state.rows[pos];
-        let count = state.rows.len();
-        let target = if ui.key_pressed_on(row, Key::Down) {
-            Some((pos + 1) % count)
-        } else if ui.key_pressed_on(row, Key::Up) {
-            Some((pos + count - 1) % count)
-        } else if ui.key_pressed_on(row, Key::Home) {
-            Some(0)
-        } else if ui.key_pressed_on(row, Key::End) {
-            Some(count - 1)
-        } else {
-            None
-        };
-        if let Some(target) = target {
-            if target != pos {
-                ui.focus(&state.rows[target]);
+    if !closing {
+        let mut moved = false;
+        if let Some(pos) = focused_pos {
+            let row = &state.rows[pos];
+            let count = state.rows.len();
+            let target = if ui.key_pressed_on(row, Key::Down) {
+                Some((pos + 1) % count)
+            } else if ui.key_pressed_on(row, Key::Up) {
+                Some((pos + count - 1) % count)
+            } else if ui.key_pressed_on(row, Key::Home) {
+                Some(0)
+            } else if ui.key_pressed_on(row, Key::End) {
+                Some(count - 1)
+            } else {
+                None
+            };
+            if let Some(target) = target {
+                if target != pos {
+                    ui.focus(&state.rows[target]);
+                }
+                moved = true;
             }
-            moved = true;
         }
-    }
-    if !moved && !state.rows.is_empty() && !has_submenu {
-        if just_opened || focused_pos.is_none() {
-            let target = state.rows.iter().position(|row| row.hovered()).unwrap_or(0);
-            ui.focus(&state.rows[target]);
-        } else if let Some(hovered) = state.rows.iter().find(|row| row.hovered())
-            && !hovered.focused()
-        {
-            // 悬停跟随焦点：菜单只保留一行高亮。
-            ui.focus(hovered);
+        if !moved && !state.rows.is_empty() && !has_submenu {
+            if just_opened || focused_pos.is_none() {
+                let target = state.rows.iter().position(|row| row.hovered()).unwrap_or(0);
+                ui.focus(&state.rows[target]);
+            } else if let Some(hovered) = state.rows.iter().find(|row| row.hovered())
+                && !hovered.focused()
+            {
+                // 悬停跟随焦点：菜单只保留一行高亮。
+                ui.focus(hovered);
+            }
         }
     }
     None

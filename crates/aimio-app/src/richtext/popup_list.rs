@@ -4,6 +4,7 @@
 use cpui::accesskit::Role;
 use cpui::{Font, IconName, Place, Rect, Style, Ui};
 
+use crate::ui::motion;
 use crate::ui::{icons, tokens};
 
 pub(crate) const ROW_H: f32 = 32.0;
@@ -36,6 +37,7 @@ pub(crate) fn reveal(first: &mut usize, selected: usize, rows: usize, viewport_h
     *first = start.min(max_first);
 }
 
+#[derive(Clone)]
 pub(crate) struct Row {
     pub(crate) label: String,
     pub(crate) icon: Option<IconName>,
@@ -48,18 +50,33 @@ pub(crate) struct Event {
     pub(crate) pressed: bool,
 }
 
-/// 在窗口坐标 `(x, y)` 绘制弹层面板；`rows` 下标与逻辑候选项一致（通过 `first` 滚动）。
-#[allow(clippy::too_many_arguments)]
+/// 弹层一次呈现所需的全部数据（几何 + 行）：关闭淡出时复用上一帧快照。
+#[derive(Clone)]
+pub(crate) struct Snapshot {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) rows: Vec<Row>,
+    pub(crate) selected: Option<usize>,
+    pub(crate) first: usize,
+    pub(crate) viewport_h: f32,
+}
+
+/// 按快照绘制弹层面板（`first` 滚动）；`progress` 0..1 驱动淡入/淡出与 4px 向下位移，
+/// `interactive == false`（关闭淡出中）时只绘制不响应点击。
 pub(crate) fn render(
     ui: &mut Ui<'_>,
-    x: f32,
-    y: f32,
-    width: f32,
-    rows: &[Row],
-    selected: Option<usize>,
-    first: usize,
-    viewport_h: f32,
+    snapshot: &Snapshot,
+    progress: f32,
+    interactive: bool,
 ) -> Event {
+    let x = snapshot.x;
+    let y = snapshot.y;
+    let width = snapshot.width;
+    let rows = &snapshot.rows[..];
+    let selected = snapshot.selected;
+    let first = snapshot.first;
+    let viewport_h = snapshot.viewport_h;
     if rows.is_empty() {
         return Event::default();
     }
@@ -75,6 +92,8 @@ pub(crate) fn render(
         (theme.surface, theme.border, theme.radius_lg, theme.shadow);
     let mut event = Event::default();
     let end = (start + visible).min(rows.len());
+    let progress = progress.clamp(0.0, 1.0);
+    let slide = motion::slot(progress, 4.0);
     ui.overlay(Place::At(x, y))
         .style(
             Style::column()
@@ -84,7 +103,9 @@ pub(crate) fn render(
                 .bg(surface)
                 .border(1, border)
                 .rounded(radius)
-                .shadow(16, 4, shadow),
+                .shadow(16, 4, shadow)
+                .opacity(progress)
+                .offset(0.0, slide),
         )
         .children(|ui| {
             for (index, row) in rows.iter().enumerate().take(end).skip(start) {
@@ -110,10 +131,10 @@ pub(crate) fn render(
                             scale,
                         );
                     });
-                if resp.pressed() {
+                if interactive && resp.pressed() {
                     event.pressed = true;
                 }
-                if !disabled && resp.clicked() && event.clicked.is_none() {
+                if interactive && !disabled && resp.clicked() && event.clicked.is_none() {
                     event.clicked = Some(index);
                 }
             }

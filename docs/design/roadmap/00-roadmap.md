@@ -28,7 +28,7 @@
 
 **进行中**
 
-- Q-204-A 面板进出动效统一（菜单面板 / 弹层列表 / 选区工具栏 / 自绘模态接 `motion::panel`；opacity + 4px 滑入、遮罩淡入、关闭反向）— 未开始；[方案](../plans/phase-24-q204-panel-motion.md)
+- Q-204-A 面板进出动效统一（菜单面板 / 弹层列表 / 选区工具栏 / 自绘模态接 `motion::panel`；opacity + 4px 滑入、遮罩淡入、关闭反向）— 实现完成，待所有者验收（2026-12-26）；[方案](../plans/phase-24-q204-panel-motion.md)
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 26）**
 
@@ -129,7 +129,7 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地 / Q-201-B 首轮全量 `error: 1 target failed` 被过滤截断未定位、完整复跑通过） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
-| 编辑器 | **Q-204 统一标准后续迁移（余项）**：侧滑面板（SideSheet）接 `motion::panel`+`slot`、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、白名单内手写 `animate_with`（侧栏树折叠、阅读滚动）迁入 `motion` 出口、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一（menu_system/popup_list/selection_toolbar/自绘模态）已拆为 Q-204-A 见 §1（[方案](../plans/phase-24-q204-panel-motion.md)）；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态）；余项逐项闭环 |
+| 编辑器 | **Q-204 统一标准后续迁移（余项）**：侧滑面板（SideSheet）接 `motion::panel`+`slot`、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、白名单内手写 `animate_with`（侧栏树折叠、阅读滚动）迁入 `motion` 出口、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一（menu_system/popup_list/selection_toolbar/自绘模态）已拆为 Q-204-A（实现完成待验收，见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态）；余项逐项闭环 |
 | 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [动作标准](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
 | 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
@@ -252,6 +252,7 @@
 | 2026-12-23 | **Q-195 目录栏精修（所有者验收通过）**：头部三按钮升 `toolbar_button` 32 档（图标外框 18）；内容左右留白 18、取消标题层级缩进统一左对齐；默认 `muted_foreground`、仅当前项 `foreground`；滚动跟随改 200ms easeOutCubic 平滑（帧时钟驱动、用户滚动让位、`reduce_motion` 直落）；字号/行高随正文字号 `z` 与行距比缩放；悬浮面板阴影改应用层紧贴圆角自绘微影（cpui 元素 shadow 的 covered 角落方块在底角留方形残影；快照 0 补丁不改上游；实机反馈后由大扩散多层收紧为 2 层紧贴微影） | 所有者 2026-12-23 七项反馈；`Covered::span` 取证见 [方案](../plans/q-195-outline-panel-polish.md) §2/§3 |
 | 2026-12-26 | **Q-201 拆分为 A/B 两轮 + 锚定输入浮层口径**：Q-201-A 落统一锚定输入浮层宿主并迁链接编辑/Callout 头部/代码语言三条；外点/Esc = 取消关闭并回焦编辑器，外点不穿透正文，提交失败保持打开，动效走 `panel`/`reduce_motion` 直显；只收锚定输入浮层，菜单/下拉/右键/模态留 Q-204；Q-201-B 紧接迁富编辑与源码共享的查找替换条（贴编辑区右上角） | 调研 34 F-01/F-02 + 现状核对（行内图片编辑条已在 Phase-22 取消、链接浮层已移除）；与现有数学浮层退出协议一致，避免各面板各造宿主；[Q-201 方案](../plans/q-201-unified-overlay-host.md) |
 | 2026-12-26 | **Q-204-A 面板进出动效统一立项**（Phase 24 方案；两轮 grilling 按推荐确认）：本轮只收面板进入退出——菜单面板 / 弹层列表 / 选区工具栏 / 自绘模态接 `motion::panel`（opacity + 4px `slot` 滑入、模态遮罩淡入、关闭反向先播后清、`reduce_motion` 直显），不改指针与键盘语义；统一浮层宿主 G-01 评估为暂不并入（只收锚定输入浮层；菜单 / 下拉 / 模态保留各自状态、共享动效预设）；glide 高亮与光标、侧滑面板、白名单手写迁移、组件阶梯与守卫留 §3.1 backlog | 标准已立但面板仍瞬显、`slot` 仍为死代码；先取接入点集中、风险低、可目测的一类闭环；[方案](../plans/phase-24-q204-panel-motion.md) |
+| 2026-12-26 | **Q-204-A 实现要点**：`motion::panel` 进度驱动 `opacity` + `slot(4px)`；关闭先播后清、淡出中禁输入、`is_open` 立即 false；cpui `animate_with` 首次见键即落 target，进场需先以 0 预热键（`entered` 标记 / 关闭态每帧预热）；静帧 `shot` 不适用动效，以 Harness 虚拟时间断言自验 | 实现中核对 cpui 源码得出；方案 §7 记实现落点 | [方案](../plans/phase-24-q204-panel-motion.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

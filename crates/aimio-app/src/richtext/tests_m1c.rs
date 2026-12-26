@@ -6,7 +6,7 @@ use aimio_markdown::scene::HitPayload;
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 
-use super::{editor_rect, open_document, paragraph_screen_point, unlock};
+use super::{editor_rect, open_document, open_document_with, paragraph_screen_point, unlock};
 use crate::app::App;
 
 fn shift_key(harness: &mut Harness<App>, key: Key) {
@@ -530,5 +530,51 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
     assert!(harness.app.rich_editor.math_edit.is_some());
     harness.key(Key::Escape);
     harness.settle();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn selection_toolbar_enter_and_exit_use_panel_motion() {
+    // 开启动效：工具栏本体按 motion::panel 淡入淡出；淡出中快照保留但不响应点击。
+    let (mut harness, root) = open_document_with("m1c-toolbar-motion", "Alpha beta\n", true);
+    unlock(&mut harness);
+    click_block(&mut harness, "Alpha");
+    harness.key(Key::Home);
+    harness.settle();
+    harness.shortcut(Shortcut::new(Key::End).shift());
+    harness.advance(std::time::Duration::from_millis(16));
+    assert!(
+        harness.app.rich_editor.toolbar.bar.is_some(),
+        "entering toolbar keeps snapshot"
+    );
+    let entering = harness.get(Role::Button, tr("settings-editor-selection-bold"));
+    harness.settle();
+    let settled = harness.get(Role::Button, tr("settings-editor-selection-bold"));
+    assert!(
+        entering.rect().y - settled.rect().y <= 4.5 && settled.rect().y - entering.rect().y <= 0.6,
+        "sliding toolbar settles within the 4px rise"
+    );
+
+    harness.key(Key::Escape);
+    harness.advance(std::time::Duration::from_millis(16));
+    assert!(
+        harness.app.rich_editor.toolbar.dismissed,
+        "Esc dismisses toolbar"
+    );
+    assert!(
+        harness.app.rich_editor.toolbar.bar.is_some(),
+        "fading toolbar keeps snapshot"
+    );
+    let fading = harness.get(Role::Button, tr("settings-editor-selection-bold"));
+    harness.click_at(fading.center());
+    assert_eq!(
+        harness.app.editor, "Alpha beta\n",
+        "fading toolbar ignores clicks"
+    );
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.toolbar.bar.is_none(),
+        "snapshot dropped after fade"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
