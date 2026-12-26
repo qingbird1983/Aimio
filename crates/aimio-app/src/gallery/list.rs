@@ -392,7 +392,21 @@ fn row_view(
                 });
             hit
         });
-    ui.tooltip(&hit, row.name.clone());
+    // 整行命中层只挂一个响应 tooltip：指针在时间列上时换成该列的完整时间，
+    // 其余区域仍是行名（覆盖层行的兄弟文本不能自己挂 tooltip，见 Q-204-D）。
+    let times = time_texts(row, cols, current_year, locale);
+    let tip = ui
+        .pointer()
+        .and_then(|(px, py)| {
+            let r = hit.rect();
+            if px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h {
+                time_tip(cols, px - r.x, &times).map(str::to_owned)
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| row.name.clone());
+    ui.tooltip(&hit, tip);
 
     let target = if workspace_root {
         MenuTarget::Workspace(row.path.clone())
@@ -501,7 +515,7 @@ pub(super) fn time_cell(
     locale: aimio_i18n::Locale,
     theme: &Theme,
 ) {
-    let text = format_time(local_time(secs), current_year, locale);
+    let text = time_label(secs, current_year, locale);
     ui.column()
         .w(TIME_COL)
         .h_fill()
@@ -512,4 +526,34 @@ pub(super) fn time_cell(
                 .text_color(theme.muted_foreground)
                 .truncate();
         });
+}
+
+/// 时间列的完整文本（时间列显示与全文 tooltip 共用）。
+fn time_label(secs: Option<u64>, current_year: u16, locale: aimio_i18n::Locale) -> String {
+    format_time(local_time(secs), current_year, locale)
+}
+
+/// 行内可见时间列的完整文本，顺序与列顺序一致（修改 / 创建 / 访问）。
+pub(super) fn time_texts(
+    row: &ListRow,
+    cols: &Columns,
+    current_year: u16,
+    locale: aimio_i18n::Locale,
+) -> Vec<String> {
+    let mut texts = vec![time_label(row.modified, current_year, locale)];
+    if cols.show_created {
+        texts.push(time_label(row.created, current_year, locale));
+    }
+    if cols.show_accessed {
+        texts.push(time_label(row.accessed, current_year, locale));
+    }
+    texts
+}
+
+/// 行内相对 x 落在哪个时间列（0 起）；标题列、「⋯」列与列间空隙返回 None。
+pub(super) fn time_tip<'a>(cols: &Columns, rel_x: f32, times: &'a [String]) -> Option<&'a str> {
+    times.iter().enumerate().find_map(|(index, text)| {
+        let start = CONTENT_LEFT + cols.title_w + index as f32 * TIME_COL;
+        (rel_x >= start && rel_x < start + TIME_COL).then_some(text.as_str())
+    })
 }

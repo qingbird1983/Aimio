@@ -381,3 +381,35 @@ fn entering_an_empty_directory_resets_scroll_despite_consumed_reset_flag() {
     );
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn hovering_a_time_column_picks_that_columns_full_time() {
+    use super::list::{CONTENT_LEFT, TIME_COL, columns, time_tip};
+    let times: Vec<String> = vec!["修改".into(), "创建".into(), "访问".into()];
+    // 宽窗：三列都显示。
+    let wide = columns(1100.);
+    assert!(wide.show_created && wide.show_accessed);
+    let start = CONTENT_LEFT + wide.title_w;
+    assert_eq!(time_tip(&wide, start - 1., &times), None, "标题列");
+    assert_eq!(time_tip(&wide, start, &times), Some("修改"));
+    assert_eq!(
+        time_tip(&wide, start + TIME_COL - 0.5, &times),
+        Some("修改")
+    );
+    assert_eq!(time_tip(&wide, start + TIME_COL, &times), Some("创建"));
+    assert_eq!(
+        time_tip(&wide, start + 2. * TIME_COL + 1., &times),
+        Some("访问")
+    );
+    assert_eq!(
+        time_tip(&wide, start + 3. * TIME_COL + 1., &times),
+        None,
+        "「⋯」列"
+    );
+    // 窄窗：只显示修改列。
+    let narrow = columns(600.);
+    assert!(!narrow.show_created && !narrow.show_accessed);
+    let start = CONTENT_LEFT + narrow.title_w;
+    assert_eq!(time_tip(&narrow, start + 1., &times), Some("修改"));
+    assert_eq!(time_tip(&narrow, start - 1., &times), None);
+}

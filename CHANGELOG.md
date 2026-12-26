@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Q-204-F 列表时间列截断全文 + 自绘控件 aria 标签守卫（2026-12-27 实现完成、待所有者实机验收）**：
+  - 宫格列表整行唯一响应 `ui.tooltip(&hit, …)` 按指针所在列切换：时间列（修改/创建/访问，窄窗仅存在的列）悬停显示该列完整时间，标题列、`⋯` 列与空隙仍为行名；与显示共用 `time_label`，不新增响应、不拆覆盖层。
+  - 守卫：`tests/structure_guard.rs::focusable_controls_have_aria_labels` 扫描 `src/**/*.rs`（跳过测试文件与注释行），含 `.focusable()` 的语句必须同句含 `.aria_label(`；三处跨语句绑定白名单（`ui/buttons.rs`、`richtext/selection_toolbar.rs`、`ui/menu_row.rs`）带原因。盘点 26 处 `.focusable()`，23 处同句已带标签。
+  - 文档同步：组件标准 §10、方案 `docs/design/plans/phase-24-q204-aria-time-tooltips.md`、roadmap §1/§3.1/§4。
+  - 自验：`gallery::list_tests` 9 通过（新增 `hovering_a_time_column_picks_that_columns_full_time`）；结构守卫 15 通过；全量门禁全绿（`fmt` / `clippy` 0 警告 / `test` 107 targets 1250 通过 0 失败 1 ignored / `check-size` / `check-secrets` 372 文件；方案 §6）。
 - **Q-204-D 截断文本完整信息通道（2026-12-27 所有者实机验收通过；安装版未重建，所有者要求暂不构建，0.1.0 未升）**：
   - 全文 tooltip：15 个文件、33 处 `.truncate()` 文本全部挂上完整文本 tooltip（面包屑、宫格列表文件名、富编辑链接面板 URL、标题栏/侧栏/大纲行文本、自研下拉触发框与选项、设置页各截断行、代理测试结果行等）；既有 `settings_proxy.rs` 结果提示语义保留（先挂全文，`tip` 非空时覆盖）。
   - 交互覆盖层行（侧栏树/资料库、大纲、标题栏路径段、面包屑根名与返回段、宫格列表行、自研下拉触发框与选项）全文 tooltip 挂真实命中响应 `ui.tooltip(&hit/&response, 全文)`，文本只保留 `.truncate()`；首轮给这些文本直接挂 `.tooltip()` 时 cpui 把纯文本登记为装饰抢走按压命中（app lib 7、display_filter 1、gallery_list_view 4、layout 10~11、phase17 1、sidebar_tree 1 失败），修复后目标回归单跑通过。

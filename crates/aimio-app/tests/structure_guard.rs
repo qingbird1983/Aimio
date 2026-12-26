@@ -860,6 +860,62 @@ fn truncated_text_keeps_full_tooltip() {
     }
 }
 
+/// Q-204：自绘可聚焦控件必须有无障碍名称（component-standards.md §3）。
+///
+/// 按 `;` 切语句：语句含 `.focusable()` 必须同句含 `.aria_label(`。
+/// 跳过测试文件；白名单逐条写明标签在哪补（绑定链/调用方）。
+#[test]
+fn focusable_controls_have_aria_labels() {
+    const ALLOWLIST: &[(&str, &str)] = &[
+        (
+            "ui/buttons.rs",
+            "canvas 先设 aria_role/aria_label，再以赋值语句启用 focusable",
+        ),
+        (
+            "richtext/selection_toolbar.rs",
+            "标签在下一个 canvas.aria_role/aria_label 绑定语句",
+        ),
+        (
+            "ui/menu_row.rs",
+            "MenuRowWidget 的标签由 ui.add(...) 调用方补",
+        ),
+    ];
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        if ALLOWLIST.iter().any(|(path, _)| *path == rel) {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for statement in code.split(';') {
+            if statement.contains(".focusable()") {
+                assert!(
+                    statement.contains(".aria_label("),
+                    "app src/{rel} makes a self-drawn control focusable without \
+                     .aria_label(...): `{}` (component-standards.md §3, Q-204)",
+                    statement.trim()
+                );
+            }
+        }
+    }
+}
+
 /// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
 /// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
 #[test]
