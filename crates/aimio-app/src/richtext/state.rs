@@ -34,6 +34,9 @@ pub(crate) struct RichEditorState {
     /// 最近一帧基座场景命中区（仅测试消费；编辑页点击对象据此定位）。
     #[cfg(test)]
     pub(crate) scene_hits: Vec<aimio_markdown::scene::HitRegion>,
+    /// 最近一帧编辑区视口矩形（仅测试消费：浮层贴视口右上、滚动时不动）。
+    #[cfg(test)]
+    pub(crate) view_rect: Option<cpui::Rect>,
     /// 交互态（M2a）：代码不折行 / frontmatter 展开 / 复制反馈时刻 / 悬停块 / 逐按钮悬停 /
     /// 横滚偏移 / 换文档归零标记。
     pub(crate) unwrapped: HashSet<BlockId>,

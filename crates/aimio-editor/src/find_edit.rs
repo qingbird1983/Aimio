@@ -17,7 +17,6 @@ pub struct FindEdit {
     pub searched_query: String,
     pub searched_revision: u64,
     pub focus_query: bool,
-    pub bar_focused: bool,
     pub scroll_pending: Option<usize>,
 }
 
@@ -26,7 +25,6 @@ impl FindEdit {
         self.open = false;
         self.replace_open = false;
         self.focus_query = false;
-        self.bar_focused = false;
         self.scroll_pending = None;
     }
 

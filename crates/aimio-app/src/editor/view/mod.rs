@@ -46,17 +46,27 @@ pub(crate) fn gutter_width(digits: usize, cell: f32) -> f32 {
     digits as f32 * cell + GUTTER_GAP
 }
 
-/// 编辑器列：自研源码编辑器占满剩余高度，查找条（打开时）在底部保持原边距。
+/// 编辑器列：自研源码编辑器占满剩余高度；查找条（打开时）是贴编辑区右上角的浮层（Q-201-B）。
 pub(crate) fn render_editor_pane(app: &mut App, ui: &mut Ui<'_>) {
     crate::editor::find_replace::sync_matches(&mut app.find, &app.editor);
+    let progress = crate::ui::anchor_overlay::prime(
+        ui,
+        crate::ui::anchor_overlay::AnchorOverlayKind::Find,
+        app.find.open,
+    );
     ui.column().w_fill().h_fill().children(|ui| {
         render_source_editor(app, ui);
-        if app.find.open {
-            ui.column().w_fill().px(24.).pb(12.).children(|ui| {
-                crate::editor::find_replace::render_bar(app, ui);
-            });
-        }
     });
+    if app.find.open {
+        let pane = app
+            .editor_response
+            .map(|resp| resp.rect())
+            .unwrap_or_else(|| {
+                let (w, h) = ui.window_size();
+                cpui::Rect::new(0.0, 0.0, w, h)
+            });
+        crate::editor::find_replace::render_overlay(app, ui, pane, progress);
+    }
 }
 
 fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
@@ -106,7 +116,8 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         let pos = byte.min(app.editor.len());
         PAD_TOP + layout.row_of(pos) as f32 * layout.line_h
     });
-    let scroll_offset = scroll_target.unwrap_or(scroll_offset);
+    let restore_scroll = app.source_editor.refocus_scroll.take();
+    let scroll_offset = restore_scroll.or(scroll_target).unwrap_or(scroll_offset);
     app.source_scroll_offset = scroll_offset;
     // canvas 至少铺满视口：点/右击下方空白也落在编辑器上（光标夹到最后一行）。
     let content_h = app
@@ -145,11 +156,19 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
             .aria_value(editor)
             .paint(|p| paint::paint_editor(p, editor, state, find, &view, is_dark))
     });
-    if let Some(target) = scroll_target {
+    if let Some(target) = restore_scroll.or(scroll_target) {
         ui.set_scroll_offset(&scroll_resp, target);
     }
     app.editor_response = Some(scroll_resp);
     input::handle_input(app, ui, &canvas, &view);
+    if app.source_editor.refocus {
+        // 程序回焦画布会让 cpui 把整块画布滚入视口（视作超大目标对齐顶部）；
+        // 记下当前偏移，下一帧按同一偏移恢复，避免关闭查找条把源码拉回文首。
+        app.source_editor.refocus_scroll = Some(ui.scroll_offset(&scroll_resp));
+        ui.focus(&canvas);
+        app.source_editor.focused = true;
+        app.source_editor.refocus = false;
+    }
     // 光标闪烁半周期重绘：handle_input 已把 focused 更新为本帧真实聚焦态。
     if app.source_editor.focused {
         ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));

@@ -251,6 +251,12 @@ fn replace_all_is_one_undo_step() {
     harness.settle();
     assert_eq!(editor_value(&harness), "baz bar baz\nbaz\n");
 
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(
+        harness.all(Role::TextInput).is_empty(),
+        "Escape closes the replace bar before refocusing the editor"
+    );
     focus_editor(&mut harness);
     harness.shortcut(Shortcut::command('z'));
     assert_eq!(

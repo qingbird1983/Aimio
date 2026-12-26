@@ -1,4 +1,5 @@
-//! 锚定输入浮层统一宿主（Q-201-A）：链接编辑、Callout 头部、代码语言三条编辑辅助面板共用。
+//! 锚定输入浮层统一宿主（Q-201-A/B）：链接编辑、Callout 头部、代码语言三条编辑辅助面板与
+//! 查找条共用。
 //!
 //! 宿主只负责承载与协议：不占正文流、锚定与窗口避让、全屏透明遮罩接住外点、Esc 关闭、
 //! 入场淡入；字段、校验、提交/取消、事务与一步撤销仍由各面板自己持有。
@@ -15,6 +16,7 @@ pub(crate) enum AnchorOverlayKind {
     Link,
     Callout,
     Language,
+    Find,
 }
 
 impl AnchorOverlayKind {
@@ -23,6 +25,7 @@ impl AnchorOverlayKind {
             Self::Link => "anchor-overlay-link",
             Self::Callout => "anchor-overlay-callout",
             Self::Language => "anchor-overlay-language",
+            Self::Find => "anchor-overlay-find",
         }
     }
 }
@@ -52,13 +55,55 @@ pub(crate) fn show(
     progress: f32,
     children: impl FnOnce(&mut Ui<'_>),
 ) -> OverlayOutcome {
-    show_aligned(ui, anchor, Align::Center, width, progress, children)
+    show_anchored(
+        ui,
+        anchor,
+        Side::Bottom,
+        Align::Center,
+        width,
+        progress,
+        children,
+    )
 }
 
 /// 同 [`show`]，但可指定沿锚点的对齐方式（默认居中；下拉列表类用 [`Align::Start`] 贴齐左缘）。
 pub(crate) fn show_aligned(
     ui: &mut Ui<'_>,
     anchor: Rect,
+    align: Align,
+    width: f32,
+    progress: f32,
+    children: impl FnOnce(&mut Ui<'_>),
+) -> OverlayOutcome {
+    show_anchored(ui, anchor, Side::Bottom, align, width, progress, children)
+}
+
+/// 同 [`show`]，但贴 `pane`（窗口坐标）的右上角：右缘对齐 `pane` 的右缘、顶边落在 `pane` 顶边
+/// 下方；下方放不下时由 cpui 翻到上方并 clamp 进窗口。查找条这类不跟随选区、只贴编辑区角的
+/// 浮层用它（Q-201-B）。
+pub(crate) fn show_top_end(
+    ui: &mut Ui<'_>,
+    pane: Rect,
+    width: f32,
+    progress: f32,
+    children: impl FnOnce(&mut Ui<'_>),
+) -> OverlayOutcome {
+    let anchor = Rect::new(pane.x, pane.y, pane.w, 0.0);
+    show_anchored(
+        ui,
+        anchor,
+        Side::Bottom,
+        Align::End,
+        width,
+        progress,
+        children,
+    )
+}
+
+fn show_anchored(
+    ui: &mut Ui<'_>,
+    anchor: Rect,
+    side: Side,
     align: Align,
     width: f32,
     progress: f32,
@@ -90,7 +135,7 @@ pub(crate) fn show_aligned(
     let theme = ui.theme();
     ui.overlay(Place::Anchored {
         anchor,
-        side: Side::Bottom,
+        side,
         align,
     })
     .style(

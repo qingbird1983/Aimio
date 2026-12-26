@@ -1,15 +1,16 @@
 //! 编辑页查找/替换（M1a）：状态、按 `(query, revision)` 重算缓存、命中高亮矩形、
-//! 底部查找条与当前命中滚动定位（不改变编辑器选区）。
+//! 右上角查找条浮层（Q-201-B）与当前命中滚动定位（不改变编辑器选区）。
 
 use aimio_markdown::document::{DocPos, DocSelection};
 use aimio_markdown::query;
-use cpui::{Color, FontSystem, Response, Ui};
+use cpui::{Color, FontSystem, Rect, Response, Ui};
 
 use crate::app::App;
 use crate::editor::find_replace::{
-    FindBarAction, FindBarState, HIGHLIGHT_CURRENT, render_find_bar,
+    FindBarAction, FindBarState, HIGHLIGHT_CURRENT, find_bar_width, render_find_bar,
 };
 use crate::md_base::{CpuiText, LaidDoc};
+use crate::ui::anchor_overlay::{self, OverlayOutcome};
 
 use super::RichEditorState;
 use super::command::{toast_unsupported, with_editor};
@@ -52,44 +53,48 @@ pub(crate) fn close_and_refocus(app: &mut App) {
     app.rich_editor.refocus = true;
 }
 
-/// 编辑页底部查找条（打开时占一行，位置与源码查找条一致）。
-pub(crate) fn render_row(app: &mut App, ui: &mut Ui<'_>) {
+/// 编辑页查找条浮层（Q-201-B）：贴编辑区右上角、不占正文流；Esc / 外点由统一宿主接住关闭。
+pub(crate) fn render_overlay(app: &mut App, ui: &mut Ui<'_>, pane: Rect, progress: f32) {
     if !app.rich_editor.find.open {
         return;
     }
-    ui.column().w_fill().px(24.).pb(12.).children(|ui| {
-        render_bar(app, ui);
-    });
-}
-
-fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
-    let state = &mut app.rich_editor.find;
-    let current = state.current;
-    let count = state.results.matches.len();
-    let truncated = state.results.truncated;
-    let focus_query = std::mem::take(&mut state.focus_query);
-    let action = render_find_bar(
-        ui,
-        FindBarState {
-            query: &mut state.query,
-            replacement: &mut state.replacement,
-            replace_open: &mut state.replace_open,
-            bar_focused: &mut state.bar_focused,
-            focus_query,
-        },
-        current,
-        count,
-        truncated,
-    );
-    let Some(action) = action else {
-        return;
+    let (current, count, truncated, width) = {
+        let find = &app.rich_editor.find;
+        (
+            find.current,
+            find.results.matches.len(),
+            find.results.truncated,
+            find_bar_width(find.replace_open),
+        )
     };
+    let focus_query = std::mem::take(&mut app.rich_editor.find.focus_query);
+    let mut action = None;
+    let outcome = anchor_overlay::show_top_end(ui, pane, width, progress, |ui| {
+        let find = &mut app.rich_editor.find;
+        action = render_find_bar(
+            ui,
+            FindBarState {
+                query: &mut find.query,
+                replacement: &mut find.replacement,
+                replace_open: &mut find.replace_open,
+                focus_query,
+            },
+            current,
+            count,
+            truncated,
+        );
+    });
+    if outcome == OverlayOutcome::Dismissed {
+        close_and_refocus(app);
+        return;
+    }
     match action {
-        FindBarAction::Next => jump(app, true),
-        FindBarAction::Previous => jump(app, false),
-        FindBarAction::ReplaceCurrent => replace_current(app),
-        FindBarAction::ReplaceAll => replace_all(app),
-        FindBarAction::Close => close_and_refocus(app),
+        Some(FindBarAction::Next) => jump(app, true),
+        Some(FindBarAction::Previous) => jump(app, false),
+        Some(FindBarAction::ReplaceCurrent) => replace_current(app),
+        Some(FindBarAction::ReplaceAll) => replace_all(app),
+        Some(FindBarAction::Close) => close_and_refocus(app),
+        None => {}
     }
 }
 

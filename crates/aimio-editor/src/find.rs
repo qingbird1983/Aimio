@@ -20,8 +20,8 @@ pub struct FindState {
     /// 最近一次计算 matches 时的编辑器内容(替换 / 切换文档后偏移会失效)。
     pub snapshot: String,
     pub current: usize,
-    /// 上一帧查找条输入框是否聚焦（Esc 仅此时由查找条消费）。
-    pub bar_focused: bool,
+    /// 打开查找条时自动聚焦查询框（打开/切换时置位，渲染一帧后由界面层取走）。
+    pub focus_query: bool,
 }
 
 impl FindState {

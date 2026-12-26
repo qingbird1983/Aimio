@@ -1,6 +1,6 @@
 # 方案：Q-201 统一浮层宿主与编辑辅助面板浮层化
 
-- 状态：Q-201-A 已验收封存（2026-12-26 所有者实机通过；安装版已重建，0.1.0 未升）；Q-201-B 待下一轮
+- 状态：Q-201-A 已验收封存（2026-12-26 所有者实机通过；安装版已重建，0.1.0 未升）；Q-201-B 已实现、自测通过，待所有者实机验收（2026-12-26）
 - 日期：2026-12-26
 - 关联：[调研 34](../research/34-ui-audit-settings-editor-overlays.md) ·
   [组件标准 §5/§9](../ui/component-standards.md) ·
@@ -43,11 +43,11 @@
    点选即应用（保留原标题/一步撤销，不再有标题输入与“无”项）。删除它们在根列的流内渲染位置。
 4. **测试与验收**：见 §6、§7。通过所有者实机验收后重建安装版（0.1.0 不升）。
 
-### Q-201-B（紧接下一轮）：查找替换条迁同一宿主
+### Q-201-B：查找替换条迁同一宿主（已实现，待验收）
 
 - 富编辑与源码页共用外壳；贴编辑区右上角，不跟随选区，展开替换行仍为浮层的一部分。
-- 届时收 F01/F02/F05 相关缺口（无结果态、外点关闭、定位/翻上、回焦）。
-- 本轮不做：只把宿主设计成能承载它（非选区锚定的贴边锚点），不提前改查找条。
+- 收 F01/F02 相关缺口（无结果态、外点关闭、回焦）。
+- 不改变业务语义与快捷键；实施落点与自验见 §9。
 
 ### 明确不做
 
@@ -135,3 +135,30 @@
   - 回归：原 `m1b`（链接全部链路）、`m2b`（Callout 预设：鼠标点选/↓+Enter/右键/保留原标题/Esc）、
     `m1c`（代码语言/菜单）、`m1a`（查找）通过。
   - 门禁结果见 CHANGELOG / CONTEXT；所有者 2026-12-26 实机验收通过，Q-201-A 封存；安装版已重建（8,355,585 B，0.1.0 未升）。
+
+## 9. Q-201-B 实现落点与自验（2026-12-26）
+
+- **宿主**：`ui/anchor_overlay.rs` 增 `AnchorOverlayKind::Find`（动效键 `anchor-overlay-find`）与
+  `show_top_end(ui, pane, width, progress, children)`——锚点 `Rect::new(pane.x, pane.y, pane.w, 0)`、
+  `Side::Bottom`、`Align::End`，贴编辑区右上角；`show`/`show_aligned`/`show_top_end` 共用私有
+  `show_anchored`（外点遮罩、Esc、4px 窗口避让、入场 `panel` 淡入不变）。宽度改成
+  `find_bar_width(replace_open)`：收起 460、展开 800——给计数（含截断 `+`）与英文文案留余量，
+  行内 `ui.spacer()` 把关闭按钮顶到浮层右缘；已知取舍：窄窗（约 < 850px）会被宿主夹到窗宽-8，
+  一行内容可能挤出，源码内有 `ponytail:` 注释记升级路径（fit-content + 计数预留槽）。
+  自验：`crates/aimio-app/src/richtext/tests_q201_find.rs` 三条 Harness 测试（视角锚在编辑视口而非内容画布）：
+  ① 富编辑浮层贴编辑区右上角、正文滚动 1500px 时控件位置不动、外点只关浮层并回焦且不改正文/选区/滚动；
+  ② 展开替换后两输入同一行、右缘仍钉右上角、无结果计数显示 0、Esc 关闭回焦、继续键入直接写正文；
+  ③ 源码浮层贴编辑区右上、滚到中部后打开/关闭回焦不把源码拉回文首、外点关闭并回焦、源码滚动偏移保持。
+- **富编辑**：`richtext/find.rs::render_overlay(app, ui, pane, progress)` 在 `panels::render` 之后调用；
+  `panels.rs` 的 `PanelFades` 增 `find: f32`（`prime(Find)`，每帧推进，关闭态归 0）；`richtext/mod.rs`
+  删流内 `find::render_row`，`scroll_resp.rect()` 作 pane，`#[cfg(test)] view_rect` 供测试取视口。
+- **源码**：`editor/view/mod.rs::render_editor_pane` 每帧 `prime(Find)`，删底部查找条列；
+  `app.editor_response.rect()` 作 pane 调 `find_replace::render_overlay`；`close_source_find` 关面板并置
+  `source_editor.refocus`；`aimio_editor::EditorState` 增 `refocus`/`refocus_scroll`，
+  `render_source_editor` 回焦时记当前滚动偏移，下一帧先恢复该偏移（cpui `ui.focus` 把大画布当超大目标
+  滚入视口会拉回文首，用一次性恢复抵消；不改 cpui 快照）。
+- **共享外壳**：`editor/find_replace.rs`：`render_find_bar` 去掉自绘底色/内边距/`bar_focused`/自查 Esc（宿主统一消费），
+  行 `w_fill`；`FindBarState` 去 `bar_focused`；`FindState`/`FindEdit`（编辑器后端）去 `bar_focused`、留 `focus_query`；
+  源码 Ctrl+F/Ctrl+H 打开时置 `focus_query`，关闭时清 open/replace_open/focus_query 并回焦。
+- **回归**：`richtext/tests_m1a.rs` 更新一处——外点画布现在会关闭查找条（Q-201-B 新语义），继续替换前
+  重开替换行；`m1a` 5 条、`q201` 7 条、`aimio-app --lib` 350 条、全量门禁结果见 CHANGELOG / CONTEXT。

@@ -284,6 +284,13 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
         "replace current undo"
     );
 
+    // 外点画布会按 Q-201-B 关闭查找条并回焦编辑器；继续替换前重开替换行。
+    assert!(
+        !harness.app.rich_editor.find.open,
+        "clicking the body dismisses the floating find bar"
+    );
+    harness.shortcut(Shortcut::command('h'));
+    harness.settle();
     let inputs = harness.all(Role::TextInput);
     assert_eq!(inputs.len(), 2);
     harness.click_at(inputs[1].center());

@@ -6,10 +6,11 @@
 
 use aimio_i18n::t;
 
-use cpui::{Color, IconName, Key, Ui};
+use cpui::{Color, IconName, Rect, Ui};
 
 use crate::app::App;
 use crate::editor::model::{Join, TextEdit};
+use crate::ui::anchor_overlay::{self, OverlayOutcome};
 
 pub(crate) use aimio_editor::{FindState, replacement_edits, step, sync_matches};
 
@@ -20,8 +21,11 @@ impl App {
     /// Ctrl+F:打开查找;再次按关(原版面板 Esc 亦可关)。
     pub(crate) fn toggle_find(&mut self) {
         self.find.open = !self.find.open;
-        if !self.find.open {
+        if self.find.open {
+            self.find.focus_query = true;
+        } else {
             self.find.replace_open = false;
+            self.find.focus_query = false;
         }
     }
 
@@ -29,6 +33,7 @@ impl App {
     pub(crate) fn toggle_replace(&mut self) {
         self.find.open = true;
         self.find.replace_open = !self.find.replace_open;
+        self.find.focus_query = true;
     }
 
     /// 跳转:下一个 / 上一个命中(循环)。
@@ -78,9 +83,7 @@ pub(crate) struct FindBarState<'a> {
     pub(crate) query: &'a mut String,
     pub(crate) replacement: &'a mut String,
     pub(crate) replace_open: &'a mut bool,
-    /// 上一帧查找条输入框是否聚焦（由本函数每帧更新）。
-    pub(crate) bar_focused: &'a mut bool,
-    /// 首次渲染查询框时自动聚焦（编辑页打开查找条用）。
+    /// 首次渲染查询框时自动聚焦（打开查找条用）。
     pub(crate) focus_query: bool,
 }
 
@@ -94,8 +97,16 @@ pub(crate) enum FindBarAction {
     Close,
 }
 
+/// 查找条浮层期望宽度（Q-201-B）：收起只放查询行，展开时给替换输入与两个替换动作留出一行空间。
+pub(crate) fn find_bar_width(replace_open: bool) -> f32 {
+    // 计数（含截断 "+"）与英文文案会加宽同一行：留出余量，close 始终由 spacer 顶到右缘。
+    // ponytail: 固定宽在窄窗（< 约 850px）会被宿主夹到窗宽-8，一行内容可能挤出；
+    // 需要小窗适配时改为 fit-content 并给计数预留固定槽位（避免输入框随计数出现而跳位）。
+    if replace_open { 800.0 } else { 460.0 }
+}
+
 /// 共享查找条外壳：查询输入 + 计数 + 上/下 + 展开替换 + 替换/全部 + 关闭。
-/// 返回本帧触发的动作；Esc 关闭由外壳统一消费。
+/// 返回本帧触发的动作；Esc / 外点关闭由统一宿主 `anchor_overlay` 消费。
 pub(crate) fn render_find_bar(
     ui: &mut Ui<'_>,
     state: FindBarState<'_>,
@@ -107,14 +118,8 @@ pub(crate) fn render_find_bar(
         query,
         replacement,
         replace_open,
-        bar_focused,
         focus_query,
     } = state;
-    if *bar_focused && ui.take_key(Key::Escape) {
-        *bar_focused = false;
-        return Some(FindBarAction::Close);
-    }
-    let theme = ui.theme();
     let (find_label, with_label, all_label) = (
         t!("editor-search"),
         t!("editor-replace-with"),
@@ -122,160 +127,162 @@ pub(crate) fn render_find_bar(
     );
     let shift_held = ui.input().shift;
     let mut action = None;
-    let mut input_focused = false;
 
-    ui.row()
-        .items_center()
-        .gap(6)
-        .p(6)
-        .px(8)
-        .bg(theme.surface)
-        .children(|ui| {
-            let mut input = crate::ui::input::TextField::new(query)
-                .placeholder(find_label)
-                .w(180);
-            if focus_query {
-                input = input.autofocus();
+    ui.row().w_fill().items_center().gap(6).children(|ui| {
+        let mut input = crate::ui::input::TextField::new(query)
+            .placeholder(find_label)
+            .w(180);
+        if focus_query {
+            input = input.autofocus();
+        }
+        let response = ui.add(input).response();
+        if response.submitted() {
+            action = Some(if shift_held {
+                FindBarAction::Previous
+            } else {
+                FindBarAction::Next
+            });
+        }
+
+        if !query.is_empty() {
+            if count == 0 {
+                ui.text("0").muted();
+            } else {
+                ui.text(format_args!("{}/{}", current + 1, count));
             }
-            let response = ui.add(input).response();
-            input_focused |= response.focused();
+            if truncated {
+                ui.text("+").muted().tooltip(t!("editor-search-truncated"));
+            }
+        }
+
+        if ui
+            .button("")
+            .ghost()
+            .small()
+            .aria_label(t!("editor-search-previous"))
+            .tooltip(t!("editor-search-previous"))
+            .icon(IconName::ChevronUp)
+            .clicked()
+        {
+            action = Some(FindBarAction::Previous);
+        }
+        if ui
+            .button("")
+            .ghost()
+            .small()
+            .aria_label(t!("editor-search-next"))
+            .tooltip(t!("editor-search-next"))
+            .icon(IconName::ChevronDown)
+            .clicked()
+        {
+            action = Some(FindBarAction::Next);
+        }
+
+        // 展开替换行的开关;展开后给替换输入与两个动作。
+        let expanded = ui
+            .button("")
+            .ghost()
+            .small()
+            .aria_label(t!("editor-replace-toggle"))
+            .tooltip(t!("editor-replace-toggle"))
+            .icon(if *replace_open {
+                IconName::ChevronDown
+            } else {
+                IconName::ChevronRight
+            })
+            .clicked();
+        if expanded {
+            *replace_open = !*replace_open;
+        }
+
+        if *replace_open {
+            let response = ui
+                .add(
+                    crate::ui::input::TextField::new(replacement)
+                        .placeholder(with_label)
+                        .w(180),
+                )
+                .response();
             if response.submitted() {
-                action = Some(if shift_held {
-                    FindBarAction::Previous
-                } else {
-                    FindBarAction::Next
-                });
-            }
-
-            if !query.is_empty() {
-                if count == 0 {
-                    ui.text("0").muted();
-                } else {
-                    ui.text(format_args!("{}/{}", current + 1, count));
-                }
-                if truncated {
-                    ui.text("+").muted().tooltip(t!("editor-search-truncated"));
-                }
-            }
-
-            if ui
-                .button("")
-                .ghost()
-                .small()
-                .aria_label(t!("editor-search-previous"))
-                .tooltip(t!("editor-search-previous"))
-                .icon(IconName::ChevronUp)
-                .clicked()
-            {
-                action = Some(FindBarAction::Previous);
+                action = Some(FindBarAction::ReplaceCurrent);
             }
             if ui
                 .button("")
                 .ghost()
                 .small()
-                .aria_label(t!("editor-search-next"))
-                .tooltip(t!("editor-search-next"))
-                .icon(IconName::ChevronDown)
+                .aria_label(t!("editor-replace-current"))
+                .tooltip(t!("editor-replace-current"))
+                .icon(IconName::Repeat)
                 .clicked()
             {
-                action = Some(FindBarAction::Next);
+                action = Some(FindBarAction::ReplaceCurrent);
             }
-
-            // 展开替换行的开关;展开后给替换输入与两个动作。
-            let expanded = ui
-                .button("")
-                .ghost()
-                .small()
-                .aria_label(t!("editor-replace-toggle"))
-                .tooltip(t!("editor-replace-toggle"))
-                .icon(if *replace_open {
-                    IconName::ChevronDown
-                } else {
-                    IconName::ChevronRight
-                })
-                .clicked();
-            if expanded {
-                *replace_open = !*replace_open;
+            if ui.button(all_label).small().clicked() {
+                action = Some(FindBarAction::ReplaceAll);
             }
+        }
 
-            if *replace_open {
-                let response = ui
-                    .add(
-                        crate::ui::input::TextField::new(replacement)
-                            .placeholder(with_label)
-                            .w(180),
-                    )
-                    .response();
-                input_focused |= response.focused();
-                if response.submitted() {
-                    action = Some(FindBarAction::ReplaceCurrent);
-                }
-                if ui
-                    .button("")
-                    .ghost()
-                    .small()
-                    .aria_label(t!("editor-replace-current"))
-                    .tooltip(t!("editor-replace-current"))
-                    .icon(IconName::Repeat)
-                    .clicked()
-                {
-                    action = Some(FindBarAction::ReplaceCurrent);
-                }
-                if ui.button(all_label).small().clicked() {
-                    action = Some(FindBarAction::ReplaceAll);
-                }
-            }
+        ui.spacer();
 
-            ui.spacer();
-
-            if ui
-                .button("")
-                .ghost()
-                .small()
-                .aria_label(t!("editor-search-close"))
-                .tooltip(t!("editor-search-close"))
-                .icon(IconName::Close)
-                .clicked()
-            {
-                action = Some(FindBarAction::Close);
-            }
-        });
-    *bar_focused = input_focused;
+        if ui
+            .button("")
+            .ghost()
+            .small()
+            .aria_label(t!("editor-search-close"))
+            .tooltip(t!("editor-search-close"))
+            .icon(IconName::Close)
+            .clicked()
+        {
+            action = Some(FindBarAction::Close);
+        }
+    });
     action
 }
 
-/// 源码查找面板渲染:编辑器列底部一行;替换开时展开替换行。
-pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
+/// 源码查找条浮层（Q-201-B）：贴源码编辑区右上角，不占编辑器流；替换开时一行内展开替换。
+pub(crate) fn render_overlay(app: &mut App, ui: &mut Ui<'_>, pane: Rect, progress: f32) {
     if !app.find.open {
         return;
     }
     let current = app.find.current;
     let count = app.find.matches.len();
-    let action = render_find_bar(
-        ui,
-        FindBarState {
-            query: &mut app.find.query,
-            replacement: &mut app.find.replacement,
-            replace_open: &mut app.find.replace_open,
-            bar_focused: &mut app.find.bar_focused,
-            focus_query: false,
-        },
-        current,
-        count,
-        false,
-    );
+    let width = find_bar_width(app.find.replace_open);
+    let focus_query = std::mem::take(&mut app.find.focus_query);
+    let mut action = None;
+    let outcome = anchor_overlay::show_top_end(ui, pane, width, progress, |ui| {
+        action = render_find_bar(
+            ui,
+            FindBarState {
+                query: &mut app.find.query,
+                replacement: &mut app.find.replacement,
+                replace_open: &mut app.find.replace_open,
+                focus_query,
+            },
+            current,
+            count,
+            false,
+        );
+    });
+    if outcome == OverlayOutcome::Dismissed {
+        close_source_find(app);
+        return;
+    }
     match action {
         Some(FindBarAction::Next) => app.find_jump(true),
         Some(FindBarAction::Previous) => app.find_jump(false),
         Some(FindBarAction::ReplaceCurrent) => app.replace_current(),
         Some(FindBarAction::ReplaceAll) => app.replace_all(),
-        Some(FindBarAction::Close) => {
-            app.find.open = false;
-            app.find.replace_open = false;
-            app.find.bar_focused = false;
-        }
+        Some(FindBarAction::Close) => close_source_find(app),
         None => {}
     }
+}
+
+/// 关闭源码查找条并让编辑区回焦（Esc / 外点 / 关闭按钮共用）。
+pub(crate) fn close_source_find(app: &mut App) {
+    app.find.open = false;
+    app.find.replace_open = false;
+    app.find.focus_query = false;
+    app.source_editor.refocus = true;
 }
 
 #[cfg(test)]

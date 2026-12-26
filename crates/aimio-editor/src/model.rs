@@ -231,6 +231,10 @@ pub struct EditorState {
     pub scroll_top: bool,
     /// 下一帧把光标滚入视口（输入/移动后置位；滚轮滚动不置位，避免打架）。
     pub follow: bool,
+    /// 下一帧把键盘焦点还给源码编辑区（查找条关闭回焦用）。
+    pub refocus: bool,
+    /// 回焦时记下的滚动偏移：程序回焦会让 cpui 把画布滚入视口，下一帧按此偏移恢复。
+    pub refocus_scroll: Option<f32>,
     pub layout: Option<Layout>,
     pub highlights: Highlights,
 }

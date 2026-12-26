@@ -456,15 +456,19 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor.refocus = false;
     }
     let scroll_rect = scroll_resp.rect();
+    #[cfg(test)]
+    {
+        app.rich_editor.view_rect = Some(scroll_rect);
+    }
     hits::render_link_hint(app, ui, &scene, &canvas);
     hits::render_hits(app, ui, &canvas, &scene, scroll_rect);
     let drag_poll = block_handle::render(app, ui, &canvas, &laid, scroll_rect, &scroll_resp);
     if !drag_poll.inhibit_context {
         context_menu::render(app, ui, &canvas, &laid, &scene);
     }
-    find::render_row(app, ui);
     selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
     slash_menu::render(app, ui, &canvas, &laid, &engine, scroll_rect);
+    let find_progress = panel_fades.find;
     panels::render(
         app,
         ui,
@@ -475,6 +479,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         geo.column,
         panel_fades,
     );
+    find::render_overlay(app, ui, scroll_rect, find_progress);
 
     if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {

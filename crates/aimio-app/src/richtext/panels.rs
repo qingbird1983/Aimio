@@ -1,5 +1,5 @@
-//! 编辑页锚定输入浮层的每帧入口（Q-201-A）：推进三类的入场进度、按当前面板算锚点，
-//! 再交给统一宿主绘制。面板内容与事务仍在各自的 links / callout_bar / lang_bar 里。
+//! 编辑页锚定输入浮层的每帧入口（Q-201-A）：推进三类面板与查找条的入场进度、按当前面板算锚点，
+//! 再交给统一宿主绘制。面板内容与事务仍在各自的 links / callout_bar / lang_bar / find 里。
 
 use aimio_markdown::document::BlockId;
 use aimio_markdown::scene::{ActionKind, HitPayload, Scene};
@@ -17,6 +17,8 @@ pub(crate) struct PanelFades {
     link: f32,
     callout: f32,
     language: f32,
+    /// 查找条浮层（Q-201-B）的入场进度；贴编辑区右上角，由 `find::render_overlay` 绘制。
+    pub(super) find: f32,
 }
 
 /// 每帧都要调用（关闭态也推进到 0），下次打开才能从 0 重新淡入。
@@ -26,6 +28,7 @@ pub(crate) fn prime(ui: &mut Ui<'_>, app: &App) -> PanelFades {
         link: anchor_overlay::prime(ui, AnchorOverlayKind::Link, rich.link_edit.is_some()),
         callout: anchor_overlay::prime(ui, AnchorOverlayKind::Callout, rich.callout_edit.is_some()),
         language: anchor_overlay::prime(ui, AnchorOverlayKind::Language, rich.lang_edit.is_some()),
+        find: anchor_overlay::prime(ui, AnchorOverlayKind::Find, rich.find.open),
     }
 }
 
