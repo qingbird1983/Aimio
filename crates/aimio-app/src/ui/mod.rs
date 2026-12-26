@@ -2,6 +2,7 @@
 //!
 //! 本组不读 `App`、不带业务参数；任何场景都可调用。
 
+pub(crate) mod anchor_overlay;
 pub(crate) mod buttons;
 pub(crate) mod components;
 pub(crate) mod icons;

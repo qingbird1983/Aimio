@@ -106,7 +106,13 @@ pub(crate) fn open_link_at(app: &mut App, scene: &Scene, origin: (f32, f32), loc
 
 /// 悬停链接气泡：链接地址 + 小字「按住 Ctrl 键可点击进入链接的地址」，锚定链接下方。
 pub(crate) fn render_link_hint(app: &App, ui: &mut Ui<'_>, scene: &Scene, canvas: &cpui::Response) {
-    if app.rich_editor.dragging.is_some() {
+    // 锚定输入浮层打开时不画链接悬停气泡：气泡位置正压在浮层首行上，会抢走首次点击焦点
+    // （Q-201-A：链接面板“文字”字段点不进去的根因）。
+    if app.rich_editor.dragging.is_some()
+        || app.rich_editor.link_edit.is_some()
+        || app.rich_editor.lang_edit.is_some()
+        || app.rich_editor.callout_edit.is_some()
+    {
         return;
     }
     let origin = canvas.rect();

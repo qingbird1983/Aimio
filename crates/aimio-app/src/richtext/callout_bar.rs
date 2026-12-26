@@ -1,13 +1,18 @@
-//! 编辑页 callout 头部面板（M2b）：类型（无/5 种）+ 标题；经核心 `parse_head` 回显、
-//! `RichEditor::set_callout_head` 写入（一步撤销）。无类型应用即转为普通引用。
+//! 编辑页 callout 头部面板（M2b / Q-201-A 锚定浮层）：类型（无/5 种）+ 标题；经核心
+//! `parse_head` 回显、`RichEditor::set_callout_head` 写入（一步撤销）。无类型应用即转为普通引用。
+//! 面板由统一锚定输入浮层宿主承载，不再占正文流。
 
 use aimio_i18n::t;
 use aimio_markdown::document::{BlockId, BlockKind, CalloutKind, parse_head};
-use cpui::Ui;
+use cpui::{Rect, Ui};
 
 use crate::app::App;
+use crate::ui::anchor_overlay::{self, OverlayOutcome};
+use crate::ui::input::TextField;
 
-use super::bar::{finish_overlay_bar, overlay_input_bar};
+use super::bar::{cancel_apply_row, finish_overlay_bar};
+
+const CALLOUT_PANEL_WIDTH: f32 = 360.0;
 
 pub(crate) struct CalloutEdit {
     pub(crate) block: BlockId,
@@ -56,14 +61,17 @@ pub(crate) fn open(app: &mut App, block: BlockId) {
     });
 }
 
-/// 编辑页顶部 callout 头部编辑条（每帧在编辑滚动区之前渲染）。
-pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
+/// 绘制 callout 头部锚定浮层（在正文画布之后，不占正文流）。
+pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, anchor: Rect, progress: f32) {
     let Some(mut edit) = app.rich_editor.callout_edit.take() else {
         return;
     };
     let take_focus = edit.focus;
     edit.focus = false;
     let label = t!("richtext-callout-label");
+    let placeholder = t!("richtext-callout-title-placeholder");
+    let apply_label = t!("richtext-link-apply");
+    let cancel_label = t!("workspace-cancel");
     let options: Vec<(Option<CalloutKind>, String)> =
         std::iter::once((None, t!("richtext-callout-none").to_string()))
             .chain(
@@ -72,19 +80,15 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                     .map(|kind| (Some(kind), kind_label(kind))),
             )
             .collect();
-    let (submit, cancel) = overlay_input_bar(
-        ui,
-        &mut edit.title,
-        label,
-        t!("richtext-callout-title-placeholder"),
-        t!("richtext-link-apply"),
-        t!("workspace-cancel"),
-        take_focus,
-        |ui| {
+    let mut submit = false;
+    let mut cancel = false;
+    let outcome = anchor_overlay::show(ui, anchor, CALLOUT_PANEL_WIDTH, progress, |ui| {
+        ui.text(label).muted();
+        ui.flow().w_fill().gap(6).children(|ui| {
             for (kind, text) in &options {
                 let button = ui.button(text.as_str()).small();
                 let button = if edit.kind == *kind {
-                    button.primary()
+                    button
                 } else {
                     button.ghost()
                 };
@@ -92,8 +96,22 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
                     edit.kind = *kind;
                 }
             }
-        },
-    );
+        });
+        let mut input = TextField::new(&mut edit.title)
+            .placeholder(placeholder)
+            .aria_label(label)
+            .w_fill();
+        if take_focus {
+            input = input.autofocus();
+        }
+        if ui.add(input).submitted() {
+            submit = true;
+        }
+        let (apply, cancel_clicked) = cancel_apply_row(ui, cancel_label, apply_label);
+        submit |= apply;
+        cancel |= cancel_clicked;
+    });
+    cancel |= matches!(outcome, OverlayOutcome::Dismissed);
     let closed = finish_overlay_bar(app, submit, cancel, |editor| {
         let title = edit.title.trim().to_owned();
         let head = edit

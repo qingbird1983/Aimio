@@ -1,13 +1,19 @@
-//! 编辑页链接面板（M1b）：顶部输入条 + `Ctrl+K` 打开；上下文来自核心
-//! `document::link_context`，写入经 `RichEditor::apply_link`。
+//! 编辑页链接面板（M1b / Q-201-A 锚定浮层）：锚定选区/光标的输入卡片，`Ctrl+K` 打开；
+//! 上下文来自核心 `document::link_context`，写入经 `RichEditor::apply_link`。
 
 use aimio_i18n::t;
-use aimio_markdown::document::{LinkContext, LinkContextMode};
-use cpui::{Key, Ui};
+use aimio_markdown::document::{DocSelection, LinkContext, LinkContextMode};
+use aimio_markdown::query;
+use cpui::{Rect, Response, Ui};
 
 use crate::app::App;
+use crate::md_base::{CpuiText, LaidDoc};
+use crate::ui::anchor_overlay::{self, OverlayOutcome};
 
+use super::bar::{cancel_overlay, labeled_field};
 use super::command::{after_edit, toast_unsupported, with_editor};
+
+const LINK_PANEL_WIDTH: f32 = 360.0;
 
 /// 链接输入面板状态（三字段 + 模式；Enter/应用或移除，Esc/取消关闭）。
 pub(crate) struct LinkEdit {
@@ -68,6 +74,8 @@ pub(crate) fn open_panel(app: &mut App) {
                 editor.clear_pending();
             }
             app.rich_editor.math_edit = None;
+            app.rich_editor.lang_edit = None;
+            app.rich_editor.callout_edit = None;
             app.rich_editor.focused = false;
             app.rich_editor.link_edit = Some(LinkEdit::from(context));
         }
@@ -123,25 +131,58 @@ pub(crate) fn remove_link(app: &mut App) -> bool {
     ok
 }
 
-/// 编辑页顶部链接输入条（每帧在编辑滚动区之前渲染）。
-pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
+/// 链接编辑的锚点：选区包围盒，空选区取光标行，取不到退回内容列顶部（窗口坐标）。
+pub(crate) fn anchor(
+    laid: &LaidDoc,
+    engine: &CpuiText<'_>,
+    selection: &DocSelection,
+    canvas: &Response,
+    col_w: f32,
+) -> Rect {
+    let origin = canvas.rect();
+    if !selection.is_empty() {
+        let mut bounds: Option<(f32, f32, f32, f32)> = None;
+        for rect in query::selection_rects(laid, engine, selection) {
+            let (x0, y0) = (rect.x, rect.y);
+            let (x1, y1) = (rect.x + rect.width, rect.y + rect.height);
+            bounds = Some(match bounds {
+                None => (x0, y0, x1, y1),
+                Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+            });
+        }
+        if let Some((x0, y0, x1, y1)) = bounds {
+            return Rect::new(
+                origin.x + x0,
+                origin.y + y0,
+                (x1 - x0).max(2.0),
+                (y1 - y0).max(1.0),
+            );
+        }
+    }
+    if let Some(rect) = query::caret_rect(laid, engine, &selection.caret) {
+        return Rect::new(
+            origin.x + rect.x,
+            origin.y + rect.y,
+            rect.width.max(2.0),
+            rect.height.max(1.0),
+        );
+    }
+    Rect::new(origin.x, origin.y, col_w.max(1.0), 1.0)
+}
+
+/// 绘制链接编辑锚定浮层（在正文画布之后，不占正文流）。
+pub(crate) fn render_panel(app: &mut App, ui: &mut Ui<'_>, anchor: Rect, progress: f32) {
     let Some(mut link) = app.rich_editor.link_edit.take() else {
         return;
     };
-    let escape = ui.take_key(Key::Escape);
-    let theme = ui.theme();
-    let mut submit = false;
-    let mut remove = false;
-    let mut cancel = escape;
     let take_focus = link.focus;
     link.focus = false;
     let show_remove = matches!(link.mode, LinkContextMode::EditExisting);
-    let label = t!("settings-editor-selection-link");
     let text_label = t!("richtext-link-text-label");
     let text_placeholder = t!("richtext-link-text-placeholder");
     let url_label = t!("richtext-link-url-label");
     let url_placeholder = match &link.ref_target {
-        Some(target) => t!("richtext-link-ref-placeholder", target = target.as_str()),
+        Some(target) => t!("richtext-link-ref-placeholder", target = target.as_str()).to_string(),
         None => t!("richtext-link-placeholder").to_string(),
     };
     let title_label = t!("richtext-link-title-label");
@@ -149,54 +190,40 @@ pub(crate) fn render_bar(app: &mut App, ui: &mut Ui<'_>) {
     let apply_label = t!("richtext-link-apply");
     let remove_label = t!("richtext-link-remove-action");
     let cancel_label = t!("workspace-cancel");
-    ui.flow()
-        .w_fill()
-        .items_center()
-        .gap(6)
-        .p(6)
-        .px(8)
-        .bg(theme.surface)
-        .children(|ui| {
-            ui.text(label).muted();
-            let text_input = crate::ui::input::TextField::new(&mut link.text)
-                .placeholder(text_placeholder)
-                .aria_label(text_label)
-                .w(150);
-            if ui.add(text_input).submitted() {
-                submit = true;
-            }
-            let mut url_input = crate::ui::input::TextField::new(&mut link.url)
-                .placeholder(url_placeholder.as_str())
-                .aria_label(url_label)
-                .w(220);
-            if take_focus {
-                url_input = url_input.autofocus();
-            }
-            if ui.add(url_input).submitted() {
-                submit = true;
-            }
-            let title_input = crate::ui::input::TextField::new(&mut link.title)
-                .placeholder(title_placeholder)
-                .aria_label(title_label)
-                .w(150);
-            if ui.add(title_input).submitted() {
-                submit = true;
-            }
-            if ui.button(apply_label).small().clicked() {
-                submit = true;
-            }
+    let mut submit = false;
+    let mut remove = false;
+    let mut cancel_button = false;
+    let outcome = anchor_overlay::show(ui, anchor, LINK_PANEL_WIDTH, progress, |ui| {
+        if labeled_field(ui, text_label, &mut link.text, text_placeholder, false) {
+            submit = true;
+        }
+        if labeled_field(
+            ui,
+            url_label,
+            &mut link.url,
+            url_placeholder.as_str(),
+            take_focus,
+        ) {
+            submit = true;
+        }
+        if labeled_field(ui, title_label, &mut link.title, title_placeholder, false) {
+            submit = true;
+        }
+        ui.row().w_fill().items_center().gap(8).children(|ui| {
             if show_remove && ui.button(remove_label).small().clicked() {
                 remove = true;
             }
+            ui.spacer();
             if ui.button(cancel_label).ghost().small().clicked() {
-                cancel = true;
+                cancel_button = true;
+            }
+            if ui.button(apply_label).primary().small().clicked() {
+                submit = true;
             }
         });
-    if cancel {
-        if let Some(editor) = app.rich_editor.editor.as_mut() {
-            editor.clear_pending();
-        }
-        app.rich_editor.refocus = true;
+    });
+    if cancel_button || matches!(outcome, OverlayOutcome::Dismissed) {
+        cancel_overlay(app);
         return;
     }
     if remove {

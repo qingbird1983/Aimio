@@ -25,6 +25,7 @@ mod input_source;
 mod lang_bar;
 mod links;
 mod overlay;
+mod panels;
 mod popup_list;
 mod selection_toolbar;
 mod slash_menu;
@@ -141,10 +142,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         crate::workspace::panes::render_document_skeleton(ui);
         return;
     }
+    let panel_fades = panels::prime(ui, app);
     find::sync_state(&mut app.rich_editor);
-    links::render_bar(app, ui);
-    lang_bar::render_bar(app, ui);
-    callout_bar::render_bar(app, ui);
     let style = app.reading_style(ui.theme().is_dark());
     let geo = crate::workspace::reading_geometry::geometry(
         ui.available_width(),
@@ -466,6 +465,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     find::render_row(app, ui);
     selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
     slash_menu::render(app, ui, &canvas, &laid, &engine, scroll_rect);
+    panels::render(app, ui, &laid, &canvas, &fonts, geo.column, panel_fades);
 
     if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {
