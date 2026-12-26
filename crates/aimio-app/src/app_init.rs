@@ -112,6 +112,7 @@ impl App {
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
             source_editor: crate::editor::model::EditorState::default(),
+            editor_was_focused: false,
             source: String::new(),
             source_counts: (0, 0),
             base_reading: {

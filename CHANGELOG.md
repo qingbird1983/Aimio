@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Q-204-I 编辑器光标平滑游走（2026-12-27 实现完成、待所有者实机验收）**：
+  - `ui/motion/mod.rs`：新增 `glide_tracks_the_target_and_snaps_without_motion` 单测（`Setup::motion(true)` 首帧/中间帧/settle 与默认 motion 0 直达）。
+  - `richtext/overlay.rs` / `richtext/mod.rs`：`caret_rect` 公开为 `caret_anchor`；`paint_caret` 用即时 `anchor` 给 `p.ime_caret`、用平滑 `shown` 画光标竖条；画布声明前按 `app.rich_editor.focused` 走 `motion::glide(ui, "richtext-caret-x"/"richtext-caret-y", …)` 或 `snap_glide`。
+  - `editor/view/paint.rs` / `editor/view/mod.rs`：抽出 `width_with`/`caret_target` 供测量与平滑共用；`paint_editor`/`paint_caret` 增平滑坐标参数（preedit 非空时光标即时落 `cx + w`）；源码编辑器画布前用 `ui.font_system().measure` 同口径测量后走 `motion::glide(ui, "source-caret-x"/"source-caret-y", …)` / `snap_glide`。
+  - `app.rs` / `app_init.rs`：新增 `editor_was_focused`，每帧开头记录上一帧源码编辑器聚焦态再清零 `source_editor.focused`（绘制期该字段恒 false，平滑分支不可达）。
+  - `tests/source_editor.rs`：新增 `caret_column`/`visible_caret_x` 与 `source_caret_glides_between_columns_and_snaps_without_motion`（像素采样：16ms 步进出现中间列、最终到行末；`reduce_motion` 即时落位）。
+  - 自验：`--lib ui::motion` 11 passed、`--test source_editor` 11 passed、`--lib editor::` 20 passed、`--lib richtext::` 80 passed；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量测试 107 targets 1253 passed / 0 failed / 1 ignored；fmt、check-size、check-secrets 通过（375 文件）。方案：[phase-24-q204-glide-editor-caret.md](docs/design/plans/phase-24-q204-glide-editor-caret.md)；动效标准 §3/§6、roadmap §1/§3.1/§4 同步。
 - **Q-204-H 高亮游走接入（2026-12-27 实现完成、待所有者实机验收）**：
   - `ui/components.rs`：`nav_row` 增加 `shared: bool`，行内自绘高亮拆出为父列共享块；行内只留未选中悬停底色 `nav_fill(0.5)`。
   - `settings/mod.rs`：设置页左导航在 8 行之前画单一共享高亮块，`y = motion::glide(ui, "settings-nav-highlight", selected_index * theme.row_height + 1.0)`，`h = row_height - 2`、`w = available_width`、圆角 `radius_sm`、底色 `nav_fill(1.0)`；`back_entry` 与 `sidebar/mod.rs:258` 调用传 `shared=false`。

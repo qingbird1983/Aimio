@@ -401,3 +401,130 @@ fn focused_editor_draws_and_blinks_the_caret() {
     assert!(hidden, "caret blinks off after half a period");
     assert_ne!(focused, unfocused);
 }
+
+/// 空文档（全空格行）里，文本区唯一够高的深色竖条是光标竖条：
+/// 按列统计非背景像素，返回最靠右的满高列（逻辑 x）；隐藏相位返回 None。
+fn caret_column(harness: &Harness<impl cpui::App>, rect: cpui::Rect) -> Option<f32> {
+    let snapshot = harness.snapshot();
+    let scale = snapshot.width as f32 / 1300.0;
+    let stride = snapshot.width as usize;
+    let y0 = ((rect.y + 6.0) * scale).floor().max(0.0) as usize;
+    let y1 = ((rect.y + 24.0) * scale).ceil().min(snapshot.height as f32) as usize;
+    let x0 = ((rect.x + 30.0) * scale).floor().max(0.0) as usize;
+    let x1 = (rect.right() * scale).ceil().min(snapshot.width as f32) as usize;
+    if y1 <= y0 || x1 <= x0 {
+        return None;
+    }
+    let bg =
+        snapshot.pixels[y0 * stride + ((rect.x + rect.w * 0.5) * scale) as usize] & 0x00ff_ffff;
+    let threshold = (y1 - y0) / 2;
+    let mut best: Option<(usize, usize)> = None;
+    for x in x0..x1 {
+        let count = (y0..y1)
+            .filter(|&y| snapshot.pixels[y * stride + x] & 0x00ff_ffff != bg)
+            .count();
+        if count >= threshold && best.is_none_or(|(_, c)| count >= c) {
+            best = Some((x, count));
+        }
+    }
+    best.map(|(x, _)| x as f32 / scale)
+}
+
+/// 等到光标进入可见相位：先到隐藏相位，再等它重新出现（即新周期的起点）。
+fn visible_caret_x(harness: &mut Harness<impl cpui::App>, rect: cpui::Rect) -> f32 {
+    use std::time::Duration;
+    for _ in 0..40 {
+        if caret_column(harness, rect).is_none() {
+            break;
+        }
+        harness.advance(Duration::from_millis(50));
+    }
+    for _ in 0..40 {
+        harness.advance(Duration::from_millis(50));
+        if let Some(x) = caret_column(harness, rect) {
+            return x;
+        }
+    }
+    panic!("caret never becomes visible");
+}
+
+#[test]
+fn source_caret_glides_between_columns_and_snaps_without_motion() {
+    use std::time::Duration;
+    // 全空格行：没有字形墨迹，光标竖条是文本区唯一深色像素。
+    let (fixture, doc) = common::with_doc("source-caret-glide", "        ");
+    let mut harness = Harness::with(
+        cpui_test::Setup::new()
+            .motion(true)
+            .size(1300, 820)
+            .theme(aimio_app::theme(false)),
+        aimio_app::offscreen("document", Some(doc), Some(fixture.root.clone()), false),
+    );
+    harness.ctx.set_keymap(aimio_app::default_keymap());
+    harness.settle();
+    let rect = harness.only(Role::MultilineTextInput).rect();
+    harness.click_at((rect.x + 10.0, rect.y + 12.0)); // 行号区 → 光标在 0 列
+    harness.settle();
+    let start = visible_caret_x(&mut harness, rect);
+    harness.key(Key::End);
+    // 按键帧光标不能瞬移到行末：先经过中间列。
+    let mut saw_between = false;
+    let mut max_x = start;
+    for _ in 0..48 {
+        harness.advance(Duration::from_millis(16));
+        let sampled = caret_column(&harness, rect);
+        if let Some(x) = sampled {
+            max_x = max_x.max(x);
+            if x > start + 2.0 && x < start + 30.0 {
+                saw_between = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        saw_between,
+        "caret glides through intermediate columns: start={start} max={max_x}"
+    );
+    // 继续推进：弹簧收敛到行末（8 个空格 ≈ 64px）。
+    for _ in 0..60 {
+        harness.advance(Duration::from_millis(50));
+        if let Some(x) = caret_column(&harness, rect) {
+            max_x = max_x.max(x);
+            if x > start + 40.0 {
+                break;
+            }
+        }
+    }
+    assert!(
+        max_x > start + 40.0,
+        "caret reaches the line end: start={start} max={max_x}"
+    );
+
+    // reduce_motion：同样的操作立即落在行末。
+    let (fixture, doc) = common::with_doc("source-caret-snap", "        ");
+    let mut reduced = Harness::with(
+        cpui_test::Setup::new()
+            .size(1300, 820)
+            .theme(aimio_app::theme(false)),
+        aimio_app::offscreen("document", Some(doc), Some(fixture.root.clone()), false),
+    );
+    reduced.ctx.set_keymap(aimio_app::default_keymap());
+    reduced.settle();
+    let rect = reduced.only(Role::MultilineTextInput).rect();
+    reduced.click_at((rect.x + 10.0, rect.y + 12.0));
+    reduced.settle();
+    let start = visible_caret_x(&mut reduced, rect);
+    reduced.key(Key::End);
+    let mut landed = start;
+    for _ in 0..20 {
+        reduced.advance(Duration::from_millis(16));
+        if let Some(x) = caret_column(&reduced, rect) {
+            landed = x;
+            break;
+        }
+    }
+    assert!(
+        landed > start + 40.0,
+        "reduce_motion snaps the caret to the line end: start={start} landed={landed}"
+    );
+}

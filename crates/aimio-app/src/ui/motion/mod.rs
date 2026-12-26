@@ -267,6 +267,57 @@ mod tests {
     }
 
     #[test]
+    fn glide_tracks_the_target_and_snaps_without_motion() {
+        use std::time::Duration;
+
+        struct Probe {
+            target: f32,
+            seen: Vec<f32>,
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                self.seen.push(glide(ui, "probe-caret", self.target));
+            }
+        }
+        let mut on = cpui_test::Harness::with(
+            cpui_test::Setup::new().motion(true),
+            Probe {
+                target: 10.0,
+                seen: Vec::new(),
+            },
+        );
+        // 新键直接从目标起步，不做进场滑动。
+        assert_eq!(*on.app.seen.last().unwrap(), 10.0);
+        on.app.target = 60.0;
+        on.frame();
+        let first = *on.app.seen.last().unwrap();
+        assert!(
+            first < 60.0,
+            "glide must not jump to the new target: {first}"
+        );
+        on.advance(Duration::from_millis(16));
+        let mid = *on.app.seen.last().unwrap();
+        assert!(
+            mid > first && mid < 60.0,
+            "glide progresses: {first} -> {mid}"
+        );
+        on.settle();
+        assert!((*on.app.seen.last().unwrap() - 60.0).abs() < 0.01);
+
+        // reduce_motion（默认 Setup：theme.motion == 0）：直达目标。
+        let mut off = cpui_test::Harness::with(
+            cpui_test::Setup::new(),
+            Probe {
+                target: 10.0,
+                seen: Vec::new(),
+            },
+        );
+        off.app.target = 60.0;
+        off.frame();
+        assert_eq!(*off.app.seen.last().unwrap(), 60.0);
+    }
+
+    #[test]
     fn panel_progress_animates_and_is_immediate_without_motion() {
         use std::time::Duration;
 

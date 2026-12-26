@@ -13,7 +13,7 @@ use crate::preview::document_theme::{self, FIND_HIGHLIGHT_CURRENT, SyntaxColors}
 use crate::preview::highlight::Token;
 
 /// 与排版同一口径的显示宽度：ASCII 一格（`cell`）、Tab 四格、控制符零宽、非 ASCII 走字体量测。
-fn width_of(p: &Painter<'_>, face: Font, cell: f32, text: &str) -> f32 {
+fn width_with(measure: &dyn Fn(&str) -> f32, cell: f32, text: &str) -> f32 {
     let mut width = 0.0;
     for ch in text.chars() {
         if ch == '\t' {
@@ -23,10 +23,29 @@ fn width_of(p: &Painter<'_>, face: Font, cell: f32, text: &str) -> f32 {
             width += cell;
         } else {
             let mut buf = [0u8; 4];
-            width += p.measure(face, ch.encode_utf8(&mut buf));
+            width += measure(ch.encode_utf8(&mut buf));
         }
     }
     width
+}
+
+fn width_of(p: &Painter<'_>, face: Font, cell: f32, text: &str) -> f32 {
+    width_with(&|s| p.measure(face, s), cell, text)
+}
+
+/// 光标逻辑锚点（内容坐标，不含预编辑）：与绘制同一测量口径，供视图层在 `Ui` 上推进平滑光标。
+pub(crate) fn caret_target(
+    layout: &Layout,
+    text: &str,
+    caret: usize,
+    view: &ViewMetrics,
+    measure: &dyn Fn(&str) -> f32,
+) -> (f32, f32) {
+    let (offset_x, row) = layout.caret_x(text, caret, view.cell, measure);
+    (
+        view.text_left + offset_x,
+        PAD_TOP + row as f32 * view.line_h,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -37,6 +56,7 @@ pub(crate) fn paint_editor(
     find: &FindState,
     view: &ViewMetrics,
     is_dark: bool,
+    caret: Option<(f32, f32)>,
 ) {
     let Some(layout) = state.layout.as_ref() else {
         return;
@@ -104,7 +124,16 @@ pub(crate) fn paint_editor(
             p.text(view.face, (x, y), number, color);
         }
     }
-    paint_caret(p, text, layout, state, view, colors.text, colors.caption);
+    paint_caret(
+        p,
+        text,
+        layout,
+        state,
+        view,
+        colors.text,
+        colors.caption,
+        caret,
+    );
 }
 
 fn paint_range_bg(
@@ -176,6 +205,7 @@ fn paint_line_text(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_caret(
     p: &mut Painter<'_>,
     text: &str,
@@ -184,29 +214,29 @@ fn paint_caret(
     view: &ViewMetrics,
     caret_color: Color,
     preedit_color: Color,
+    smooth: Option<(f32, f32)>,
 ) {
     // `p.ime()` 仅在画布本帧聚焦时返回 Some；旧的 `state.focused` 在每帧开头重置，
     // 绘制先于输入处理，读它会永远隐藏光标与 IME 定位。
     let Some(ime) = p.ime() else {
         return;
     };
-    let (offset_x, row) = {
-        let measure = |s: &str| width_of(p, view.face, view.cell, s);
-        layout.caret_x(text, state.cursor.caret, view.cell, &measure)
-    };
-    let cx = view.text_left + offset_x;
-    let cy = PAD_TOP + row as f32 * view.line_h;
-    let mut caret_x = cx;
+    let measure = |s: &str| width_of(p, view.face, view.cell, s);
+    let (cx, cy) = caret_target(layout, text, state.cursor.caret, view, &measure);
+    let (mut caret_x, mut caret_y) = smooth.unwrap_or((cx, cy));
     let preedit = ime.preedit();
+    let mut ime_x = cx;
     if !preedit.is_empty() {
         p.text(view.face, (cx, cy), preedit, preedit_color);
         let w = width_of(p, view.face, view.cell, preedit);
         let underline_y = cy + view.line_h - 1.5;
         p.line((cx, underline_y), (cx + w, underline_y), 1.0, preedit_color);
         caret_x = cx + w;
+        caret_y = cy;
+        ime_x = cx + w;
     }
     if view.caret_visible {
-        p.rect(Rect::new(caret_x, cy, 2.0, view.line_h), caret_color);
+        p.rect(Rect::new(caret_x, caret_y, 2.0, view.line_h), caret_color);
     }
-    p.ime_caret(Rect::new(caret_x, cy, 2.0, view.line_h));
+    p.ime_caret(Rect::new(ime_x, cy, 2.0, view.line_h));
 }

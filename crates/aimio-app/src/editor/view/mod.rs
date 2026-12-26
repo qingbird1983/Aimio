@@ -145,16 +145,36 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         ui.set_scroll_offset(&resp, 0.0);
         app.source_editor.scroll_top = false;
     }
+    // 源码编辑器的 `focused` 每帧开头清零、输入处理后才写回；绘制此刻只能看
+    // 上一帧的聚焦记录，否则平滑分支永远走不到（只会 snap）。
+    let was_focused = app.editor_was_focused;
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         let editor = &app.editor;
         let state = &app.source_editor;
         let find = &app.find;
+        // 光标平滑（Q-204-I）：平滑值在 `Ui` 上推进，绘制闭包只消费结果；
+        // 失焦时对齐到当前锚点，重新聚焦/换文档不会从旧位置飞入。
+        let caret = state.layout.as_ref().map(|layout| {
+            let measure = |s: &str| ui.font_system().measure(face, s);
+            let (x, y) = paint::caret_target(layout, editor, state.cursor.caret, &view, &measure);
+            if was_focused {
+                (
+                    crate::ui::motion::glide(ui, "source-caret-x", x),
+                    crate::ui::motion::glide(ui, "source-caret-y", y),
+                )
+            } else {
+                (
+                    crate::ui::motion::snap_glide(ui, "source-caret-x", x),
+                    crate::ui::motion::snap_glide(ui, "source-caret-y", y),
+                )
+            }
+        });
         ui.canvas(Sizing::FILL, content_h)
             .ime()
             .aria_role(cpui::accesskit::Role::MultilineTextInput)
             .aria_label(t!("editor-source-label"))
             .aria_value(editor)
-            .paint(|p| paint::paint_editor(p, editor, state, find, &view, is_dark))
+            .paint(|p| paint::paint_editor(p, editor, state, find, &view, is_dark, caret))
     });
     if let Some(target) = restore_scroll.or(scroll_target) {
         ui.set_scroll_offset(&scroll_resp, target);

@@ -375,6 +375,30 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             gifs: Some(&mut gifs),
                         },
                     );
+                    // 光标平滑（Q-204-I）：键在闭包外推进，画布内只消费平滑后的位置；
+                    // 失焦每帧对齐到当前锚点，重新聚焦时不会从旧位置飞入。
+                    let caret = selection.as_ref().and_then(|selection| {
+                        overlay::caret_anchor(
+                            &laid,
+                            &engine,
+                            selection,
+                            style.typo.body.line_height,
+                        )
+                        .map(|anchor| {
+                            let (x, y) = if focused {
+                                (
+                                    crate::ui::motion::glide(ui, "richtext-caret-x", anchor.x),
+                                    crate::ui::motion::glide(ui, "richtext-caret-y", anchor.y),
+                                )
+                            } else {
+                                (
+                                    crate::ui::motion::snap_glide(ui, "richtext-caret-x", anchor.x),
+                                    crate::ui::motion::snap_glide(ui, "richtext-caret-y", anchor.y),
+                                )
+                            };
+                            (anchor, (x, y))
+                        })
+                    });
                     ui.canvas(canvas_w, total_h)
                         .ime()
                         .track_pointer()
@@ -396,16 +420,17 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             }
                             crate::md_base::paint_ops(p, &fonts, &scene);
                             overlay::paint_media_chrome(p, &laid, &ui_state, &style);
-                            if focused && let Some(selection) = selection.as_ref() {
+                            if focused && let Some((anchor, shown)) = caret {
                                 overlay::paint_caret(
                                     p,
                                     &laid,
                                     &engine,
-                                    selection,
                                     preedit_underline.as_ref(),
                                     &style,
                                     caret_visible,
                                     ink,
+                                    anchor,
+                                    shown,
                                 );
                             }
                         })

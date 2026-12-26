@@ -95,7 +95,8 @@ pub(crate) fn paint_selection(
     }
 }
 
-fn caret_rect(
+/// 光标逻辑锚点（位置与高度）：视图层先用它推进平滑光标，再把平滑后的位置交给绘制。
+pub(crate) fn caret_anchor(
     laid: &crate::md_base::LaidDoc,
     engine: &CpuiText<'_>,
     selection: &DocSelection,
@@ -108,16 +109,18 @@ fn caret_rect(
 }
 
 /// 在基座场景绘制之后叠加 IME 预编辑下划线（预编辑文本已由基座排版占位）与光标矩形。
+/// `anchor` 是逻辑光标矩形（IME 定位保持即时），`shown` 是平滑后的绘制位置。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_caret(
     p: &mut Painter<'_>,
     laid: &crate::md_base::LaidDoc,
     engine: &CpuiText<'_>,
-    selection: &DocSelection,
     preedit: Option<&DocSelection>,
     style: &ReadingStyle,
     caret_visible: bool,
     ink: Color,
+    anchor: CoreRect,
+    shown: (f32, f32),
 ) {
     if let Some(preedit) = preedit {
         let muted = style.colors.caption;
@@ -126,13 +129,9 @@ pub(crate) fn paint_caret(
             p.line((rect.x, y), (rect.x + rect.width, y), 1.0, muted);
         }
     }
-    let line_h = style.typo.body.line_height;
-    let Some(rect) = caret_rect(laid, engine, selection, line_h) else {
-        return;
-    };
-    let caret_rect = Rect::new(rect.x, rect.y, 2.0, rect.height.max(1.0));
-    p.ime_caret(caret_rect);
+    let height = anchor.height.max(1.0);
+    p.ime_caret(Rect::new(anchor.x, anchor.y, 2.0, height));
     if caret_visible {
-        p.rect(caret_rect, ink);
+        p.rect(Rect::new(shown.0, shown.1, 2.0, height), ink);
     }
 }

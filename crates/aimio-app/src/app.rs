@@ -126,6 +126,8 @@ pub(crate) struct App {
     pub(crate) find: crate::editor::find_replace::FindState,
     pub(crate) editor_response: Option<cpui::Response>,
     pub(crate) source_editor: crate::editor::model::EditorState,
+    /// 上一帧源码编辑器是否聚焦（`source_editor.focused` 每帧开头清零，绘制期用它判断平滑）。
+    pub(crate) editor_was_focused: bool,
     // ===== 翻译(translate;M3) =====
     /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
     pub(crate) source: String,
@@ -453,6 +455,7 @@ impl App {
         self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
+        self.editor_was_focused = self.source_editor.focused;
         self.source_editor.focused = false;
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
