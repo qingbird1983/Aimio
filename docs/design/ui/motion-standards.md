@@ -1,6 +1,6 @@
 # UI 动效统一标准（活文档）
 
-- 状态：生效（2026-12-24，Q-204；ADR-0022 配套）
+- 状态：生效（2026-12-24，Q-204；2026-12-26 Q-204-B 动效出口收口；ADR-0022 配套）
 - 何时读：新增/修改任何展开、折叠、下拉、弹窗、侧滑、高亮、光标、滚动、页面转场、悬停反馈之前。
 - 关联：[component-standards](component-standards.md) · [layout-standards](layout-standards.md) ·
   [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) ·
@@ -10,8 +10,8 @@
 ## 1. 唯一原则
 
 1. **统一入口**：所有动效只经 `crates/aimio-app/src/ui/motion/` 的时长档与预设函数；
-   组件只按自身属性调用对应函数（展开用 `fold*`、面板用 `panel`、游动用 `glide`、滚动用
-   `SCROLL_SECONDS`+`scroll_motion`），禁止页面手写 `Motion::new(...)` / 像素 `animate_with` / 自定计时器。
+   组件只按自身属性调用对应函数（展开用 `fold*`、面板用 `panel`、游动用 `glide`、平滑滚动用
+   `scroll_jump` / `scroll_follow`），禁止页面手写 `Motion::new(...)` / `animate_with` / 自定计时器。
 2. **时长只取档位表**（唯一真源 `ui/motion/mod.rs`；`theme.motion` 由 `reduce_motion` 统一置 0，
    时长类自动直达终态；物理类在 `reduce_motion` 时 `snap`）。
 3. **像素位移先归一化**：`ui.animate_with` 的时长按数值跨度缩放，禁止直接喂像素；位移用
@@ -27,7 +27,8 @@
 | quick | 0.12s（`theme.motion`） | `quick_seconds` / `motion::hover` | 悬停/聚焦反馈淡入、光标平滑（`glide` 物理弹簧另计） |
 | fold | ≈0.20s（`theme.motion × 5/3`） | `fold_seconds` / `motion::fold` | 展开/收起（树、设置折叠、折叠头） |
 | panel | ≈0.20s（同 fold） | `panel_seconds` / `motion::panel` | 下拉/弹出面板/对话框/侧滑面板进入退出 |
-| scroll | 0.32s | `SCROLL_SECONDS` | 目录/脚注/查找/大纲程序平滑滚动，easeOutCubic |
+| scroll jump | 0.32s | `SCROLL_SECONDS` / `motion::scroll_jump` | 目录/脚注/查找等程序平滑滚动，easeOutCubic |
+| scroll follow | 0.20s | `SCROLL_FOLLOW_SECONDS` / `motion::scroll_follow` | 大纲跟随滚动（比跳转短、跟手为主），同一 easeOutCubic |
 | page enter | 0.36s | `ENTER_SECONDS` | 页面进入转场（`gallery/transition`） |
 | page exit | 0.34s | `EXIT_SECONDS` | 页面退出转场 |
 | page switch | 0.28s | `SWITCH_SECONDS` | 页面间切换（文档/根视图等） |
@@ -43,7 +44,7 @@
 | 左侧 / 右侧滑面板（侧滑抽屉、边栏） | `motion::panel(ui,key,open)` | `dx = motion::slot(progress, width)`（左滑入）或负值（右滑入）；内容随宽度/位移；不改变主内容布局 | 侧栏/目录已有 fold/reveal；通用侧滑面板 Q-204 统一 |
 | 高亮 / 选中块平滑游动（分段选中、tab 指示条、列表选中高亮） | `motion::glide(ui,key,target_px)` | 目标 = 选中项 x/y/w/h（像素）；用 `ui.spring` 从当前值追目标，可连续改目标；**只用于小指示条/高亮，不用于整块布局** | 待 Q-204 接入（现有分段/导航为静态高亮） |
 | 光标平滑游动（编辑光标、选区手柄） | `motion::glide(ui,key,target_px)` | 光标 x/y 或选区端点坐标走 `glide`；输入/点击时目标瞬变，仍由弹簧追上；`reduce_motion` 主题 motion=0 直达 | 待 Q-204 接入（当前光标定位为即显） |
-| 平滑滚动（程序滚动/跳转） | `SCROLL_SECONDS` + `workspace/scroll_motion.rs`（`ScrollJump`/`interrupted`）+ `reading_base/shell` | 0→1 进度经 `easeOutCubic`（`cubic_bezier(1/3,1,2/3,1)`）映射 from→target；用户滚动 >24px 打断；修正 ≤2 次 | 已用于目录/脚注/查找等阅读跳转；大纲跟随用同曲线 |
+| 平滑滚动（程序滚动/跳转） | `motion::scroll_jump` / `motion::scroll_follow`（`SCROLL_SECONDS` / `SCROLL_FOLLOW_SECONDS`）+ `workspace/scroll_motion.rs`（`ScrollJump`/`interrupted`）+ `reading_base/shell` / `outline` | 0→1 进度经 `easeOutCubic`（`cubic_bezier(1/3,1,2/3,1)`）映射 from→target；用户滚动 >24px 打断；阅读跳转修正 ≤2 次；打断/对齐起点用 `motion::snap` | 已用于目录/脚注/查找等阅读跳转（`scroll_jump`）与大纲跟随（`scroll_follow`） |
 | 页面转场（进入/退出/切换） | `gallery/transition.rs` + `ENTER_SECONDS/EXIT_SECONDS/SWITCH_SECONDS` | 复用页面转场组件；不另造时长 | 已验收 |
 | 宫格卡片姿态（flap/纸叠/按压/悬停） | `Spring` + `gallery/motion.rs`（物理弹簧） | 仅宫格卡片专用；常量在 `gallery/motion.rs`；不扩散到其它控件 | 已验收 |
 | 悬停反馈（分隔条、微亮） | `motion::hover(ui,key,hovered)` | 返 0..1 进度，乘到透明度/亮度；简单颜色切换用主题 `hover` 或 tokens 填充，不需动画 | 已用于侧栏分隔条等 |
@@ -62,8 +63,8 @@
 ## 5. 禁止清单与守卫
 
 - 禁止页面直接 `Motion::new(...)` / `ui.animate_with(...)` / `ui.animate(...)` 自定曲线或时长：
-  守卫 `structure_guard::manual_motion_timings_are_forbidden`（白名单仅 `ui/motion/mod.rs` 与
-  既有滚动/大纲/树折叠的迁移项；新增项必须进 `ui/motion`）。
+  守卫 `structure_guard::manual_motion_timings_are_forbidden`（唯一白名单 `ui/motion/mod.rs` 出口自身；
+  其余页面/业务模块一律经 `ui::motion` 出口）。
 - 禁止把像素值直接喂 `ui.animate_with`；连续位置只能 `motion::glide`（`ui.spring`）或归一化进度映射。
 - 禁止用 `std::thread::sleep`、轮询或自建时间累积器做 UI 动效。
 - 禁止重复造转场/弹簧：页面转场只用 `gallery/transition.rs`；宫格弹簧只用 `gallery/motion.rs`。
@@ -74,4 +75,3 @@
 - [ ] 统一浮层宿主（Q-201 G-01）内置 `panel` 进出场与遮罩淡入（Q-201-A 已落锚定输入子集；菜单/下拉/模态等留 Q-204）。
 - [ ] 分段/导航/列表选中高亮接 `glide`；编辑器光标与选区手柄接 `glide`（测 `reduce_motion` 与性能）。
 - [ ] 侧滑面板组件（`SideSheet` 规格见 component-standards §5）接 `panel` + `slot`。
-- [ ] 把白名单内遗留手写 `animate_with`（大纲跟随、侧栏树折叠、阅读滚动）迁入 `ui/motion` 出口。

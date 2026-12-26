@@ -1,21 +1,17 @@
 //! 阅读列滚动外壳（原文预览 `panes` 与译文视图 `translate_base` 共用）：
 //! scroll 容器 + 列宽脚手架、目录/脚注跳转的启动与动画推进。
 //! 业务状态与打断判定在 [`crate::workspace::scroll_motion`]；进度 0→1 由官方
-//! `ui.animate_with` 持有（不直接把像素值喂给它——那会按数值跨度放大时长）。
+//! `motion::scroll_jump` 持有（不直接把像素值喂给它——那会按数值跨度放大时长）。
 
-use cpui::{Motion, Response, Ui};
+use cpui::{Response, Ui};
 
 use crate::app::App;
+use crate::ui::motion;
 
 use crate::workspace::scroll_motion::{self, ScrollJump};
 
-/// 跳转动画 key（官方 `animate_with` 状态存框架内）。
+/// 跳转动画 key（进度状态存框架内）。
 const JUMP_KEY: &str = "reading-scroll-jump";
-
-/// 与旧实现同一条 easeOutCubic（参数三次贝塞尔精确等价），时长 [`scroll_motion::JUMP_DURATION`]。
-fn jump_motion() -> Motion {
-    Motion::new(scroll_motion::JUMP_DURATION).cubic_bezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0)
-}
 
 /// 阅读滚动外壳：scroll 铺满 pane（滚动条贴边），内容列限宽 `column` 居中、
 /// 页首/页尾留白由外层列的内边距承担。返回 scroll 响应供滚动状态与动画写入。
@@ -57,8 +53,8 @@ pub(crate) fn maybe_start_jump(
     }
 }
 
-/// 平滑跳转动画推进：reduce-motion 直接落位；用户滚动立即让位；否则按官方
-/// `animate_with` 的归一化进度写入本帧偏移。到达后用实测块位置校正（最多
+/// 平滑跳转动画推进：reduce-motion 直接落位；用户滚动立即让位；否则按
+/// `motion::scroll_jump` 的归一化进度写入本帧偏移。到达后用实测块位置校正（最多
 /// [`scroll_motion::MAX_CORRECTIONS`] 次）；`measured_y` 为 `None` 表示目标块
 /// 未渲染，接受估计值并收尾。返回本帧应记录的滚动偏移（动画帧为写入值，
 /// 其余帧为 `None`；调用方与复位/恢复偏移按互斥前提合并）。
@@ -76,21 +72,21 @@ pub(crate) fn advance_jump(
         let reduce = app.config.reduce_motion || ui.theme().motion <= 0.;
         if reduce {
             ui.set_scroll_offset(scroll, state.target);
-            ui.animate_with(JUMP_KEY, 1.0, Motion::new(0.0));
+            motion::snap(ui, JUMP_KEY, 1.0);
             requested = Some(state.target);
             anim = None;
             app.jump_row = None;
         } else if scroll_motion::interrupted(ui.scroll_offset(scroll), state.last_written) {
             // 用户滚轮/拖动/滚动条：立即让位。
-            ui.animate_with(JUMP_KEY, 1.0, Motion::new(0.0));
+            motion::snap(ui, JUMP_KEY, 1.0);
             anim = None;
             app.jump_row = None;
         } else {
             if state.last_written.is_none() {
                 // 新一段跳转（初次或校正后重起）：进度从 0 起算。
-                ui.animate_with(JUMP_KEY, 0.0, Motion::new(0.0));
+                motion::snap(ui, JUMP_KEY, 0.0);
             }
-            let t = ui.animate_with(JUMP_KEY, 1.0, jump_motion());
+            let t = motion::scroll_jump(ui, JUMP_KEY);
             let next = state.from + (state.target - state.from) * t;
             ui.set_scroll_offset(scroll, next);
             state.last_written = Some(next);

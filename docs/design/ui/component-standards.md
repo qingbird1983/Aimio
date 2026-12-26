@@ -148,7 +148,7 @@
 - `tests/structure_guard.rs::raw_text_inputs_go_through_design_system`：禁止页面直接调用 `ui.text_input` / `ui.textarea`。
 - `tests/structure_guard.rs::manual_focus_rings_are_forbidden`：禁止页面手写 `Style::ring` 自定环宽/颜色。
 - `tests/structure_guard.rs::ui_font_weights_are_uniform`：禁止界面 `font_medium()` / `font_bold()`（品牌首字块例外）。
-- `tests/structure_guard.rs::manual_motion_timings_are_forbidden`：禁止页面手写 `Motion::new` / `ui.animate_with`（白名单迁移项除外）。
+- `tests/structure_guard.rs::manual_motion_timings_are_forbidden`：禁止页面/业务模块手写 `Motion::new` / `ui.animate_with`（唯一白名单 `ui/motion/mod.rs` 出口自身；动效一律经 `ui::motion` 预设）。
 - `tests/input_focus_style.rs`：输入框发丝线边框 + 原生按钮/自定义导航行键盘焦点均为 **1px accent** 环（像素断言）。
 - `src/ui/tokens.rs` 单测：`app_theme` 亮暗 `focus_ring_width == 1.0` 且 `ring == accent`；行高亮唯一真源。
 - `tests/q201_guard.rs`：`anchored_editor_panels_use_shared_overlay_host`（三条面板必须走 `anchor_overlay::show`、宿主保留 `Place::Anchored`/`Place::Fill`/Esc/motion，`richtext/mod.rs` 不得回潮 `render_bar`）；`link_hover_hint_stays_off_while_an_anchor_panel_is_open`（P-069）。

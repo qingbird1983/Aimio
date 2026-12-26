@@ -8,12 +8,13 @@
 //! 规格表:
 //! - quick = `theme.motion`(悬停反馈 / 光标平滑)
 //! - fold / panel = `theme.motion × 5/3`(展开收起 / 下拉·弹窗·侧滑面板,cpui 内建同款)
-//! - scroll = 0.32s(平滑滚动;easeOutCubic)
+//! - scroll jump = 0.32s / follow = 0.20s(平滑滚动;easeOutCubic)
 //! - enter 0.36s / exit 0.34s / switch 0.28s(页面转场)
 //!
 //! 规范:凡「展开 / 收起」都走 [`fold`] / [`fold_vertical`]；下拉/弹窗/侧滑面板进入退出走
 //! [`panel`]（返回 0..1 进度，调用方乘到透明度/位移）；高亮游动与光标平滑游动走 [`glide`]
-//! （`ui.spring`，位置像素值，可连续改目标）；平滑滚动走 [`SCROLL_SECONDS`]。不要把像素值
+//! （`ui.spring`，位置像素值，可连续改目标）；平滑滚动走 [`scroll_jump`] / [`scroll_follow`]。
+//! 打断或对齐动画进度走 [`snap`]。不要把像素值
 //! 直接喂给 `ui.animate` / `ui.animate_with`——它们的时长按数值跨度缩放(0→240 会慢 240 倍)，
 //! 位移类用 `glide` / `slot(progress, distance)`（归一化进度再映射）。
 //!
@@ -40,6 +41,8 @@ pub(crate) const SWITCH_SECONDS: f32 = 0.28;
 
 /// 平滑滚动时长档(秒):目录/脚注跳转等程序滚动,easeOutCubic。
 pub(crate) const SCROLL_SECONDS: f32 = 0.32;
+/// 大纲跟随滚动时长档(秒):比正文跳转短,跟手为主;同一 easeOutCubic。
+pub(crate) const SCROLL_FOLLOW_SECONDS: f32 = 0.20;
 
 /// 时长档位:quick(悬停 / 光标平滑反馈,取主题 motion)。
 pub(crate) fn quick_seconds(motion: f32) -> f32 {
@@ -100,6 +103,27 @@ pub(crate) fn slot(progress: f32, distance: f32) -> f32 {
 #[allow(dead_code)]
 pub(crate) fn glide(ui: &mut Ui<'_>, key: impl Hash, target: f32) -> f32 {
     ui.spring(key, target)
+}
+
+/// 平滑滚动共用的 easeOutCubic(参数三次贝塞尔,与旧实现精确等价)。
+fn scroll_ease(seconds: f32) -> Motion {
+    Motion::new(seconds).cubic_bezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0)
+}
+
+/// 目录/脚注/查找跳转的平滑滚动进度(0→1,时长 [`SCROLL_SECONDS`])。
+/// 调用方按 `from + (target - from) * t` 映射到偏移;用户滚动让位由调用方判定。
+pub(crate) fn scroll_jump(ui: &mut Ui<'_>, key: impl Hash) -> f32 {
+    ui.animate_with(key, 1.0, scroll_ease(SCROLL_SECONDS))
+}
+
+/// 大纲跟随的平滑滚动进度(0→1,时长 [`SCROLL_FOLLOW_SECONDS`])。
+pub(crate) fn scroll_follow(ui: &mut Ui<'_>, key: impl Hash) -> f32 {
+    ui.animate_with(key, 1.0, scroll_ease(SCROLL_FOLLOW_SECONDS))
+}
+
+/// 立即把进度键对齐到 `value`(不动画):打断或重置一段滚动动画时用。
+pub(crate) fn snap(ui: &mut Ui<'_>, key: impl Hash, value: f32) {
+    ui.animate_with(key, value, Motion::new(0.0));
 }
 
 /// 展开途中内容的不透明度:70% 之前不显示,之后平滑到 1,避免露出被裁掉的半个字。
@@ -175,6 +199,58 @@ mod tests {
         assert_eq!(fold_seconds(0.0), 0.0);
         assert_eq!(panel_seconds(0.0), 0.0);
         assert_eq!(SCROLL_SECONDS, 0.32);
+        assert_eq!(SCROLL_FOLLOW_SECONDS, 0.20);
+    }
+
+    #[test]
+    fn scroll_presets_use_the_shared_tiers_and_snap_restarts_from_zero() {
+        use std::time::Duration;
+
+        struct Probe {
+            follow: bool,
+            restart: bool,
+            seen: Vec<f32>,
+        }
+        impl cpui::App for Probe {
+            fn ui(&mut self, ui: &mut Ui<'_>) {
+                if self.restart {
+                    snap(ui, "probe-scroll", 0.0);
+                    self.restart = false;
+                }
+                let t = if self.follow {
+                    scroll_follow(ui, "probe-scroll")
+                } else {
+                    scroll_jump(ui, "probe-scroll")
+                };
+                self.seen.push(t);
+            }
+        }
+        let run = |follow: bool, motion: bool| {
+            let mut on = cpui_test::Harness::with(
+                cpui_test::Setup::new().motion(motion),
+                Probe {
+                    follow,
+                    restart: true,
+                    seen: Vec::new(),
+                },
+            );
+            on.frame();
+            on
+        };
+        // 有动效：snap 后同帧从 0 起推进，两档时长不同。
+        let mut follow = run(true, true);
+        assert_eq!(*follow.app.seen.last().unwrap(), 0.0);
+        follow.advance(Duration::from_millis(240));
+        assert!((*follow.app.seen.last().unwrap() - 1.0).abs() < 0.01);
+        let mut jump = run(false, true);
+        jump.advance(Duration::from_millis(240));
+        let mid = *jump.app.seen.last().unwrap();
+        assert!(mid > 0.0 && mid < 1.0, "jump not done at 240ms: {mid}");
+        jump.advance(Duration::from_millis(120));
+        assert!((*jump.app.seen.last().unwrap() - 1.0).abs() < 0.01);
+        // reduce_motion：snap 后同帧直达终态。
+        let off = run(false, false);
+        assert_eq!(*off.app.seen.last().unwrap(), 1.0);
     }
 
     #[test]

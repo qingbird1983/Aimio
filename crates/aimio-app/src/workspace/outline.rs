@@ -6,10 +6,11 @@
 
 use aimio_config::{OutlineSide, READING_FONT_SIZE_DEFAULT, READING_LINE_HEIGHT_DEFAULT};
 use aimio_i18n::t;
-use cpui::{IconName, Key, Motion, Painter, Rect, Sizing, Ui, accesskit::Role};
+use cpui::{IconName, Key, Painter, Rect, Sizing, Ui, accesskit::Role};
 
 use crate::app::App;
 use crate::ui::components::toolbar_button;
+use crate::ui::motion;
 use crate::workspace::scroll_motion;
 
 /// 面板宽度(固定 240)。
@@ -43,17 +44,10 @@ const POPOVER_RADIUS: f32 = 10.;
 /// 自绘阴影画布相对面板四周的外扩(含最大 grow 3 + 下移 2 的余量)。
 const SHADOW_PAD: f32 = 8.;
 
-/// 目录跟随动画 key（官方 `ui.animate_with` 状态存框架内，本结构只记业务目标与打断检测）。
+/// 目录跟随动画 key（进度状态存框架内，本结构只记业务目标与打断检测）。
 const FOLLOW_KEY: &str = "outline-follow";
-/// 跟随时长（秒；比正文跳转短，跟手为主）。
-const FOLLOW_SECONDS: f32 = 0.20;
 
-/// 目录跟随的缓动：与正文跳转同一条 easeOutCubic（参数三次贝塞尔精确等价）。
-fn follow_motion() -> Motion {
-    Motion::new(FOLLOW_SECONDS).cubic_bezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0)
-}
-
-/// 目录面板跟随当前项的平滑滚动状态（进度 0→1 由官方 `animate_with` 持有，
+/// 目录面板跟随当前项的平滑滚动状态（进度 0→1 由 `motion::scroll_follow` 持有，
 /// 不直接把像素值喂给它——那会按数值跨度放大时长）。
 pub(crate) struct OutlineFollow {
     from: f32,
@@ -96,10 +90,10 @@ pub(crate) fn docked(app: &App, window_width: f32) -> bool {
 pub(crate) fn layer(app: &mut App, ui: &mut Ui<'_>, capped: bool, left_offset: f32) {
     let dock = capped && docked(app, ui.window_size().0);
     let side = app.config.outline_side;
-    // 统一展开/收起动效:官方 `animate_with` 折叠进度(乘面板宽度)与展开途中透明度。
-    let share = crate::ui::motion::fold(ui, ("outline-panel", 0u8), app.outline_open);
+    // 统一展开/收起动效:折叠进度(乘面板宽度)与展开途中透明度。
+    let share = motion::fold(ui, ("outline-panel", 0u8), app.outline_open);
     let width = share * PANEL_WIDTH;
-    let opacity = crate::ui::motion::reveal(share);
+    let opacity = motion::reveal(share);
     // 平铺与悬浮共用同一个左/右与顶部坐标:打开面板前后、两种形态之间,头部按钮(以及
     // 关闭时的目录触发按钮)都在原地,不随形态跳动。与文档区边缘统一留 4px。
     let top = PANEL_INSET;
@@ -374,22 +368,22 @@ fn advance_follow(
     };
     if reduce {
         ui.set_scroll_offset(scroll, state.target);
-        // 官方进度对齐到终态，下一段跟随不会从旧值起跳。
-        ui.animate_with(FOLLOW_KEY, 1.0, Motion::new(0.0));
+        // 进度对齐到终态，下一段跟随不会从旧值起跳。
+        motion::snap(ui, FOLLOW_KEY, 1.0);
         app.outline_follow = None;
         return;
     }
     if scroll_motion::interrupted(metrics.offset, state.last_written) {
-        // 用户滚轮/拖动滚动条:立即让位，官方进度对齐到终态。
-        ui.animate_with(FOLLOW_KEY, 1.0, Motion::new(0.0));
+        // 用户滚轮/拖动滚动条:立即让位，进度对齐到终态。
+        motion::snap(ui, FOLLOW_KEY, 1.0);
         app.outline_follow = None;
         return;
     }
     if state.last_written.is_none() {
         // 新一段跟随：进度从 0 起算（首帧不瞬跳）。
-        ui.animate_with(FOLLOW_KEY, 0.0, Motion::new(0.0));
+        motion::snap(ui, FOLLOW_KEY, 0.0);
     }
-    let t = ui.animate_with(FOLLOW_KEY, 1.0, follow_motion());
+    let t = motion::scroll_follow(ui, FOLLOW_KEY);
     let next = state.from + (state.target - state.from) * t;
     ui.set_scroll_offset(scroll, next);
     state.last_written = Some(next);

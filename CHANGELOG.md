@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Q-204-B 动效出口收口（2026-12-26 实现完成、门禁通过，待所有者实机验收）**：
+  - `ui/motion/mod.rs` 新增 `SCROLL_FOLLOW_SECONDS`（0.20s）、`scroll_jump`（0.32s）、`scroll_follow`（0.20s）、`snap`（0 时长对齐进度），共用 easeOutCubic 贝塞尔 `(1/3, 1, 2/3, 1)`；`theme.motion == 0` 由 cpui `animate_with` 置 0 秒直达终态。
+  - 三处白名单手写迁入出口：`workspace/outline.rs` 删本地 `FOLLOW_SECONDS` / `follow_motion` 改 `motion::scroll_follow` / `motion::snap`；`workspace/reading_base/shell.rs` 删本地 `jump_motion` 改 `motion::scroll_jump` / `motion::snap`；`workspace/sidebar/tree.rs` 删本地 `fold_motion` 与 `ui.theme().motion` 读取改 `motion::fold`；`workspace/scroll_motion.rs` 删无调用方的 `JUMP_DURATION`。
+  - 守卫：`tests/structure_guard.rs::manual_motion_timings_are_forbidden` 白名单收紧为 `["ui/motion/mod.rs"]`（出口自身）；任何页面 / 业务模块再手写 `Motion::new` / `animate_with` 即失败。
+  - 测试：`ui/motion/mod.rs::tests::scroll_presets_use_the_shared_tiers_and_snap_restarts_from_zero`（有动效：follow 240ms 到 1、jump 240ms 中间值、360ms 到 1；reduce：同帧 1；`snap` 重置起点）；`duration_tiers` 增 `SCROLL_FOLLOW_SECONDS == 0.20`；`tests/structure_guard.rs` 12 条通过；`layout::long_outline_follows_the_active_item_smoothly`、`diagrams_images::outline_jump_aligns_sequence_heading_and_keeps_diagram_visible`、`--lib sidebar` 29 条通过。
+  - 自查与门禁：动效为动态行为、末帧与改前一致，`shot` 静帧不适用；以 Harness 虚拟时间进度断言验证。`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`cargo test --workspace --locked --offline --no-fail-fast` 完整复跑 **1246 通过 0 失败 1 ignored**（107 targets；首轮全量并行 6 条失败，单跑与复跑通过，记入 roadmap §3.1 测试债务）；`scripts/check-size` 通过（仅既有 briefs/tmp 2 项提醒）；`scripts/check-secrets` 通过（369 文件）。
+  - 文档：方案 [phase-24-q204-motion-outlet.md](docs/design/plans/phase-24-q204-motion-outlet.md)、动效标准、组件标准 §10、架构 02/03、`crates/aimio-app/AGENTS.md`、roadmap、本文件、CONTEXT 同步。
 - **Q-204-A 面板进出动效统一（2026-12-26 所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - 进度：菜单面板（下拉 / 右键 / 二级子菜单）、弹层列表（选区工具栏转换下拉、斜杠菜单）、选区工具栏本体与自绘模态（图片灯箱）接 `motion::panel` 进入/退出进度；`opacity = progress` + `motion::slot(progress, 4.0)`（菜单与弹层向下 4px、子菜单向右 4px）；时长沿用 `panel_seconds`（`theme.motion × 5/3`，默认约 0.2s），`reduce_motion`（`theme.motion == 0`）直达终态；灯箱 `scrim()` 随进度淡入，其余透明遮罩保持透明只接点击。
   - 关闭先播后清：`OpenMenu` 增 `closing`/`entered`（`is_open` 立即为 false；`close_menu` 标 `closing` 并先还焦点，`render_open` 进度归零才清 `open`）；淡出中面板只绘制不接输入（行 hover/点击/键盘/子菜单切换禁用），上下文清除（切页 / 目标消失）仍即时；选区工具栏 `ToolbarState` 存 `BarSnapshot`（工具栏本体淡出时按钮不 `focusable`、不绑键、无 hover/tooltip、不接输入）与 `popup_list::Snapshot`（转换下拉），斜杠菜单 `RichEditorState` 存 `popup_list::Snapshot` 供关闭重绘；灯箱 `Lightbox` 增 `closing`，`is_open` 立即 false，进度归零才清 `open`。

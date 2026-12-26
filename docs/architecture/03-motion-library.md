@@ -31,7 +31,7 @@
 | 悬停反馈 | `motion::hover`（`theme.motion`） | 顶栏拖拽条 | 1 场景、语义通用 | 预设 `hover` |
 | 物理弹簧 | `motion::Spring`（一维、4 子步、收敛 snap） | 宫格卡片 | 任意可打断交互 | 原语 `Spring` |
 | 解析弹簧曲线 | `transition::spring_curve`（ω = 7.5） | 宫格转场 | 任意进出转场 | 原语 `spring_curve` |
-| 出现 / 消失、折叠、淡入淡出 | 官方 `ui.animate_with`（`motion::fold` / `motion::quick_seconds` / `motion::reveal`）；`reduce_motion` 由 `theme.motion = 0` 到终态 | 侧栏、目录面板、设置导航、quick_open、目录跟随、正文跳转 | 框架内建 | 已统一官方（原 `Presence` 自管时钟已删） |
+| 出现 / 消失、折叠、淡入淡出 | 官方 `ui.animate_with` 经 `ui::motion` 出口（`fold` / `hover` / `panel` / `reveal` / `scroll_jump` / `scroll_follow` / `snap`）；`reduce_motion` 由 `theme.motion = 0` 到终态 | 侧栏、目录面板、设置导航、quick_open、面板、目录跟随、正文跳转 | 框架内建 | 已统一官方出口（原 `Presence` 自管时钟已删；Q-204-B 起手写 `animate_with` 全收口） |
 | 页面转场骨架 | `transition.rs`：意图 + 双位图合成 + 降级（视图键 + 快照渲染函数由场景给） | 宫格（来源在 `snapshot.rs`） | 骨架多场景 | 保持 `gallery/transition.rs`（场景无关） |
 | 快照来源 | `gallery::render_grid` + 窄状态克隆 | 宫格 | 场景定制（第二个宫格可复用） | 留 `gallery` |
 | 卡片姿态组合 | `CardSpring` + `GALLERY_*` 常数 | 宫格卡片（浏览 + 待实现的宫格选择器） | **多场景**：动效相同 | `gallery` 卡片组件 |
@@ -44,7 +44,7 @@
 
 ```text
 ui/motion/
-├── mod.rs        规格表（时长档位）+ 预设 fold / hover / reveal / fold_vertical
+├── mod.rs        规格表（时长档位）+ 预设 fold / hover / panel / reveal / fold_vertical / glide / scroll_jump / scroll_follow / snap
 ├── spring.rs     Spring（一维物理，含 snap / step_tol）+ spring_curve
 
 examples/motion_lab.rs   已撤销的 W3 布局过渡原型（历史留档，不接真实宫格）
@@ -62,6 +62,9 @@ W1 已完成 `mod` / `spring` 拆分、宫格常数与 `CardSpring` 归位、`Pr
 `gallery/layout.rs` 槽位状态机）已于 2026-12-23 按所有者反馈移除（Q-194），`gallery/layout.rs`
 改为即时布局。2026-12-24 按 Q-197 基础层语法对齐：删除 `presence.rs` 自管时钟，侧栏/目录/设置导航/
 quick_open/目录跟随/正文跳转统一走官方 `ui.animate_with`（进度 0→1，像素值先归一化再映射）。
+2026-12-26 Q-204-B：侧栏树折叠、大纲跟随、阅读滚动的遗留手写 `animate_with` 全部收口到
+`ui::motion` 出口（`fold` / `scroll_follow` / `scroll_jump` / `snap`），结构守卫白名单收紧为
+`ui/motion/mod.rs` 自身。
 
 ## 关键设计与约束
 

@@ -24,7 +24,7 @@ cpui 接触面**全仓唯一**在本 crate。改本区域前先读根 `AGENTS.md
    **文字/图标/布局/动效/悬停/面板/动作归一**：严格按 `docs/design/ui/` 下权威文档（标准体系地图见
    `component-standards.md` §0）：字号仅 {11,13,17,20}、界面字重仅 400（禁止 `font_medium/bold`，品牌字块例外）；
    行悬停/选中只用 `tokens::row_fills`/`nav_fill`；面板形态按 §5；动效只经 `ui::motion`（禁止手写
-   `Motion::new`/`animate_with`，迁移白名单见守卫）；新动作/菜单/快捷键/CLI 必须按 `action-standards.md` 注册。
+   `Motion::new`/`animate_with`；守卫唯一白名单 `ui/motion/mod.rs` 出口自身）；新动作/菜单/快捷键/CLI 必须按 `action-standards.md` 注册。
 
 ## 目录分区(2026-12-14,Q-100)
 

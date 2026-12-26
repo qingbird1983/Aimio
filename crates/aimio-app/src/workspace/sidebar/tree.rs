@@ -7,17 +7,18 @@ use aimio_i18n::t;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use cpui::{Key, Motion, Ui};
+use cpui::{Key, Ui};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
+use crate::ui::motion;
 use crate::workspace::Kind;
 use crate::workspace::sidebar::model::{self, RowKey, RowKind};
 use crate::workspace::sidebar::paint::{NAV_RIGHT_INSET, PaintContext, paint_row, render_row};
 
 /// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
 const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
-/// 可展开路径候选集合（上一帧；驱动官方 `animate_with` 折叠进度）。
+/// 可展开路径候选集合（上一帧；驱动 `motion::fold` 折叠进度）。
 const FOLD_PATHS_KEY: &str = "sidebar-fold-paths";
 
 enum RowClick {
@@ -31,7 +32,6 @@ enum RowClick {
 }
 
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    let motion = ui.theme().motion;
     // 菜单「定位到侧栏」(Q-188 / ADR-0018):手风琴聚焦——分组置展开后直接走
     // `sync_to`(展开目标祖先链 + 收起本工作区其他展开项 + 选中);行号在
     // build_rows 后算,滚动在列表 Response 就绪后执行。
@@ -47,8 +47,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
     let expanded_target = app.expanded.clone();
-    // 折叠进度走官方 `animate_with`(新 key 直接到目标;theme.motion=0 即终态)。
-    let fold_motion = Motion::new(crate::ui::motion::fold_seconds(motion));
+    // 折叠进度走 `motion::fold`(新 key 直接到目标;theme.motion=0 即终态)。
     let mut candidates = ui.local_mut(FOLD_PATHS_KEY, BTreeSet::<PathBuf>::new, |paths| {
         paths.clone()
     });
@@ -58,21 +57,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let mut next_paths: BTreeSet<PathBuf> = BTreeSet::new();
     for path in &candidates {
         let open = expanded_target.contains(path);
-        let share = ui.animate_with(
-            ("sidebar-fold", path),
-            if open { 1. } else { 0. },
-            fold_motion,
-        );
+        let share = motion::fold(ui, ("sidebar-fold", path), open);
         if open || share > 0.001 {
             shown.insert(path.clone(), share);
             next_paths.insert(path.clone());
         }
     }
-    let library_share = ui.animate_with(
-        "sidebar-library-fold",
-        if app.library_expanded { 1. } else { 0. },
-        fold_motion,
-    );
+    let library_share = motion::fold(ui, "sidebar-library-fold", app.library_expanded);
     // 资料库分组未展开或侧栏不可见（收起动画中）时不加载/不扫描文件树数据：
     // 文件树只在确实要显示分层目录时才按需读取（Q-211 / 规范 12）。
     if app.library_expanded && app.sidebar_visible(ui.window_size().0) {

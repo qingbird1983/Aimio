@@ -3,11 +3,9 @@
 //! 原版 Aimio 用固定总时长 320ms + easeOutCubic 绝对插值：距离只改变速度曲线，
 //! 不改变时长；用户滚动立即让位；终点用实测位置校正。cpui 有绝对 scroll offset，
 //! 因此直接对 offset 插值，不需要原版的列表锚点往返探测。
-//! 进度 0→1 由官方 `ui.animate_with` 持有（见 `reading_base/shell.rs`），本模块只留
-//! 业务状态与打断判定。
+//! 进度 0→1 由 `ui::motion::{scroll_jump, scroll_follow}` 持有（见
+//! `reading_base/shell.rs` 与 `outline.rs`），本模块只留业务状态与打断判定。
 
-/// 跳转动画总时长（秒）。
-pub(crate) const JUMP_DURATION: f32 = crate::ui::motion::SCROLL_SECONDS;
 /// 用户滚动打断容差（逻辑像素）。
 pub(crate) const INTERRUPT_PX: f32 = 24.;
 /// 终点实测后的最大校正次数，避免高度表抖动导致无限补帧。

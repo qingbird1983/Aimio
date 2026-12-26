@@ -188,10 +188,10 @@ crates/aimio-app/src/
 ### 动效层（组件化边界）
 
 动效按三层组织：**驱动原语**（`Spring` / `spring_curve`；时长类直接用 cpui `animate_with`）、**预设**（`fold` / `hover` /
-`reveal` / `lift` / `dip` 与时长档位表）、**场景**（卡片姿态、页面转场）。只有前两层是
+`panel` / `reveal` / `fold_vertical` / `glide` / `scroll_jump` / `scroll_follow` / `snap` 与时长档位表）、**场景**（卡片姿态、页面转场）。只有前两层是
 「可直接调取」的组件；场景定制留在业务组。
 
-- 原语不带业务参数；物理驱动与时长驱动分开；展开/收起与出现/消失统一走官方 `animate_with`（原 `Presence` 已删）；不预造抽象。
+- 原语不带业务参数；物理驱动与时长驱动分开；展开/收起与出现/消失统一走官方 `animate_with`（原 `Presence` 已删）；所有时长预设与进度对齐只经 `ui::motion` 出口，业务模块不得手写 `Motion::new` / `animate_with`（守卫唯一白名单 `ui/motion/mod.rs`）；不预造抽象。
 - 完整盘点、接口草案、`reduce_motion` 开关与迁移顺序见 [03-motion-library](03-motion-library.md)。
 
 Phase-2 W1 已拆 `ui/motion/{mod,spring}`、宫格常数与 `CardSpring` 归 `gallery/motion.rs`、

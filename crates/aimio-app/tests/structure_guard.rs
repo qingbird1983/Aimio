@@ -726,15 +726,10 @@ fn ui_font_weights_are_uniform() {
 }
 
 /// Q-204：动效只经 `ui/motion` 的时长档与预设（展开 fold、面板 panel、游动 glide、平滑滚动）。
-/// 现存滚动/大纲/侧栏树迁移项在白名单，新增模块不得手写 `Motion::new` / `animate_with`。
+/// 出口自身是唯一白名单；任何页面/业务模块都不得手写 `Motion::new` / `animate_with`。
 #[test]
 fn manual_motion_timings_are_forbidden() {
-    const ALLOWLIST: &[&str] = &[
-        "ui/motion/mod.rs",
-        "workspace/outline.rs",
-        "workspace/sidebar/tree.rs",
-        "workspace/reading_base/shell.rs",
-    ];
+    const ALLOWLIST: &[&str] = &["ui/motion/mod.rs"];
     let src = crate_root().join("src");
     let mut files = Vec::new();
     collect_rs(&src, &mut files);
