@@ -1,7 +1,7 @@
 # 路线图：总览
 
 - 状态：维护中（唯一进度看板）
-- 日期：2026-12-24
+- 日期：2026-12-26
 - 关联：[ADR 索引](../adr/README.md) · [standards/08](../standards/08-ai-collaboration.md) · [CHANGELOG](../../../CHANGELOG.md)
 - 何时读：接手工作、领任务、查待办 / 轻量决策 / 活跃风险时——本表是唯一进度看板
 
@@ -28,91 +28,52 @@
 
 **进行中**
 
-| 范围 | 状态 / 一句话结论 |
-|---|---|
-| Phase-23 页面边界与预览唯一基准（单一活文档 / 预览基准几何 / 编辑·译文·分栏只叠层 / 清理页面私有补丁） | ✅ 2026-12-26 所有者实机验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-23-page-boundary-and-preview-baseline.md) / [设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) / [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) |
-| Q-217 修复审计 36 全部发现（排版崩溃/多窗口会话注册表/侧栏目录清理/HTML 实体编辑/导出覆盖保护/本地链接白名单/路径归一/宽表媒体槽/空 HTML 块/源码卡交互/远程图配额等） | ✅ 2026-12-26 所有者实机验收通过（6 条 Must + 14 条 Should + 全部 Nice 项落地，门禁全绿），安装版已重建（0.1.0 未升）；[调研 36](../research/36-ponytail-audit-2026-12-26.md) |
-| Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | ✅ 2026-12-24 所有者分四批实机验收通过（M1 输入手感、M2 嵌套容器与 `Definition`、M3 块手柄/块菜单/`Alt+↑/↓`、M4 顶层块拖拽排序，拖拽动效顺延 backlog），安装版已重建（0.1.0 未升）；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
-| Q-215 修复审计 35 全部编号发现 + 顺手项（新状态层失效与清理面：译文缓存清理/域口径/目录快照失效/宫格空文件夹卡/加载态与草稿覆盖等） | ✅ 2026-12-25 所有者实机验收通过（20 条编号发现 + 1 条未编号 Should + 13 条 Nice 全部落地；全量测试 1124 通过 0 失败、门禁全绿），安装版已重建（0.1.0 未升）；[调研 35](../research/35-ponytail-audit-2026-12-25.md) |
-| Q-216 宫格文件夹卡「N 项」改为当前层直接支持格式文件数 | ✅ 2026-12-25 所有者实机验收通过（只统计当前文件夹一层支持格式文件数，不含子目录、不递归更深层；当前层无文件即使更深层有文件也显示 0 项），安装版已重建（0.1.0 未升）；另实机确认宫格页内存大头来自缩略图与卡片、列表视图内存明显更低 |
-| Phase-22 编辑器媒体块交互（公式 / Mermaid 图表 / 图片：编辑态默认折叠源码、悬停图标按钮与焦点环、展开动效、放大查看、悬停说明气泡；追加：链接图片/徽标悬停 Link 图标 + 就地「编辑链接」锚定浮层；二轮：统一媒体域 / 瞬时悬停零重排 / HTML 图片链接 / 发丝环与滚动修复；三轮：取消图片裸条 / 源码卡 8px·无分隔线·激活蓝环；四轮：ArcMD README 逐块案例 Block 1/2——HTML 块默认渲染外观，块行右侧源码钮展开完整 raw，HTML 独占图按钮展开只读 `<img>` 标签，纯文本 HTML 块级 raw 可编辑，源码卡默认折叠、点渲染文本不自动展开；五轮：焦点环顶留 8z、源码卡自适应与首行按钮同行、全页单源码框、统一卡位 `height+8px`；六轮：取消全局源码只读锁定（含图/表格 HTML 块级 raw 与 `<img>` 标签源码可编辑）、渲染外观不可落光标、媒体悬停胶囊不透明底色；七轮：编辑页全局统一链接浮层（点击文字链接/图片徽标/HTML 表格徽标/行内 HTML 文本链接都弹同一「编辑链接」浮层，本地/网络一视同仁）、徽标链接识别修复（本地相对/绝对、Markdown 混合段落、HTML 表格内徽标都识别并可写回/移除）；八轮：编辑态独占图片恢复 alt 题注，与预览页同排（修复预览页显示 "Listed on Awesome MyGo" 题注而编辑页消失的两态分叉）；九轮：撤销编辑态顶留（两页共用同一排版坐标，切换不跳高度，P-062）+ 图片/徽标默认对齐跟随文档 env.align（无 align 左对齐，仅显式 `<div align=center>`/`<p align=center>` 继承居中，P-063）；十轮：移除链接点击浮层（P-064）→ 普通点击落光标/选字编辑、悬停气泡（链接地址 + 小字「按住 Ctrl 键可点击进入链接的地址」）、按住 Ctrl/Command 悬停变手型点击打开（本地/网络统一）；所有行内徽标/图片带源码按钮与只读源码卡（原文片段、一行多徽标共用卡位按槽切换内容；HTML `<img>` 标签保持可编辑）；十一轮：编辑页 Ctrl/Command+点击本地 Markdown 链接 → cpui 新窗口独立 `App` 会话（所见即所得编辑页）打开目标文档、不改当前窗口编辑状态；其它本地文件（PDF 等）→ 系统默认关联程序打开；URL 仍本机默认浏览器；十二轮：图片/徽标蓝色焦点环贴合媒体本体（不再外扩 8z、圆角跟随图片圆角；公式/图表全列宽环不变）；十三轮：公式/图表环上下外扩 8z → 4z（环底 = 内容底 + 4，与源码卡顶（内容底 + 8）留 4 缝，不再叠边变粗）；十四轮：展开源码框内源码按语言语法高亮（公式 LaTeX / 图表 Mermaid / Markdown 图与徽标 / HTML raw 与 `<img>` 标签，主题语法色，可编辑映射不变）；十五轮：公式/图表环上下外扩 4z → 2z（与源码卡顶 8z 留 6z 缝，更紧贴媒体）；十六轮：所有表格复制图标（纯图标）移到表右上边外（编辑/阅读、GFM/HTML 统一），HTML 表格源码钮在复制图标正下方堆叠，HTML 表格图片带可编辑 `<img>` 标签源码卡、表格单元格文字映射整块 raw 可直接原地编辑；十七轮（验收反馈修复）：HTML 表格 `<br>` 后/跨行折行文字同样可原地编辑（合成空格源占位补齐 + 跨行 span 逐行覆盖），表外复制/源码图标按 `chrome_overhang` 扩宽绘制画布到页边留白真实绘制；十八轮：表外复制/源码图标贴表右缘落入 24 留白；十九轮：撤回 `.scrollbar_gutter()` 与 `SCROLLBAR_GUTTER` 扣减（左右不对称被否决）；二十轮（页边 38）：24×24 图标底色 + 滚动条极限 12 + 保险 2 = 38，左右对称各留 38（`PAGE_MARGIN_X = 38`、`SCROLLBAR_OVERLAY = 14`；不加 `scrollbar_gutter`、不扣槽），预览/双栏/编辑/翻译四页同步） | ✅ 2026-12-26 所有者实机验收通过（三轮/四轮 Block 1/2 + 五轮 + 六轮 + 七轮已由所有者 2026-12-25 验收；八~十一轮 2026-12-25 复验通过；十二~二十轮 2026-12-26 复验通过，编辑页提升到可用，本轮长工作收口），安装版已重建（0.1.0 未升）；原分轮记录：三轮/四轮 Block 1/2 + 五轮 + 六轮 + 七轮已实现（2026-12-25）并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,348,399 B（0.1.0 未升）；**八轮 + 九轮 + 十轮 + 十一轮已实现并由所有者实机验收通过（2026-12-25）并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,321,305 B（2026-12-25 21:12:17，0.1.0 未升）；十二轮 + 十三轮 + 十四轮 + 十五轮 + 十六轮 + 十七轮 + 十八轮 + 十九轮 + 二十轮已由所有者实机验收通过（2026-12-26，编辑页提升到可用，本轮长工作收口）并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,328,582 B（2026-12-26 00:43:50，0.1.0 未升）**；全量测试基线 1182 通过 0 失败 1 ignored（见 CHANGELOG，含编辑/阅读逐块同高同顶守卫；gallery 转场快照测试负载下偶发 flaky 重跑通过）、clippy/check-size/check-secrets 通过；已知边界：行内 Markdown 徽标/图片源码卡只读展示（源码框内编辑留后续）、GFM 表格内图片暂无源码卡（HTML 表格内图片与文字已可编辑，十六轮；`<br>` 后跨行文字十七轮起可编辑）、表格文字写入走 raw 偏移（边界删除按源码语义）、文档四页（预览/双栏/编辑/翻译）全宽/窄窗左右页边 38 且左右对称（二十轮：内侧 24 放 24×24 表外图标、外侧 12 滚动条极限 + 2 保险；不启用 `scrollbar_gutter`、不扣槽；源码编辑器页不在口径内）、行内 RawHtml 链接名称改写仅支持单纯文本 run、HTML 块级与独占图源码卡均已开且可编辑、编辑态独占图片与阅读态同排 alt 题注（八轮起，源码卡在块内容含题注下 8px）、图片/徽标无 align 时跟随文档左对齐（九轮起）、占位远程图可 Ctrl+打开/气泡但无放大钮、多窗口：子会话不写配置/最近打开且不去重（十一轮起），主窗口关闭后 IPC 仍落主 App、阅读页普通点击本地 md 仍同窗口、盘符绝对路径与 `file:` 忽略；ArcMD Block 3 已验收，**后续 Block 4+ 下次会话续做**）；[方案](../plans/phase-22-editor-media-blocks.md) / [设计稿 00](../specs/phase-22/00-media-blocks.md) |
+无（当前没有在途任务）。
 
-**已完成 / 已验收**（一句话结论；细节见 CHANGELOG、设计稿/阶段报告与 git 历史）
+**已完成 / 已验收 · 近期（2026-12-21 ~ 26）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-214 缩略图首页余量/块边界与远程徽标加载（Q-211 缩略链路缺陷修复） | ✅ 2026-12-25 所有者实机验收通过（“缩略图都 OK 通过”），安装版已重建（0.1.0 未升）：首页截取空行不计行、目标 48→64 视觉行并停在完整块边界（不切图片组）；缩略渲染消费 `remote_wanted`，从 `cache/remote-images` 磁盘缓存读/后台下载远程徽标并按缩略宽度解码注入；[方案](../plans/q-214-thumb-preview-margin-and-remote-badges.md) |
-| Q-213 列表/侧栏缓存映射与文件属性图标（按层目录节点映射、不触内容/缩略/全树扫描、按属性图标） | ✅ 2026-12-25 所有者实机验收通过（含侧栏文件树与列表视图），安装版已重建（0.1.0 未升）：列表直接由当前目录缓存映射（时间/最近访问/空目录口径）+ 文件属性图标分类与列表/侧栏接入（Markdown `FileMarkdown` 等）；[方案](../plans/q-213-cache-mapped-list-and-tree.md) / [规范 12](../standards/12-interaction-first.md) |
-| Q-211 长文档打开的交互优先与渐进加载（预览/双栏/源码/编辑统一口径 + 后台内存回收 + 侧栏/宫格懒加载 + 全链路收口） | ✅ 2026-12-25 所有者实机验收通过（“流畅，内存占用比之前低”），安装版已重建（0.1.0 未升）：异步读盘/32KB 前缀首屏/窗口化增量排版/本地·data·远程图片后台直发/64MB→48MB 图片缓存与 32→24 目录缓存水位/离开文档页释放工作集/排版 ±2× 余量回收；根视图轻摘要、宫格文件夹卡可见摘要懒补、缩略图首页流式截取、译文行离开释放；[确认稿](../plans/q-211-long-document-progressive-load.md) / [规范 12](../standards/12-interaction-first.md) |
-| Q-212 宫格改宽缩略图冻结缩放（规范 12 落地） | ✅ 2026-12-24 所有者实机验收通过，安装版已重建（0.1.0 未升）：窗口/侧栏拉宽拉窄期间缩略图沿用上次稳定排版基准 + cpui 容器 `.scale()` 只整体缩放跟随卡片、不重排缩略图；停止约 120ms 后每帧预算 2 张逐批按新尺寸重排；[规范 12](../standards/12-interaction-first.md) |
-| Phase-21 数据目录分类与清理 · 工作区移除级联 · 分层目录缓存 · 宫格进目录卡顿 | ✅ 2026-12-24 所有者实机验收通过（“丝滑了、秒进”），安装版已重建（0.1.0 未升）：Q-207 数据目录分类 + 存储与清理 / Q-208 工作区移除级联 + 译文缓存按工作区/引擎域归属 / Q-209 分层目录节点缓存（节点自带子目录摘要、按需只读该目录节点、侧栏展开加载）/ Q-210 宫格进目录卡顿实测修复（转场延迟缩略图 + 后台导入）+ 宫格/列表操作不联动侧栏；规则沉淀 [规范 12](../standards/12-interaction-first.md)；[方案](../plans/phase-21-cache-layout-and-workspace-tree.md) |
-| 细节修订：资料库面包屑字号 + 设置页下拉对齐原生/同页统一宽/自研菜单面板圆角 | ✅ 2026-12-24 所有者验收通过并重建安装版（0.1.0 未升）：面包屑 12→13 与根视图标题一致；同页原生/自研下拉统一宽（按内容测量、最小 160、长模型名一起加长）、触发器/三角/蓝色对勾/发丝焦点/展开边框对齐原生；自研菜单/下拉/三点/右键面板圆角 12→8 对齐原生；高亮平滑游走按所有者决定暂缓（backlog Q-204 迁移项，后续统一接） |
-| Q-204 UI 统一标准体系与动效库补齐（组件/状态/面板/颜色/悬停/动效/文字/布局/图标 + 动作/CLI/快捷键标准；面板/游动/滚动预设与守卫） | ✅ 2026-12-24 所有者验收通过（安装版已随本轮重建）；标准见 [component-standards](../ui/component-standards.md) / [motion-standards](../ui/motion-standards.md) / [action-standards](../ui/action-standards.md)；面板/高亮/光标接线与 CLI 主命令仍为 backlog |
-| Q-203 全局焦点环统一与组件选型/状态归一标准（1px accent 发丝环、ADR-0022、快照最小补丁、守卫+像素测试） | ✅ 2026-12-24 所有者验收通过（安装版待本轮细节复验后重建）；[component-standards](../ui/component-standards.md) / [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) |
-| Q-202 输入框设计标准与裸焦点环清零（统一 `ui::input::TextField`、全仓迁移、守卫 + 像素测试） | ✅ 2026-12-24 所有者验收通过（安装版待本轮细节复验后重建）；[layout-standards §5](../ui/layout-standards.md) |
-| Q-200 基础编辑与编辑会话闭环（行尾空格光标/转换回退与配对退出/编辑↔阅读同源/新建草稿自动编辑且保存才写盘） | ✅ 2026-12-24 所有者验收通过（含 Q-199 输入辅助退出；安装版待本轮细节复验后重建） |
-| Q-199 输入辅助退出机制（定界符转换后退出格式 + 配对闭字符跳过） | ✅ 2026-12-24 所有者验收通过（并入 Q-200 验收） |
-| Q-198 修复审计 33 全部编号发现（Must 3 / Should 5 / Nice 2 + 代码卫生批次） | ✅ 2026-12-24 所有者验收通过并重建安装版（0.1.0 未升）；批次 A `4a32afe` 行为修复（工作区前缀误删/注入远程缓存置换与覆盖/复用判定 `stored_width`/错误负缓存/GIF 越界钳制/锚点与跳转钳制等）含 6 条新回归测试，批次 B `f027f6e` 贴顶文件与 450+ 长函数拆分、查表豁免登记（纯重构）；全量测试 998 通过、门禁全绿；[调研 33](../research/33-ponytail-audit-2026-12-24.md) / [CHANGELOG](../../../CHANGELOG.md) |
-| Q-196 图片渲染四项问题修复（扁平无阴影 + SVG 完整解码 + 缩略图性能） | ✅ 2026-12-23 所有者实机验收通过（四项显示正确、宫格缩略图与拖拽改宽恢复流畅）并重建安装版（0.1.0 未升）；[ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](../research/31-svg-rendering-gap.md) / [CHANGELOG](../../../CHANGELOG.md) |
-| Q-195 目录栏内容与交互精修 | ✅ 2026-12-23 所有者实机验收通过并重建安装版（0.1.0 未升）：头部按钮升档、左右留白、取消层级缩进左对齐、文字降淡/当前加深、跟随平滑、字号行距随正文偏好缩放、悬浮面板微影去方角残影；[方案](../plans/q-195-outline-panel-polish.md) / [CHANGELOG](../../../CHANGELOG.md) |
-| Q-194 宫格即时布局（窗口拉伸/侧栏拖动跟手） | ✅ 2026-12-23 所有者实机验收通过：移除布局平滑过渡、改即时重排；已重建安装版（0.1.0 未升），变更见 [CHANGELOG](../../../CHANGELOG.md) |
-| Phase-8 侧栏分组与右栏强绑定 | ✅ 2026-12-23 所有者验收通过：主页/资料库内置分组、自研侧栏树、分组↔右栏强绑定与入口显隐；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) |
-| 迁移期门面 crate 退役删除 | ✅ 2026-12-23 删除 `crates/aimio-md`/`crates/aimio-richtext` 及 workspace 依赖，调用方与测试统一改用 `aimio-markdown::{parse,document}`，守卫固化不得重建；根 `aimio-md/` exe 薄壳保留 |
-| Phase-18 纯后端内核全量下沉 + 核心 CLI 化/Agent 铺垫 | ✅ 2026-12-23 所有者验收通过并重建安装版（未升版本号）：公式/Mermaid/图片（SVG/GIF/远程状态机）引擎与缓存全部下沉 `aimio-markdown::media`，端口收窄为 `TextEngine`/`RasterCodec`/`Localizer`/`PaintBackend`，`VectorAsset`/类型化 `SceneAsset` 取代句柄 downcast，新增无 UI 的 `aimio-core` CLI v1、`headless_pipeline` 与零 UI/结构守卫，app `preview/{math,mermaid,md_image}` 清零；依赖与 plinth 旧 Apache-2.0 快照适配代码全部保留；[报告](../specs/phase-18/report.md) / [方案 18](../plans/phase-18-backend-core-portability.md) / [设计 00](../specs/phase-18/00-core-extraction-and-portability.md) / [设计 01](../specs/phase-18/01-self-built-engines-and-deps.md) / [设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
-| Phase-17 主页重设计与快速打开 | ✅ 2026-12-23 所有者验收通过并重建安装版：主页重排（logo+标识/开始动作/最近混排+清空/最近区下方快速打开入口）与 `Ctrl+P` 快速打开弹层（搜索已添加资料库的文档与工作区、最近分组、键盘/IME 边界）；[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md) / [报告](../specs/phase-17/report.md) |
-| Q-186~Q-188 资料库根视图 + 联动分档 + 定位到侧栏 | ✅ 2026-12-23 所有者验收通过：根视图（工作区文件夹卡片宫格/列表，与工作区宫格/列表同一渲染管线：前纸缩略/表头排序/真实时间全量继承）+ 联动按分组展开状态分档 + 菜单「在侧栏中显示」手风琴聚焦定位；[ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) |
-| Q-189 设置页进出场动效与导航宽度快照 | ✅ 2026-12-23 所有者实机验收通过：设置页进入/返回接入页面转场（Enter/Exit，设置页不快照走既有 Live/Snapshot 降级，`reduce_motion` 直切），左导航/返回入口宽度取进入时主侧栏宽度快照；列表/根视图/宫格快照按当前页面视图与滚动窗口取样；[方案](../plans/q-189-settings-motion-and-nav-width.md) |
-| Q-185 修复审计 28（含代码卫生批次） | ✅ 2026-12-22 所有者验收通过：[调研 28](../research/28-ponytail-audit-2026-12-22.md) 16/18 条修复 + 勘误 2 条滑窗误报，含死状态纯删与重复提取两代码卫生批次；遗留长函数拆分与宫格快照滚动见 backlog §3.1 |
-| Phase-16 宫格 / 列表视图与排序 | ✅ 2026-12-22 所有者验收通过：顶栏显示方式切换（宫格/列表）、列表视图（不加载缩略图）与排序（字段/方向/文件夹优先/全局或仅此文件夹）；[方案](../plans/phase-16-gallery-list-view.md) / [设计稿](../specs/phase-16/00-gallery-list-view.md) / [报告](../specs/phase-16/report.md) |
-| Phase-15 后端域下沉 P2~P4（ADR-0016 收口） | ✅ 2026-12-22 所有者验收通过：新建 `aimio-editor`/`aimio-gallery`/`aimio-platform` 并扩展 `aimio-translate` 承接编辑/翻译/宫格/平台纯逻辑，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-15-backend-remaining.md) / [设计稿](../specs/phase-15/00-backend-remaining.md) / [报告](../specs/phase-15/report.md) |
-| Phase-14 后端域下沉 P1 `aimio-workspace` | ✅ 2026-12-22 所有者验收通过：新建零 UI 逻辑 crate 承接工作区/文件/文档域纯逻辑并暴露唯一公开入口，App 只留 UI 适配，用户可见行为不变；[方案](../plans/phase-14-workspace-backend.md) / [设计稿](../specs/phase-14/00-workspace-backend.md) / [报告](../specs/phase-14/report.md) |
-| Phase-13 统一基座上的编辑页体验回归 | ✅ 2026-12-22 所有者验收通过并重建安装版（逐批验收 Q-172~Q-179）：在基座 `typeset`/`scene`/`query` 上恢复编辑页写作闭环、属性块编辑重设计（代码块/表格/callout/源块）与性能收口；图片类编辑暂缓另开版；[方案](../plans/phase-13-editor-experience-restore.md) / [设计稿 00](../specs/phase-13/00-editor-experience.md) / [设计稿 01](../specs/phase-13/01-attribute-block-editing.md) / [报告](../specs/phase-13/report.md) |
-| Q-179 M3 交互细节与回归 | ✅ 2026-12-22 所有者验收通过：块输入规则/跨叶格式/剪贴板回归、空段落编辑态锚点修复、大代码块编辑重排优化；[设计稿 00 §6](../specs/phase-13/00-editor-experience.md) / [报告](../specs/phase-13/report.md) |
-| Q-177 M2b 属性块编辑：callout/源块 | ✅ 2026-12-22 所有者验收通过：callout 头面板+正文、frontmatter 展开源码框、纯文本 HTML/Raw 源码框、脚注正文；含图片 HTML 保持原图预览不开放编辑；[设计稿 01 §4.3](../specs/phase-13/01-attribute-block-editing.md) |
-| Q-176 M2a 属性块编辑：代码块+表格 | ✅ 2026-12-22 所有者验收通过：代码卡编辑/语言胶囊/复制折行、表格单元格/空单元格/Tab·Enter/右键行列对齐/宽表横滚；[设计稿 01 §4](../specs/phase-13/01-attribute-block-editing.md) |
-| Q-175 M1c 选区浮动工具栏/右键菜单/斜杠命令 | ✅ 2026-12-22 所有者验收通过：三套入口共用命令层与一步撤销；[设计稿 00 §4](../specs/phase-13/00-editor-experience.md) |
-| Q-174 M1b 链接面板与行内对象浮层 | ✅ 2026-12-21 所有者验收通过：链接新建/回显/修改/移除/引用转内联；行内公式、图片/引用图就地编辑；[设计稿 00 §3](../specs/phase-13/00-editor-experience.md) |
-| Q-173 M1a 显示 Markdown 标记开关 + 查找/替换 | ✅ 2026-12-21 所有者验收通过；[设计稿 00 §2](../specs/phase-13/00-editor-experience.md) |
-| Q-172 编辑页两个基础问题修复 | ✅ 2026-12-21 所有者验收通过：IME 预编辑进入基座排版占位；预览↔编辑切换按内容锚点保持滚动；经验见 [P-054](../../../.agents/pitfalls/P-054-editor-preedit-and-mode-scroll-anchor.md) |
-| Q-178 M2c 图片类编辑 | ⏳ 2026-12-22 所有者裁决暂全部跳过、另开版按单独要求实现（[设计稿 01 §3.4](../specs/phase-13/01-attribute-block-editing.md) 仅参考）；当前编辑页保持原图片渲染 |
-| Phase-12 统一 Markdown 排版基座 | ✅ 2026-12-21 完成并验收（M0~M4d）：解析/渲染/排版/场景/查询唯一基座，阅读/翻译/缩略图/编辑共用；旧预览回退与编辑专用排版层已删除；[分层设计](../specs/phase-12/01-md-backend-layering.md) / [M4c 报告](../specs/phase-12/m4c-report.md) / [M4d 报告](../specs/phase-12/m4d-report.md)；ADR-0016 其余后端域下沉另入 backlog |
-| Q-171 修复审计 27 | ✅ 2026-12-21 所有者验收通过（遗留 roundtrip 长尾与行内公式 CJK 合并见 backlog）；[调研](../research/27-ponytail-audit-2026-12-21.md) |
-| Q-170 cpui 0.4.3 升级 | ✅ 2026-12-21 所有者验收通过（快照 0.4.3，当时 0 本地补丁；Q-203 起有 1 组焦点环宽度补丁，见快照文档）；[调研](../research/26-cpui-0.4.3-upgrade-evaluation.md) |
-| Q-169 窗口缩放宫格内存累积修复 | ✅ 2026-12-21 所有者验收通过 |
-| Q-168 窗口控制悬停滞后修复 | ✅ 2026-12-21 所有者验收通过 |
-| Q-167 宫格布局过渡阻尼/刚度调整 | ✅ 2026-12-21 所有者验收通过 |
-| Q-166 宫格内存归还与峰值收敛 | ✅ 2026-12-21 所有者验收通过；[方案](../plans/q-166-gallery-memory-release.md) |
-| Q-165 图片/徽标识别与圆角 | ✅ 2026-12-20 所有者验收通过（`<image>` 内嵌 logo 留待后续示例适配） |
-| Q-164 修复审计 25 | ✅ 2026-12-19 所有者验收通过；[调研](../research/25-ponytail-audit-2026-12-19.md) |
-| Phase-11 所见即所得编辑器完善 | ✅ 2026-12-20 所有者验收通过（W0~W5）；[报告](../specs/phase-11/report.md) / [方案](../plans/phase-11-wysiwyg-writing-flow.md) / [设计稿](../specs/phase-11/00-wysiwyg-writing-flow.md) |
-| Q-163 修复审计 23 | ✅ 2026-12-18 所有者验收通过；[调研](../research/23-ponytail-audit-2026-12-18.md) |
-| Q-162 顶栏/视图模式冻结口径与分隔线 | ✅ 2026-12-18 所有者验收通过 |
-| Phase-10 所见即所得编辑器 | ✅ 2026-12-19 所有者验收通过；[报告](../specs/phase-10/report.md) / [方案](../plans/phase-10-wysiwyg-editor.md) / [设计稿](../specs/phase-10/00-wysiwyg-editor.md) / [ADR-0013](../adr/ADR-0013-rich-document-model-wysiwyg.md) |
-| Q-161 cpui 官方优先对齐 + 自研收敛 | ✅ 2026-12-18 所有者验收通过；[调研](../research/22-cpui-official-alignment.md) |
-| Q-160 cpui 0.4.0 升级验证 | ✅ 2026-12-18 合入本地 `main`；[调研](../research/21-cpui-0.4-upgrade-evaluation.md) |
-| Q-159 审计 20 修复 | ✅ 2026-12-18 所有者验收通过；[调研](../research/20-ponytail-audit-2026-12-18.md) |
-| Phase-9 自研源码编辑器 | ✅ 2026-12-18 所有者验收通过；[报告](../specs/phase-9/report.md) / [方案](../plans/phase-9-source-editor.md) / [ADR-0011](../adr/ADR-0011-self-built-source-editor.md) |
-| Q-158 模型目录懒加载 + 缩略图按目录按需加载 | ✅ 2026-12-18 所有者验收通过；[方案](../plans/q-158-gallery-thumb-on-demand.md) |
-| Q-157 顶栏移除重复「添加文件夹」按钮 | ✅ 2026-12-18 所有者验收通过 |
-| Q-156 设置页「显示」分区与格式筛选 | ✅ 2026-12-18 所有者验收通过；[方案](../plans/q-156-section-display-filter.md) |
-| Q-155 首个可安装版本、`.md` 关联与外部打开 | ✅ 2026-12-18 所有者验收通过；[方案](../plans/q-155-installer-and-external-open.md) |
-| Q-154 图片按显示尺寸解码与缓存释放 | ✅ 2026-12-17 所有者验收通过；[调研](../research/19-memory-image-audit-2026-12-17.md) / [方案](../plans/q-154-image-memory.md) |
-| Q-142~Q-153 渲染/交互/审计批次 | ✅ 2026-12-16~17 逐项验收（含 Mermaid 圆角、脚注/任务/高亮、页面转场、缩略图运行时、审计 16/18 与 Lean） |
-| Phase-7 宫格卡片矢量缩略图 | ✅ 2026-12-16 所有者验收通过；[报告](../specs/phase-7/report.md) / [方案](../plans/phase-7-gallery-vector-thumbnails.md) / [ADR-0009](../adr/ADR-0009-gallery-vector-thumbnails.md) |
-| Phase-6 Markdown 阅读体验精修 | ✅ 2026-12-16 所有者验收通过；[报告](../specs/phase-6/report.md) |
-| Phase-5 i18n 与主题官方机制对齐 | ✅ 2026-12-16 所有者验收通过；[报告](../specs/phase-5/report.md) |
-| Phase-4 阅读区布局与滚动体系 | ✅ 2026-12-16 所有者验收通过（滚轮滑行手感见 backlog）；[报告](../specs/phase-4/report.md) |
-| Q-122~Q-141 审计 15 修复 | ✅ 2026-12-16 全修 |
-| Q-118~Q-121 审计 13 修复 | ✅ 2026-12-15 全修 |
-| Phase-3 Markdown 能力升级 | ✅ 2026-12-15 所有者验收通过；[报告](../specs/phase-3/report.md) |
-| Phase-2 动效标准库与布局过渡 | ✅ 2026-12-15 所有者验收通过；[方案](../plans/phase-2-motion-kit.md) |
-| Phase-1 UI 精修重做 | ✅ 2026-12-15 所有者验收通过（§10 卸载清理核验见 backlog） |
-| Q-079~Q-114 早期批次 | ✅ 2026-12-13~15 逐项验收（宫格精修、审计 08/10、交互细节、i18n/API 债务） |
-| 治理对齐 / M0~M6 基础版 | ✅ 2026-12-12 治理 T2 装机；初版 UI 未过验收，由 Phase-1 重做接替 |
+| Phase-23 页面边界与预览唯一基准（单一活文档 / 预览几何基准 / 编辑·译文·分栏只叠层） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-23-page-boundary-and-preview-baseline.md) / [设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) / [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) |
+| 分栏左右滚动跟随修复（回声抑制 / 同帧跟随） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升） |
+| Q-217 修复审计 36 全部发现（排版崩溃 / 多窗口会话 / 侧栏目录 / HTML 实体编辑 / 导出保护 / 本地链接等） | ✅ 2026-12-26 验收通过，安装版已重建；[调研 36](../research/36-ponytail-audit-2026-12-26.md) |
+| Phase-22 编辑器媒体块交互（公式 / 图表 / 图片 / 徽标 / 源码卡 / 表格与链接交互；统一媒体域） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；ArcMD Block 4+ 示例按案例顺延；[方案](../plans/phase-22-editor-media-blocks.md) / [设计稿 00](../specs/phase-22/00-media-blocks.md) |
+| Q-215 修复审计 35 编号发现 + 顺手项（译文缓存清理 / 域口径 / 目录快照失效 / 宫格空文件夹卡 / 加载态与草稿覆盖） | ✅ 2026-12-25 验收通过，安装版已重建；[调研 35](../research/35-ponytail-audit-2026-12-25.md) |
+| Q-216 宫格文件夹卡「N 项」改为当前层直接支持格式文件数 | ✅ 2026-12-25 验收通过，安装版已重建 |
+| Q-214 缩略图首页余量/块边界与远程徽标加载 | ✅ 2026-12-25 验收通过，安装版已重建；[方案](../plans/q-214-thumb-preview-margin-and-remote-badges.md) |
+| Q-213 列表/侧栏缓存映射与文件属性图标 | ✅ 2026-12-25 验收通过，安装版已重建；[方案](../plans/q-213-cache-mapped-list-and-tree.md) |
+| Q-211 长文档打开的交互优先与渐进加载（预览/双栏/源码/编辑统一） | ✅ 2026-12-25 验收通过，安装版已重建；[方案](../plans/q-211-long-document-progressive-load.md) / [规范 12](../standards/12-interaction-first.md) |
+| Q-212 宫格改宽缩略图冻结缩放 | ✅ 2026-12-24 验收通过，安装版已重建；[规范 12](../standards/12-interaction-first.md) |
+| Phase-21 数据目录分类与清理 / 工作区移除级联 / 分层目录缓存 / 宫格进目录卡顿 | ✅ 2026-12-24 验收通过，安装版已重建；[方案](../plans/phase-21-cache-layout-and-workspace-tree.md) / [规范 12](../standards/12-interaction-first.md) |
+| Q-204 统一标准体系与动效库补齐（组件/状态/面板/颜色/悬停/动效/文字/布局/图标/动作） | ✅ 2026-12-24 验收通过；面板/高亮/光标接线与 CLI 主命令仍见 §3；[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md) / [动作标准](../ui/action-standards.md) |
+| Q-202 / Q-203 输入框标准 + 全局焦点环统一与组件选型标准（含面包屑、设置页下拉对齐修订） | ✅ 2026-12-24 验收通过；[组件标准](../ui/component-standards.md) / [ADR-0022](../adr/ADR-0022-ui-component-ladder-and-focus-ring.md) |
+| Phase-20 编辑器强化（输入手感 / 容器与定义编辑 / 块级重排） | ✅ 2026-12-24 验收通过，安装版已重建；拖拽动效顺延 §3；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
+| Q-198 ~ Q-200 基础编辑闭环（转换回退 / 配对退出 / 编辑↔阅读同源 / 新建草稿自动编辑） | ✅ 2026-12-24 验收通过，安装版已重建；[调研 33](../research/33-ponytail-audit-2026-12-24.md) |
+| Q-194 ~ Q-196 宫格即时布局 + 目录栏精修 + 图片扁平化与 SVG 完整解码 | ✅ 2026-12-23 验收通过，安装版已重建；[ADR-0021](../adr/ADR-0021-resvg-svg-rendering.md) / [调研 31](../research/31-svg-rendering-gap.md) |
+| Phase-18 纯后端内核下沉 + 核心 CLI 化 / Agent 铺垫 | ✅ 2026-12-23 验收通过，安装版已重建；[方案](../plans/phase-18-backend-core-portability.md) / [报告](../specs/phase-18/report.md) / [ADR-0019](../adr/ADR-0019-backend-core-portability.md) / [ADR-0020](../adr/ADR-0020-self-built-first-minimal-deps.md) |
+| Phase-17 主页重设计与快速打开 | ✅ 2026-12-23 验收通过，安装版已重建；[方案](../plans/phase-17-home-and-quick-open.md) / [设计稿 00](../specs/phase-17/00-home.md) / [设计稿 01](../specs/phase-17/01-quick-open.md) / [报告](../specs/phase-17/report.md) |
+| Phase-8 侧栏分组与右栏强绑定（含 Q-186~Q-188 资料库根视图与侧栏定位） | ✅ 2026-12-23 验收通过；[方案](../plans/phase-8-sidebar-sections.md) / [设计稿](../specs/phase-8/00-sidebar-sections.md) / [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) / [ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) / [设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) |
+| 迁移期门面 crate 退役删除 | ✅ 2026-12-23 完成，调用方统一改用 `aimio-markdown` |
+| Q-189 设置页进出场动效与导航宽度快照 | ✅ 2026-12-23 验收通过；[方案](../plans/q-189-settings-motion-and-nav-width.md) |
+| Phase-16 宫格 / 列表视图与排序 | ✅ 2026-12-22 验收通过；[方案](../plans/phase-16-gallery-list-view.md) / [设计稿](../specs/phase-16/00-gallery-list-view.md) / [报告](../specs/phase-16/report.md) |
+| Phase-15 后端域下沉 P2~P4（ADR-0016 收口） | ✅ 2026-12-22 验收通过；[方案](../plans/phase-15-backend-remaining.md) / [报告](../specs/phase-15/report.md) |
+| Phase-14 后端域下沉 P1 `aimio-workspace` | ✅ 2026-12-22 验收通过；[方案](../plans/phase-14-workspace-backend.md) / [报告](../specs/phase-14/report.md) |
+| Phase-13 统一基座上的编辑页体验回归（Q-172~Q-179）；Q-178 图片类编辑顺延 §3 | ✅ 2026-12-22 验收通过，安装版已重建；[方案](../plans/phase-13-editor-experience-restore.md) / [设计稿 00](../specs/phase-13/00-editor-experience.md) / [设计稿 01](../specs/phase-13/01-attribute-block-editing.md) / [报告](../specs/phase-13/report.md) |
+| Q-185 修复审计 28 | ✅ 2026-12-22 验收通过；[调研 28](../research/28-ponytail-audit-2026-12-22.md) |
+| Phase-12 统一 Markdown 排版基座 | ✅ 2026-12-21 验收通过；[分层设计](../specs/phase-12/01-md-backend-layering.md) / [M4c 报告](../specs/phase-12/m4c-report.md) / [M4d 报告](../specs/phase-12/m4d-report.md) |
+| Q-166 ~ Q-171（宫格内存归还 / 布局过渡阻尼 / 窗口控制悬停 / 窗口缩放内存 / cpui 0.4.3 升级 / 修复审计 27） | ✅ 2026-12-21 验收通过；[调研 26](../research/26-cpui-0.4.3-upgrade-evaluation.md) / [调研 27](../research/27-ponytail-audit-2026-12-21.md) |
+
+**已完成 · 更早归档（2026-12-12 ~ 20；逐项详情见 CHANGELOG 与对应阶段报告/调研）**
+
+| 时间 | 已完成 |
+|---|---|
+| 2026-12-17 ~ 20 | Phase-9~11（自研源码编辑器 / 所见即所得编辑器及完善）；Q-154~Q-165（图片按显示尺寸解码与缩略图按需加载、首个可安装版本与外部打开、设置显示与格式筛选、顶栏清理、模型目录懒加载、审计 20/23/25 修复、cpui 0.4.0 升级与官方优先对齐、图片/徽标识别与圆角） |
+| 2026-12-15 ~ 17 | Phase-1~7（UI 精修 / 动效标准库与布局过渡 / Markdown 能力升级 / 阅读布局与滚动 / i18n 与主题对齐 / 阅读体验精修 / 宫格矢量缩略图）；Q-118~Q-153 早期 Q 批次（审计 13/15/16/18 修复、渲染/交互/缩略图/页面转场、Mermaid 圆角、脚注/任务/高亮） |
+| 2026-12-12 ~ 15 | 治理 T2 对齐与 M0~M6 基础版（初版 UI 未过验收，由 Phase-1 重做接替）；Q-079~Q-114 早期 Q 批次（宫格精修、审计 08/10 修复、交互细节、i18n/API 债务） |
 
 ### 1.2 已发布里程碑摘要
 
-- 无（项目尚未发布任何版本；当前 0.1.0 安装版构建为 `dist/aimio-md-0.1.0-setup.exe`，对应 2026-12-23 Phase-17 验收收尾并已重建）。
+- 无（项目尚未发布任何版本；当前 0.1.0 安装版构建为 `dist/aimio-md-0.1.0-setup.exe`，随各轮验收重建，最新 2026-12-26）。
 
 ## 2. 工作单元：双轨（判定标准，详见 [standards/08 §2](../standards/08-ai-collaboration.md)）
 
@@ -147,8 +108,8 @@
 | 领域 | 条目（要做什么） | 现状 / 触发条件 |
 |---|---|---|
 | 编辑器 | **roundtrip 长尾：特定编辑态后「空行 + 缩进子列表」导出↔重导入失真** | Q-171 fuzz 探测器发现；触发条件：parse 列表续块规则对齐 CommonMark 内容列时一并立项（动解析核心，须先设计） |
-| 排版 | **行内公式段落 CJK Tok 合并与全角挤压对齐**（审计 27·18） | 审计修法与折行机制冲突（合并整段会让长中文段不可折、偏离预览）；需定「合并测量 + 保断点」或「预览 wrap 对齐」方案后再做 |
-| 宫格 | 卡片拖拽、40+ 卡压测 | 未实现（列表视图归 Phase-16） |
+| 排版 | **行内公式段落 CJK Tok 合并与全角挤压对齐**（审计 27·18） | 审计修法与折行机制冲突；需定「合并测量 + 保断点」或「预览 wrap 对齐」方案后再做 |
+| 宫格 | 卡片拖拽、40+ 卡压测 | 未实现 |
 | 宫格 | 表格视图、图片瀑布流视图 | Phase-16 明确不做；多格式/查看器落地或所有者要求时再评 |
 | 宫格 | 手动排序（拖拽排序） | 依赖卡片拖拽能力；当前不做 |
 | 宫格 | 类型排序 | 当前仅 `.md` 无意义；多格式开放后再做 |
@@ -159,21 +120,19 @@
 | 宫格 | **我的项目 / 其它仓库分组**（仓库简介 / Git / 代码） | 未开始；Phase-8 仅预留分组与表面插槽；届时另立 ADR |
 | 视图 | **知识库分组** | 未开始；落地时一并启用权限门禁与资料库只读 |
 | 视图 | **用户自定义分组** | 未开始；需先定分组定义/顺序/配置迁移，另出设计稿 |
-| 视图 | **主页收藏**（收藏列表 + 入口） | 未开始；Phase-17 主页重设计已预留「收藏」分组位置（同款组头/行几何），数据模型与入口待另立项（[设计稿 00](../specs/phase-17/00-home.md) §7） |
-| 视图 | **资料库统计/活跃度内容**（统计/活跃度/最近打开/阅读翻译统计） | 未实现；原概览占位 2026-12-22 由资料库根视图（工作区卡片宫格/列表，Q-187）取代，统计类内容去向随本条另行设计；须先定数据源/持久化/隐私边界 |
-| 性能 | **Q-211 长文档打开的交互优先与渐进加载**（[规范 12](../standards/12-interaction-first.md)）：打开先显示首页/首屏内容 → 进入即回填首屏图片/徽标/网络图片/链接（解码/下载/磁盘缓存解码/data URL 全后台）→ 长文档不必一次完整加载/排版，越往下按视口懒加载；打开文档不在 UI 线程同步读盘/多份全文克隆；后台写盘/解析/预取检测到用户动作暂停让位 | 实现完成、待所有者实机验收（2026-12-24）：文档异步读盘/前缀渐进解析/滚动增量排版/编辑页异步会话/本地·data·远程图后台解码/离开文档页释放工作集/侧栏与宫格视口懒加载；[方案](../plans/q-211-long-document-progressive-load.md) |
-| 性能 | **远程图与 data URL 后台解码** | 已并入 Q-211 实现（待所有者验收）：远程磁盘缓存读取/解码、下载+解码与 data URL 解码全在后台线程，UI 帧只注入结果（`md_base/remote.rs`、`media/image/cache.rs`、`md_base/local.rs`） |
-| 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：Q-154 lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
+| 视图 | **主页收藏**（收藏列表 + 入口） | 未开始；Phase-17 主页重设计已预留「收藏」分组位置，数据模型与入口待另立项（[设计稿 00](../specs/phase-17/00-home.md) §7） |
+| 视图 | **资料库统计/活跃度内容**（统计/活跃度/最近打开/阅读翻译统计） | 未实现；原概览占位已由资料库根视图取代，统计类内容去向随本条另行设计；须先定数据源/持久化/隐私边界 |
+| 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
-| 测试 | `thumbnail_image_area_still_clicks_open_the_document` / `list_page_snapshots_stay_list_for_workspace_and_roots` / `layout::gallery_breadcrumb_back_plays_exit_transition` 并行偶发失败 | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（前两者 2026-12-18 / 2026-12-23 记录，diff=6000px；后者 2026-12-24 Q-211 全量时 diff=1254px / 阈值 1200px，单跑与 `--no-fail-fast` 复跑通过，疑并行负载下转场快照时机）；查并行共享状态/竞态 |
-| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | Q-185 两批（-476/-238）+ Q-198 批次 B（`f027f6e`）已收 450+ 长函数三个与全部贴 600 顶文件（`lookup` 查表豁免登记；`layout_table` 原 ~460 记录作废，实为 265）；**剩余：** 非测试 200~450 行函数约 22 个（Top：`richtext/context_menu.rs render` 416、`reading_base/overlay.rs layers` 374、`richtext/input.rs handle_input` 365 等，[调研 33](../research/33-ponytail-audit-2026-12-24.md) 发现 8 清单）按「一个函数一提」分批；宫格快照滚动偏移已随 Q-197 修复销项 |
-| 编辑器 | **编辑功能闭环总表 + 隐藏面板统一浮层化（Q-201）**：按 [编辑功能闭环总表](../ui/editing-flow-checklist.md) 从简单到复杂逐条收闭环；首要项把链接/行内图片/callout 头部/代码语言/查找替换（富编辑+源码）由占正文流的顶部条改为锚定浮层/弹层（遮罩/外点/Esc/回焦/亮暗/无障碍/几何断言/一步撤销） | 下一轮首项；未闭环面板不保留入口；功能面未闭环项按表移交下一轮 |
-| 编辑器 | **Q-204 统一标准后续迁移**：面板进入退出接 `motion::panel`（menu_system/popup_list/selection_toolbar/自绘模态/侧滑）、**自研下拉/三点/右键菜单面板高亮平滑游走**（所有者 2026-12-24 决定现在先这样，以后与 `motion::glide` 一并统一接，含光标/上下文菜单）、高亮/光标接 `motion::glide`、统一浮层宿主（G-01）、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[component-standards](../ui/component-standards.md) / [motion-standards](../ui/motion-standards.md)）；逐项闭环，不得只做标准不落地 |
-| 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`（复用后端 `aimio-markdown`/`aimio-editor` 入口）、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [action-standards](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
-| 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作必须可 CLI 或登记 T3 的自动检查 | 标准见 [action-standards](../ui/action-standards.md)；未开始 |
+| 测试 | 并行偶发失败三例（缩略图点击 / 列表快照 / 宫格面包屑返回转场） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过；疑并行负载下转场快照时机或共享状态竞态 |
+| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
+| 编辑器 | **Q-201 编辑功能闭环总表 + 隐藏面板统一浮层化**：按 [编辑功能闭环总表](../ui/editing-flow-checklist.md) 逐条收闭环；首要项把链接/行内图片/callout 头部/代码语言/查找替换（富编辑+源码）由占正文流的顶部条改为锚定浮层/弹层（遮罩/外点/Esc/回焦/亮暗/无障碍/几何断言/一步撤销） | 下一轮首项；未闭环面板不保留入口；功能面未闭环项按表移交下一轮 |
+| 编辑器 | **Q-204 统一标准后续迁移**：面板进入退出接 `motion::panel`（menu_system/popup_list/selection_toolbar/自绘模态/侧滑）、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、统一浮层宿主（G-01）、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；逐项闭环，不得只做标准不落地 |
+| 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [动作标准](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
+| 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
-| UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 口径已纠正（2026-12-23）：基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
+| UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
 
 ### 3.2 部分实现（已有基础，缺后续）
 
@@ -182,36 +141,35 @@
 | 宫格 | 缩略缓存状态机/预取线程去 App 字段（`ThumbStore`/`PrefetchState`） | Phase-15 P4 已下沉卡片装配/预算/规划/缩放；渲染会话与预取线程仍持 `App`/`RichDoc`/`LayoutCache` 句柄，后续再拆 |
 | 宫格 | 快照管线精修（预取策略 / 多页快照 / 缩放过场动效） | 初版已交付（首屏单页 + 哈希缓存）；精修未做 |
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
-| 性能 | 窗口化滚动锚定 | 折行宽度已固定并消除高度回填振荡；剩余：核心 `typeset` 离屏块估算对 HTML/表格/图片粗估，编辑/跳转时的锚定未做 |
+| 性能 | 窗口化滚动锚定 | 折行宽度已固定并消除高度回填振荡；剩余：离屏块估算对 HTML/表格/图片粗估，编辑/跳转时的锚定未做 |
 | 发布 | 应用内更新 UI（检查/提示/下载入口） | `aimio-update` 逻辑层与代理检测已就位；自动检查开关暂隐藏，更新 UI 与更新源地址未接（Q-098） |
 
 ### 3.3 顺延 / 阻塞
 
 | 领域 | 条目（要做什么） | 触发条件 / 说明 |
 |---|---|---|
-| 编辑器 | **图片类编辑**（本地/网络、Markdown 独占/行内、HTML 图片；编辑面板与 lightbox 交互） | ⏳ 另开版：所有者 2026-12-22 决定暂全部跳过、按单独要求另开版；**Phase-22 已实现全部图片形态（Markdown 独占/行内/徽标、HTML `<img>`/`<picture>`/行内 `<a><img>`、表格图）编辑态悬停环/放大/源码/链接交互（待所有者实机验收；三轮已取消点击图片顶部 ImageEdit 裸条、表格图仅环+放大；四轮 ArcMD README 逐块案例 Block 1/2：HTML 图片块有块级 raw 与只读 `<img>` 标签源码卡、行悬停出块级源码钮、图片按钮组「放大→源码」；HTML 纯文本块级 raw 可编辑；行内图/徽标/GFM 表无媒体源码卡；八轮起编辑态独占图片与阅读态同排 alt 题注）**（见 [方案](../plans/phase-22-editor-media-blocks.md)），图片编辑表单（alt/url 表单）仍顺延另开版（[设计稿 01 §3.4](../specs/phase-13/01-attribute-block-editing.md) 草案仅参考）；HTML 表格内图片链接编辑与徽标链接识别已由 Phase-22 七轮落地 |
+| 编辑器 | **图片编辑表单（alt/url）** | ⏳ 另开版：所有者 2026-12-22 决定暂全部跳过、按单独要求实现；Phase-22 已完成图片/徽标/表格图的展示、源码与链接交互，表单编辑仍待另开版（[设计稿 01 §3.4](../specs/phase-13/01-attribute-block-editing.md) 草案仅参考） |
 | 编辑器 | 所见即所得高阶交互：多选块、属性面板 | ⏳ 顺延：Phase-11 范围外（2026-12-19 所有者确认）；块手柄/拖拽排序已纳入 Phase-20，多选与属性面板实际需要时再立项 |
-| 编辑器 | 块拖拽动效（被拖块跟随指针的浮卡、落位让位/弹簧动画） | ⏳ 顺延：2026-12-24 Phase-20 M4 验收通过时所有者确认「后期再加拖拽动效」；当前拖拽只显示块间落点指示线 + 边缘自动滚动（[设计稿 §6](../specs/phase-20/00-editor-strengthening.md)） |
-| 编辑器 | 公式/图表编辑显示态细化（保留现有源码+渲染同显） | 🟡 已纳入 **Phase-22**：2026-12-25 所有者确认 D1~D8，M1~M4 + 二轮修订已实现待实机验收；Phase-22 验收后移出本条（[方案](../plans/phase-22-editor-media-blocks.md)） |
+| 编辑器 | 块拖拽动效（被拖块跟随指针的浮卡、落位让位/弹簧动画） | ⏳ 顺延：Phase-20 M4 验收通过时所有者确认「后期再加」；当前拖拽只显示落点指示线 + 边缘自动滚动（[设计稿 §6](../specs/phase-20/00-editor-strengthening.md)） |
 | 编辑器 | 表格增强：合并单元格、列宽拖拽写回、底色、表格区域粘贴铺开 | ⏳ 顺延：GFM 无法表达，需先定非 GFM 表现法并写 ADR |
 | 编辑器 | 系统富 HTML 剪贴板双向（复制/粘贴富文本） | ⏳ 顺延：cpui 只暴露纯文本剪贴板，需平台层或上游能力；Markdown/TSV 文本层闭环已完成 |
-| 编辑器 | 所见即所得内容增强：图片宽度拖拽缩放与独立题注、HTML 块样式预览、编辑页远程图加载/GIF 播放 | ⏳ 顺延：Phase-11 范围外（2026-12-19 所有者确认）；行内定界符自动转换/自动配对/智能标点、`Definition` 编辑入口、嵌套容器内斜杠与块转换已纳入 Phase-20；其余与图片类编辑另开版同区，届时再评 |
-| 编辑器 | 1MB 编辑页性能优化：块级增量 `rebuild`、导入复用后台 `source_doc`、每帧 O(n) 布局/表格扫描 | ⏳ 顺延：可打开/可滚动已达标；Phase-11（2026-12-19）再次确认单独立项；常编辑大文档时再做 |
-| 设置 | 模型配置 / 添加模型商面板大尺寸重构 | ⏳ 顺延：面板已精修且满足需要，2026-12-18 所有者裁决暂不重构；有需要再立项，备选见 [Q-161 方案](../plans/q-161-cpui-official-alignment.md) §3 |
+| 编辑器 | 所见即所得内容增强：图片宽度拖拽缩放与独立题注、HTML 块样式预览、编辑页远程图加载/GIF 播放 | ⏳ 顺延：Phase-11 范围外（2026-12-19 所有者确认）；其余与图片类编辑另开版同区，届时再评 |
+| 编辑器 | 1MB 编辑页性能优化：块级增量 `rebuild`、导入复用后台 `source_doc`、每帧 O(n) 布局/表格扫描 | ⏳ 顺延：可打开/可滚动已达标；常编辑大文档时再做 |
+| 设置 | 模型配置 / 添加模型商面板大尺寸重构 | ⏳ 顺延：所有者 2026-12-18 裁决暂不重构；有需要再立项，备选见 [Q-161 方案](../plans/q-161-cpui-official-alignment.md) §3 |
 | 编辑器 | 源码编辑器增强：列表/引用续行、自动配对、查找增强（正则/大小写/全词/计数）、软折行开关 | ⏳ 顺延：2026-12-18 Phase-9 grilling 所有者未选；实际需要时再立项 |
-| 编辑器 | 超 1MB 大文件输入帧耗优化（layout 增量重排） | ⏳ 顺延：Phase-9 实测 1.27MB 输入 p95 9.5ms 达标；文档常超 1MB 且连续输入时再做 |
+| 编辑器 | 超 1MB 大文件输入帧耗优化（layout 增量重排） | ⏳ 顺延：Phase-9 输入帧耗实测达标；文档常超 1MB 且连续输入时再做 |
 | 视图 | 每个工作区独立的滚动容器 | ⏳ 顺延：工作区多到一棵树滚动不够用时实现 |
 | 权限 | 分组权限能力集与资料库只读模式（含导出译文限制） | ⏳ 顺延：所有者 2026-12-17 决定只读暂不生效、导出译文不限制，等知识库阶段一起落地；设计见 [Q-156 方案 §6](../plans/q-156-section-display-filter.md) |
 | 视图 | 源码页滚动条贴页边 | ⏳ 顺延：cpui TextInput 没有内部 padding 接口；需上游支持或自绘编辑器（Phase-4 W2 结论） |
-| 阅读 | 正文滚轮滑行手感（更长惯性/滑行） | ⏳ 顺延：应用层 offset 已连续；cpui 内置 wheel glide 约 125ms、无惯性尾，需上游可调或自绘滚动（Phase-4 实机反馈） |
+| 阅读 | 正文滚轮滑行手感（更长惯性/滑行） | ⏳ 顺延：应用层 offset 已连续；cpui 内置 wheel glide 无惯性尾，需上游可调或自绘滚动（Phase-4 实机反馈） |
 | 渲染 | 嵌套有序列表第二层起字母编号 | ⏳ 顺延：需要对齐原版 gpui-kit 行为时再评估（当前保留数字编号） |
-| 动效 | 读取 Windows 系统「减少动画」偏好（`SPI_GETCLIENTAREAANIMATION`） | ⏳ 顺延：Phase-2 应用内 `reduce_motion` 开关已验收，触发后再评估系统偏好 |
-| 渲染 | Mermaid 其余图类型（gantt / mindmap / journey / timeline / gitGraph 等） | ⏳ 顺延：Phase-6 只扩 classDiagram/stateDiagram-v2/erDiagram，其余回退源码；实际文档出现时再评 |
+| 动效 | 读取 Windows 系统「减少动画」偏好（`SPI_GETCLIENTAREAANIMATION`） | ⏳ 顺延：应用内 `reduce_motion` 开关已验收，触发后再评估系统偏好 |
+| 渲染 | Mermaid 其余图类型（gantt / mindmap / journey / timeline / gitGraph 等） | ⏳ 顺延：当前超出范围回退源码；实际文档出现时再评 |
 | 渲染 | 表格复制 Markdown 源格式 | ⏳ 顺延：Phase-6 只做 TSV（所有者 Q4 未选源码格式） |
 | 渲染 | 代码块交通灯与折叠/高度控件 | ⏳ 顺延：ArcMD 编辑态能力；本仓预览无对应交互，需要时再评 |
 | 排版 | 阅读偏好扩展（整页缩放 / 纸张预设 / `style.json` 自定义热加载 / 字体族切换 / 列宽连续滑杆） | ⏳ 顺延：Phase-6 只做正文字号/行距滑杆与窄档 680 列宽 |
 | 发布 | Q-098 修 CI 可构建性与更新通道（CI 改 windows + cpui 获取方式；更新源强制校验） | ⏳ 顺延：cpui 获取方式已定（[ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)）；仍依赖远端仓库 / 发布地址确认 |
-| 工作区 | 外部目录变化实时监听（`ReadDirectoryChangesW` / 窗口聚焦节流重扫） | ⏳ 顺延：Phase-21 分层目录节点按需读取，外部改动由手动重扫/快速打开按需全量扫描兜底；触发：节点缓存过期被反馈或需要即时感知外部改动 |
+| 工作区 | 外部目录变化实时监听（`ReadDirectoryChangesW` / 窗口聚焦节流重扫） | ⏳ 顺延：分层目录节点按需读取，外部改动由手动重扫/快速打开按需全量扫描兜底；触发：需要即时感知外部改动 |
 | 治理 | `.github/workflows/ci.yml` 触发策略确认 | ⏳ 顺延：远端仓库就绪后按治理规范 CI 口径配置（本地门禁先行） |
 
 ### 3.4 不做（明确排除）
