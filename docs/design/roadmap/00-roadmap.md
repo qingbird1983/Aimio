@@ -28,13 +28,13 @@
 
 **进行中**
 
-- Q-219 修复审计 38 全部发现（实现完成，2026-12-27 待所有者验收；明细见 [调研 38](../research/38-ponytail-audit-2026-12-27.md)）
-- 下一项按 §3.1 backlog 顺序取——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等
+- （无在途任务；下一项按 §3.1 backlog 顺序取——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等）
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 27）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-219 修复审计 38 全部发现（编辑页折叠块与查找高亮每帧路径优化、`modified_since` 拒绝正例、`DocumentColors` 零读清理与 5 个死导出删除、路径归一/`same_path` 单一实现、`folder_accessed` 封顶、update `.part` 清扫、bg_pool panic 留痕、`workspace_root_for*` 骨架合并；另带掉右键菜单与列表时间文本每帧分配） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[调研 38](../research/38-ponytail-audit-2026-12-27.md) |
 | Q-218 修复审计 37 可删/可简化项（删留档原型与 3 个直接依赖 / `ui/motion` 收口 / `path_norm` 下沉 `aimio-workspace::path` / 死字段与测试门面清理；实测代码 -3,000 行） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[调研 37](../research/37-ponytail-audit-2026-12-27.md) |
 | Q-204-K 组件阶梯逐项评估与原生控件无障碍名称收口（G-02/G-03/G-04 原生经 theme 达标、G-06 补齐空文本原生开关/下拉 `aria_label` + 语句级守卫、原生开关焦点像素断言、SideSheet 评估无使用场景不建） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-component-ladder.md) |
 | Q-204-J 侧栏文件树选中高亮平滑游走（共享块内容坐标跨行滑、每行只画相交段、分组头即时） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-glide-sidebar-row.md) |
@@ -286,6 +286,8 @@
 | 2026-12-27 | **Q-218 验收通过并重建安装版**：所有者 2026-12-27 通知验收通过；release 构建（3m56s）→ ISCC（4.539s）→ `dist\aimio-md-0.1.0-setup.exe` 8,378,659 B（0.1.0 未升）；Q-218 封存，编号 12（`projection.rs` 参数 struct，可选）留作后续 Q | 所有者 2026-12-27 通知验收通过 | [调研 37](../research/37-ponytail-audit-2026-12-27.md) |
 
 | 2026-12-27 | **Q-219 修复审计 38 全部发现**：编号 1–10 全做（折叠源码块判断去循环内全树查找、查找高亮按块几何视口预筛、`modified_since` 拒绝正例测试、`DocumentColors` 零读字段清理、死导出删除、路径归一/折叠与 `same_path_resolved` 单一实现（依赖方向 workspace→translate，实现在 translate、workspace 重导出）、`folder_accessed` 过期与条数封顶、update `.part` 清扫、`bg_pool` panic 留痕、`workspace_root_for*` 骨架合并） | 无 UI/行为变更、无新增依赖；fmt/clippy/test/门禁通过，实现完成待所有者验收 | [调研 38](../research/38-ponytail-audit-2026-12-27.md) |
+
+| 2026-12-27 | **Q-219 验收通过并重建安装版**：所有者 2026-12-27 通知验收通过；release 构建（3m51s）→ ISCC（4.589s）→ `dist\aimio-md-0.1.0-setup.exe` 8,382,070 B（0.1.0 未升）；Q-219 封存 | 所有者 2026-12-27 通知验收通过 | [调研 38](../research/38-ponytail-audit-2026-12-27.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

@@ -7,7 +7,8 @@
 
 ### Added
 
-- **Q-219 修复审计 38 全部发现（2026-12-27 实现完成、待所有者验收）**：
+- **Q-219 修复审计 38 全部发现（2026-12-27 验收通过，安装版已重建）**：
+  - 验收与安装版：2026-12-27 所有者验收通过；`cargo build --release -p aimio --locked --offline`（3m51s）→ `ISCC.exe installer\aimio-md.iss`（4.589s）→ `dist\aimio-md-0.1.0-setup.exe` 8,382,070 B（`target\release\aimio-md.exe` 22,073,344 B，0.1.0 未升）。
   - 编辑页每帧成本：`richtext/blocks.rs` 折叠源码块判断改收 `&BlockKind`，`media_reveals` 遍历不再逐块 `find_block`（O(N²)→O(N)）；`richtext/find.rs` 查找高亮帧首建块 id→(top,bottom) 表，按块几何预筛视口外命中（省 `path.clone()` 与量测），`tests_m1a` 补视口外裁剪断言。
   - 数据安全：`aimio-workspace::document` 补 `modified_since` 拒绝正例测试（载入后 `set_modified` 改 mtime → true）。
   - 清理：`preview/document_theme.rs` 的 `DocumentColors` 只保留实际读取的 8 个字段（删零读镜像字段与 `#[allow(dead_code)]`，同步测试断言，删测试辅助 `md_base::core_color`）；`aimio-markdown` 删 5 个零调用导出（`decode_bytes`、`RemoteImageService::is_pending`、`ImageCache::local_entry`、`LayoutCache::{math_cache,diagram_cache}`）。
@@ -15,7 +16,6 @@
   - Nice：`aimio-config::GallerySettings::set_accessed_at` 加半年过期 + 200 条上限；`aimio-update::download` 下载前清扫该资产遗留 `.part-*` 半成品；`aimio-app::bg_pool` panic 时 `eprintln!` 留痕（消息提取单测）。
   - 未编号小项：带掉两处低风险每帧分配——编辑器右键菜单未打开时不再每帧构建菜单项与文案（`menu_system::context_would_open` 提前返回）；列表行每帧时间文本只算一次，渲染时间列与全文 tooltip 共用。其余（侧栏行模型每帧重建、`ui_signature`、`byte_to_anchor`、`locale` TODO、`projection.rs` 参数 struct）按审计 38 结论保留不动 / 知情决策 / 留单独 Q。
   - 自验：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；`cargo test --workspace --locked --offline --no-fail-fast` 107 targets 1257 passed / 0 failed / 1 ignored（`target\test-out-219c.txt`；首轮并行 `source_editor` 光标游走偶发失败单跑通过，复跑全量通过，已记 roadmap §3.1）；`check-size`、`check-secrets` 见 CONTEXT 记录。无新增依赖。报告：[38-ponytail-audit-2026-12-27.md](docs/design/research/38-ponytail-audit-2026-12-27.md)；roadmap §1.1/§4 同步。
-  - 未做：安装版重建（待所有者验收后按惯例重建）。
 - **Q-218 修复审计 37 可删/可简化项（2026-12-27 验收通过，安装版已重建）**：
   - 验收与安装版：2026-12-27 所有者验收通过；`cargo build --release -p aimio --locked --offline`（3m56s）→ `ISCC.exe installer\aimio-md.iss`（4.539s）→ `dist\aimio-md-0.1.0-setup.exe` 8,378,659 B（`target\release\aimio-md.exe` 22,056,960 B，0.1.0 未升）。
   - 删除留档原型：`crates/aimio-app/examples/wysiwyg_lab/`（`main.rs` 1640 + `layout.rs` 466 行）与 `examples/motion_lab.rs`（567 行）；全仓无引用，历史可由 git 取回。
