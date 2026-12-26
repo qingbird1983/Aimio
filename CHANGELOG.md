@@ -7,7 +7,8 @@
 
 ### Added
 
-- **Q-218 修复审计 37 可删/可简化项（2026-12-27 实现完成、待验收）**：
+- **Q-218 修复审计 37 可删/可简化项（2026-12-27 验收通过，安装版已重建）**：
+  - 验收与安装版：2026-12-27 所有者验收通过；`cargo build --release -p aimio --locked --offline`（3m56s）→ `ISCC.exe installer\aimio-md.iss`（4.539s）→ `dist\aimio-md-0.1.0-setup.exe` 8,378,659 B（`target\release\aimio-md.exe` 22,056,960 B，0.1.0 未升）。
   - 删除留档原型：`crates/aimio-app/examples/wysiwyg_lab/`（`main.rs` 1640 + `layout.rs` 466 行）与 `examples/motion_lab.rs`（567 行）；全仓无引用，历史可由 git 取回。
   - 依赖收紧：`crates/aimio-app/Cargo.toml` 删 `cpui-icons`（源码零引用）、`icu_segmenter`、`unicode-segmentation`（仅原型用；workspace 声明仍供 `aimio-markdown`）；根 `Cargo.toml` 同步删 `cpui-icons` 声明；`Cargo.lock` 更新；无新增依赖。
   - `workspace/path_norm.rs` 整文件下沉 `aimio-workspace::path`：新增 `path_starts_with`/`relative_under`/`workspace_root_for_normalized`（复用 `aimio_translate::normalized_path_text`，不做 IO）；app 重导出保留原签名，调用点零改动；归一化测试随迁。

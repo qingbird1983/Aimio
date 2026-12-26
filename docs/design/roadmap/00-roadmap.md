@@ -28,13 +28,13 @@
 
 **进行中**
 
-- Q-218 修复审计 37 可删/可简化项（实现完成，2026-12-27 待所有者验收；明细见 [调研 37](../research/37-ponytail-audit-2026-12-27.md)）
-- 下一项按 §3.1 backlog 顺序取——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等
+- （无在途任务；下一项按 §3.1 backlog 顺序取——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等）
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 27）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-218 修复审计 37 可删/可简化项（删留档原型与 3 个直接依赖 / `ui/motion` 收口 / `path_norm` 下沉 `aimio-workspace::path` / 死字段与测试门面清理；实测代码 -3,000 行） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[调研 37](../research/37-ponytail-audit-2026-12-27.md) |
 | Q-204-K 组件阶梯逐项评估与原生控件无障碍名称收口（G-02/G-03/G-04 原生经 theme 达标、G-06 补齐空文本原生开关/下拉 `aria_label` + 语句级守卫、原生开关焦点像素断言、SideSheet 评估无使用场景不建） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-component-ladder.md) |
 | Q-204-J 侧栏文件树选中高亮平滑游走（共享块内容坐标跨行滑、每行只画相交段、分组头即时） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-glide-sidebar-row.md) |
 | Q-204-I 编辑器光标平滑游走（富文本与源码编辑光标 x/y 接 `motion::glide`；IME/预编辑保持即时、选区矩形不接） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-24-q204-glide-editor-caret.md) |
@@ -281,6 +281,8 @@
 | 2026-12-27 | **Q-204-F ~ K 验收通过并重建安装版**：所有者全部验收通过；安装版重建 `dist\aimio-md-0.1.0-setup.exe` 8,384,366 B（0.1.0 未升）；Q-204 余项全部闭环，下一项按 §3.1 顺序取 | 所有者 2026-12-27 通知验收通过并要求构建安装版 | — |
 
 | 2026-12-27 | **Q-218 修复审计 37 可删/可简化项**：编号 1–11 + 未编号小项清理（删 `examples/wysiwyg_lab` 与 `motion_lab`、`diagram_theme`、`style_key`、两个 `version` 字段；app 直接依赖 -3；`ui/motion` 包装收口；`path_norm` 下沉 `aimio-workspace::path`；`normalize_config_paths` 抽 `dedupe_paths`；`OpenMenu` 抽 `opened`；`anchor_overlay` 枚举 Hash 去 `motion_key`；nav 循环直取 `section.label()`；`quick_open` 去 allow；`links` 归约）；编号 12（`projection.rs` 参数 struct，Nice/可选）未做留待单独 Q | 无行为变化、无新增依赖；fmt/clippy/test/门禁通过，实现完成待所有者验收 | [调研 37](../research/37-ponytail-audit-2026-12-27.md) |
+
+| 2026-12-27 | **Q-218 验收通过并重建安装版**：所有者 2026-12-27 通知验收通过；release 构建（3m56s）→ ISCC（4.539s）→ `dist\aimio-md-0.1.0-setup.exe` 8,378,659 B（0.1.0 未升）；Q-218 封存，编号 12（`projection.rs` 参数 struct，可选）留作后续 Q | 所有者 2026-12-27 通知验收通过 | [调研 37](../research/37-ponytail-audit-2026-12-27.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

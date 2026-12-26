@@ -1,20 +1,20 @@
 # 会话交接接口
 
-- 更新：2026-12-27 · 会话主题：**Q-218 修复审计 37 可删/可简化项（实现完成、待所有者验收）** · 分支 `main`
-- 下一轮首项：所有者实机验收 Q-218；通过后按 roadmap §3.1 顺序取下一项——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务
+- 更新：2026-12-27 · 会话主题：**Q-218 修复审计 37 可删/可简化项（所有者验收通过并封存，安装版已重建）** · 分支 `main`
+- 下一轮首项：按 roadmap §3.1 顺序取下一项——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务；Q-218 编号 12（`projection.rs` 参数 struct，可选）留后续 Q
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；详见 `git log`。
 - **已验收封存（历史，2026-12-27 所有者全部验收通过）**：Q-204-A~K 全部实现并验收（明细见 roadmap §1 已完成表与 CHANGELOG）；Q-204 唯一未并入项为统一浮层宿主 G-01（维持只收锚定输入浮层）；G-03/G-04 控件尺寸/状态回归测试留测试债务。
-- **Q-218（审计 37 修复轮，2026-12-27 实现完成、待验收）**：按 [调研 37](../docs/design/research/37-ponytail-audit-2026-12-27.md) 编号 1–11 与未编号小项清理：删 `examples/wysiwyg_lab/`（`main.rs` 1640 + `layout.rs` 466 行）与 `examples/motion_lab.rs`（567 行）；app 直接依赖删 `cpui-icons`、`icu_segmenter`、`unicode-segmentation`（根 `Cargo.toml` 同步删 `cpui-icons`）；`workspace/path_norm.rs` 下沉 `aimio-workspace::path`（`path_starts_with`/`relative_under`/`workspace_root_for_normalized`，app 重导出签名不变）；删 `diagram_theme.rs` 与 `CalloutTone` 测试门面；`ui/motion` 收口（`panel` 并入 `fold`、删 `glide`/`snap_glide` 直调 `ui.spring`/`ui.snap_spring`、`scroll_jump`/`scroll_follow` 合并为 `scroll(ui,key,follow)`、删 `panel_seconds`/`quick_seconds`）；`normalize_config_paths` 抽 `dedupe_paths`；`OpenMenu::opened` 去重；`anchor_overlay` 枚举 Hash 去 `motion_key`；删 `style_key`、两个 `version` 字段；nav 循环直取 `section.label()`；`quick_open` 去 allow；`links` 归约。**未做**：编号 12（`projection.rs` 参数 struct，Nice/可选，留待单独 Q）。
-- 安装版：上次验收（Q-204-F~K）重建 `dist\aimio-md-0.1.0-setup.exe` **8,384,366 B**（2026-12-27 02:08:04），`target\release\aimio-md.exe` 22,066,688 B；Q-218 尚未重建（等验收）。
+- **已验收封存（2026-12-27 所有者通知验收通过）**：Q-218（审计 37 修复轮）——按 [调研 37](../docs/design/research/37-ponytail-audit-2026-12-27.md) 编号 1–11 与未编号小项清理：删 `examples/wysiwyg_lab/`（`main.rs` 1640 + `layout.rs` 466 行）与 `examples/motion_lab.rs`（567 行）；app 直接依赖删 `cpui-icons`、`icu_segmenter`、`unicode-segmentation`（根 `Cargo.toml` 同步删 `cpui-icons`）；`workspace/path_norm.rs` 下沉 `aimio-workspace::path`（`path_starts_with`/`relative_under`/`workspace_root_for_normalized`，app 重导出签名不变）；删 `diagram_theme.rs` 与 `CalloutTone` 测试门面；`ui/motion` 收口（`panel` 并入 `fold`、删 `glide`/`snap_glide` 直调 `ui.spring`/`ui.snap_spring`、`scroll_jump`/`scroll_follow` 合并为 `scroll(ui,key,follow)`、删 `panel_seconds`/`quick_seconds`）；`normalize_config_paths` 抽 `dedupe_paths`；`OpenMenu::opened` 去重；`anchor_overlay` 枚举 Hash 去 `motion_key`；删 `style_key`、两个 `version` 字段；nav 循环直取 `section.label()`；`quick_open` 去 allow；`links` 归约。**未做**：编号 12（`projection.rs` 参数 struct，Nice/可选，留待单独 Q）。
+- 安装版（Q-218 验收后重建，2026-12-27）：`dist\aimio-md-0.1.0-setup.exe` **8,378,659 B**（02:52:54），`target\release\aimio-md.exe` 22,056,960 B；release 构建 3m56s + ISCC 4.539s，0.1.0 未升。
 
-## 本轮自验（2026-12-27，Q-218）
+## 本轮自验（2026-12-27，Q-218；验收后补输出）
 
 - `cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；`cargo test --workspace --locked --offline` exit 0，107 targets **1254 passed / 0 failed / 1 ignored**（`target\test-out.txt`）。
 - `scripts/check-size --quiet` 通过（2 项既有提醒：briefs 82>30、tmp 289>20）；`scripts/check-secrets --quiet` 通过（378 文件）。
-- 未做：实机 UI 目测（无视觉变化）、安装版重建（待所有者验收后按流程）。
+- 未做：实机 UI 目测（无视觉变化，所有者已知验收）；编号 12 未做留后续 Q。安装版已重建（`ISCC.exe` exit 0，见上）。
 - 实测代码 diff（不含文档）：41 个文件 +227 / -3226 行；无新增依赖。
 
 ## 风险 / 待留意

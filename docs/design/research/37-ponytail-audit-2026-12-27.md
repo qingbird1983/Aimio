@@ -107,3 +107,4 @@ Not checked: `crates/aimio-app` 的 `settings/*` 其余、gallery transition/lis
 
 - 2026-12-27:初稿(基线 `3ed9553`;只读静态审计;12 条编号项 + 其余小项;汇总约 -2,950 行 / -3 deps possible)。
 - 2026-12-27:修复轮(Q-218)完成——编号 1–11 与未编号小项全部修复,源码无旧名残留;编号 12(projection 参数 struct,Nice/可选)未做,留待单独 Q。实测(代码 diff,未含文档):41 个文件 +227 / -3226 行,-3 直接依赖;门禁:fmt / clippy(-D warnings)/ 全量测试(107 targets 1254 passed / 0 failed / 1 ignored)/ check-size / check-secrets 全部通过;实现完成待所有者验收(明细见 CHANGELOG Q-218)。
+- 2026-12-27:所有者验收通过;安装版重建 `dist\aimio-md-0.1.0-setup.exe` 8,378,659 B（`target\release\aimio-md.exe` 22,056,960 B,0.1.0 未升);Q-218 封存,编号 12 留后续可选。
