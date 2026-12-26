@@ -116,7 +116,7 @@ fn activate(app: &mut App, entry: QuickOpenEntry) {
 /// 根层渲染入口（`title_bar::root` 末尾调用；弹层未打开时直接返回）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // 入场淡入走官方 animate_with（key 常驻：关闭时目标 0，打开时从当前值过渡；自动补帧）。
-    let fade = crate::ui::motion::panel(ui, "quick-open-fade", app.quick_open_open);
+    let fade = crate::ui::motion::fold(ui, "quick-open-fade", app.quick_open_open);
     if !app.quick_open_open {
         return;
     }
@@ -279,7 +279,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .max_h(viewport)
                 .children_with_response(|ui| {
                     if hits.is_empty() {
-                        crate::ui::motion::snap_glide(ui, "quick-open-highlight", 0.0);
+                        ui.snap_spring("quick-open-highlight", 0.0);
                         ui.column()
                             .w_fill()
                             .h(EMPTY_HEIGHT)
@@ -302,7 +302,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 });
                         }
                         let target_y = header_h + selected as f32 * RESULT_ROW_HEIGHT + 1.0;
-                        let y = crate::ui::motion::glide(ui, "quick-open-highlight", target_y);
+                        let y = ui.spring("quick-open-highlight", target_y);
                         let block_w = (ui.available_width() - 12.0).max(0.0);
                         let (selected_fill, radius) = {
                             let theme = ui.theme();

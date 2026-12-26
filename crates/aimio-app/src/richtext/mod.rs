@@ -151,14 +151,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         true,
         &style.typo,
     );
-    let style_key = (
-        app.config.reading_font_size,
-        app.config.reading_line_height.to_bits(),
-        ui.theme().is_dark(),
-    );
-    if app.rich_editor.style_key != Some(style_key) {
-        app.rich_editor.style_key = Some(style_key);
-    }
     app.rich_editor.col_x = geo.side_space();
     app.rich_editor.col_w = geo.column;
     let fonts = ui.font_system().clone();
@@ -387,13 +379,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         .map(|anchor| {
                             let (x, y) = if focused {
                                 (
-                                    crate::ui::motion::glide(ui, "richtext-caret-x", anchor.x),
-                                    crate::ui::motion::glide(ui, "richtext-caret-y", anchor.y),
+                                    ui.spring("richtext-caret-x", anchor.x),
+                                    ui.spring("richtext-caret-y", anchor.y),
                                 )
                             } else {
                                 (
-                                    crate::ui::motion::snap_glide(ui, "richtext-caret-x", anchor.x),
-                                    crate::ui::motion::snap_glide(ui, "richtext-caret-y", anchor.y),
+                                    ui.snap_spring("richtext-caret-x", anchor.x),
+                                    ui.snap_spring("richtext-caret-y", anchor.y),
                                 )
                             };
                             (anchor, (x, y))

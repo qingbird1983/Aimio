@@ -11,7 +11,7 @@ use cpui::{Align, Key, Place, Rect, Side, Sizing, Style, Ui};
 use crate::ui::motion;
 
 /// 宿主承载的锚定输入浮层；身份即入场动效键（每类面板一个，互不复用）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum AnchorOverlayKind {
     Link,
     Callout,
@@ -19,20 +19,9 @@ pub(crate) enum AnchorOverlayKind {
     Find,
 }
 
-impl AnchorOverlayKind {
-    fn motion_key(self) -> &'static str {
-        match self {
-            Self::Link => "anchor-overlay-link",
-            Self::Callout => "anchor-overlay-callout",
-            Self::Language => "anchor-overlay-language",
-            Self::Find => "anchor-overlay-find",
-        }
-    }
-}
-
 /// 每帧推进一类的入场进度；面板关闭时也要调用，下一次打开才能从 0 重新淡入。
 pub(crate) fn prime(ui: &mut Ui<'_>, kind: AnchorOverlayKind, open: bool) -> f32 {
-    motion::panel(ui, kind.motion_key(), open)
+    motion::fold(ui, kind, open)
 }
 
 /// 宿主本帧结果：`Shown` 交给调用方处理自己的提交/取消；`Dismissed` 表示宿主已接住

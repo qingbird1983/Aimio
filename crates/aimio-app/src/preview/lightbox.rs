@@ -220,7 +220,7 @@ fn draw_scale(img: (f32, f32), window: (f32, f32), zoom: f32) -> f32 {
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if app.lightbox.open.is_none() {
         // cpui 的 `animate_with` 首次见键即落在 target：未打开时以 0 预热，打开首帧才能从 0 淡入。
-        let _ = motion::panel(ui, "lightbox", false);
+        let _ = motion::fold(ui, "lightbox", false);
         return;
     }
     if ui.take_key(Key::Escape) {
@@ -228,7 +228,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     // Q-204-A：关闭淡出中也要绘制到进度归零；会话数据归零后才清空，重开从 0 起播。
     let closing = app.lightbox.closing;
-    let progress = motion::panel(ui, "lightbox", !closing);
+    let progress = motion::fold(ui, "lightbox", !closing);
     if closing && progress <= 0.0 {
         app.lightbox.open = None;
         return;

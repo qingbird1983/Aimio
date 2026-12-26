@@ -258,7 +258,6 @@ struct Found {
 ///
 /// `base_tier`：name 传 0（连续 0 / 分散 1），location 传 2（连续 2 / 分散 3）。
 /// ASCII 快路径零分配（50k 条目热路径）；非 ASCII 走逐字符小写映射回原文字节。
-#[allow(clippy::single_range_in_vec_init)]
 fn best_match_str(hay: &str, token: &Token, base_tier: u8, want_ranges: bool) -> Option<Found> {
     let token_chars = &token.chars;
     if token_chars.is_empty() {
@@ -290,7 +289,7 @@ fn best_match_str(hay: &str, token: &Token, base_tier: u8, want_ranges: bool) ->
                     tier: base_tier,
                     score: at as u32,
                     ranges: if want_ranges {
-                        vec![at..at + len]
+                        std::iter::once(at..at + len).collect()
                     } else {
                         Vec::new()
                     },

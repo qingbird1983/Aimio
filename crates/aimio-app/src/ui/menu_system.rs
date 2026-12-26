@@ -330,10 +330,10 @@ fn render_open<'c, T>(
     // Q-204-A：进入/退出进度由统一 panel 预设驱动；关闭进度归零后本体才真正丢弃。
     // cpui 的 `animate_with` 首次见键即落在 target：进场首帧先以 0 落位，再向打开态推进。
     let progress = if entered {
-        motion::panel(ui, ("menu-panel", key), !closing)
+        motion::fold(ui, ("menu-panel", key), !closing)
     } else {
-        let _ = motion::panel(ui, ("menu-panel", key), false);
-        motion::panel(ui, ("menu-panel", key), !closing)
+        let _ = motion::fold(ui, ("menu-panel", key), false);
+        motion::fold(ui, ("menu-panel", key), !closing)
     };
     if closing && progress <= 0.0 {
         menus.open = None;
@@ -461,7 +461,7 @@ fn render_open<'c, T>(
             }
         }
         if just_opened && let Some(y) = main_lit {
-            motion::snap_glide(ui, ("menu-lit", (key, 0)), y);
+            ui.snap_spring(("menu-lit", (key, 0)), y);
         }
         if let Some(value) = state.chosen.take() {
             close_menu(ui, menus);
@@ -472,18 +472,18 @@ fn render_open<'c, T>(
     // 未展开的子菜单同样以 0 预热键：首次展开才能从 0 淡入（cpui 首次见键即落 target）。
     for index in 0..state.submenus.len() {
         if Some(index) != active_submenu {
-            let _ = motion::panel(ui, ("menu-sub", key, index as u64), false);
+            let _ = motion::fold(ui, ("menu-sub", key, index as u64), false);
         }
     }
     // 二级浮层（子菜单）：锚定父行右侧；选择后关闭整个菜单。
     let sub_progress = active_submenu
-        .map(|index| motion::panel(ui, ("menu-sub", key, index as u64), !closing))
+        .map(|index| motion::fold(ui, ("menu-sub", key, index as u64), !closing))
         .unwrap_or(0.0);
     if let Some(prev) = prev_submenu
         && Some(prev) != active_submenu
     {
         // 子菜单收起：进度归零；再次展开从当前值接续。
-        let _ = motion::panel(ui, ("menu-sub", key, prev as u64), false);
+        let _ = motion::fold(ui, ("menu-sub", key, prev as u64), false);
     }
     if let Some((anchor, entries)) = active_submenu.and_then(|index| {
         state

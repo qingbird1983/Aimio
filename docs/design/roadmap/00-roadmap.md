@@ -1,7 +1,7 @@
 # 路线图：总览
 
 - 状态：维护中（唯一进度看板）
-- 日期：2026-12-26
+- 日期：2026-12-27
 - 关联：[ADR 索引](../adr/README.md) · [standards/08](../standards/08-ai-collaboration.md) · [CHANGELOG](../../../CHANGELOG.md)
 - 何时读：接手工作、领任务、查待办 / 轻量决策 / 活跃风险时——本表是唯一进度看板
 
@@ -28,7 +28,8 @@
 
 **进行中**
 
-- （无在途任务；下一项按 §3.1 backlog 顺序取——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等）
+- Q-218 修复审计 37 可删/可简化项（实现完成，2026-12-27 待所有者验收；明细见 [调研 37](../research/37-ponytail-audit-2026-12-27.md)）
+- 下一项按 §3.1 backlog 顺序取——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 27）**
 
@@ -278,6 +279,8 @@
 | 2026-12-27 | **Q-204-K 实现要点**：5 个设置文件为空文本 `ui.switch`/`ui.select` 补 `aria_label`（语言 select、hide-sidebar/reduce-motion/scroll-sync/status-bar 开关、模型开关、供应商开关、代理开关、翻译 select 与 disable-reasoning 开关）；守卫 `settings_native_controls_have_accessible_names` 扫 `src/settings` 语句；`input_focus_style` 加原生开关 1px accent 发丝环断言；SideSheet 评估不建（§5 记结论）、按钮不另造包装入口、G-03/G-04 尺寸状态测试留测试债务 | 视觉与交互语义零变化；方案 §2/§3 记结论与落点 | [方案](../plans/phase-24-q204-component-ladder.md) |
 
 | 2026-12-27 | **Q-204-F ~ K 验收通过并重建安装版**：所有者全部验收通过；安装版重建 `dist\aimio-md-0.1.0-setup.exe` 8,384,366 B（0.1.0 未升）；Q-204 余项全部闭环，下一项按 §3.1 顺序取 | 所有者 2026-12-27 通知验收通过并要求构建安装版 | — |
+
+| 2026-12-27 | **Q-218 修复审计 37 可删/可简化项**：编号 1–11 + 未编号小项清理（删 `examples/wysiwyg_lab` 与 `motion_lab`、`diagram_theme`、`style_key`、两个 `version` 字段；app 直接依赖 -3；`ui/motion` 包装收口；`path_norm` 下沉 `aimio-workspace::path`；`normalize_config_paths` 抽 `dedupe_paths`；`OpenMenu` 抽 `opened`；`anchor_overlay` 枚举 Hash 去 `motion_key`；nav 循环直取 `section.label()`；`quick_open` 去 allow；`links` 归约）；编号 12（`projection.rs` 参数 struct，Nice/可选）未做留待单独 Q | 无行为变化、无新增依赖；fmt/clippy/test/门禁通过，实现完成待所有者验收 | [调研 37](../research/37-ponytail-audit-2026-12-27.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

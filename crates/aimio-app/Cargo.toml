@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 # cpui 接触面只在本 crate（standards/01 §2：换 UI 框架只重写这一层）。
 cpui = { workspace = true }
-cpui-icons = { workspace = true }
 # 逻辑层：文档解析与块模型 / 翻译闭环 / 配置读写 / 界面文案 / 代理检测与连通测试。
 aimio-markdown = { workspace = true }
 aimio-translate = { workspace = true }
@@ -25,9 +24,6 @@ aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }
 # Phase-3 W3：GIF 首帧（gif），W0 已准入并锁 Cargo.lock。
 gif = { workspace = true }
-# Q-161 P4 自研行内富文本折行：与 cpui 快照同版本（传递依赖已在 Cargo.lock）。
-icu_segmenter = { workspace = true }
-unicode-segmentation = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # ADR-0012：系统文件对话框走应用层 rfd（现代 IFileOpenDialog/IFileSaveDialog，含选文件夹）；

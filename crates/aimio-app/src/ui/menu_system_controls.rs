@@ -6,6 +6,31 @@ use cpui::{Align, Rect, Response};
 use super::{MenuSystem, OpenMenu};
 
 impl MenuSystem {
+    /// 新建一份刚打开的菜单状态；各入口再补 `point` 与 `return_focus`。
+    fn opened(
+        &self,
+        key: cpui::Id,
+        anchor: Rect,
+        align: Align,
+        return_focus: Option<Response>,
+    ) -> OpenMenu {
+        OpenMenu {
+            key,
+            anchor,
+            point: None,
+            align,
+            just_opened: true,
+            closing: false,
+            entered: false,
+            focus_taken: false,
+            return_focus,
+            submenu: None,
+            lit_y: None,
+            sub_lit_y: None,
+            seen: self.frame,
+        }
+    }
+
     /// 每帧（每个 pass）开头调用：推进帧号，供 `end_frame` 清理未再声明的菜单。
     pub(crate) fn begin_frame(&mut self) {
         self.frame = self.frame.wrapping_add(1);
@@ -24,40 +49,14 @@ impl MenuSystem {
 
     /// 在指定点打开右键式菜单（卡片「⋯」等程序化入口）：`target` 的 id 作为菜单键。
     pub(crate) fn open_at(&mut self, target: &Response, at: (f32, f32)) {
-        self.open = Some(OpenMenu {
-            key: target.id(),
-            anchor: target.rect(),
-            point: Some(at),
-            align: Align::Start,
-            just_opened: true,
-            closing: false,
-            entered: false,
-            focus_taken: false,
-            return_focus: Some(*target),
-            submenu: None,
-            lit_y: None,
-            sub_lit_y: None,
-            seen: self.frame,
-        });
+        let mut open = self.opened(target.id(), target.rect(), Align::Start, Some(*target));
+        open.point = Some(at);
+        self.open = Some(open);
     }
 
     /// 锚定到指定矩形（如下方 4px、右对齐）：key 仍用 target 的 id，与右键菜单共用状态。
     pub(crate) fn open_anchored(&mut self, target: &Response, anchor: Rect, align: Align) {
-        self.open = Some(OpenMenu {
-            key: target.id(),
-            anchor,
-            point: None,
-            align,
-            just_opened: true,
-            closing: false,
-            entered: false,
-            focus_taken: false,
-            return_focus: Some(*target),
-            submenu: None,
-            lit_y: None,
-            sub_lit_y: None,
-            seen: self.frame,
-        });
+        self.open = Some(self.opened(target.id(), anchor, align, Some(*target)));
     }
 
     /// 指定目标上是否有菜单打开（编辑页右键菜单/工具栏互斥用）。
@@ -72,20 +71,7 @@ impl MenuSystem {
     }
 
     pub(super) fn open_dropdown(&mut self, trigger: &Response, align: Align) {
-        self.open = Some(OpenMenu {
-            key: trigger.id(),
-            anchor: trigger.rect(),
-            point: None,
-            align,
-            just_opened: true,
-            closing: false,
-            entered: false,
-            focus_taken: false,
-            return_focus: trigger.focused().then_some(*trigger),
-            submenu: None,
-            lit_y: None,
-            sub_lit_y: None,
-            seen: self.frame,
-        });
+        let return_focus = trigger.focused().then_some(*trigger);
+        self.open = Some(self.opened(trigger.id(), trigger.rect(), align, return_focus));
     }
 }

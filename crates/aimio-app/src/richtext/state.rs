@@ -57,7 +57,6 @@ pub(crate) struct RichEditorState {
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
     pub(crate) view_h: f32,
-    pub(crate) style_key: Option<(u8, u32, bool)>,
     pub(crate) focused: bool,
     pub(crate) dragging: Option<DocPos>,
     /// 按下时的指针位置：未实际移动（超过阈值）前不进入拖选，避免光标处标记显现导致

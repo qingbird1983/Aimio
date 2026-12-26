@@ -98,10 +98,14 @@ quick_open/目录跟随/正文跳转统一走官方 `ui.animate_with`（进度 0
 pub(crate) fn fold(ui: &mut Ui<'_>, key: impl Hash, open: bool) -> f32;
 pub(crate) fn hover(ui: &mut Ui<'_>, key: impl Hash, hovered: bool) -> f32;
 pub(crate) fn reveal(progress: f32) -> f32;
+pub(crate) fn slot(progress: f32, distance: f32) -> f32;
 pub(crate) fn fold_vertical(ui, key, open, height, gap, content) -> f32;
-pub(crate) fn quick_seconds(motion: f32) -> f32;
+pub(crate) fn scroll(ui: &mut Ui<'_>, key: impl Hash, follow: bool) -> f32;
+pub(crate) fn snap(ui: &mut Ui<'_>, key: impl Hash, value: f32);
 pub(crate) fn fold_seconds(motion: f32) -> f32;
+pub(crate) const REVEAL_FROM: f32;
 pub(crate) const ENTER_SECONDS / EXIT_SECONDS / SWITCH_SECONDS: f32;
+pub(crate) const SCROLL_SECONDS / SCROLL_FOLLOW_SECONDS: f32;
 
 // ui/motion/spring.rs —— 物理驱动
 pub(crate) struct Spring { /* p, to, v, k, c */ }

@@ -11,7 +11,6 @@ use crate::{
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub(crate) struct LegacyConfig {
-    pub(crate) version: u32,
     pub(crate) theme: Theme,
     pub(crate) language: LocaleChoice,
     pub(crate) providers: Vec<ProviderProfile>,
@@ -37,7 +36,6 @@ pub(crate) struct LegacyConfig {
 impl Default for LegacyConfig {
     fn default() -> Self {
         Self {
-            version: 0,
             theme: Theme::default(),
             language: LocaleChoice::default(),
             providers: Vec::new(),

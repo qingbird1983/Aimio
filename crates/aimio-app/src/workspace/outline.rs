@@ -47,7 +47,7 @@ const SHADOW_PAD: f32 = 8.;
 /// 目录跟随动画 key（进度状态存框架内，本结构只记业务目标与打断检测）。
 const FOLLOW_KEY: &str = "outline-follow";
 
-/// 目录面板跟随当前项的平滑滚动状态（进度 0→1 由 `motion::scroll_follow` 持有，
+/// 目录面板跟随当前项的平滑滚动状态（进度 0→1 由 `motion::scroll` 持有，
 /// 不直接把像素值喂给它——那会按数值跨度放大时长）。
 pub(crate) struct OutlineFollow {
     from: f32,
@@ -385,7 +385,7 @@ fn advance_follow(
         // 新一段跟随：进度从 0 起算（首帧不瞬跳）。
         motion::snap(ui, FOLLOW_KEY, 0.0);
     }
-    let t = motion::scroll_follow(ui, FOLLOW_KEY);
+    let t = motion::scroll(ui, FOLLOW_KEY, true);
     let next = state.from + (state.target - state.from) * t;
     ui.set_scroll_offset(scroll, next);
     state.last_written = Some(next);

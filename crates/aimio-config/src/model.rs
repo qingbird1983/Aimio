@@ -178,8 +178,6 @@ struct ProviderConfigV1 {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub(crate) struct ConfigV1 {
-    #[allow(dead_code)]
-    version: u32,
     theme: Theme,
     language: LocaleChoice,
     provider: ProviderConfigV1,
@@ -197,7 +195,6 @@ pub(crate) struct ConfigV1 {
 impl Default for ConfigV1 {
     fn default() -> Self {
         Self {
-            version: 1,
             theme: Theme::default(),
             language: LocaleChoice::default(),
             provider: ProviderConfigV1::default(),

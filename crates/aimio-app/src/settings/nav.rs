@@ -7,7 +7,6 @@ use crate::app::App;
 use crate::settings::Section;
 use crate::shell::title_bar::BAR_HEIGHT;
 use crate::ui::components::nav_row;
-use crate::ui::motion;
 use crate::ui::tokens::nav_fill;
 
 /// 左导航 rail(宽度取进入设置页时的主侧栏宽度快照):顶部 48 区两个按钮 + 「设置」标题 + 8 行。
@@ -31,7 +30,6 @@ pub(super) fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                             .text_size(heading_size)
                             .mx(4.)
                             .mb(6.);
-                        let labels: [&'static str; 8] = Section::ALL.map(|section| section.label());
                         let theme = ui.theme();
                         ui.column().w_fill().children(|ui| {
                             let row_height = theme.row_height;
@@ -41,8 +39,7 @@ pub(super) fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                                 .position(|section| *section == app.settings_section)
                                 .unwrap_or(0)
                                 as f32;
-                            let y = motion::glide(
-                                ui,
+                            let y = ui.spring(
                                 "settings-nav-highlight",
                                 selected_index * row_height + 1.0,
                             );
@@ -54,9 +51,9 @@ pub(super) fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                                 .h((row_height - 2.).max(1.))
                                 .rounded(theme.radius_sm)
                                 .bg(nav_fill(&theme, 1.0));
-                            for (section, label) in Section::ALL.into_iter().zip(labels) {
+                            for section in Section::ALL {
                                 let selected = app.settings_section == section;
-                                if nav_row(ui, section.icon(), label, selected, true) {
+                                if nav_row(ui, section.icon(), section.label(), selected, true) {
                                     app.settings_section = section;
                                 }
                             }

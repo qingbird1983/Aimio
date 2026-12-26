@@ -535,7 +535,7 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
 
 #[test]
 fn selection_toolbar_enter_and_exit_use_panel_motion() {
-    // 开启动效：工具栏本体按 motion::panel 淡入淡出；淡出中快照保留但不响应点击。
+    // 开启动效：工具栏本体按 motion::fold 淡入淡出；淡出中快照保留但不响应点击。
     let (mut harness, root) = open_document_with("m1c-toolbar-motion", "Alpha beta\n", true);
     unlock(&mut harness);
     click_block(&mut harness, "Alpha");

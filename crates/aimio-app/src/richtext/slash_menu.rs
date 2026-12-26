@@ -555,7 +555,7 @@ pub(crate) fn render(
         first,
         viewport_h: view_h,
     };
-    let progress = motion::panel(ui, "slash-popup", true);
+    let progress = motion::fold(ui, "slash-popup", true);
     app.rich_editor.slash_shown = Some(snapshot.clone());
     let event = popup_list::render(ui, &snapshot, progress, true);
     if event.pressed {
@@ -578,10 +578,10 @@ fn render_closing(state: &mut RichEditorState, ui: &mut Ui<'_>) {
     }
     let Some(snapshot) = state.slash_closing.take() else {
         // 未显示时以 0 预热键：cpui 首次见键即落 target，下次打开才能从 0 淡入。
-        let _ = motion::panel(ui, "slash-popup", false);
+        let _ = motion::fold(ui, "slash-popup", false);
         return;
     };
-    let progress = motion::panel(ui, "slash-popup", false);
+    let progress = motion::fold(ui, "slash-popup", false);
     if progress > 0.0 {
         popup_list::render(ui, &snapshot, progress, false);
         state.slash_closing = Some(snapshot);

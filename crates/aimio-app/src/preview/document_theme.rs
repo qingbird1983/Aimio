@@ -4,7 +4,6 @@
 use cpui::Color;
 
 pub(crate) use crate::preview::typography::{ReadingStyle, Typography};
-pub(crate) use aimio_markdown::document::callout::CalloutKind;
 
 /// 文档内容区查找当前命中实色（高对比琥珀；亮暗同色，观感对齐原版内置搜索）。
 pub(crate) const FIND_HIGHLIGHT_CURRENT: Color = Color::hex(0xfab818);
@@ -139,7 +138,6 @@ pub(crate) struct DocumentColors {
     pub(crate) table_header: Color,
     pub(crate) highlight_bg: Color,
     pub(crate) syntax: SyntaxColors,
-    pub(crate) diagram: crate::preview::diagram_theme::DiagramColors,
 }
 
 impl DocumentColors {
@@ -179,27 +177,7 @@ impl DocumentColors {
             table_header: c(core.table_header),
             highlight_bg: c(core.highlight_bg),
             syntax: SyntaxColors::from_core(core.syntax),
-            diagram: crate::preview::diagram_theme::diagram_colors(core.is_dark),
         }
-    }
-}
-
-/// Callout 色调（cpui 适配副本）：卡片底 / 边框 / 图标与标题墨色（当前测试断言消费）。
-#[allow(dead_code)]
-pub(crate) struct CalloutTone {
-    pub(crate) fill: Color,
-    pub(crate) border: Color,
-    pub(crate) ink: Color,
-}
-
-/// 五种语气 × 亮暗（调色板单一真源在 `aimio-markdown::render::colors::callout_tone`）。
-#[allow(dead_code)]
-pub(crate) fn callout_tone(kind: CalloutKind, is_dark: bool) -> CalloutTone {
-    let core = aimio_markdown::render::colors::callout_tone(kind, is_dark);
-    CalloutTone {
-        fill: to_cpui(core.fill),
-        border: to_cpui(core.border),
-        ink: to_cpui(core.ink),
     }
 }
 
@@ -255,19 +233,6 @@ mod tests {
             dark.syntax.keyword,
             to_cpui(aimio_markdown::render::colors::colors(true).syntax.keyword)
         );
-        assert_eq!(
-            dark.diagram.node_fill,
-            crate::preview::diagram_theme::diagram_colors(true).node_fill
-        );
-    }
-
-    #[test]
-    fn callout_tones_map_from_core() {
-        let core = aimio_markdown::render::colors::callout_tone(CalloutKind::Note, false);
-        let tone = callout_tone(CalloutKind::Note, false);
-        assert_eq!(tone.fill, to_cpui(core.fill));
-        assert_eq!(tone.border, to_cpui(core.border));
-        assert_eq!(tone.ink, to_cpui(core.ink));
     }
 
     #[test]

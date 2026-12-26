@@ -169,13 +169,10 @@ dependencies = [
  "aimio-update",
  "aimio-workspace",
  "cpui",
- "cpui-icons",
  "cpui-render",
  "cpui-test",
  "gif",
- "icu_segmenter",
  "rfd",
- "unicode-segmentation",
 ]
 
 [[package]]

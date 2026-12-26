@@ -1,7 +1,7 @@
 //! 阅读列滚动外壳（原文预览 `panes` 与译文视图 `translate_base` 共用）：
 //! scroll 容器 + 列宽脚手架、目录/脚注跳转的启动与动画推进。
 //! 业务状态与打断判定在 [`crate::workspace::scroll_motion`]；进度 0→1 由官方
-//! `motion::scroll_jump` 持有（不直接把像素值喂给它——那会按数值跨度放大时长）。
+//! `motion::scroll` 持有（不直接把像素值喂给它——那会按数值跨度放大时长）。
 
 use cpui::{Response, Ui};
 
@@ -54,7 +54,7 @@ pub(crate) fn maybe_start_jump(
 }
 
 /// 平滑跳转动画推进：reduce-motion 直接落位；用户滚动立即让位；否则按
-/// `motion::scroll_jump` 的归一化进度写入本帧偏移。到达后用实测块位置校正（最多
+/// `motion::scroll` 的归一化进度写入本帧偏移。到达后用实测块位置校正（最多
 /// [`scroll_motion::MAX_CORRECTIONS`] 次）；`measured_y` 为 `None` 表示目标块
 /// 未渲染，接受估计值并收尾。返回本帧应记录的滚动偏移（动画帧为写入值，
 /// 其余帧为 `None`；调用方与复位/恢复偏移按互斥前提合并）。
@@ -86,7 +86,7 @@ pub(crate) fn advance_jump(
                 // 新一段跳转（初次或校正后重起）：进度从 0 起算。
                 motion::snap(ui, JUMP_KEY, 0.0);
             }
-            let t = motion::scroll_jump(ui, JUMP_KEY);
+            let t = motion::scroll(ui, JUMP_KEY, false);
             let next = state.from + (state.target - state.from) * t;
             ui.set_scroll_offset(scroll, next);
             state.last_written = Some(next);

@@ -7,6 +7,16 @@
 
 ### Added
 
+- **Q-218 修复审计 37 可删/可简化项（2026-12-27 实现完成、待验收）**：
+  - 删除留档原型：`crates/aimio-app/examples/wysiwyg_lab/`（`main.rs` 1640 + `layout.rs` 466 行）与 `examples/motion_lab.rs`（567 行）；全仓无引用，历史可由 git 取回。
+  - 依赖收紧：`crates/aimio-app/Cargo.toml` 删 `cpui-icons`（源码零引用）、`icu_segmenter`、`unicode-segmentation`（仅原型用；workspace 声明仍供 `aimio-markdown`）；根 `Cargo.toml` 同步删 `cpui-icons` 声明；`Cargo.lock` 更新；无新增依赖。
+  - `workspace/path_norm.rs` 整文件下沉 `aimio-workspace::path`：新增 `path_starts_with`/`relative_under`/`workspace_root_for_normalized`（复用 `aimio_translate::normalized_path_text`，不做 IO）；app 重导出保留原签名，调用点零改动；归一化测试随迁。
+  - `preview/diagram_theme.rs` 整文件删除（`DocumentColors.diagram`/`diagram_colors`、`CalloutTone`/`callout_tone` 及相关测试一并删除）；`preview/mod.rs` 同步。
+  - `ui/motion/mod.rs` 收口：`panel` 与 `fold` 合并为 `fold`；删 `glide`/`snap_glide`（唯一调用点直调 `ui.spring`/`ui.snap_spring`）；`scroll_jump`/`scroll_follow` 合并为 `scroll(ui,key,follow)`；删恒等映射 `quick_seconds`/`panel_seconds` 与对应测试。同步 `docs/design/ui/motion-standards.md`、`docs/architecture/03-motion-library.md`、`tests/q201_guard.rs`。
+  - `aimio-workspace/src/path.rs`：`normalize_config_paths` 三段同构循环抽私有 `dedupe_paths<T: Clone>` helper。
+  - `ui/menu_system_controls.rs`：`OpenMenu` 三处 14 字段字面量抽私有 `opened` helper；`ui/anchor_overlay.rs`：枚举 derive `Hash` 直接作 key，删 `motion_key`；`richtext/state.rs`/`richtext/mod.rs`：删只写不读的 `style_key`；`aimio-config`：删 `ConfigV1.version`、`LegacyConfig.version` 及默认值初始化（迁移按 JSON `value.get("version")` 分派不变）；`settings/nav.rs`：循环直接 `section.label()`；`aimio-workspace/src/quick_open.rs`：改 `std::iter::once(...).collect()` 去 `single_range_in_vec_init` allow；`richtext/links.rs` 两处命中包围盒循环改迭代器归约。
+  - 未做：编号 12 `crates/aimio-translate/src/projection.rs` 的 `project_translation`(7 参)/`project_blocks`(8 参) 参数收 struct（Nice/可选，签名牵连 app/translate 调用与测试，留待单独 Q）。
+  - 自验：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；`cargo test --workspace --locked --offline` 107 targets 1254 passed / 0 failed / 1 ignored（`target\test-out.txt`）；`check-size` 通过（2 项既有提醒：briefs 82>30、tmp 289>20）；`check-secrets` 通过（378 文件）。实测代码 diff（不含文档）：41 个文件 +227 / -3226 行，-3 直接依赖。报告：[37-ponytail-audit-2026-12-27.md](docs/design/research/37-ponytail-audit-2026-12-27.md)；roadmap §1.1/§4 同步。
 - **Q-204-K 组件阶梯逐项评估与原生控件无障碍名称收口（2026-12-27 实现完成、已验收）**：
   - 验收与安装版：2026-12-27 所有者全部验收通过（Q-204-F~K）；安装版重建 `dist\aimio-md-0.1.0-setup.exe` 8,384,366 B（`target\release\aimio-md.exe` 22,066,688 B，0.1.0 未升）。
   - 评估结论（方案 §2）：G-02 焦点环原生经 theme 达标（新增原生开关像素断言）；G-03 行布局设置页统一 `setting_row` 达标；G-04 按钮原生经 theme 达标、弹层页脚 ghost 取消 + primary 保存、不新建包装入口；G-06 补齐空文本原生开关/下拉的 `aria_label` + 语句级守卫；分段/tab 官方自带滑条不重复接；SideSheet 无使用场景不建统一组件（保留 §5 规格）。

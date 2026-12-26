@@ -7,7 +7,6 @@ use crate::ui::menu_row::MenuRowWidget;
 use crate::ui::menu_system::{
     Entry, ICON_GAP, Item, PANEL_PAD, ROW_HEIGHT, ROW_PAD_X, SHORTCUT_GAP,
 };
-use crate::ui::motion;
 use crate::ui::tokens::nav_fill;
 
 pub(super) fn panel_width<T>(
@@ -117,7 +116,7 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                 // 单一高亮块：在行之前绘制、按弹簧纵向游走（Q-204：面板高亮平滑游走）。
                 if let Some(target) = lit_y {
                     let theme = ui.theme();
-                    let y = motion::glide(ui, ("menu-lit", lit_key), target);
+                    let y = ui.spring(("menu-lit", lit_key), target);
                     ui.row()
                         .absolute()
                         .left(0.0)

@@ -162,7 +162,7 @@ struct BarAction {
     convert_rect: Rect,
 }
 
-/// 绘制工具栏本体（进度由 `motion::panel` 驱动）；`interactive=false` 时只画不接输入。
+/// 绘制工具栏本体（进度由 `motion::fold` 驱动）；`interactive=false` 时只画不接输入。
 fn draw_bar(ui: &mut Ui<'_>, snap: &BarSnapshot, progress: f32, interactive: bool) -> BarAction {
     let theme = ui.theme();
     let font = Font::ui(theme.font_size);
@@ -310,7 +310,7 @@ fn draw_bar(ui: &mut Ui<'_>, snap: &BarSnapshot, progress: f32, interactive: boo
 
 /// 工具栏不可见时的退出：按快照淡出；同时以 0 预热键，保证下次打开从 0 淡入。
 fn fade_bar_out(app: &mut App, ui: &mut Ui<'_>) {
-    let progress = motion::panel(ui, "selection-toolbar", false);
+    let progress = motion::fold(ui, "selection-toolbar", false);
     let Some(snapshot) = app.rich_editor.toolbar.bar.clone() else {
         return;
     };
@@ -328,10 +328,10 @@ fn render_dropdown_closing(app: &mut App, ui: &mut Ui<'_>) {
         toolbar.closing = Some(shown);
     }
     let Some(snapshot) = toolbar.closing.take() else {
-        let _ = motion::panel(ui, "toolbar-convert-dropdown", false);
+        let _ = motion::fold(ui, "toolbar-convert-dropdown", false);
         return;
     };
-    let progress = motion::panel(ui, "toolbar-convert-dropdown", false);
+    let progress = motion::fold(ui, "toolbar-convert-dropdown", false);
     if progress > 0.0 {
         popup_list::render(ui, &snapshot, progress, false);
         toolbar.closing = Some(snapshot);
@@ -426,7 +426,7 @@ pub(crate) fn render(
         link: activity.link,
         convert_active: convert_open,
     };
-    let progress = motion::panel(ui, "selection-toolbar", true);
+    let progress = motion::fold(ui, "selection-toolbar", true);
     let action = draw_bar(ui, &snap, progress, true);
     let mut snap = snap;
     snap.convert = action.convert_rect;
@@ -510,7 +510,7 @@ pub(crate) fn render(
         first,
         viewport_h: view_h,
     };
-    let progress = motion::panel(ui, "toolbar-convert-dropdown", true);
+    let progress = motion::fold(ui, "toolbar-convert-dropdown", true);
     app.rich_editor.toolbar.shown = Some(snapshot.clone());
     let event = popup_list::render(ui, &snapshot, progress, true);
     if event.pressed {

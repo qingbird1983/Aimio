@@ -35,7 +35,7 @@ fn anchored_editor_panels_use_shared_overlay_host() {
         "Place::Anchored",
         "Place::Fill",
         "take_key(Key::Escape)",
-        "motion::panel",
+        "motion::fold",
     ] {
         assert!(
             host.contains(needle),

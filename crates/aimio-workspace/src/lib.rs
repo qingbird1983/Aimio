@@ -44,8 +44,8 @@ pub use links::{
 };
 pub use outline::{extract_outline, heading_plain, plain_titles};
 pub use path::{
-    absolute, map_path, native, normalize_config_paths, plain, same_path, strip_path_prefix,
-    workspace_root_for,
+    absolute, map_path, native, normalize_config_paths, path_starts_with, plain, relative_under,
+    same_path, strip_path_prefix, workspace_root_for, workspace_root_for_normalized,
 };
 pub use quick_open::{
     QuickOpenEntry, QuickOpenHit, QuickOpenKind, QuickOpenResults, collect_entries, recent_hits,

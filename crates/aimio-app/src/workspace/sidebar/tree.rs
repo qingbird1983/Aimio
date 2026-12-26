@@ -124,7 +124,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         library_turn: library_share,
     };
     let row_height = ui.theme().row_height;
-    // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `motion::glide` 追踪选中行顶部，
+    // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `ui.spring` 追踪选中行顶部，
     // 每个可见行只画与本行相交的一段（文字之下、被行容器裁剪），随行一起滚动，
     // 无需在滚轮里算补偿。行高用上一帧的实际值（折叠动画中相差一帧）。
     let mut heights = ui.local_mut(ROW_HEIGHTS_KEY, Vec::<f32>::new, |heights| heights.clone());
@@ -143,7 +143,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             && paint_row(row, &paint_ctx).selected
     });
     let selection_block = selected_index.map(|index| {
-        let top = motion::glide(ui, "sidebar-selected-block", prefix[index] + 1.);
+        let top = ui.spring("sidebar-selected-block", prefix[index] + 1.);
         (index, top, (heights[index] - 2.).max(0.))
     });
     let mut touched = vec![false; rows.len()];

@@ -110,13 +110,11 @@ pub(crate) fn render(
         .children(|ui| {
             // 选中高亮块由容器画一次、经 glide 在相邻行间游走；各行不再自绘选中底色。
             let block_y = match selected {
-                Some(index) if index >= start && index < end => Some(motion::glide(
-                    ui,
-                    "selected-block",
-                    (index - start) as f32 * ROW_H,
-                )),
+                Some(index) if index >= start && index < end => {
+                    Some(ui.spring("selected-block", (index - start) as f32 * ROW_H))
+                }
                 _ => {
-                    motion::snap_glide(ui, "selected-block", 0.0);
+                    ui.snap_spring("selected-block", 0.0);
                     None
                 }
             };

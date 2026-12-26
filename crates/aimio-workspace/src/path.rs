@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
-use aimio_config::{Config, RecentDocument, RecentWorkspace};
+use aimio_config::Config;
 
 /// 统一成平台原生分隔符（Windows 上把正斜杠换成反斜杠）。
 ///
@@ -146,17 +146,34 @@ fn path_dedupe_key(path: &str) -> String {
 /// 本函数跑在**首帧同步路径**（审计 18·18 / 23·6）：不做 `canonicalize`，
 /// 映射网络盘（`Z:\...`）、UNC（`\\server\share` / `//server/share`）与普通本地
 /// 盘一样只做纯字符串规范化与大小写折叠去重，避免离线网络盘阻塞首帧。
+/// 逐条规范化路径并去重（保留先出现条目）；调用方比较新旧列表决定是否写回。
+fn dedupe_paths<T: Clone>(
+    items: &[T],
+    path_of: impl Fn(&T) -> String,
+    set_path: impl Fn(&mut T, String),
+) -> Vec<T> {
+    let mut seen = HashSet::new();
+    items
+        .iter()
+        .filter_map(|item| {
+            let path = normalize_path_text(&path_of(item));
+            if !seen.insert(path_dedupe_key(&path)) {
+                return None;
+            }
+            let mut item = item.clone();
+            set_path(&mut item, path);
+            Some(item)
+        })
+        .collect()
+}
+
 pub fn normalize_config_paths(config: &mut Config) -> bool {
     let mut changed = false;
-    let mut seen = HashSet::new();
-    let normalized: Vec<String> = config
-        .workspaces
-        .iter()
-        .filter_map(|entry| {
-            let path = normalize_path_text(entry);
-            seen.insert(path_dedupe_key(&path)).then_some(path)
-        })
-        .collect();
+    let normalized = dedupe_paths(
+        &config.workspaces,
+        |entry| entry.clone(),
+        |entry, path| *entry = path,
+    );
     if normalized != config.workspaces {
         config.workspaces = normalized;
         changed = true;
@@ -164,40 +181,24 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
 
     // `recent` 同理（列表最新在前，保留先出现的那条）；可达条目按解析键去重——
     // `F:\a.md` 与 `f:\a.md` 在 Windows 上是同一文件，不该在列表里并存两条。
-    let mut seen = HashSet::new();
-    let normalized_recent: Vec<RecentDocument> = config
-        .recent
-        .iter()
-        .filter_map(|item| {
-            let path = normalize_path_text(&item.path);
-            seen.insert(path_dedupe_key(&path))
-                .then_some(RecentDocument {
-                    path,
-                    opened_at: item.opened_at,
-                })
-        })
-        .collect();
-    if normalized_recent != config.recent {
-        config.recent = normalized_recent;
+    let normalized = dedupe_paths(
+        &config.recent,
+        |item| item.path.clone(),
+        |item, path| item.path = path,
+    );
+    if normalized != config.recent {
+        config.recent = normalized;
         changed = true;
     }
 
     // `recent_workspaces` 同款规范化（Phase-17）：路径文本统一 + 按解析键去重，保留先出现条目。
-    let mut seen = HashSet::new();
-    let normalized_workspaces: Vec<RecentWorkspace> = config
-        .recent_workspaces
-        .iter()
-        .filter_map(|item| {
-            let path = normalize_path_text(&item.path);
-            seen.insert(path_dedupe_key(&path))
-                .then_some(RecentWorkspace {
-                    path,
-                    opened_at: item.opened_at,
-                })
-        })
-        .collect();
-    if normalized_workspaces != config.recent_workspaces {
-        config.recent_workspaces = normalized_workspaces;
+    let normalized = dedupe_paths(
+        &config.recent_workspaces,
+        |item| item.path.clone(),
+        |item, path| item.path = path,
+    );
+    if normalized != config.recent_workspaces {
+        config.recent_workspaces = normalized;
         changed = true;
     }
     changed
@@ -214,9 +215,32 @@ pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf
         .max_by_key(|root| root.as_os_str().len())
 }
 
+/// `path` 是否等于 `root` 或位于其目录子树内（按规范组件与目录边界判断，不做 IO）。
+pub fn path_starts_with(path: &Path, root: &Path) -> bool {
+    strip_path_prefix(path, root).is_some()
+}
+
+/// `path` 相对 `root` 的路径（按归一后的规范组件配对；不在 `root` 下返回 `None`）。
+pub fn relative_under(path: &Path, root: &Path) -> Option<PathBuf> {
+    strip_path_prefix(path, root)
+}
+
+/// 归一口径下最长前缀匹配所属工作区根（返回调用方传入的原根路径；不做 IO）。
+///
+/// 与 [`workspace_root_for`] 的区别：不做 `canonicalize`，供首帧/侧栏缓存等
+/// 不能触发文件系统 IO 的路径使用。
+pub fn workspace_root_for_normalized(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
+    workspaces
+        .iter()
+        .filter(|root| path_starts_with(path, root))
+        .max_by_key(|root| aimio_translate::normalized_path_text(root).len())
+        .cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aimio_config::{RecentDocument, RecentWorkspace};
 
     #[cfg(windows)]
     #[test]
@@ -229,6 +253,33 @@ mod tests {
         );
         assert_eq!(plain(Path::new(r"\\?\C:\Docs")), PathBuf::from(r"C:\Docs"));
         assert_eq!(plain(Path::new(r"C:\Docs")), PathBuf::from(r"C:\Docs"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn normalization_folds_dot_segments_separators_and_respects_boundaries() {
+        let root = Path::new(r"C:\Docs\Ws");
+        let mixed = Path::new(r"c:/docs/ws/sub/../Doc/a.md");
+        assert!(path_starts_with(mixed, root));
+        assert!(same_path(mixed, Path::new(r"C:\Docs\Ws\Doc\a.md")));
+        assert_eq!(
+            relative_under(mixed, root),
+            Some(PathBuf::from("Doc").join("a.md"))
+        );
+        assert!(
+            !path_starts_with(Path::new(r"C:\Docs\Ws2\a.md"), root),
+            "sibling prefix must not match"
+        );
+        assert_eq!(
+            workspace_root_for_normalized(mixed, &[root.to_path_buf()]),
+            Some(root.to_path_buf())
+        );
+        assert_eq!(relative_under(root, root), Some(PathBuf::new()));
+        assert!(
+            path_starts_with(Path::new(r"c:\docs\a.md"), Path::new(r"C:\")),
+            "drive root prefix matches subpaths"
+        );
+        assert!(!path_starts_with(Path::new("."), Path::new("..")));
     }
 
     #[test]

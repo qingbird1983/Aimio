@@ -159,13 +159,13 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
             let (x, y) = paint::caret_target(layout, editor, state.cursor.caret, &view, &measure);
             if was_focused {
                 (
-                    crate::ui::motion::glide(ui, "source-caret-x", x),
-                    crate::ui::motion::glide(ui, "source-caret-y", y),
+                    ui.spring("source-caret-x", x),
+                    ui.spring("source-caret-y", y),
                 )
             } else {
                 (
-                    crate::ui::motion::snap_glide(ui, "source-caret-x", x),
-                    crate::ui::motion::snap_glide(ui, "source-caret-y", y),
+                    ui.snap_spring("source-caret-x", x),
+                    ui.snap_spring("source-caret-y", y),
                 )
             }
         });

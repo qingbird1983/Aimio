@@ -141,15 +141,12 @@ pub(crate) fn anchor(
 ) -> Rect {
     let origin = canvas.rect();
     if !selection.is_empty() {
-        let mut bounds: Option<(f32, f32, f32, f32)> = None;
-        for rect in query::selection_rects(laid, engine, selection) {
-            let (x0, y0) = (rect.x, rect.y);
-            let (x1, y1) = (rect.x + rect.width, rect.y + rect.height);
-            bounds = Some(match bounds {
-                None => (x0, y0, x1, y1),
-                Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
+        let bounds = query::selection_rects(laid, engine, selection)
+            .into_iter()
+            .map(|rect| (rect.x, rect.y, rect.x + rect.width, rect.y + rect.height))
+            .reduce(|(ax, ay, bx, by), (x0, y0, x1, y1)| {
+                (ax.min(x0), ay.min(y0), bx.max(x1), by.max(y1))
             });
-        }
         if let Some((x0, y0, x1, y1)) = bounds {
             return Rect::new(
                 origin.x + x0,
