@@ -30,49 +30,42 @@ fn callout_body_edit_and_header_panel() {
     harness.settle();
     assert_eq!(harness.app.editor, markdown);
 
-    // 点击 callout 头部（基座命中）→ 头部面板：类型选择 + 标题输入 + 应用/取消。
+    // 点击 callout 头部（基座命中）→ 预设下拉：5 项、无标题输入、点选即应用（保留原标题/一步撤销）。
     let head = harness.get(Role::Button, tr("richtext-callout-edit"));
     harness.click_at(head.center());
     harness.settle();
     assert!(harness.app.rich_editor.callout_edit.is_some());
-    assert_eq!(harness.all(Role::TextInput).len(), 1);
+    assert!(
+        harness.all(Role::TextInput).is_empty(),
+        "preset dropdown has no title input"
+    );
     for key in [
-        "richtext-callout-none",
         "richtext-callout-note",
         "richtext-callout-tip",
         "richtext-callout-important",
         "richtext-callout-warning",
         "richtext-callout-caution",
     ] {
-        harness.get(Role::Button, tr(key));
+        harness.get(Role::MenuItem, tr(key));
     }
-    harness.click(Role::Button, tr("richtext-callout-warning"));
-    harness.settle();
-    let input = harness.all(Role::TextInput)[0].center();
-    harness.click_at(input);
-    harness.settle();
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("新标题");
-    harness.settle();
-    harness.click(Role::Button, tr("richtext-link-apply"));
+    harness.click(Role::MenuItem, tr("richtext-callout-warning"));
     harness.settle();
     assert!(
         harness
             .app
             .editor
-            .starts_with("> [!WARNING] 新标题\n> 正文段落"),
+            .starts_with("> [!WARNING] 标题\n> 正文段落"),
         "editor={:?}",
         harness.app.editor
     );
     assert!(harness.app.rich_editor.callout_edit.is_none());
-    assert!(harness.all(Role::TextInput).is_empty());
+    assert!(harness.all(Role::MenuItem).is_empty());
     assert!(harness.app.rich_editor.focused);
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.editor, markdown);
 
-    // Esc 取消头部面板：不动文档并回焦。
+    // Esc 取消下拉：不动文档并回焦。
     let head = harness.get(Role::Button, tr("richtext-callout-edit"));
     harness.click_at(head.center());
     harness.settle();
@@ -83,23 +76,43 @@ fn callout_body_edit_and_header_panel() {
     assert_eq!(harness.app.editor, markdown);
     assert!(harness.app.rich_editor.focused);
 
-    // 右键正文追加「编辑提示块…」；选「无」应用转为普通引用（一步撤销）。
+    // 键盘：当前预设获焦，↓ 到下一项、Enter 选中即应用（一步撤销）。
+    let head = harness.get(Role::Button, tr("richtext-callout-edit"));
+    harness.click_at(head.center());
+    harness.settle();
+    harness.key(Key::Down);
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.editor.starts_with("> [!TIP] 标题\n> 正文段落"),
+        "editor={:?}",
+        harness.app.editor
+    );
+    assert!(harness.app.rich_editor.callout_edit.is_none());
+    assert!(harness.app.rich_editor.focused);
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.editor, markdown);
+
+    // 右键正文「编辑提示块…」→ 同一预设下拉，点选即应用（一步撤销）。
     let (x, y) = paragraph_screen_point(&harness, "正文段落");
     harness.secondary_click_at((x, y));
     harness.settle();
     harness.click(Role::MenuItem, tr("richtext-callout-edit"));
     harness.settle();
     assert!(harness.app.rich_editor.callout_edit.is_some());
-    harness.click(Role::Button, tr("richtext-callout-none"));
-    harness.settle();
-    harness.click(Role::Button, tr("richtext-link-apply"));
+    harness.click(Role::MenuItem, tr("richtext-callout-important"));
     harness.settle();
     assert!(
-        harness.app.editor.starts_with("> 正文段落"),
+        harness
+            .app
+            .editor
+            .starts_with("> [!IMPORTANT] 标题\n> 正文段落"),
         "editor={:?}",
         harness.app.editor
     );
-    assert!(!harness.app.editor.contains("[!"));
+    assert!(harness.app.rich_editor.callout_edit.is_none());
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.editor, markdown);

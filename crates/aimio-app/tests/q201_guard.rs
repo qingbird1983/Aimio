@@ -15,15 +15,15 @@ fn read(rel: &str) -> String {
 
 #[test]
 fn anchored_editor_panels_use_shared_overlay_host() {
-    for rel in [
-        "richtext/links.rs",
-        "richtext/callout_bar.rs",
-        "richtext/lang_bar.rs",
+    for (rel, entry) in [
+        ("richtext/links.rs", "anchor_overlay::show("),
+        ("richtext/callout_bar.rs", "anchor_overlay::show_aligned("),
+        ("richtext/lang_bar.rs", "anchor_overlay::show("),
     ] {
         let src = read(rel);
         assert!(
-            src.contains("anchor_overlay::show"),
-            "{rel} must render through the shared anchor_overlay host"
+            src.contains(entry),
+            "{rel} must render through the shared anchor_overlay host (`{entry}`)"
         );
         assert!(
             !src.contains("fn render_bar("),

@@ -163,7 +163,7 @@ fn cpui_corners(corners: &CoreCorners) -> cpui::Corners {
     }
 }
 
-fn cpui_icon(name: CoreIcon) -> cpui::IconName {
+pub(crate) fn cpui_icon(name: CoreIcon) -> cpui::IconName {
     match name {
         CoreIcon::ChevronDown => cpui::IconName::ChevronDown,
         CoreIcon::ChevronRight => cpui::IconName::ChevronRight,

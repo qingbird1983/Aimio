@@ -52,6 +52,18 @@ pub(crate) fn show(
     progress: f32,
     children: impl FnOnce(&mut Ui<'_>),
 ) -> OverlayOutcome {
+    show_aligned(ui, anchor, Align::Center, width, progress, children)
+}
+
+/// 同 [`show`]，但可指定沿锚点的对齐方式（默认居中；下拉列表类用 [`Align::Start`] 贴齐左缘）。
+pub(crate) fn show_aligned(
+    ui: &mut Ui<'_>,
+    anchor: Rect,
+    align: Align,
+    width: f32,
+    progress: f32,
+    children: impl FnOnce(&mut Ui<'_>),
+) -> OverlayOutcome {
     if ui.take_key(Key::Escape) {
         return OverlayOutcome::Dismissed;
     }
@@ -79,7 +91,7 @@ pub(crate) fn show(
     ui.overlay(Place::Anchored {
         anchor,
         side: Side::Bottom,
-        align: Align::Center,
+        align,
     })
     .style(
         Style::column()

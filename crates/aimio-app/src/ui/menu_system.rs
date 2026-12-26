@@ -311,23 +311,28 @@ pub(crate) fn context<'c, T>(
     render_open(ui, menus, body)
 }
 
-/// 自定义内容内的单行菜单项（`MenuBuilder::custom` 展开分组用；与标准项同样聚焦/激活）。
-pub(crate) fn custom_item(ui: &mut Ui<'_>, item: Item, width: f32, any_icon: bool) -> bool {
+/// 单行菜单项绘制（菜单面板与锚定预设列表共用）：返回 Response，调用方做聚焦/键盘/选中。
+pub(crate) fn menu_item_row(ui: &mut Ui<'_>, item: Item, width: f32, any_icon: bool) -> Response {
     let aria = item.label.clone();
     let disabled = item.disabled;
     let scale = ui.scale_factor();
-    let row = ui
-        .add(MenuRowWidget {
-            spec: item,
-            width,
-            any_icon,
-            scale,
-        })
-        .aria_role(Role::MenuItem)
-        .aria_label(aria.as_str())
-        .tab_stop(false)
-        .disabled(disabled)
-        .response();
+    ui.add(MenuRowWidget {
+        spec: item,
+        width,
+        any_icon,
+        scale,
+    })
+    .aria_role(Role::MenuItem)
+    .aria_label(aria.as_str())
+    .tab_stop(false)
+    .disabled(disabled)
+    .response()
+}
+
+/// 自定义内容内的单行菜单项（`MenuBuilder::custom` 展开分组用；与标准项同样聚焦/激活）。
+pub(crate) fn custom_item(ui: &mut Ui<'_>, item: Item, width: f32, any_icon: bool) -> bool {
+    let disabled = item.disabled;
+    let row = menu_item_row(ui, item, width, any_icon);
     if disabled {
         return false;
     }

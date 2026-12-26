@@ -12,15 +12,21 @@ const WINDOW_H: f32 = 820.0;
 
 /// 浮层控件都落在窗口内（四周留 4px 的设计边距之外只允许取整误差）。
 fn assert_panel_inside_window(harness: &cpui_test::Harness<crate::app::App>) {
-    let inputs = harness.all(Role::TextInput);
-    assert!(!inputs.is_empty(), "panel shows inputs");
-    for input in &inputs {
-        let r = input.rect();
-        assert!(
-            r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= WINDOW_W + 0.5 && r.y + r.h <= WINDOW_H + 0.5,
-            "panel input inside window: {r:?}"
-        );
+    let mut controls = 0usize;
+    for role in [Role::TextInput, Role::MenuItem] {
+        for control in harness.all(role) {
+            let r = control.rect();
+            assert!(
+                r.x >= 0.0
+                    && r.y >= 0.0
+                    && r.x + r.w <= WINDOW_W + 0.5
+                    && r.y + r.h <= WINDOW_H + 0.5,
+                "panel control inside window: {r:?}"
+            );
+            controls += 1;
+        }
     }
+    assert!(controls > 0, "panel shows its controls");
     for name in [tr("richtext-link-apply"), tr("workspace-cancel")] {
         if let Some(button) = harness.find(Role::Button, name) {
             let r = button.rect();
@@ -123,7 +129,8 @@ fn callout_and_language_panels_float_without_moving_the_document() {
     harness.click_at(head.center());
     harness.settle();
     assert!(harness.app.rich_editor.callout_edit.is_some());
-    assert_eq!(harness.all(Role::TextInput).len(), 1);
+    assert!(harness.all(Role::TextInput).is_empty());
+    assert_eq!(harness.all(Role::MenuItem).len(), 5);
     assert_panel_inside_window(&harness);
     assert_eq!(
         editor_rect(&harness),

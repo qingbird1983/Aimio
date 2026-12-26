@@ -465,7 +465,16 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     find::render_row(app, ui);
     selection_toolbar::render(app, ui, &canvas, &laid, &engine, scroll_rect);
     slash_menu::render(app, ui, &canvas, &laid, &engine, scroll_rect);
-    panels::render(app, ui, &laid, &canvas, &fonts, geo.column, panel_fades);
+    panels::render(
+        app,
+        ui,
+        &laid,
+        &scene,
+        &canvas,
+        &fonts,
+        geo.column,
+        panel_fades,
+    );
 
     if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {
