@@ -11,6 +11,7 @@
   - 统一宿主 `ui/anchor_overlay.rs`：`prime` 每帧推进入场进度（`motion::panel`，关闭态也推进；`reduce_motion` 直显）；`show` 用 cpui 官方 `Place::Anchored { side: Bottom, align: Center }`（下方优先、下方不足翻上、窗口 4px 避让）+ 全屏透明 `Place::Fill` 遮罩吃掉外点 + 消费 Esc；`surface`/1px `border`/`radius_lg`/`shadow(16,4)`。业务状态、校验、提交/取消、事务与一步撤销留给各面板。
   - 迁移三条编辑辅助面板：链接编辑为锚定选区/光标的纵向三字段卡片（文字/地址/标题）；Callout 头部类型流式换行 + 标题；代码语言标签 + 输入；页脚 ghost 取消 + primary 应用。删除编辑滚动区前的三次 `render_bar`；新增 `richtext/panels.rs` 统一算锚点并渲染（选区/光标锚点、块顶锚点）。三条面板互斥；面板打开时链接悬停气泡停显（P-069：气泡会压住浮层首行抢走首次点击焦点）。`bar.rs` 只留字段/动作行/块锚点/收尾协议。
   - 测试：`richtext/tests_q201.rs` 4 条（链接面板不位移/不改滚动/外点不穿透不改选区/Esc 回焦；Callout 与语言不位移不改滚动；底部锚点翻上；互斥）；`tests/q201_guard.rs` 2 条（三条面板必须走宿主、`richtext/mod.rs` 不得回潮 `render_bar`、气泡停显门控）。原 `m1b`/`m2b`/`m1c` 面板回归保持通过。
+  - 验收中调整（2026-12-26 所有者反馈「提示块直接点击出下拉面板，预设选择就行了」）：Callout 头部由“类型按钮行 + 标题输入 + 应用/取消”改为 **5 项预设下拉**（图标 + 当前勾选，复用 `menu_item_row` 菜单行），点击/键盘选择即应用并保留原标题（一步撤销）；去掉标题输入与“无”项；下拉锚在头部命中区下缘并左对齐（不盖住点击位置，避免静止指针把键盘焦点拉回）；`tests_m2b` 改写覆盖鼠标点选/键盘 ↓+Enter/右键入口/保留原标题/Esc 回焦。
   - 自查与门禁：`shot` 自查 Callout 亮/暗 + 链接/语言亮色样张（`tmp/shots/q201-*.png`）；`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast` **1238 通过 0 失败 1 ignored**（全量并行首轮 `layout::translation_refills_translated_text` 5s 文档加载超时一例，单跑 0.26s 通过、整轮复跑通过，记入测试债务）、`scripts/check-size`（既有 briefs/tmp 提醒）、`scripts/check-secrets` 通过。
   - 文档：方案 [Q-201](docs/design/plans/q-201-unified-overlay-host.md) 定稿并补实现落点；roadmap Q-201 拆 A（进行中待验收）/B（待接）；`component-standards` §5/§9/§10、`motion-standards`、`editing-flow-checklist` F03 等、调研 34 补充 Q-201-A 现状；新增 P-069；CONTEXT 同步。
 - **Phase-23 页面边界与预览唯一基准（2026-12-26；单一活文档 / 预览基准 / 编辑·译文·分栏只叠层；所有者实机验收通过；安装版已重建，0.1.0 未升）**：
@@ -2021,4 +2022,3 @@
 - UI 层 `crates/aimio-app`:cpui 0.3(CPU 渲染)窗口空壳——1400×900、自绘标题栏。
 - 工程规范 `AGENTS.md`(分层红线 / 600 行上限 / 原子写 / 门禁 / 许可证边界)。
 - `docs/`:文档地图、架构说明、路线图看板、ADR-0001(cpui 换栈决策)。
-

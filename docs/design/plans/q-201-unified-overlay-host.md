@@ -38,8 +38,9 @@
    （见 §4），登记宿主 owner；调研 34 的 G-01 届时标「已定」。
 2. **一个新公共宿主**：建议 `crates/aimio-app/src/ui/anchor_overlay.rs`（跨 `richtext/` 与 `editor/` 使用），
    只服务「锚定输入型浮层」。宿主负责几何与协议，调用方保留业务状态、校验、事务、撤销与面板内容。
-3. **迁移三条**：链接编辑、Callout 头部、代码语言。保留原入口、字段、应用/取消/移除行为与一步撤销；
-   删除它们在根列的流内渲染位置。
+3. **迁移三条**：链接编辑、Callout 头部、代码语言。链接保留字段/应用/取消/移除与一步撤销；代码语言保留
+   字段/应用/取消；Callout 按所有者验收反馈（2026-12-26）改为点击头部即出 5 项预设下拉（图标 + 当前勾选），
+   点选即应用（保留原标题/一步撤销，不再有标题输入与“无”项）。删除它们在根列的流内渲染位置。
 4. **测试与验收**：见 §6、§7。通过所有者实机验收后重建安装版（0.1.0 不升）。
 
 ### Q-201-B（紧接下一轮）：查找替换条迁同一宿主
@@ -60,7 +61,8 @@
 **类型边界**：只覆盖锚定输入浮层（popover）；菜单、下拉、模态继续走各自现有入口。
 
 - **输入**：锚点窗口矩形（由各面板从当前 `LaidDoc`/`Scene` 取：链接=选区/光标矩形，
-  Callout=所属块顶部，代码语言=代码块顶部；取不到时回退到编辑区顶部锚点）、宽高约束、是否初始聚焦。
+  Callout=`Scene` 头部 `CalloutEdit` 命中区的下缘（下拉沿左缘对齐，不盖住点击位置），代码语言=代码块顶部；
+  取不到时回退到编辑区顶部锚点）、宽高约束、是否初始聚焦。
 - **几何**：默认锚点下方 4px；下方空间不足翻到上方；左右 clamp 到窗口内，四周留 4px；
   最大高度不越窗；窄窗收窄宽度（不低于最小宽）；锚点来自内容坐标，滚动时按当前帧重算跟随。
 - **视觉**：`surface` 底、1px `border`、`theme.radius_lg`、`shadow(16, 4, theme.shadow)`、内边距 6~12；
@@ -73,7 +75,8 @@
   - 提交失败：保持打开并给现有错误提示（toast），不丢输入。
   - 取消：清 `pending`（沿用各面板现行为），不写文档。
   - 面板互斥：沿用各 `open` 清其它面板；切换文档/锁回阅读时关闭并清状态。
-  - 关闭后回焦：统一回编辑画布（`rich_editor.refocus`）；焦点在面板内按视觉顺序 Tab 可达，1px accent 焦点环。
+  - 关闭后回焦：统一回编辑画布（`rich_editor.refocus`）；焦点在面板内可达（链接/语言输入按 Tab 顺序；
+    Callout 预设行用 ↑↓/Home/End/Enter/Space，当前项初始获焦），1px accent 焦点环。
 - **不占流**：浮层在正文画布之后 overlay 绘制；打开/关闭/切换时不改变正文块顶坐标、滚动偏移和滚动区高度。
 
 ## 5. 后端归属判定
@@ -89,16 +92,17 @@
    对照现有数学浮层、选区工具栏。
 2. **宿主 + 标准**：落 `anchor_overlay`（几何计算可单测 + 渲染 + 遮罩/Esc + 动效）；同步 `component-standards`。
    回归：窗口四角翻上/翻转、窄窗 clamp、点外不穿透、Esc、`reduce_motion` 直显。
-3. **迁三条**：`links.rs`、`callout_bar.rs`、`lang_bar.rs` 改调宿主；`bar.rs` 保留共享输入条内容骨架但去掉流内布局；
-   各面板输入模型/字段/按钮与事务原样；删旧流内调用（`richtext/mod.rs` 滚动区前的三次渲染）。
+3. **迁三条**：`links.rs`、`callout_bar.rs`、`lang_bar.rs` 改调宿主；`bar.rs` 只留字段/动作行/锚点/收尾；
+   链接/语言保留字段与页脚，Callout 改 5 项预设下拉（复用 `menu_item_row`，点选即应用）；删旧流内调用
+   （`richtext/mod.rs` 滚动区前的三次渲染）。
 4. **测试**：
    - Harness 几何：三个入口打开前后正文首块 y 与滚动偏移不变；底部锚点翻上；窄窗不越界。
    - 交互：外点/Esc 取消并回焦且不穿透；提交成功一步撤销；提交失败保持；面板互斥；亮/暗各一张。
-   - 原功能回归：链接新建/编辑/移除、Callout 类型/标题、语言写入的现有测试。
+   - 原功能回归：链接新建/编辑/移除、Callout 预设切换（鼠标/键盘/右键/保留原标题/Esc）、语言写入。
    - 结构守卫：禁止这些条再以根列/滚动区前的普通流方式出现；引用唯一宿主入口。
    - 门禁：`cargo fmt --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、
      `cargo test --workspace --locked`、`check-size`、`check-secrets`。
-5. **验收**：所有者实机按三条入口各走一次（打开不位移 → 修改 → 应用/取消 → 撤销/回焦）；
+5. **验收**：所有者实机按三条入口各走一次（打开不位移 → 修改/预设选择 → 应用/取消 → 撤销/回焦）；
    通过后构建安装版，版本号不动。
 
 ## 7. 已确认口径（2026-12-26 所有者同意）
@@ -115,16 +119,19 @@ Q-201-A 实现完成后待所有者实机验收，验收通过再重建安装版
 
 - **统一宿主**：`crates/aimio-app/src/ui/anchor_overlay.rs`——`prime` 每帧推进三类入场进度
   （`motion::panel`，关闭态也推进，下次打开从 0 淡入）；`show` 用 cpui 官方
-  `Place::Anchored { side: Bottom, align: Center }`（下方优先、放不下翻上、4px 窗口避让）+
+  `Place::Anchored { side: Bottom, align: Center }`（下拉列表走 `show_aligned(..., Align::Start)` 左对齐；下方优先、放不下翻上、4px 窗口避让）+
   全屏透明 `Place::Fill` 遮罩吃掉外点 + 统一消费 Esc；失败保持/提交/取消/事务全部留给调用方。
 - **接线**：新增 `crates/aimio-app/src/richtext/panels.rs`（布局前 prime；正文与其余覆盖层之后按
-  面板算锚点并渲染）。`links.rs` 锚点取选区包围盒/光标行；`callout_bar.rs`、`lang_bar.rs` 取所属块顶。
+  面板算锚点并渲染）。`links.rs` 锚点取选区包围盒/光标行；`callout_bar.rs` 取 `Scene` 头部命中下缘并左对齐；
+  `lang_bar.rs` 取所属块顶。Callout 下拉复用 `ui::menu_system::menu_item_row`（图标/勾选/菜单行），
+  点选或 Enter/Space 即应用、保留原标题；去掉标题输入与“无”项。
   `bar.rs` 只保留字段/动作行/块锚点/收尾协议。三条面板从 `richtext/mod.rs` 的流内顶部渲染删除。
   链接/Callout/语言 `open` 互清其它持续面板；面板打开时不画链接悬停气泡（见 P-069）。
 - **自验**：
   - `richtext/tests_q201.rs`（4 条）：链接面板不位移不改滚动/外点不穿透不改选区/Esc 回焦；
     Callout 与代码语言不位移不改滚动；底部锚点翻上且不越窗；三条面板互斥。
-  - `tests/q201_guard.rs`（2 条）：三条面板必须走 `anchor_overlay::show`、`richtext/mod.rs` 不得回潮
+  - `tests/q201_guard.rs`（2 条）：三条面板必须走 `anchor_overlay` 宿主、`richtext/mod.rs` 不得回潮
     `render_bar`；链接悬停气泡在面板打开时停显（P-069）。
-  - 回归：原 `m1b`（链接全部链路）、`m2b`（Callout）、`m1c`（代码语言/菜单）、`m1a`（查找）通过。
+  - 回归：原 `m1b`（链接全部链路）、`m2b`（Callout 预设：鼠标点选/↓+Enter/右键/保留原标题/Esc）、
+    `m1c`（代码语言/菜单）、`m1a`（查找）通过。
   - 门禁结果见 CHANGELOG / CONTEXT；所有者实机通过前状态为「已实现待验收」，不重建安装版、不升版本。
