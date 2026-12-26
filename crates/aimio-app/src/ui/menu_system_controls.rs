@@ -35,6 +35,8 @@ impl MenuSystem {
             focus_taken: false,
             return_focus: Some(*target),
             submenu: None,
+            lit_y: None,
+            sub_lit_y: None,
             seen: self.frame,
         });
     }
@@ -52,6 +54,8 @@ impl MenuSystem {
             focus_taken: false,
             return_focus: Some(*target),
             submenu: None,
+            lit_y: None,
+            sub_lit_y: None,
             seen: self.frame,
         });
     }
@@ -79,6 +83,8 @@ impl MenuSystem {
             focus_taken: false,
             return_focus: trigger.focused().then_some(*trigger),
             submenu: None,
+            lit_y: None,
+            sub_lit_y: None,
             seen: self.frame,
         });
     }

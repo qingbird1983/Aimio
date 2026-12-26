@@ -108,6 +108,28 @@ pub(crate) fn render(
                 .offset(0.0, slide),
         )
         .children(|ui| {
+            // 选中高亮块由容器画一次、经 glide 在相邻行间游走；各行不再自绘选中底色。
+            let block_y = match selected {
+                Some(index) if index >= start && index < end => Some(motion::glide(
+                    ui,
+                    "selected-block",
+                    (index - start) as f32 * ROW_H,
+                )),
+                _ => {
+                    motion::snap_glide(ui, "selected-block", 0.0);
+                    None
+                }
+            };
+            if let Some(y) = block_y {
+                ui.row()
+                    .absolute()
+                    .left(0.0)
+                    .top(y)
+                    .w(inner_w)
+                    .h(ROW_H)
+                    .rounded(6.0)
+                    .bg(tokens::nav_fill(&theme, 1.0));
+            }
             for (index, row) in rows.iter().enumerate().take(end).skip(start) {
                 let is_selected = selected == Some(index);
                 let disabled = row.disabled;
@@ -156,13 +178,7 @@ fn paint_row(
 ) {
     let theme = *p.theme();
     let hovered = p.response().hovered();
-    if selected {
-        p.rounded(
-            Rect::new(0.0, 0.0, width, ROW_H),
-            6.0,
-            tokens::nav_fill(&theme, 1.0),
-        );
-    } else if hovered {
+    if !selected && hovered {
         p.rounded(
             Rect::new(0.0, 0.0, width, ROW_H),
             6.0,

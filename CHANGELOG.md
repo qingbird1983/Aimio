@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Q-204-G 高亮游走接入（2026-12-27 实现完成、待所有者实机验收）**：
+  - `ui/motion/mod.rs`：`glide` 去掉 `dead_code` 允许；新增 `snap_glide(ui, key, value)`（落位并清速度）。
+  - `richtext/popup_list.rs`：选中行背景从逐行自绘改为单一共享高亮块，纵向位置由 `motion::glide(ui, "selected-block", (selected-start)*ROW_H)` 求；无选中/越界 `snap_glide(0.0)` 不画；`paint_row` 仅保留非选中行悬停底色。
+  - `ui/menu_row.rs`：行画布不再自绘高亮背景（`lit` 仅决定图标颜色）。
+  - `ui/menu_panel.rs` / `ui/menu_system.rs` / `ui/menu_system_controls.rs`：菜单行高亮改为面板内单一共享块，按活动行（悬停优先、次键盘焦点）局部 y 走 `motion::glide`；`OpenMenu` 新增 `lit_y`/`sub_lit_y` 跨帧保存，主菜单键 `(key,0)`、子菜单 `(key,index+1)`；刚打开以第一行为目标并 `snap_glide` 落位。
+  - 自验：`cargo check -p aimio-app --all-targets` 通过；fmt/clippy（`-p aimio-app --all-targets -D warnings`）通过；`--lib ui::menu_system` 7 passed、`--lib richtext::tests::m1c` 4 passed。
+  - 方案：[phase-24-q204-glide-highlight.md](docs/design/plans/phase-24-q204-glide-highlight.md)；动效标准 §3/§6、roadmap §1/§3.1 同步。
 - **Q-204-F 列表时间列截断全文 + 自绘控件 aria 标签守卫（2026-12-27 实现完成、待所有者实机验收）**：
   - 宫格列表整行唯一响应 `ui.tooltip(&hit, …)` 按指针所在列切换：时间列（修改/创建/访问，窄窗仅存在的列）悬停显示该列完整时间，标题列、`⋯` 列与空隙仍为行名；与显示共用 `time_label`，不新增响应、不拆覆盖层。
   - 守卫：`tests/structure_guard.rs::focusable_controls_have_aria_labels` 扫描 `src/**/*.rs`（跳过测试文件与注释行），含 `.focusable()` 的语句必须同句含 `.aria_label(`；三处跨语句绑定白名单（`ui/buttons.rs`、`richtext/selection_toolbar.rs`、`ui/menu_row.rs`）带原因。盘点 26 处 `.focusable()`，23 处同句已带标签。

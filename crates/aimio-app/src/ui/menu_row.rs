@@ -4,7 +4,6 @@ use cpui::{Font, Key, Painter, Rect, Response, Ui, Widget};
 
 use crate::ui::icons;
 use crate::ui::menu_system::{ICON_GAP, Item, ROW_HEIGHT, ROW_PAD_X};
-use crate::ui::tokens::nav_fill;
 
 const KEYS: &[Key] = &[
     Key::Up,
@@ -62,13 +61,6 @@ impl Widget for MenuRowWidget {
                 let hovered = p.response().hovered();
                 let focused = p.response().focused();
                 let lit = !disabled && (hovered || focused);
-                if lit {
-                    p.rounded(
-                        Rect::new(0.0, 1.0, w, h - 2.0),
-                        theme.radius_sm,
-                        nav_fill(&theme, 1.0),
-                    );
-                }
                 let dim = if disabled {
                     theme.disabled_opacity
                 } else {

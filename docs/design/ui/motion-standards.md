@@ -42,7 +42,7 @@
 | 下拉 / 弹出面板（菜单、快速打开、选择列表、工具栏浮层） | `motion::panel(ui,key,open)` → 进度 0..1 | `opacity = progress`；可选 `dy = motion::slot(progress, 4.0)`（下方 4px 滑入）或 `scale = 0.98 + 0.02*progress` | `quick_open` 已接 `panel`；锚定输入浮层（Q-201-A）入场已接 `panel`（opacity，关闭即清）；`menu_system`/`popup_list`/`selection_toolbar` 已接 `panel`（Q-204-A，2026-12-26 验收） |
 | 弹窗面板（原生 dialog / 自绘模态） | 原生 `ui.dialog` 内建 `float_shown`（`theme.motion`）或 `motion::panel` + `scrim` | 遮罩淡入 + 面板 progress（opacity + 4px 上浮）；关闭反向；`reduce_motion` 直显 | 原生 dialog 已用内建；自绘模态（图片灯箱）已接 `panel` + 遮罩淡入（Q-204-A） |
 | 左侧 / 右侧滑面板（侧滑抽屉、边栏） | `motion::panel(ui,key,open)` | `dx = motion::slot(progress, width)`（左滑入）或负值（右滑入）；内容随宽度/位移；不改变主内容布局 | 侧栏/目录已有 fold/reveal；通用侧滑面板（SideSheet）留 Q-204 余项 |
-| 高亮 / 选中块平滑游动（分段选中、tab 指示条、列表选中高亮） | `motion::glide(ui,key,target_px)` | 目标 = 选中项 x/y/w/h（像素）；用 `ui.spring` 从当前值追目标，可连续改目标；**只用于小指示条/高亮，不用于整块布局** | 待 Q-204 接入（现有分段/导航为静态高亮） |
+| 高亮 / 选中块平滑游动（分段选中、tab 指示条、列表选中高亮） | `motion::glide(ui,key,target_px)` / `snap_glide(ui,key,value)` | 目标 = 选中项 x/y/w/h（像素）；用 `ui.spring` 从当前值追目标，可连续改目标；目标消失/接管用 `snap_glide` 落位；**只用于小指示条/高亮，不用于整块布局** | 下拉弹层选中块（`popup_list`）与菜单面板活动行高亮块（`menu_system`）已接（Q-204-G，2026-12-27 待验收）；分段/导航/tab/列表选中待接 |
 | 光标平滑游动（编辑光标、选区手柄） | `motion::glide(ui,key,target_px)` | 光标 x/y 或选区端点坐标走 `glide`；输入/点击时目标瞬变，仍由弹簧追上；`reduce_motion` 主题 motion=0 直达 | 待 Q-204 接入（当前光标定位为即显） |
 | 平滑滚动（程序滚动/跳转） | `motion::scroll_jump` / `motion::scroll_follow`（`SCROLL_SECONDS` / `SCROLL_FOLLOW_SECONDS`）+ `workspace/scroll_motion.rs`（`ScrollJump`/`interrupted`）+ `reading_base/shell` / `outline` | 0→1 进度经 `easeOutCubic`（`cubic_bezier(1/3,1,2/3,1)`）映射 from→target；用户滚动 >24px 打断；阅读跳转修正 ≤2 次；打断/对齐起点用 `motion::snap` | 已用于目录/脚注/查找等阅读跳转（`scroll_jump`）与大纲跟随（`scroll_follow`） |
 | 页面转场（进入/退出/切换） | `gallery/transition.rs` + `ENTER_SECONDS/EXIT_SECONDS/SWITCH_SECONDS` | 复用页面转场组件；不另造时长 | 已验收 |
@@ -73,5 +73,6 @@
 
 - [x] `menu_system` 下拉面板 / `popup_list` / `selection_toolbar` 接入 `panel` 进入退出（Q-204-A，2026-12-26 验收；保留指针行为）。
 - [x] 统一浮层宿主（Q-201 G-01）内置 `panel` 进出场与遮罩淡入（Q-201-A 已落锚定输入子集；2026-12-26 评估菜单/下拉/模态不并入，保留各自状态、共享动效预设）。
-- [ ] 分段/导航/列表选中高亮接 `glide`；编辑器光标与选区手柄接 `glide`（测 `reduce_motion` 与性能）。
+- [x] 下拉弹层选中块与菜单面板活动行高亮接 `glide`（Q-204-G，2026-12-27 实现完成、待验收；[方案](../plans/phase-24-q204-glide-highlight.md)）。
+- [ ] 分段/导航/tab/列表选中高亮接 `glide`；编辑器光标与选区手柄接 `glide`（测 `reduce_motion` 与性能）。
 - [ ] 侧滑面板组件（`SideSheet` 规格见 component-standards §5）接 `panel` + `slot`。

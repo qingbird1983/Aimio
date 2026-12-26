@@ -100,9 +100,13 @@ pub(crate) fn slot(progress: f32, distance: f32) -> f32 {
 /// 高亮游动 / 光标平滑游动：目标为像素坐标，走 cpui 临界阻尼弹簧（保留速度、可连续改目标，
 /// `theme.motion == 0` 时直达目标）。禁止用 `ui.animate_with` 直接喂像素值。
 // Q-204 统一动效迁移：高亮/光标接入时使用（motion-standards §3）。
-#[allow(dead_code)]
 pub(crate) fn glide(ui: &mut Ui<'_>, key: impl Hash, target: f32) -> f32 {
     ui.spring(key, target)
+}
+
+/// 立即把弹簧值放到 `value` 并清零速度：目标消失或接管直接操作时用。
+pub(crate) fn snap_glide(ui: &mut Ui<'_>, key: impl Hash, value: f32) -> f32 {
+    ui.snap_spring(key, value)
 }
 
 /// 平滑滚动共用的 easeOutCubic(参数三次贝塞尔,与旧实现精确等价)。

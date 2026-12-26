@@ -1,10 +1,14 @@
 //! 菜单面板与二级子菜单浮层的绘制（Phase-16；自 `menu_system.rs` 拆出守体积）。
 
 use cpui::accesskit::Role;
-use cpui::{Font, Key, Place, Rect, Response, Style, Ui, Widget};
+use cpui::{Font, Id, Key, Place, Rect, Response, Style, Ui, Widget};
 
 use crate::ui::menu_row::MenuRowWidget;
-use crate::ui::menu_system::{Entry, ICON_GAP, Item, PANEL_PAD, ROW_PAD_X, SHORTCUT_GAP};
+use crate::ui::menu_system::{
+    Entry, ICON_GAP, Item, PANEL_PAD, ROW_HEIGHT, ROW_PAD_X, SHORTCUT_GAP,
+};
+use crate::ui::motion;
+use crate::ui::tokens::nav_fill;
 
 pub(super) fn panel_width<T>(
     ui: &Ui<'_>,
@@ -53,6 +57,8 @@ pub(super) struct PanelState<'c, T> {
     pub(super) hovered_submenu: Option<usize>,
     /// 本帧是否悬停了普通项（悬停普通项收起已展开的子菜单）。
     pub(super) hovered_item: bool,
+    /// 本帧活动行（悬停优先、其次键盘焦点）在 `rows` 里的下标（Q-204：游走高亮的目标）。
+    pub(super) active: Option<usize>,
 }
 
 pub(super) struct MenuPanelWidget<'c, 's, T> {
@@ -67,6 +73,10 @@ pub(super) struct MenuPanelWidget<'c, 's, T> {
     pub(super) slide: (f32, f32),
     /// 关闭淡出中只绘制不响应指针/键盘，点击不产生选中。
     pub(super) interactive: bool,
+    /// 上一帧活动行的局部纵坐标；高亮块从这里滑向本帧的活动行（Q-204）。
+    pub(super) lit_y: Option<f32>,
+    /// 高亮弹簧的键：主菜单 `(key, 0)`，子菜单 `(key, 子菜单下标 + 1)`。
+    pub(super) lit_key: (Id, usize),
     pub(super) state: &'s mut PanelState<'c, T>,
 }
 
@@ -81,6 +91,8 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
             progress,
             slide,
             interactive,
+            lit_y,
+            lit_key,
             state,
         } = self;
         let progress = progress.clamp(0., 1.);
@@ -102,6 +114,19 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                     .offset(slide.0, slide.1),
             )
             .children_with_response(|ui| {
+                // 单一高亮块：在行之前绘制、按弹簧纵向游走（Q-204：面板高亮平滑游走）。
+                if let Some(target) = lit_y {
+                    let theme = ui.theme();
+                    let y = motion::glide(ui, ("menu-lit", lit_key), target);
+                    ui.row()
+                        .absolute()
+                        .left(0.0)
+                        .top(y)
+                        .w(inner_w)
+                        .h(ROW_HEIGHT)
+                        .rounded(theme.radius_sm)
+                        .bg(nav_fill(&theme, 1.0));
+                }
                 for entry in entries {
                     match entry {
                         Entry::Item(spec, value) => {
@@ -122,9 +147,13 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                             if disabled {
                                 continue;
                             }
+                            let row_index = state.rows.len();
                             if interactive && row.hovered() {
                                 // 悬停普通项：收起已展开的子菜单。
                                 state.hovered_item = true;
+                            }
+                            if row.hovered() || (row.focused() && state.active.is_none()) {
+                                state.active = Some(row_index);
                             }
                             let activated = interactive
                                 && (row.clicked()
@@ -170,6 +199,10 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                                 .tab_stop(false)
                                 .response();
                             let index = state.submenus.len();
+                            let row_index = state.rows.len();
+                            if row.hovered() || (row.focused() && state.active.is_none()) {
+                                state.active = Some(row_index);
+                            }
                             // 键盘激活与普通项同口径（审计 28·7）：焦点在父行上按
                             // Enter/Space 也展开子菜单，无鼠标路径可达。
                             let activated = interactive

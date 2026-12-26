@@ -49,6 +49,10 @@ struct OpenMenu {
     return_focus: Option<Response>,
     /// 当前展开的子菜单行编号（跨帧保持，指针在二级面板上时不收起）。
     submenu: Option<usize>,
+    /// 主菜单活动行的局部纵坐标（Q-204：游走高亮块跨帧保持位置）。
+    lit_y: Option<f32>,
+    /// 子菜单活动行的局部纵坐标（同上）。
+    sub_lit_y: Option<f32>,
     seen: u64,
 }
 
@@ -247,6 +251,8 @@ pub(crate) fn context<'c, T>(
                 focus_taken: false,
                 return_focus: Some(*target),
                 submenu: None,
+                lit_y: None,
+                sub_lit_y: None,
                 seen: menus.frame,
             });
         } else {
@@ -397,7 +403,12 @@ fn render_open<'c, T>(
         submenus: Vec::new(),
         hovered_submenu: None,
         hovered_item: false,
+        active: None,
     };
+    let just_opened = menus
+        .open
+        .as_ref()
+        .is_some_and(|open| open.just_opened && !open.closing);
     let widget = MenuPanelWidget {
         place,
         inner_w,
@@ -407,14 +418,12 @@ fn render_open<'c, T>(
         progress,
         slide: (0.0, motion::slot(progress, 4.0)),
         interactive: !closing,
+        lit_y: menus.open.as_ref().and_then(|open| open.lit_y),
+        lit_key: (key, 0),
         state: &mut state,
     };
-    let _ = ui.add(widget).aria_role(Role::Menu).response();
+    let panel_resp = ui.add(widget).aria_role(Role::Menu).response();
 
-    let just_opened = menus
-        .open
-        .as_ref()
-        .is_some_and(|open| open.just_opened && !open.closing);
     let active_submenu = if closing {
         prev_submenu
     } else {
@@ -430,13 +439,29 @@ fn render_open<'c, T>(
     } else {
         state.rows.iter().position(|row| row.focused())
     };
+    // 活动行局部 y（相对面板内容区）：悬停/焦点行优先；刚打开时以第一行为目标。
+    let main_lit = if closing {
+        None
+    } else {
+        let origin = panel_resp.rect().y + PANEL_PAD;
+        let active = state
+            .active
+            .or_else(|| (just_opened && !state.rows.is_empty()).then_some(0));
+        active
+            .and_then(|index| state.rows.get(index))
+            .map(|row| row.rect().y - origin)
+    };
     if !closing {
         if let Some(open) = menus.open.as_mut() {
             open.just_opened = false;
             open.submenu = active_submenu;
+            open.lit_y = main_lit;
             if !state.rows.is_empty() {
                 open.focus_taken = true;
             }
+        }
+        if just_opened && let Some(y) = main_lit {
+            motion::snap_glide(ui, ("menu-lit", (key, 0)), y);
         }
         if let Some(value) = state.chosen.take() {
             close_menu(ui, menus);
@@ -479,7 +504,9 @@ fn render_open<'c, T>(
             submenus: Vec::new(),
             hovered_submenu: None,
             hovered_item: false,
+            active: None,
         };
+        let sub_index = active_submenu.unwrap_or(0);
         let sub_widget = MenuPanelWidget {
             place: Place::Anchored {
                 anchor,
@@ -493,9 +520,21 @@ fn render_open<'c, T>(
             progress: sub_progress,
             slide: (motion::slot(sub_progress, 4.0), 0.0),
             interactive: !closing,
+            lit_y: menus.open.as_ref().and_then(|open| open.sub_lit_y),
+            lit_key: (key, sub_index + 1),
             state: &mut sub_state,
         };
-        let _ = ui.add(sub_widget).aria_role(Role::Menu).response();
+        let sub_resp = ui.add(sub_widget).aria_role(Role::Menu).response();
+        if !closing {
+            let origin = sub_resp.rect().y + PANEL_PAD;
+            let sub_lit = sub_state
+                .active
+                .and_then(|index| sub_state.rows.get(index))
+                .map(|row| row.rect().y - origin);
+            if let Some(open) = menus.open.as_mut() {
+                open.sub_lit_y = sub_lit;
+            }
+        }
         if !closing && let Some(value) = sub_state.chosen.take() {
             close_menu(ui, menus);
             return Some(value);
