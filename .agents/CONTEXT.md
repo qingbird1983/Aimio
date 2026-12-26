@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-26 · 会话主题：**Q-217 修复审计 36 全部发现（6 Must + 14 Should + 全部 Nice，待所有者实机验收后重建安装版）** · 分支 `main`
+- 更新：2026-12-26 · 会话主题：**Q-217 修复审计 36 全部发现（6 Must + 14 Should + 全部 Nice）已由所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,346,089 B（2026-12-26 08:03:20，0.1.0 未升）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **Q-217 修复完成待验收（2026-12-26）**：按 [调研 36](../docs/design/research/36-ponytail-audit-2026-12-26.md) 6 Must + 14 Should + 全部 Nice 落地，明细见 CHANGELOG Q-217；全量测试 **1222 通过 0 失败 1 ignored**（基线 1182 → +40），fmt / clippy `-D warnings` / check-size / check-secrets 通过（check-size 常驻提醒 briefs/tmp）；待所有者实机验收后重建安装版（默认 0.1.0 不升）。
-- **已验收封存链**：Q-194~198、Q-200~204、Phase-20 M1~M4、Phase-21、Q-211~216、Phase-22 一~二十轮（2026-12-26 验收，安装版 `dist\aimio-md-0.1.0-setup.exe` **8,328,582 B** / 2026-12-26 00:43:50）。Q-215（审计 35）与 Q-216 均已验收封存。
+- **Q-217 已验收封存（2026-12-26）**：按 [调研 36](../docs/design/research/36-ponytail-audit-2026-12-26.md) 6 Must + 14 Should + 全部 Nice 落地（提交 `1430d3c`），所有者实机验收通过，明细见 CHANGELOG Q-217；全量测试 **1222 通过 0 失败 1 ignored**（基线 1182 → +40），fmt / clippy `-D warnings` / check-size / check-secrets 通过（check-size 常驻提醒 briefs/tmp）；安装版重建：`cargo build --release -p aimio --locked`（3m45s）→ `ISCC.exe installer\aimio-md.iss`（4.52s）→ `dist\aimio-md-0.1.0-setup.exe` **8,346,089 B**（2026-12-26 08:03:20，0.1.0 未升）。
+- **已验收封存链**：Q-194~198、Q-200~204、Phase-20 M1~M4、Phase-21、Q-211~217、Phase-22 一~二十轮（Q-217 安装版 `8,346,089 B` / 2026-12-26 08:03:20；Phase-22 二十轮安装版 `8,328,582 B` / 2026-12-26 00:43:50）。Q-215（审计 35）与 Q-216 均已验收封存。
 - **Phase-22 后续**：Block 4+ 示例按案例驱动下次续做（编辑页媒体块交互、链接 Ctrl+点击/气泡、行内只读源码卡、表外图标/页边 38 等已验收）。
 
 ## 上一轮完成了什么（Q-217）
@@ -18,9 +18,8 @@
 
 ## 下一步
 
-1. **所有者实机验收 Q-217**（重点：`<`+中文段落不崩；子窗口再 Ctrl+点击独立会话/关窗确认；删目录同名重建侧栏有内容；HTML 表格 `&amp;` 后编辑不坏 raw；导出到自身被拦；恶意本地链接不执行；路径别名缓存命中；宽表横滚图片悬停；表格多图不重叠；注释/空 div HTML 块可见可改；只读卡收起光标不跳；远程图切换后正常加载；读失败页不进空编辑态）。验收通过后 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-0.1.0-setup.exe`（0.1.0 不升）。
-2. Phase-22 Block 4+ 示例继续（案例驱动）；既有 backlog：Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令、`settings-models.md` 草案收口等，见 roadmap §3。
-3. 研究账本下一份 37（新的调研/审计按需立项）。
+1. 无 Q-217 遗留。Phase-22 Block 4+ 示例继续（案例驱动）；既有 backlog：Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令、`settings-models.md` 草案收口等，见 roadmap §3。
+2. 研究账本下一份 37（新的调研/审计按需立项）。
 
 ## 风险 / 待留意
 

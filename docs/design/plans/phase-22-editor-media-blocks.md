@@ -379,7 +379,7 @@
 3. **导出覆盖保护（Must 5）**：`aimio-translate::export::{is_source_target, export_is_expected}` 改统一路径判定（精确 → `normalized_path_text` → 两侧 `canonicalize`），`../` 与大小写别名不能绕过原文保护。
 4. **排版/编辑正确性（Must 1/4、Should 7/9~13）**：`source_scan` 字节域比较防 UTF-8 切片 panic、跳注释/行内公式并线性扫描；`SourcePiece/Span.raw_len` 映射 HTML 实体保持 raw 完整；HTML 扫描器与语义层同忽略规则；`move_block_to` 去重复段且原位不改选区；宽表横滚平移媒体槽与滚动区 chrome；表格多图换行与列宽合计；空渲染 HTML 块占位与源码入口。
 5. **状态/路径/清理（Should 8/14~20、Nice）**：路径归一统一（`normalized_path_text` + app `path_norm`）；`forget_dir_cache_under` 清 `sidebar_loaded`/`expanded`；只读源码卡收起不弹光标；子窗口 waker；远程图帧末收割与离页清 watch；`Document::Loaded` 才解锁；SSE 实际消费计数；`gallery::same_path` 不再把两缺失路径判等；`suppress_sidebar_sync` 早退清理；删休眠链接写回 API/死菜单；源码卡静态缓存；`bg_pool` 共享 4 worker；`DirNode.dir_mtime_nanos` 与失败读不持久化；慢盘骨架；异常线程清在途；越界 `source_media` 清理；选中链接可移除；子窗口转场位图层。
-6. **测试**：全量 **1222 通过 0 失败 1 ignored**；fmt / clippy `-D warnings` / check-size / check-secrets 通过（明细见 CHANGELOG Q-217 与调研 36）。待所有者实机验收后重建安装版。
+6. **测试 / 验收**：全量 **1222 通过 0 失败 1 ignored**；fmt / clippy `-D warnings` / check-size / check-secrets 通过（明细见 CHANGELOG Q-217 与调研 36）。所有者 2026-12-26 实机验收通过；安装版已重建（0.1.0 未升）。
 
 ## 18. 十二轮修订记录（2026-12-25，图片 / 徽标蓝色焦点环贴合媒体本体）
 
