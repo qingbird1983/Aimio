@@ -7,13 +7,13 @@
 
 ### Added
 
-- **Q-204-A 面板进出动效统一（2026-12-26 实现完成，待所有者验收）**：
+- **Q-204-A 面板进出动效统一（2026-12-26 所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - 进度：菜单面板（下拉 / 右键 / 二级子菜单）、弹层列表（选区工具栏转换下拉、斜杠菜单）、选区工具栏本体与自绘模态（图片灯箱）接 `motion::panel` 进入/退出进度；`opacity = progress` + `motion::slot(progress, 4.0)`（菜单与弹层向下 4px、子菜单向右 4px）；时长沿用 `panel_seconds`（`theme.motion × 5/3`，默认约 0.2s），`reduce_motion`（`theme.motion == 0`）直达终态；灯箱 `scrim()` 随进度淡入，其余透明遮罩保持透明只接点击。
   - 关闭先播后清：`OpenMenu` 增 `closing`/`entered`（`is_open` 立即为 false；`close_menu` 标 `closing` 并先还焦点，`render_open` 进度归零才清 `open`）；淡出中面板只绘制不接输入（行 hover/点击/键盘/子菜单切换禁用），上下文清除（切页 / 目标消失）仍即时；选区工具栏 `ToolbarState` 存 `BarSnapshot`（工具栏本体淡出时按钮不 `focusable`、不绑键、无 hover/tooltip、不接输入）与 `popup_list::Snapshot`（转换下拉），斜杠菜单 `RichEditorState` 存 `popup_list::Snapshot` 供关闭重绘；灯箱 `Lightbox` 增 `closing`，`is_open` 立即 false，进度归零才清 `open`。
   - 进场预热：cpui `animate_with` 首次见键即落 target，故菜单首帧先以 0 喂键（`entered` 标记）再向 1 推进；未展开子菜单与关闭态的灯箱 / 工具栏下拉 / 斜杠弹层每帧以 0 预热键。
   - 守体积拆分：菜单开合状态控制移至 `ui/menu_system_controls.rs`（`#[path]` 子模块），`menu_system.rs` 622 → 546 行。
   - 测试：`ui/menu_system_tests.rs` 增 2 条（`menu_enter_and_exit_use_panel_motion_and_ignore_input_while_fading`、`menu_close_is_immediate_when_motion_is_disabled`）；`ui/motion/mod.rs` 增 `panel_progress_animates_and_is_immediate_without_motion`；`richtext/tests_m1c.rs` 增 `selection_toolbar_enter_and_exit_use_panel_motion`（`richtext/tests.rs` 增 `open_document_with` 支持开动效的 Harness）；相关回归 `menu_` 14 / `slash` 3 / `lightbox` 4 / `toolbar` 3 通过。
-  - 自查与门禁：动效为动态行为、末帧与改前一致，`shot` 静帧不适用；以 Harness 虚拟时间进度断言验证。`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`cargo test --workspace --locked --offline --no-fail-fast` **1245 通过 0 失败 1 ignored**（107 targets）；`scripts/check-size` 通过（仅既有 briefs/tmp 2 项提醒）；`scripts/check-secrets` 通过（368 文件）。验收与安装版记录待所有者验收后补。
+  - 自查与门禁：动效为动态行为、末帧与改前一致，`shot` 静帧不适用；以 Harness 虚拟时间进度断言验证。`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`cargo test --workspace --locked --offline --no-fail-fast` **1245 通过 0 失败 1 ignored**（107 targets）；`scripts/check-size` 通过（仅既有 briefs/tmp 2 项提醒）；`scripts/check-secrets` 通过（368 文件）。所有者 2026-12-26 实机验收通过；`cargo build --release -p aimio --locked --offline`（3m51s）→ `ISCC.exe installer\aimio-md.iss`（4.625s）→ `dist\aimio-md-0.1.0-setup.exe` **8,364,075 B**（2026-12-26 22:58:18，版本 0.1.0 未升）；`target\release\aimio-md.exe` 21,972,992 B。
   - 文档：方案 [phase-24-q204-panel-motion.md](docs/design/plans/phase-24-q204-panel-motion.md) §7 实现落点、roadmap、本文件、CONTEXT 同步。
 - **Q-201-B 查找替换条迁统一锚定浮层（富编辑 + 源码；2026-12-26 所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - 宿主：`ui/anchor_overlay.rs` 新增 `AnchorOverlayKind::Find`（入场动效键 `anchor-overlay-find`）与 `show_top_end(ui, pane, width, progress, children)`（锚点 `Rect::new(pane.x, pane.y, pane.w, 0)` + `Side::Bottom` + `Align::End`，贴编辑区右上角；窄窗上限 `窗宽 - 8`）；Esc 与外点遮罩、回焦协议沿用宿主，原 `show`/`show_aligned` 不动。

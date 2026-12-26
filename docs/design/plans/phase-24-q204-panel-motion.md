@@ -1,6 +1,6 @@
 # 方案：Phase 24 Q-204 后续迁移——面板进出动效统一
 
-- 状态：实现完成，待所有者验收（2026-12-26 两轮 grilling 按推荐确认后实施；自验见 §7）
+- 状态：所有者实机验收通过（2026-12-26）；安装版已重建（0.1.0 未升）；自验见 §7
 - 日期：2026-12-26
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3/§4 · [动效标准 §3/§6](../ui/motion-standards.md) · [组件标准 §5](../ui/component-standards.md) · [Q-201 方案](q-201-unified-overlay-host.md)
 - 何时读：接手 Q-204-A 面板进出动效统一（任务认领、实现、验收）时
@@ -19,7 +19,7 @@ Q-204 统一标准后续迁移的第一批落地：菜单面板、弹层列表�
 - **菜单面板**（`ui/menu_system.rs` + `ui/menu_panel.rs`）：顶栏下拉、右键/三点菜单、二级子菜单的进出场走 `motion::panel`（opacity + 4px 滑入）；既有全屏透明遮罩保持透明，只接外点。
 - **弹层列表**（`richtext/popup_list.rs`，选区工具栏转换下拉 / 斜杠菜单共用）：面板进出场 `motion::panel`（opacity + 4px 滑入）。
 - **选区工具栏**（`richtext/selection_toolbar.rs`）：工具栏自身的进入/退出 `motion::panel`（opacity + 4px 滑入）；转换下拉沿用弹层列表口径。
-- **自绘模态**（`preview/lightbox.rs` 图片/图表查看器）：遮罩 `scrim` 底色与面板 opacity/4px 上浮随同一进度淡入，关闭反向。
+- **自绘模态**（`preview/lightbox.rs` 图片/图表查看器）：遮罩 `scrim` 底色与面板 opacity 随同一进度淡入（全屏模态只淡入、不做 4px 位移），关闭反向。
 - **关闭反向（先播后清）**：各类面板的关闭从「立即清空状态」改为「先进入关闭态播完进度再清业务状态」；清空后下次打开从 progress=0 重新播（标准 §4）。
 - **自验**：`reduce_motion`（`theme.motion == 0`）直显直隐；Harness 断言动效进度与 reduce_motion；所有者实机目测开关。
 
@@ -51,12 +51,12 @@ Q-204 统一标准后续迁移的第一批落地：菜单面板、弹层列表�
 
 ## 5. 验收方式
 
-- [ ] A1 菜单系统：打开顶栏下拉/右键/三点菜单时面板淡入并自 4px 滑入落位（约 0.2s）；关闭时反向淡出后消失；二级子菜单同样生效；键盘导航、Esc、外点关闭与焦点归还与改造前一致。
-- [ ] A2 弹层列表与选区工具栏：选区工具栏出现/消失与转换下拉开关为统一淡入/滑出；斜杠菜单（共用 `popup_list`）开关一致；点击命中与选择结果不变。
-- [ ] A3 自绘模态：图片/图表查看器打开时遮罩与内容淡入（4px 上浮），关闭反向；关闭后立即再开从 0 起播，无残留。
-- [ ] A4 `reduce_motion`：打开「减少动效」后上述开关均瞬时到位（无残留渐隐/状态卡住）。
+- [x] A1 菜单系统（2026-12-26 所有者实机验收通过）：打开顶栏下拉/右键/三点菜单时面板淡入并自 4px 滑入落位（约 0.2s）；关闭时反向淡出后消失；二级子菜单同样生效；键盘导航、Esc、外点关闭与焦点归还与改造前一致。
+- [x] A2 弹层列表与选区工具栏（2026-12-26 所有者实机验收通过）：选区工具栏出现/消失与转换下拉开关为统一淡入/滑出；斜杠菜单（共用 `popup_list`）开关一致；点击命中与选择结果不变。
+- [x] A3 自绘模态（2026-12-26 所有者实机验收通过）：图片/图表查看器打开时遮罩与内容淡入（全屏模态只淡入不位移），关闭反向；关闭后立即再开从 0 起播，无残留。
+- [x] A4 `reduce_motion`（2026-12-26 所有者实机验收通过）：打开「减少动效」后上述开关均瞬时到位（无残留渐隐/状态卡住）。
 - [x] A5 全量门禁（2026-12-26 自验通过）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast` **1245 通过 0 失败 1 ignored**（107 targets）；`scripts/check-size`、`scripts/check-secrets` 通过。
-- [ ] A6 所有者实机目测通过后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`，0.1.0 不升）。
+- [x] A6 所有者实机目测通过（2026-12-26）；安装版已重建：`cargo build --release -p aimio --locked --offline`（3m51s）→ `ISCC.exe installer\aimio-md.iss`（4.625s）→ `dist\aimio-md-0.1.0-setup.exe` **8,364,075 B**（2026-12-26 22:58:18，0.1.0 未升）。
 
 ## 6. 风险与开放问题
 
