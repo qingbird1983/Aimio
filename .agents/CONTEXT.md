@@ -1,10 +1,11 @@
 # 会话交接接口
 
-- 更新：2026-12-26 · 会话主题：**Phase-23 页面边界与预览唯一基准（阶段 A~E 已实现，所有者实机验收通过并重建安装版 `dist\aimio-md-0.1.0-setup.exe` 8,342,286 B / 2026-12-26 14:58:14，0.1.0 未升）** · 分支 `main`
+- 更新：2026-12-26 · 会话主题：**分栏左右滚动跟随修复（回声抑制 + 右栏同帧写入；待所有者实机验收）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
+- **待验收修复：分栏滚动跟随「滚不动/卡顿」（2026-12-26）**：`crates/aimio-app/src/workspace/scroll_sync.rs` 两处根因——① 同步写入对侧后的落点被当成用户滚动反拖主动侧（右栏滚轮 37→69→48 反复回弹），加程序写入回声抑制（一 tick），回声不算用户滚动；② 右栏只设 `viewport.pending_anchor` 导致跟随隔帧步进，改为按块锚点算偏移后同一次布局 `ui.set_scroll_offset(&right, …)` 并同步 `viewport.offset/anchor`、清 `pending_anchor`。回归：`panes_tests.rs` 两条双向上下滚轮（右栏主导/编辑器主导，主动侧不回弹、跟随侧不反向、右栏逐帧跟随），`scroll_sync` 单测 +2，`tests/phase23_guard.rs` 锁定直接写入与回声字段。`cargo fmt --check` / `clippy --workspace --all-targets -- -D warnings` / 全量 workspace 测试 / `check-size`（既有 briefs+tmp 提醒）/ `check-secrets` 通过；安装版未重建（待所有者实机验收后按惯例重建）。
 - **Phase-23 已验收封存（2026-12-26）**：所有者实机验收通过，安装版已重建 `dist\aimio-md-0.1.0-setup.exe` **8,342,286 B**（2026-12-26 14:58:14，0.1.0 未升）；全量测试 **1228 通过 0 失败 1 ignored**，fmt / clippy `-D warnings` / check-size（仅既有 briefs/tmp 提醒）/ check-secrets 通过；实现提交 `722bdf8`，文档验收记录随后一并提交。ADR-0023 + 设计稿 00 §7 + 方案；阶段 A~E 落地：
   - A 基座：`BlockCacheKey` 含 `BlockId`；空段/空 HTML/尾随空白/折行两态同几何；估算缓存按内容共享、占位按块 id；`Definition` 源码框统一为基座块（预览与编辑同显）。
   - B 单一活文档：预览/编辑共用 `RichEditor.doc` 与 `base_reading.cache`；前缀仅升级整篇一次；锁/解锁与后台派生解析不替换活文档/块 id；锁回保留内存编辑，磁盘只由保存写回。
@@ -14,7 +15,13 @@
 - **已验收封存链**：Q-194~198、Q-200~204、Phase-20 M1~M4、Phase-21、Q-211~217、Phase-22 一~二十轮（Q-217 安装版 `8,346,089 B` / 2026-12-26 08:03:20）。
 - **Phase-22 后续**：Block 4+ 示例按案例驱动下次续做。
 
-## 上一轮完成了什么（Phase-23）
+## 本轮完成了什么（分栏滚动跟随修复）
+
+- `scroll_sync.rs`：`ScrollSyncAnchor` 增 `editor_echo/right_echo`，`sync_step` 忽略程序写入后一 tick 的回声并在回声落定后吸收实际值；`tick` 的暂停分支清回声；`ToRight` 直接换算 clamp 后偏移并写右栏滚动容器、同步 `viewport.offset/anchor`，不再设 `pending_anchor`。
+- 测试：`panes_tests.rs` 抽出 `split_harness`/`wheel_split`/`assert_split_scroll`，新增 `split_wheel_on_right_keeps_scrolling_and_editor_follows`、`split_wheel_on_left_keeps_scrolling_and_right_follows`；`scroll_sync` 修正旧单测起点并新增两项回声抑制单测；`phase23_guard.rs` 断言无 `viewport.pending_anchor = Some` 且存在直接写入。
+- 文档：Phase-23 设计稿 §7 阶段 E、CHANGELOG Fixed、本交接。
+
+## 更早完成（Phase-23）
 
 - 新文档：ADR-0023、`docs/design/plans/phase-23-page-boundary-and-preview-baseline.md`、`docs/design/specs/phase-23/00-unified-preview-baseline.md`（§7 落地），roadmap/AGENTS 红线/CHANGELOG 同步。
 - 基座：`crates/aimio-markdown` 的 `cache.rs`/`cache_window.rs`/`cache_estimate.rs`/`layout.rs`/`blocks.rs`/`source_box.rs`/`wrap.rs`/`semantic/block.rs`/`query/mod.rs`；`import_inline`/`import_table_cells`；拆出 `EstimateKey` 占位复用与 `block_spacing` 守 600 行。
@@ -24,7 +31,8 @@
 
 ## 下一步
 
-1. 无 Phase-23 遗留。既有 backlog 见 roadmap §3（Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令等）；Phase-22 Block 4+ 示例按案例驱动下次续做。
+1. 所有者实机复验分栏滚动（左/右栏滚轮、上/下、目录跳转后跟随）；验收通过后重建安装版 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`。
+2. 无 Phase-23 遗留。既有 backlog 见 roadmap §3（Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令等）；Phase-22 Block 4+ 示例按案例驱动下次续做。
 
 ## 风险 / 待留意
 

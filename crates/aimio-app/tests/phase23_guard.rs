@@ -91,7 +91,12 @@ fn base_and_viewport_invariants_have_single_implementations() {
     let scroll_sync = read_app("workspace/scroll_sync.rs");
     assert!(!scroll_sync.contains("progress()") && !scroll_sync.contains("metrics.progress"));
     assert!(scroll_sync.contains("byte_to_anchor") && scroll_sync.contains("anchor_to_byte"));
-    assert!(scroll_sync.contains("viewport.pending_anchor"));
+    assert!(
+        scroll_sync.contains("set_scroll_offset(&right, target.0)")
+            && !scroll_sync.contains("viewport.pending_anchor = Some"),
+        "split sync writes the right scroll in the same pass, not through pending_anchor"
+    );
+    assert!(scroll_sync.contains("editor_echo") && scroll_sync.contains("right_echo"));
 
     let bridge = read_app("richtext/bridge.rs");
     assert!(bridge.contains("install_parsed_rich"));

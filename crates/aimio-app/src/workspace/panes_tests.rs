@@ -2,6 +2,143 @@ use cpui_test::{Harness, Role, Setup};
 use std::time::Duration;
 
 /// 连续滚轮滚动时 offset 单调前进，不因窗口化/高度回填回退或大幅跳变。
+/// 分栏联调：打开长文档进入源码+预览双栏（文档就绪后返回 harness 与临时目录）。
+fn split_harness(tag: &str) -> (Harness<crate::app::App>, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!("aimio-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut text = String::new();
+    for index in 0..160 {
+        text.push_str(&format!(
+            "## 标题 {index}\n\n段落 {index}：{}。\n\n",
+            "这是一段用来撑开高度的中文正文，反复出现以验证双栏滚动跟随。"
+        ));
+    }
+    let path = root.join("long.md");
+    std::fs::write(&path, text).unwrap();
+    let mut harness = Harness::with(
+        Setup::new().size(1400, 800).motion(true),
+        crate::boot::offscreen("document", Some(path), None, false),
+    );
+    harness.settle();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !harness.app.units_ready || harness.app.rich_editor.editor.is_none() {
+        assert!(std::time::Instant::now() < deadline, "文档未落地");
+        harness.frame();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(harness.app.layout, crate::app::Layout::Split);
+    for _ in 0..5 {
+        harness.advance(Duration::from_millis(16));
+    }
+    (harness, root)
+}
+
+fn wheel_split(
+    harness: &mut Harness<crate::app::App>,
+    at: (f32, f32),
+    dy: f32,
+    frames: usize,
+) -> Vec<(f32, f32)> {
+    let mut offsets = Vec::new();
+    for frame in 0..frames {
+        harness.ctx.input.scroll_notches = true;
+        if frame % 4 == 0 {
+            harness.scroll_at(at, 0., dy);
+        }
+        harness.advance(Duration::from_millis(16));
+        offsets.push((
+            harness.app.source_scroll_offset,
+            harness.app.viewport.offset,
+        ));
+    }
+    offsets
+}
+
+fn assert_split_scroll(offsets: &[(f32, f32)], leader_is_right: bool, down: bool, direction: &str) {
+    let ordered = |pair: (f32, f32)| {
+        if leader_is_right {
+            (pair.1, pair.0)
+        } else {
+            (pair.0, pair.1)
+        }
+    };
+    let leader = |pair: (f32, f32)| ordered(pair).0;
+    let follower = |pair: (f32, f32)| ordered(pair).1;
+    let (first, last) = (leader(offsets[0]), leader(*offsets.last().unwrap()));
+    assert!(
+        if down {
+            last > first + 300.
+        } else {
+            last < first - 100.
+        },
+        "leader did not scroll {direction}: {offsets:?}"
+    );
+    let mut previous = offsets[0];
+    for &now in &offsets[1..] {
+        let (pl, pf) = (leader(previous), follower(previous));
+        let (nl, nf) = (leader(now), follower(now));
+        let (leader_step, follower_step) = (nl - pl, nf - pf);
+        if down {
+            assert!(
+                leader_step > 0.0,
+                "leader stopped or bounced while scrolling down ({direction}): {offsets:?}"
+            );
+            assert!(
+                follower_step >= -0.5 && leader_step < 150.,
+                "follower bounced or leader jumped while scrolling down ({direction}): {offsets:?}"
+            );
+            if !leader_is_right {
+                assert!(
+                    follower_step > 0.0,
+                    "right pane must follow the editor every frame, not step every other frame: {offsets:?}"
+                );
+            }
+        } else {
+            assert!(
+                leader_step < 0.0,
+                "leader stopped or bounced while scrolling up ({direction}): {offsets:?}"
+            );
+            assert!(
+                follower_step <= 0.5 && leader_step > -150.,
+                "follower bounced or leader jumped while scrolling up ({direction}): {offsets:?}"
+            );
+            if !leader_is_right {
+                assert!(
+                    follower_step < 0.0,
+                    "right pane must follow the editor every frame while scrolling up: {offsets:?}"
+                );
+            }
+        }
+        previous = now;
+    }
+    let (f_start, f_end) = (follower(offsets[0]), follower(*offsets.last().unwrap()));
+    assert!(
+        (f_end - f_start).abs() > 300.,
+        "follower did not keep up ({direction}): {offsets:?}"
+    );
+}
+
+#[test]
+fn split_wheel_on_right_keeps_scrolling_and_editor_follows() {
+    let (mut harness, root) = split_harness("split-right-wheel");
+    let down = wheel_split(&mut harness, (1000., 400.), 120., 24);
+    assert_split_scroll(&down, true, true, "right/down");
+    let up = wheel_split(&mut harness, (1000., 400.), -120., 20);
+    assert_split_scroll(&up, true, false, "right/up");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn split_wheel_on_left_keeps_scrolling_and_right_follows() {
+    let (mut harness, root) = split_harness("split-left-wheel");
+    let down = wheel_split(&mut harness, (500., 400.), 120., 24);
+    assert_split_scroll(&down, false, true, "left/down");
+    let up = wheel_split(&mut harness, (500., 400.), -120., 20);
+    assert_split_scroll(&up, false, false, "left/up");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn wheel_scroll_offsets_move_forward_smoothly() {
     let root = std::env::temp_dir().join(format!("aimio-scroll-feel-{}", std::process::id()));

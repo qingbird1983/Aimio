@@ -1,8 +1,9 @@
 //! 分栏滚动同步（Phase-23 E）：编辑器 ↔ 右栏按**源码字节区间/块锚点**对应，
-//! 不再用整篇百分比进度。右栏始终是同一预览几何，移动时只设置
-//! `viewport.pending_anchor`，由同一锚点换算得到滚动偏移。
+//! 不再用整篇百分比进度。右栏始终是同一预览几何，移动时按块锚点换算滚动偏移
+//! 并在本帧写入右栏滚动容器（与编辑器同帧生效，避免隔帧步进）。
 
 use aimio_markdown::document::{BlockId, RichDoc};
+use aimio_markdown::query;
 use cpui::{Response, Ui};
 
 use crate::app::{App, Layout};
@@ -11,11 +12,16 @@ use crate::md_base::LaidDoc;
 
 /// 两侧顶层源码字节位置差异在此以内视为未移动（浮点/映射取整误差）。
 const EPS_BYTES: f32 = 0.5;
+/// 同步写入在本帧布局生效、下一 tick 读到回声：该帧的落点不算用户滚动。
+const ECHO_TICKS: u8 = 1;
 
 #[derive(Default)]
 pub(crate) struct ScrollSyncAnchor {
     editor: Option<f32>,
     right: Option<f32>,
+    /// 仍待观测的程序写入回声帧数；期间该侧变化是跟随结果，不能当用户滚动反拖对侧。
+    editor_echo: u8,
+    right_echo: u8,
 }
 
 impl ScrollSyncAnchor {
@@ -24,6 +30,7 @@ impl ScrollSyncAnchor {
         Self {
             editor: Some(byte),
             right: Some(byte),
+            ..Self::default()
         }
     }
 }
@@ -50,29 +57,40 @@ fn moved(now: Option<f32>, then: Option<f32>) -> bool {
 }
 
 /// 纯决策：两侧同动时编辑器优先（右栏常因窗口变化重排，不应反向拖编辑器）。
+/// 程序写入后的回声先忽略若干帧，避免被动侧按写入值反拖主动侧、打断滚轮滑行。
 pub(crate) fn sync_step(
     editor: Option<f32>,
     right: Option<f32>,
     anchor: &mut ScrollSyncAnchor,
 ) -> SyncStep {
-    let editor_moved = moved(editor, anchor.editor);
-    let right_moved = moved(right, anchor.right);
+    let editor_moved = anchor.editor_echo == 0 && moved(editor, anchor.editor);
+    let right_moved = anchor.right_echo == 0 && moved(right, anchor.right);
+    anchor.editor_echo = anchor.editor_echo.saturating_sub(1);
+    anchor.right_echo = anchor.right_echo.saturating_sub(1);
     match (editor_moved, right_moved) {
         (true, _) => {
             let byte = editor.unwrap_or(0.0).max(0.0);
             anchor.editor = Some(byte);
             anchor.right = Some(byte);
+            anchor.editor_echo = 0;
+            anchor.right_echo = ECHO_TICKS;
             SyncStep::ToRight { byte }
         }
         (false, true) => {
             let byte = right.unwrap_or(0.0).max(0.0);
             anchor.editor = Some(byte);
             anchor.right = Some(byte);
+            anchor.editor_echo = ECHO_TICKS;
+            anchor.right_echo = 0;
             SyncStep::ToEditor { byte }
         }
         _ => {
-            anchor.editor = editor;
-            anchor.right = right;
+            if anchor.editor_echo == 0 {
+                anchor.editor = editor;
+            }
+            if anchor.right_echo == 0 {
+                anchor.right = right;
+            }
             SyncStep::None
         }
     }
@@ -197,6 +215,9 @@ pub(crate) fn tick(app: &mut App, ui: &mut Ui<'_>) {
         return;
     }
     if !app.config.scroll_sync_enabled() || app.scroll_jump.is_some() {
+        // 暂停同步期间两侧位置可能已变：清掉未消费的回声，恢复后按实际位置重新同步。
+        app.scroll_sync_anchor.editor_echo = 0;
+        app.scroll_sync_anchor.right_echo = 0;
         return;
     }
     let Some(editor) = app.editor_response else {
@@ -212,11 +233,30 @@ pub(crate) fn tick(app: &mut App, ui: &mut Ui<'_>) {
     match step {
         SyncStep::None => {}
         SyncStep::ToRight { byte } => {
-            let anchor = right_view(app).and_then(|(doc, laid)| byte_to_anchor(doc, laid, byte));
-            if let Some(anchor) = anchor {
-                app.scroll_jump = None;
-                app.viewport.pending_anchor = Some(anchor);
-            }
+            let page_top = app.reading_style(ui.theme().is_dark()).typo.page.top;
+            let Some(right) = app.reading_scroll_response else {
+                return;
+            };
+            let max_offset = ui.scroll_metrics(&right).map(|m| m.max_offset());
+            let target = {
+                let Some((doc, laid)) = right_view(app) else {
+                    return;
+                };
+                let Some((block, within)) = byte_to_anchor(doc, laid, byte) else {
+                    return;
+                };
+                let Some(y) = query::scroll_offset_for(laid, block, within) else {
+                    return;
+                };
+                let target = (page_top + y).max(0.0);
+                let target = max_offset.map_or(target, |max| target.min(max));
+                (target, query::scroll_anchor(laid, target - page_top))
+            };
+            app.scroll_jump = None;
+            app.viewport.pending_anchor = None;
+            app.viewport.offset = target.0;
+            app.viewport.anchor = target.1;
+            ui.set_scroll_offset(&right, target.0);
         }
         SyncStep::ToEditor { byte } => {
             if let Some(offset) = editor_offset_for_byte(app, byte) {
@@ -259,8 +299,7 @@ mod tests {
 
     #[test]
     fn right_scroll_drags_the_editor() {
-        let mut anchor = ScrollSyncAnchor::default();
-        sync_step(Some(20.0), Some(20.0), &mut anchor);
+        let mut anchor = ScrollSyncAnchor::at(20.0);
         assert_eq!(
             sync_step(Some(20.0), Some(70.0), &mut anchor),
             SyncStep::ToEditor { byte: 70.0 }
@@ -273,8 +312,7 @@ mod tests {
 
     #[test]
     fn editor_wins_when_both_move_and_tiny_jiggles_are_ignored() {
-        let mut anchor = ScrollSyncAnchor::default();
-        sync_step(Some(20.0), Some(20.0), &mut anchor);
+        let mut anchor = ScrollSyncAnchor::at(20.0);
         assert_eq!(
             sync_step(Some(90.0), Some(10.0), &mut anchor),
             SyncStep::ToRight { byte: 90.0 }
@@ -282,6 +320,52 @@ mod tests {
         assert_eq!(
             sync_step(Some(90.1), Some(90.1), &mut anchor),
             SyncStep::None
+        );
+    }
+
+    #[test]
+    fn right_echo_after_editor_drive_never_drags_editor_back() {
+        let mut anchor = ScrollSyncAnchor::at(20.0);
+        assert_eq!(
+            sync_step(Some(80.0), Some(20.0), &mut anchor),
+            SyncStep::ToRight { byte: 80.0 }
+        );
+        // 下一 tick 右栏读到写入后的落点（字节 83）：是回声，不是用户滚动。
+        assert_eq!(
+            sync_step(Some(80.0), Some(83.0), &mut anchor),
+            SyncStep::None
+        );
+        assert_eq!(
+            sync_step(Some(80.0), Some(83.0), &mut anchor),
+            SyncStep::None
+        );
+        // 回声结束后右栏自己滚才反向带动编辑器。
+        assert_eq!(
+            sync_step(Some(80.0), Some(120.0), &mut anchor),
+            SyncStep::ToEditor { byte: 120.0 }
+        );
+    }
+
+    #[test]
+    fn editor_echo_after_right_drive_never_drags_right_back() {
+        let mut anchor = ScrollSyncAnchor::at(20.0);
+        assert_eq!(
+            sync_step(Some(20.0), Some(70.0), &mut anchor),
+            SyncStep::ToEditor { byte: 70.0 }
+        );
+        // 编辑器落点是行顶（字节 30），小于右栏字节 70：只忽略这一帧，随后稳定。
+        assert_eq!(
+            sync_step(Some(30.0), Some(70.0), &mut anchor),
+            SyncStep::None
+        );
+        assert_eq!(
+            sync_step(Some(30.0), Some(70.0), &mut anchor),
+            SyncStep::None
+        );
+        // 右栏滑行继续时，编辑器按新位置继续跟随。
+        assert_eq!(
+            sync_step(Some(30.0), Some(85.0), &mut anchor),
+            SyncStep::ToEditor { byte: 85.0 }
         );
     }
 }

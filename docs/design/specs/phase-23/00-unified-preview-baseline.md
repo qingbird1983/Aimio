@@ -114,8 +114,9 @@ README.md 编辑滚到底 top 块 53 → 锁回预览 top 块 45；README.en 同
   `origin_hash` 以进入基座缓存键；删除 `render_blocks*`、译文行 Markdown 重拼与逐行重解析；
   对照模式在原文后追加译文/未译链接（同一块结构内，高度随文本变化）。
 - **阶段 E 分栏同步**：`scroll_sync` 改用源码字节位置 ↔ 块锚点映射（`byte_to_anchor`/
-  `anchor_to_byte`）；切入分栏按来源页位置初始化，编辑器滚动设右栏 `viewport.pending_anchor`，
-  右栏滚动把编辑器滚到对应源码行；删除百分比进度同步。
+  `anchor_to_byte`）；切入分栏按来源页位置初始化，编辑器滚动按锚点换算右栏偏移并在同一次
+  布局写入右栏滚动容器（不隔帧设 `pending_anchor`，避免跟随侧步进）；程序写入后的回声
+  不算用户滚动，避免两侧互拖、打断滚轮滑行；右栏滚动把编辑器滚到对应源码行；删除百分比进度同步。
 - **守卫**：`phase23_guard.rs` 固化旧字段/行式链路不得回潮；基座 `preview_edit_geometry.rs`
   覆盖重复块 id/ArcMD 结构/窗口滚动；app 回归覆盖预览=编辑几何、锁回保持单一活文档与磁盘边界、
   译文投影保留结构与 `BlockId`、分栏按锚点跟随。
