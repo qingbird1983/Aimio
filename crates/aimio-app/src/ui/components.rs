@@ -267,7 +267,14 @@ pub(crate) fn menu_align(ui: &Ui<'_>, trigger: &cpui::Response) -> cpui::Align {
 /// 自研 canvas + Painter：几何/明暗复用侧栏导航 token（`NAV_GAP` / `nav_icon_slot` / `nav_fill`），
 /// 高亮行 28 高、上下各 1 留白；键盘 Enter/Space 激活，读屏 `Link`；`selected` 画选中态。
 /// 调用方负责外层左右 [`NAV_PAD_X`](crate::ui::tokens::NAV_PAD_X)。返回是否被激活。
-pub(crate) fn nav_row(ui: &mut Ui<'_>, icon: cpui::IconName, label: &str, selected: bool) -> bool {
+/// `shared` 为真时选中底色由外层共享高亮块绘制（`motion::glide` 游走），本行不再自填选中色。
+pub(crate) fn nav_row(
+    ui: &mut Ui<'_>,
+    icon: cpui::IconName,
+    label: &str,
+    selected: bool,
+    shared: bool,
+) -> bool {
     let theme = ui.theme();
     let font = cpui::Font::ui(theme.font_size);
     let metrics = ui.font_system().metrics(font);
@@ -289,9 +296,9 @@ pub(crate) fn nav_row(ui: &mut Ui<'_>, icon: cpui::IconName, label: &str, select
                 .paint(move |p| {
                     let (w, h) = p.size();
                     let hovered = p.response().hovered();
-                    let lit = if selected {
+                    let lit = if selected && !shared {
                         1.0
-                    } else if hovered {
+                    } else if hovered && !selected {
                         0.5
                     } else {
                         0.0

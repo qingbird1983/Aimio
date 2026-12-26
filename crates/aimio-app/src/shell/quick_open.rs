@@ -279,6 +279,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .max_h(viewport)
                 .children_with_response(|ui| {
                     if hits.is_empty() {
+                        crate::ui::motion::snap_glide(ui, "quick-open-highlight", 0.0);
                         ui.column()
                             .w_fill()
                             .h(EMPTY_HEIGHT)
@@ -300,6 +301,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     p.text(Font::ui(small), (20., 7.5), &label, muted);
                                 });
                         }
+                        let target_y = header_h + selected as f32 * RESULT_ROW_HEIGHT + 1.0;
+                        let y = crate::ui::motion::glide(ui, "quick-open-highlight", target_y);
+                        let block_w = (ui.available_width() - 12.0).max(0.0);
+                        let (selected_fill, radius) = {
+                            let theme = ui.theme();
+                            (row_fills(&theme).1, theme.radius_sm)
+                        };
+                        ui.column()
+                            .absolute()
+                            .left(6.0)
+                            .top(y)
+                            .w(block_w)
+                            .h(RESULT_ROW_HEIGHT - 2.0)
+                            .rounded(radius)
+                            .bg(selected_fill);
                         for (index, hit) in hits.iter().enumerate() {
                             let is_selected = index == selected;
                             let name = hit.entry.name.clone();
@@ -404,12 +420,12 @@ fn paint_hit_row(
     let (w, h) = p.size();
     let theme = *p.theme();
     let hovered = p.response().hovered();
-    let (hover_fill, selected_fill) = row_fills(&theme);
-    if selected || hovered {
+    let hover_fill = row_fills(&theme).0;
+    if hovered && !selected {
         p.rounded(
             Rect::new(6., 1., (w - 12.).max(0.), h - 2.),
             theme.radius_sm,
-            if selected { selected_fill } else { hover_fill },
+            hover_fill,
         );
     }
     let icon_color = if selected || hovered {

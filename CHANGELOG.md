@@ -7,6 +7,12 @@
 
 ### Added
 
+- **Q-204-H 高亮游走接入（2026-12-27 实现完成、待所有者实机验收）**：
+  - `ui/components.rs`：`nav_row` 增加 `shared: bool`，行内自绘高亮拆出为父列共享块；行内只留未选中悬停底色 `nav_fill(0.5)`。
+  - `settings/mod.rs`：设置页左导航在 8 行之前画单一共享高亮块，`y = motion::glide(ui, "settings-nav-highlight", selected_index * theme.row_height + 1.0)`，`h = row_height - 2`、`w = available_width`、圆角 `radius_sm`、底色 `nav_fill(1.0)`；`back_entry` 与 `sidebar/mod.rs:258` 调用传 `shared=false`。
+  - `shell/quick_open.rs`：弹层选中行底色改为共享块 `y = motion::glide(ui, "quick-open-highlight", header_h + selected * RESULT_ROW_HEIGHT + 1.0)`，`left 6`、`w = available_width - 12`、`h = RESULT_ROW_HEIGHT - 2`、圆角 `theme.radius_sm`、底色 `row_fills(&theme).1`；无结果态 `snap_glide(ui, "quick-open-highlight", 0.0)`；`paint_hit_row` 只对 `hovered && !selected` 画悬停底色。
+  - 新增 `sidebar_standard::settings_nav_highlight_glides_between_rows`：`Setup::motion(true)` 下 60ms 中间帧旧行仍有块、新行尚无块，900ms 后块落到新行、旧行清空；`sidebar_standard` 3 passed、`phase17_home_quick_open` 11 passed、`--lib settings` 23 passed、`structure_guard` 15 passed。
+  - 官方分段/tab 自带滑条不重复接入；方案：[phase-24-q204-glide-navigation-rows.md](docs/design/plans/phase-24-q204-glide-navigation-rows.md)；动效标准 §3/§6、roadmap §1/§3.1/§4 同步。
 - **Q-204-G 高亮游走接入（2026-12-27 实现完成、待所有者实机验收）**：
   - `ui/motion/mod.rs`：`glide` 去掉 `dead_code` 允许；新增 `snap_glide(ui, key, value)`（落位并清速度）。
   - `richtext/popup_list.rs`：选中行背景从逐行自绘改为单一共享高亮块，纵向位置由 `motion::glide(ui, "selected-block", (selected-start)*ROW_H)` 求；无选中/越界 `snap_glide(0.0)` 不画；`paint_row` 仅保留非选中行悬停底色。

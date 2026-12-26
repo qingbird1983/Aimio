@@ -3,7 +3,7 @@
 
 mod common;
 
-use cpui_test::Role;
+use cpui_test::{Harness, Role, Setup};
 
 fn pixel(snapshot: &cpui_render::Snapshot, width: f32, x: f32, y: f32) -> u32 {
     let scale = snapshot.width as f32 / width;
@@ -239,5 +239,63 @@ fn settings_nav_rows_activate_by_keyboard() {
         pixel(after, width, interior_x, y),
         pixel(after, width, bg_x, y),
         "Enter activates the focused settings nav row"
+    );
+}
+
+#[test]
+fn settings_nav_highlight_glides_between_rows() {
+    let width = 1100.;
+    let mut settings = Harness::with(
+        Setup::new()
+            .motion(true)
+            .size(1100, 760)
+            .theme(aimio_app::theme(false)),
+        aimio_app::offscreen("settings", None, None, false),
+    );
+    settings.ctx.set_keymap(aimio_app::default_keymap());
+    settings.settle();
+    let general_name = common::label("settings-general");
+    let appearance_name = common::label("settings-appearance");
+    let general = settings.get(Role::Link, general_name).rect();
+    let appearance = settings.get(Role::Link, appearance_name).rect();
+
+    settings.click_at((general.x + 20., general.y + general.h / 2.));
+    settings.settle();
+    settings.move_to((700., 700.));
+    settings.key(cpui::Key::Tab);
+    settings.settle();
+    settings.key(cpui::Key::Enter);
+
+    let bg_x = 5.;
+    let general_x = general.x + general.w - 20.;
+    let appearance_x = appearance.x + appearance.w - 20.;
+    let general_y = general.y + general.h / 2.;
+    let appearance_y = appearance.y + appearance.h / 2.;
+    settings.advance(std::time::Duration::from_millis(60));
+    let mid = settings.snapshot();
+    let bg = pixel(mid, width, bg_x, general_y);
+    assert_ne!(
+        pixel(mid, width, general_x, general_y),
+        bg,
+        "the old row still carries the highlight while the block starts moving"
+    );
+    assert_eq!(
+        pixel(mid, width, appearance_x, appearance_y),
+        bg,
+        "the highlight block has not landed on the new row yet"
+    );
+
+    settings.advance(std::time::Duration::from_millis(900));
+    let end = settings.snapshot();
+    let bg = pixel(end, width, bg_x, general_y);
+    assert_ne!(
+        pixel(end, width, appearance_x, appearance_y),
+        bg,
+        "the highlight block rests on the newly selected row"
+    );
+    assert_eq!(
+        pixel(end, width, general_x, general_y),
+        bg,
+        "the old row is clear once the glide has settled"
     );
 }

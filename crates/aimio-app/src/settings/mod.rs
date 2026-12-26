@@ -134,7 +134,7 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
         .bottom(SPACE_3)
         .w(nav_width - pad * 2.)
         .children(|ui| {
-            if crate::ui::components::nav_row(ui, IconName::ArrowLeft, label, false) {
+            if crate::ui::components::nav_row(ui, IconName::ArrowLeft, label, false, false) {
                 crate::gallery::snapshot::close_settings_with_transition(app, ui);
             }
         });
@@ -165,12 +165,41 @@ fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
                             .mx(4.)
                             .mb(6.);
                         let labels: [&'static str; 8] = Section::ALL.map(|section| section.label());
-                        for (section, label) in Section::ALL.into_iter().zip(labels) {
-                            let selected = app.settings_section == section;
-                            if crate::ui::components::nav_row(ui, section.icon(), label, selected) {
-                                app.settings_section = section;
+                        let theme = ui.theme();
+                        ui.column().w_fill().children(|ui| {
+                            let row_height = theme.row_height;
+                            let inner_w = ui.available_width();
+                            let selected_index = Section::ALL
+                                .iter()
+                                .position(|section| *section == app.settings_section)
+                                .unwrap_or(0)
+                                as f32;
+                            let y = crate::ui::motion::glide(
+                                ui,
+                                "settings-nav-highlight",
+                                selected_index * row_height + 1.0,
+                            );
+                            ui.column()
+                                .absolute()
+                                .left(0.)
+                                .top(y)
+                                .w(inner_w)
+                                .h((row_height - 2.).max(1.))
+                                .rounded(theme.radius_sm)
+                                .bg(crate::ui::tokens::nav_fill(&theme, 1.0));
+                            for (section, label) in Section::ALL.into_iter().zip(labels) {
+                                let selected = app.settings_section == section;
+                                if crate::ui::components::nav_row(
+                                    ui,
+                                    section.icon(),
+                                    label,
+                                    selected,
+                                    true,
+                                ) {
+                                    app.settings_section = section;
+                                }
                             }
-                        }
+                        });
                     });
                 });
             });
