@@ -34,6 +34,7 @@ mod openai;
 mod parse;
 mod plan;
 mod probe;
+mod projection;
 mod provider;
 mod session;
 mod unit;
@@ -63,6 +64,7 @@ pub use probe::{
     catalog_age_days, catalog_path, fetch_models, load_catalog, refresh_catalog, test_connection,
     test_free_source, test_model,
 };
+pub use projection::project_translation;
 pub use provider::{
     CancelToken, PROMPT_VERSION, ProviderError, SYSTEM_PROMPT, TranslationProvider,
     TranslationRequest,
@@ -75,8 +77,8 @@ pub use unit::{TranslationUnit, UnitKind, split_units};
 pub use view::{
     DOMAIN_FREE, DOMAIN_MODEL, LOOSE_BUCKET, TRANSLATE_LINK_PREFIX, TRANSLATE_THIS_TOKEN,
     TRANSLATION_DIR, UNTRANSLATED_TOKEN, ViewMode, cache_path, directory_cache_bucket, export_path,
-    export_translation, legacy_cache_path, load_cache, normalized_path_text, render_blocks,
-    render_blocks_for_key, render_view, workspace_cache_bucket,
+    export_translation, legacy_cache_path, load_cache, normalized_path_text, render_view,
+    workspace_cache_bucket,
 };
 pub use window::{
     select_window_targets, should_pump_window, translation_targets, visible_source_blocks,

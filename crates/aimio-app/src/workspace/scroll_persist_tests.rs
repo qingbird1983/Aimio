@@ -58,18 +58,18 @@ fn opening_another_document_starts_at_top() {
     wait_doc(&mut harness, "甲 段 0。");
     scroll_down(&mut harness, "甲");
     assert!(
-        harness.app.preview_scroll > 300.,
+        harness.app.viewport.offset > 300.,
         "test setup: first document must be scrolled, got {}",
-        harness.app.preview_scroll
+        harness.app.viewport.offset
     );
 
     harness.app.open_document(b);
     wait_doc(&mut harness, "乙 段 0。");
     harness.settle();
     assert!(
-        harness.app.preview_scroll.abs() < 1.0,
+        harness.app.viewport.offset.abs() < 1.0,
         "a newly opened document must start at the top, got {}",
-        harness.app.preview_scroll
+        harness.app.viewport.offset
     );
 
     let _ = std::fs::remove_dir_all(&root);
@@ -90,7 +90,7 @@ fn collapsing_sidebar_keeps_reading_scroll() {
     wait_doc(&mut harness, "段落 段 0。");
     assert!(harness.app.sidebar_visible(1000.));
     scroll_down(&mut harness, "段落");
-    let before = harness.app.preview_scroll;
+    let before = harness.app.viewport.offset;
     assert!(before > 300., "test setup: must scroll first, got {before}");
 
     // 拉窄窗口触发侧栏自动收起，等收合动画走完。
@@ -100,7 +100,7 @@ fn collapsing_sidebar_keeps_reading_scroll() {
         harness.advance(Duration::from_millis(16));
     }
     harness.settle();
-    let after = harness.app.preview_scroll;
+    let after = harness.app.viewport.offset;
     assert!(
         after > 300.,
         "sidebar auto-collapse must keep the reading position, got {after} (was {before})"

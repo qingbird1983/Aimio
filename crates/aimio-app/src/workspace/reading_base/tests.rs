@@ -128,7 +128,7 @@ fn block_point(
 ) -> Option<(f32, f32)> {
     let origin = harness.app.base_reading.last_origin?;
     let laid = harness.app.base_reading.last_layout.as_ref()?;
-    let rich = harness.app.source_rich.as_ref()?;
+    let rich = harness.app.rich_editor.editor.as_ref().map(|e| &e.doc)?;
     for (index, block) in laid.blocks.iter().enumerate() {
         let source = laid.sources.get(index).copied()?;
         let kind = &rich.blocks.get(source)?.kind;
@@ -147,7 +147,13 @@ fn block_height(harness: &Harness<crate::app::App>, predicate: impl Fn(&BlockKin
         .last_layout
         .as_ref()
         .expect("layout");
-    let rich = harness.app.source_rich.as_ref().expect("rich");
+    let rich = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .map(|e| &e.doc)
+        .expect("rich");
     for (index, block) in laid.blocks.iter().enumerate() {
         let source = laid.sources[index];
         if predicate(&rich.blocks[source].kind) {
@@ -380,9 +386,9 @@ fn base_footnote_jump_task_lock_and_image_lightbox() {
     harness.click_at((r.x + r.w * 0.5, r.y + r.h * 0.5));
     harness.advance(Duration::from_millis(500));
     assert!(
-        harness.app.preview_scroll > 10.0,
+        harness.app.viewport.offset > 10.0,
         "footnote reference should jump to definition: scroll={}",
-        harness.app.preview_scroll
+        harness.app.viewport.offset
     );
     let _ = std::fs::remove_dir_all(&root);
 

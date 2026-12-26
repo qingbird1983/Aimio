@@ -299,16 +299,21 @@ pub(super) fn paragraph_blocks(
     source: std::ops::Range<usize>,
     editing: bool,
 ) -> Vec<LayoutBlock> {
-    if !editing {
-        while inlines
-            .first()
-            .is_some_and(|node| is_blank_text(&node.node))
-        {
-            inlines.remove(0);
-        }
-        while inlines.last().is_some_and(|node| is_blank_text(&node.node)) {
-            inlines.pop();
-        }
+    // 段落首尾的空白文本不占排版几何（预览基准）。编辑态只保留非换行空白
+    // （如尾随空格）供光标/映射定位；源块尾的换行是原文边界，两侧一样裁掉。
+    let edge_blank = |node: &super::source::SourcedInline| {
+        is_blank_text(&node.node)
+            && (!editing
+                || matches!(
+                    &node.node,
+                    InlineNode::Text { text, .. } if text.contains('\n') || text.contains('\r')
+                ))
+    };
+    while inlines.first().is_some_and(edge_blank) {
+        inlines.remove(0);
+    }
+    while inlines.last().is_some_and(edge_blank) {
+        inlines.pop();
     }
     if inlines.is_empty() {
         let laid = LayoutBlock::empty(path, LayoutFamily::EmptyParagraph, align, source);

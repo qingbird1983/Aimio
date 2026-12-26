@@ -241,6 +241,42 @@ fn single_image_child(node: &Node) -> bool {
     )
 }
 
+/// 把一段 Markdown 行内文本（翻译片段/行内提示）解析为 `RichText`：按块顺序合并，
+/// 块间插入硬换行对象；不改变宿主块结构。解析失败按纯文本保留。
+pub fn import_inline(source: &str) -> RichText {
+    match Document::parse(source) {
+        Ok(doc) => {
+            let mut out = RichText::default();
+            for (index, node) in doc.blocks().iter().enumerate() {
+                if index > 0 {
+                    object(
+                        &mut out,
+                        Marks::default(),
+                        InlineObject::Break { hard: true },
+                    );
+                }
+                match node.kind() {
+                    NodeKind::Paragraph | NodeKind::Heading { .. } => {
+                        out.append(inline_children(node, &doc, Marks::default()));
+                    }
+                    _ => out.push(doc.slice(node), Marks::default()),
+                }
+            }
+            out
+        }
+        Err(_) => RichText::plain(source),
+    }
+}
+
+/// 把译文 Markdown 中的首张表格解析为 `(表头, 数据行)` 单元内容；无表格返回 `None`。
+pub fn import_table_cells(source: &str) -> Option<(Vec<RichText>, Vec<Vec<RichText>>)> {
+    let doc = import(source).ok()?;
+    doc.blocks.into_iter().find_map(|block| match block.kind {
+        BlockKind::Table { header, rows, .. } => Some((header, rows)),
+        _ => None,
+    })
+}
+
 fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {
     let mut rows_nodes = node.children().iter();
     let mut header = Vec::new();

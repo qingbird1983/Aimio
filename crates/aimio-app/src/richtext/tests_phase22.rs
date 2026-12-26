@@ -2,7 +2,7 @@
 //! 多徽标逐项链接按钮与链接浮层面板（写回只改目标徽标）。
 
 use aimio_i18n::tr;
-use aimio_markdown::document::PlacePath;
+use aimio_markdown::document::{BlockKind, PlacePath};
 use aimio_markdown::scene::{ActionKind, HitPayload};
 use aimio_markdown::typeset::Item;
 use cpui::Key;
@@ -130,9 +130,21 @@ fn scrolled_media_hover_and_action_click_keeps_scroll() {
     }
     let (mut harness, root) = open_document("phase22-scrolled", &markdown);
     unlock(&mut harness);
-    harness.app.rich_editor.scroll_to = Some(1200.0);
+    let math = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::MathBlock { .. }))
+        .unwrap()
+        .id;
+    harness.app.viewport.pending_anchor = Some((math, 0.0));
     harness.settle();
-    let before = harness.app.rich_editor.view_offset;
+    let before = harness.app.viewport.offset;
     assert!(before > 300.0, "scrolled down: {before}");
     let media = media_points(&harness);
     assert_eq!(media.len(), 1);
@@ -151,16 +163,15 @@ fn scrolled_media_hover_and_action_click_keeps_scroll() {
     harness.click_at(toggle);
     for i in 0..8 {
         eprintln!(
-            "frame {i}: offset={} scroll_to={:?} follow={} source_open={:?} focused={}",
-            harness.app.rich_editor.view_offset,
-            harness.app.rich_editor.scroll_to,
+            "frame {i}: offset={} follow={} source_open={:?} focused={}",
+            harness.app.viewport.offset,
             harness.app.rich_editor.follow,
             harness.app.rich_editor.source_open,
             harness.app.rich_editor.focused,
         );
         harness.frame();
     }
-    let after = harness.app.rich_editor.view_offset;
+    let after = harness.app.viewport.offset;
     assert!(
         (after - before).abs() < 2.0,
         "action click keeps scroll: before={before} after={after}"
@@ -249,7 +260,7 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     assert_eq!(media.len(), 1);
     harness.move_to(media[0]);
     assert_eq!(
-        harness.app.rich_editor.cache.last_misses, 0,
+        harness.app.base_reading.cache.last_misses, 0,
         "media hover must not re-layout"
     );
     harness.settle();
@@ -348,9 +359,21 @@ fn scrolled_media_zoom_keeps_scroll() {
     }
     let (mut harness, root) = open_document("phase22-scrolled-zoom", &markdown);
     unlock(&mut harness);
-    harness.app.rich_editor.scroll_to = Some(1200.0);
+    let diagram = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::CodeBlock { .. }))
+        .unwrap()
+        .id;
+    harness.app.viewport.pending_anchor = Some((diagram, 0.0));
     harness.settle();
-    let before = harness.app.rich_editor.view_offset;
+    let before = harness.app.viewport.offset;
     assert!(before > 300.0, "scrolled down: {before}");
     let media = media_points(&harness);
     assert_eq!(media.len(), 1);
@@ -360,7 +383,7 @@ fn scrolled_media_zoom_keeps_scroll() {
     harness.click_at(zoom);
     harness.settle();
     assert!(harness.app.lightbox.is_open());
-    let after = harness.app.rich_editor.view_offset;
+    let after = harness.app.viewport.offset;
     assert!(
         (after - before).abs() < 2.0,
         "zoom keeps scroll: before={before} after={after}"

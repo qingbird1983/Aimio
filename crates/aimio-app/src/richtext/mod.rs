@@ -58,8 +58,6 @@ impl RichEditorState {
 
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
-        // 编辑页与阅读页同口径：本地/data 图片后台解码回填。
-        self.cache.set_deferred_local_images(true);
     }
 
     /// 重新导入/切换文档后清掉输入态（光标闪烁/拖选/预编辑/滚动跟随）。
@@ -160,7 +158,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         ui.theme().is_dark(),
     );
     if app.rich_editor.style_key != Some(style_key) {
-        app.rich_editor.cache = Default::default();
         app.rich_editor.style_key = Some(style_key);
     }
     app.rich_editor.col_x = geo.side_space();
@@ -184,10 +181,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     } else {
         ui.window_size().1
     };
-    let view_offset = app
-        .rich_editor
-        .scroll_to
-        .unwrap_or(app.rich_editor.view_offset);
+    let view_offset = app.viewport.offset();
     let viewport = (view_offset - page_top, view_offset - page_top + view_h);
 
     // IME 预编辑占位：组合文本作为临时文档交给基座排版，光标后的文字与折行随预编辑
@@ -236,7 +230,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             Some(temp) => &temp.doc,
             None => &app.rich_editor.editor.as_ref().expect("rich session").doc,
         };
-        let cache = &mut app.rich_editor.cache;
+        let cache = &mut app.base_reading.cache;
         cache.set_base_path(Some(base.clone()));
         cache.set_scale_factor(ui.scale_factor());
         let laid = cache.layout_windowed_with_ui(
@@ -278,7 +272,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         match crate::md_base::remote::poll(ui, &url, px, style.still, &mut remote) {
             crate::md_base::remote::RemoteState::Ready(content) => {
                 if app
-                    .rich_editor
+                    .base_reading
                     .cache
                     .set_remote_image(url.clone(), std::rc::Rc::new(content))
                 {
@@ -420,29 +414,28 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         })
     });
     app.gifs = gifs;
-    let restore = app.rich_editor.scroll_to.take();
-    let restore_anchor = app.rich_editor.pending_anchor.take();
-    let offset = if restore.is_some() || restore_anchor.is_some() {
-        let mut target = restore_anchor
-            .and_then(|(block, within)| {
-                query::scroll_offset_for(&laid, block, within).map(|y| y + page_top)
-            })
-            .unwrap_or(restore.unwrap_or(0.0))
-            .max(0.0);
-        if let Some(metrics) = ui.scroll_metrics(&scroll_resp) {
-            target = target.min(metrics.max_offset());
+    let offset = match app.viewport.take_restore(Some(&laid), page_top) {
+        crate::workspace::doc_viewport::ViewportRestore::None => ui.scroll_offset(&scroll_resp),
+        crate::workspace::doc_viewport::ViewportRestore::Top => {
+            app.scroll_jump = None;
+            app.jump_row = None;
+            ui.set_scroll_offset(&scroll_resp, 0.0);
+            0.0
         }
-        ui.set_scroll_offset(&scroll_resp, target);
-        target
-    } else {
-        ui.scroll_offset(&scroll_resp)
+        crate::workspace::doc_viewport::ViewportRestore::Offset(target) => {
+            let target = ui
+                .scroll_metrics(&scroll_resp)
+                .map_or(target, |metrics| target.min(metrics.max_offset()))
+                .max(0.0);
+            ui.set_scroll_offset(&scroll_resp, target);
+            target
+        }
     };
-    app.rich_editor.anchor = query::scroll_anchor(&laid, offset - page_top);
+    app.viewport.record(&laid, offset, page_top);
     let view_h = ui
         .scroll_metrics(&scroll_resp)
         .map(|metrics| metrics.viewport)
         .unwrap_or_else(|| ui.window_size().1);
-    app.rich_editor.view_offset = offset;
     app.rich_editor.view_h = view_h.max(1.0);
     app.rich_editor.last_origin = Some((canvas.rect().x, canvas.rect().y));
     app.rich_editor.laid = Some(laid.clone());
@@ -456,9 +449,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     inline_edit::render_math_panel(app, ui, &scene, &canvas);
     input::handle_input(app, ui, &canvas, &scroll_resp, &laid, &fonts, &scene);
     if app.rich_editor.refocus {
-        // 程序回焦画布会让 cpui 把整块画布滚入视口（视作超大目标对齐顶部）；用 scroll_to
-        // 在下一趟排版恢复当前滚动位置，避免菜单/工具栏命令把文档拉回文首。
-        app.rich_editor.scroll_to = Some(offset);
+        // 程序回焦画布会让 cpui 把整块画布滚入视口（视作超大目标对齐顶部）；
+        // 下一帧按同一视口锚点恢复，避免菜单/工具栏命令把文档拉回文首。
+        app.viewport.pending_anchor = app.viewport.anchor;
         ui.focus(&canvas);
         app.rich_editor.focused = true;
         app.rich_editor.refocus = false;

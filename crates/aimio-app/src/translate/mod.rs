@@ -126,8 +126,8 @@ impl App {
             aimio_markdown::semantic::footnote::FootnoteIndex::build(&parsed.doc),
         );
         if let Some(rich) = parsed.rich {
-            self.source_rich = Some(rich);
-            self.base_reading.reset_doc();
+            // 活文档只此一份：解析结果装入编辑会话，预览与编辑同读它。
+            self.install_parsed_rich(rich, true);
         }
     }
 
@@ -186,16 +186,19 @@ impl App {
         );
         // AST 含另一份全文副本：建完脚注索引即释放，只常驻统一富文档模型（内存回收）。
         drop(parsed.doc);
-        self.source_rich = parsed.rich;
+        if let Some(rich) = parsed.rich {
+            self.install_parsed_rich(rich, false);
+        }
         self.base_reading.reset_doc();
         self.units_ready = true;
         // 大纲整体换新:标题纯文本按新 units + 当前缓存直接重建(不走脏标记)。
         crate::workspace::outline::rebuild_titles(self);
-        // 翻译行只在译文视图需要时构建（未开启翻译不占 UI 帧与内存）。
+        // 译文投影只在译文视图需要时重建（未开启翻译不占 UI 帧与内存）。
         if self.translation_on {
-            self.rebuild_translation_rows();
+            self.rebuild_translation_projection();
         } else {
-            self.translation_rows.clear();
+            self.translation_projection = None;
+            self.translation_revision += 1;
         }
         // 相对 `.md#anchor` 打开的新文档就绪后跳到锚点标题。
         self.consume_pending_anchor();
@@ -250,7 +253,7 @@ impl App {
             self.cancel.cancel();
             self.finish_translation(0.0);
         } else if self.translation_on {
-            self.rebuild_translation_rows();
+            self.rebuild_translation_projection();
         }
         // 作用域变了,标题命中的译文键随之变化,标题缓存作废。
         crate::workspace::outline::invalidate_titles(self);
@@ -265,28 +268,34 @@ impl App {
         }
     }
 
-    /// 重建每个顶层块的译文行(原版 `refresh_view` 的数据面):每行一段 Markdown,
-    /// 对照模式下原文后接引用译文,未译段落带「翻译此段」链接。
-    pub(crate) fn rebuild_translation_rows(&mut self) {
+    /// 重建译文结构投影（原版 `refresh_view` 的数据面）：译文作为原活文档的文本替换，
+    /// 保留块/HTML 分组/表格/列表结构与 `BlockId`；不再按块拼 Markdown 重解析。
+    pub(crate) fn rebuild_translation_projection(&mut self) {
         if !self.units_ready {
             return;
         }
-        self.translation_rows = aimio_translate::render_blocks(
-            &self.source,
-            &self.units,
-            &self.block_ranges,
-            &self.cache,
-            self.view_mode(),
-            None,
-        );
-        for row in &mut self.translation_rows {
-            *row = localize_row(row);
-        }
+        let projected = match self.rich_editor.editor.as_ref() {
+            Some(editor) => {
+                let untranslated = t!("preview-untranslated");
+                let translate_this = t!("preview-translate-this");
+                Some(aimio_translate::project_translation(
+                    &editor.doc,
+                    &self.units,
+                    &self.cache,
+                    self.view_mode(),
+                    None,
+                    untranslated,
+                    translate_this,
+                ))
+            }
+            None => None,
+        };
+        self.translation_projection = projected;
+        self.translation_revision = self.translation_revision.wrapping_add(1);
         self.stream_drawn = 0;
     }
 
-    /// 流式节拍:把「序最小的在飞段」的最新部分译文合入它所在的块(原版
-    /// `refresh_stream_view`:只改命中块,不动其他行)。
+    /// 流式节拍：把「序最小的在飞段」的最新部分译文合入投影（只改文本，不改结构）。
     pub(crate) fn refresh_stream_rows(&mut self) {
         if !self.translation_on || !self.units_ready {
             return;
@@ -300,25 +309,28 @@ impl App {
             return;
         }
         self.stream_drawn = text.len();
-        let updates = aimio_translate::render_blocks_for_key(
-            &self.source,
-            &self.units,
-            &self.block_ranges,
-            &self.cache,
-            self.view_mode(),
-            &key,
-            Some(&text),
-        );
-        self.apply_row_updates(updates);
+        self.rebuild_projection_with_partial(Some((&key, &text)));
     }
 
-    /// 把局部渲染结果写回译文行（`render_blocks_for_key` 的落点；完成提交与流式共用）。
-    pub(crate) fn apply_row_updates(&mut self, updates: Vec<(usize, String)>) {
-        for (index, rendered) in updates {
-            if let Some(slot) = self.translation_rows.get_mut(index) {
-                *slot = localize_row(&rendered);
+    fn rebuild_projection_with_partial(&mut self, partial: Option<(&str, &str)>) {
+        let projected = match self.rich_editor.editor.as_ref() {
+            Some(editor) => {
+                let untranslated = t!("preview-untranslated");
+                let translate_this = t!("preview-translate-this");
+                Some(aimio_translate::project_translation(
+                    &editor.doc,
+                    &self.units,
+                    &self.cache,
+                    self.view_mode(),
+                    partial,
+                    untranslated,
+                    translate_this,
+                ))
             }
-        }
+            None => None,
+        };
+        self.translation_projection = projected;
+        self.translation_revision = self.translation_revision.wrapping_add(1);
     }
 
     /// 编辑器防抖:编辑器值与镜像不一致时启动计时,200ms 无变化即 apply_source
@@ -384,24 +396,6 @@ impl App {
 
 /// 编辑器内容防抖(200ms;原版 PREVIEW_SYNC_DELAY 口径)。
 const SOURCE_DEBOUNCE: f64 = 0.2;
-
-/// 逻辑层的占位 token → 当前界面语言文案（语言切换后由重建重新生成）。
-fn localize_row(markdown: &str) -> String {
-    if !markdown.contains(aimio_translate::UNTRANSLATED_TOKEN)
-        && !markdown.contains(aimio_translate::TRANSLATE_THIS_TOKEN)
-    {
-        return markdown.to_owned();
-    }
-    markdown
-        .replace(
-            aimio_translate::UNTRANSLATED_TOKEN,
-            t!("preview-untranslated"),
-        )
-        .replace(
-            aimio_translate::TRANSLATE_THIS_TOKEN,
-            t!("preview-translate-this"),
-        )
-}
 
 #[cfg(test)]
 mod tests {

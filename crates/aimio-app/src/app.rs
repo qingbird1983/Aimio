@@ -131,8 +131,6 @@ pub(crate) struct App {
     pub(crate) source: String,
     /// 状态栏字数/行数缓存(非空白字符数, 行数):随 `source` 在内容变更点更新(apply_source / 切文档 / 清文档)。
     pub(crate) source_counts: (usize, usize),
-    /// 镜像的解析结果(预览与对照视图共用;原文一变就由后台重解析；AST 不常驻)。
-    pub(crate) source_rich: Option<aimio_markdown::document::RichDoc>,
     pub(crate) base_reading: crate::workspace::reading_base::ReadingBase,
     /// 本地/data 图片后台解码队列（Q-211）。
     pub(crate) local_images: crate::md_base::local::LocalImages,
@@ -144,8 +142,10 @@ pub(crate) struct App {
     pub(crate) draft_new: bool,
     /// 整篇预览的脚注索引(解析落地时构建一次,Rc 共享给渲染;每帧全树重建是审计 13·21 的 CPU 空烧源)。
     pub(crate) footnote_index: std::rc::Rc<aimio_markdown::semantic::footnote::FootnoteIndex>,
-    /// 每个顶层块的译文行(对照/仅译文视图;缓存或单元变化时重建)。
-    pub(crate) translation_rows: Vec<String>,
+    /// 译文结构保持投影：原活文档块结构不变、只替换译文文本（同基座排版）。
+    pub(crate) translation_projection: Option<aimio_markdown::document::RichDoc>,
+    /// 投影重建版本号：译文视图据此决定是否丢弃旧交互态/选区。
+    pub(crate) translation_revision: u64,
     /// 译文呈现方式:替换(仅译文)或上下对照(与配置 default_translation 对应,设置页可改)。
     pub(crate) translation_side_by_side: bool,
     /// 图片相对路径基准(当前文档所在目录)。
@@ -386,11 +386,8 @@ pub(crate) struct App {
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
     pub(crate) message: Option<String>,
     // ===== 性能(预览窗口化状态) =====
-    /// 阅读栏上一帧的滚动偏移(预览窗口化按它决定声明哪些块)。
-    pub(crate) preview_scroll: f32,
-    pub(crate) preview_scroll_reset: bool,
-    /// 译文行上一帧的滚动偏移(译文视图窗口化按它决定声明哪些行)。
-    pub(crate) translation_scroll: f32,
+    /// 预览/编辑/译文共用的唯一文档视口（偏移 + 锚点）。
+    pub(crate) viewport: crate::workspace::doc_viewport::DocViewport,
     pub(crate) translate_base: crate::translate::translate_base::TranslateViewState,
     /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清基座交互态。
     pub(crate) reading_style_key: Option<(u8, u32)>,
@@ -412,8 +409,12 @@ pub(crate) struct App {
     pub(crate) outline_reveal: bool,
     /// 目录面板当前项跟随的平滑滚动动画(瞬态)。
     pub(crate) outline_follow: Option<crate::workspace::outline::OutlineFollow>,
-    /// 分栏同步的防回弹锚点。
+    /// 分栏同步的防回弹锚点（源码字节位置）。
     pub(crate) scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor,
+    /// 源码编辑器上一帧滚动偏移（分栏切入选中位置用）。
+    pub(crate) source_scroll_offset: f32,
+    /// 进入分栏时源码编辑器下一帧要定位到的源码字节（按锚点换算）。
+    pub(crate) source_scroll_byte: Option<usize>,
 }
 
 impl App {

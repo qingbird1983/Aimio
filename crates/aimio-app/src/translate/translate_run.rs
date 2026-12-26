@@ -43,7 +43,7 @@ impl App {
             self.message = Some(t!("commands-nothing-to-translate").to_string());
             // 没有待译段落(全部命中缓存):仍然进入译文视图,否则开关点了没反应。
             self.translation_on = true;
-            self.rebuild_translation_rows();
+            self.rebuild_translation_projection();
             return;
         }
 
@@ -60,7 +60,7 @@ impl App {
         // 翻译一开始就切到译文视图:否则进度在跑、右栏还停在原文预览。
         self.translation_on = true;
         // 先按当前缓存建行(未译回落原文 + 「翻译此段」),第一批提交前也不是白板。
-        self.rebuild_translation_rows();
+        self.rebuild_translation_projection();
 
         // UI 侧事件通道;每帧收割。
         let (tx, rx) = std::sync::mpsc::channel();
@@ -166,19 +166,8 @@ impl App {
         let unlocked: Vec<_> = self.commit_queue.push(index, (key, result));
         for (_, (key, result)) in unlocked {
             self.commit_unit(key.clone(), result);
-            // 局部更新:提交已进缓存(取消段没进),只重渲染命中该 key 的顶层块——
-            // 全量 rebuild 是 O(段数 × 全文档),免费源回段快时会卡 UI 帧(Q-080);
-            // 批次收尾的 finish_translation 仍做一次全量 rebuild 兜底一致性。
-            let updates = aimio_translate::render_blocks_for_key(
-                &self.source,
-                &self.units,
-                &self.block_ranges,
-                &self.cache,
-                self.view_mode(),
-                &key,
-                None,
-            );
-            self.apply_row_updates(updates);
+            // 局部更新：缓存已写入，按新投影更新整篇文本层（结构不变）。
+            self.rebuild_translation_projection();
         }
     }
 
@@ -227,7 +216,7 @@ impl App {
         } else {
             None
         };
-        self.rebuild_translation_rows();
+        self.rebuild_translation_projection();
         // 批次收尾兜底:标题缓存与译文行一起刷新(正常路径 commit_unit 已逐段置脏)。
         crate::workspace::outline::invalidate_titles(self);
         self.message = Some(if cancelled {

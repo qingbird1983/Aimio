@@ -121,7 +121,9 @@ pub fn wrap_styled(
         let mut ink = false;
         let mut prev: Option<Range<usize>> = None;
         for unit in units(paragraph, base) {
-            let trimmed = trim(text, unit.clone(), keep_trailing);
+            // 折行/宽度判定永远按阅读口径去行尾空白（预览唯一基准）；
+            // `keep_trailing` 只影响 emit 出的行范围，供编辑态光标定位行尾空白。
+            let trimmed = trim(text, unit.clone(), false);
             let alone = m_width(trimmed.start, trimmed.end);
             let mut visible = alone;
             let mut seam = prev

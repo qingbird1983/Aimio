@@ -51,32 +51,16 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         // 两个宿主（阅读 / 富编辑）同时登记同一 (url, max_px) 时按各自需求分别注入
         // （审计 35·20）：此前 if/else 只注入其中一个，另一个宿主下帧重新起任务、
         // 同一请求多解码一轮（可自愈收敛，纯浪费）。
-        let wants_reading = app.base_reading.local_wants(&key.0, key.1);
-        let wants_rich = app.rich_editor.cache.wants_local(&key.0, key.1);
-        if wants_reading
-            && app
-                .base_reading
-                .apply_local_outcome(&key.0, key.1, outcome.clone())
-        {
-            ui.request_repaint();
-        }
-        if wants_rich
-            && app
-                .rich_editor
-                .cache
-                .apply_local_outcome(&key.0, key.1, outcome)
-        {
+        if app.base_reading.apply_local_outcome(&key.0, key.1, outcome) {
             ui.request_repaint();
         }
     }
 
-    let mut wants = app.base_reading.local_wanted();
-    wants.extend(app.rich_editor.cache.local_wanted());
+    let wants = app.base_reading.local_wanted();
     for want in wants {
         let key = (want.url.clone(), want.max_px);
         if app.local_images.jobs.contains_key(&key)
             || app.base_reading.local_settled(&want.url, want.max_px)
-            || app.rich_editor.cache.local_settled(&want.url, want.max_px)
         {
             continue;
         }

@@ -114,7 +114,6 @@ impl App {
             source_editor: crate::editor::model::EditorState::default(),
             source: String::new(),
             source_counts: (0, 0),
-            source_rich: None,
             base_reading: {
                 let mut reading = crate::workspace::reading_base::ReadingBase::default();
                 reading.set_deferred_images(true);
@@ -127,7 +126,8 @@ impl App {
             footnote_index: std::rc::Rc::new(
                 aimio_markdown::semantic::footnote::FootnoteIndex::default(),
             ),
-            translation_rows: Vec::new(),
+            translation_projection: None,
+            translation_revision: 0,
             translation_side_by_side: side_by_side,
             image_base: PathBuf::new(),
             source_dirty_at: None,
@@ -176,11 +176,7 @@ impl App {
             doc_windows: Default::default(),
             paint_window: None,
             suppress_sidebar_sync: false,
-            rich_editor: {
-                let mut rich = crate::richtext::RichEditorState::default();
-                rich.cache.set_deferred_local_images(true);
-                rich
-            },
+            rich_editor: Default::default(),
             split_pane: 620.,
             workspaces,
             active_workspace,
@@ -203,9 +199,7 @@ impl App {
             reading_changed_at: None,
             sidebar_dragging: false,
             message: None,
-            preview_scroll: 0.,
-            preview_scroll_reset: false,
-            translation_scroll: 0.,
+            viewport: Default::default(),
             translate_base: Default::default(),
             reading_style_key: None,
             gifs: aimio_markdown::media::image::GifPlayer::default(),
@@ -218,6 +212,8 @@ impl App {
             outline_reveal: false,
             outline_follow: None,
             scroll_sync_anchor: crate::workspace::scroll_sync::ScrollSyncAnchor::default(),
+            source_scroll_offset: 0.0,
+            source_scroll_byte: None,
         }
     }
 }

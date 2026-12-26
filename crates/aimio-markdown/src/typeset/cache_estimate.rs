@@ -14,6 +14,13 @@ pub(super) fn estimate_group(
 ) -> f32 {
     let z = typo.body.size / 16.0;
     if group.from_html {
+        if group
+            .blocks
+            .iter()
+            .all(|block| matches!(block.family, LayoutFamily::EmptyParagraph))
+        {
+            return 0.0;
+        }
         let has_image = group
             .blocks
             .iter()
@@ -31,7 +38,12 @@ fn estimate_block(block: &LayoutBlock, index: usize, typo: &Typography, width: f
     let z = typo.body.size / 16.0;
     let body = typo.body;
     match &block.family {
-        LayoutFamily::Definition { .. } => 0.0,
+        LayoutFamily::Definition { raw } => {
+            // Definition 源码框在预览/编辑同一基座显示：按单行等宽源码卡粗估。
+            let lines = raw.lines().count().max(1) as f32;
+            let spec = &typo.code;
+            spec.fallback_pad_y * 2.0 + lines * spec.line_height
+        }
         LayoutFamily::Paragraph => {
             let text = block.plain_text();
             text_lines(&text, width, body.size) * body.line_height

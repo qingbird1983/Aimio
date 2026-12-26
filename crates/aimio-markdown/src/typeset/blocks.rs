@@ -2,19 +2,35 @@
 
 use super::text::TextEngineExt;
 use crate::document::PlacePath;
+use crate::render::typography::Typography;
 use crate::scene::{Align, FontSpec as Font, Rect};
-use crate::semantic::source::LayoutBlock;
+use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::inline;
 use super::inline_flat::synthetic_text;
-use super::layout::{
-    BlockEnv, BuiltBlock, Ctx, append_inline_at, block_spacing, layout_block_into, linear_color,
-};
+use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at, layout_block_into, linear_color};
 use super::types::Item;
-use crate::render::typography::Typography;
 
-/// 空段落：阅读态保持空行；编辑态补零宽锚点行，使新建/清空的段落可落光标、显示光标框，
-/// 且不被 `normalize_caret` 拉回文首（高度仍为正文行高）。
+/// 顶层块前/后间距（统一基座口径，供排版与估算共用）。
+pub(super) fn block_spacing(group: &LayoutGroup, index: usize, typo: &Typography) -> (f32, f32) {
+    let z = typo.body.size / 16.0;
+    if group.from_html {
+        return (typo.block_gap, typo.block_gap);
+    }
+    match group.blocks.first().map(|block| &block.family) {
+        Some(LayoutFamily::Heading { level }) => {
+            let spec = typo.heading_at(*level, index == 0);
+            (spec.top, spec.bottom)
+        }
+        Some(LayoutFamily::Table(_)) => (22.0 * z, 22.0 * z),
+        Some(LayoutFamily::Callout { .. }) => (16.0 * z, 24.0 * z),
+        Some(LayoutFamily::ImageBlock(_)) => (16.0 * z, 18.0 * z),
+        _ => (typo.block_gap, typo.block_gap),
+    }
+}
+
+/// 空段落：预览基准下不占高度；编辑态只补零宽锚点行（高度同样 0），
+/// 让新建/清空的段落可由覆盖层落光标、显示光标框，且不被 `normalize_caret` 拉回文首。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_empty_paragraph(
     ctx: &Ctx<'_>,
@@ -36,7 +52,8 @@ pub(super) fn layout_empty_paragraph(
             typo.body.line_height,
         );
         out.push_inline(ctx.engine, origin_x, origin_y, &laid);
-        return typo.body.line_height;
+        // 空段落不占高度（预览基准）：锚点行只提供覆盖层的光标/命中几何。
+        return laid.height;
     }
     let align = block.align.unwrap_or(env.align);
     let laid = append_inline_at(
@@ -55,20 +72,6 @@ pub(super) fn layout_empty_paragraph(
         align,
     );
     laid.height
-}
-
-/// 译文行与相邻行合并间距用的首/尾块间距（统一模型口径，兼容旧 `md_extra::row_spacing`）。
-pub fn row_spacing(rich: &crate::document::RichDoc, typo: &Typography) -> (f32, f32) {
-    let (Some(first), Some(last)) = (rich.blocks.first(), rich.blocks.last()) else {
-        return (0.0, 0.0);
-    };
-    let meta = crate::document::meta::doc_meta(rich);
-    let first_group = crate::semantic::normalize_group(first, &meta, None, false, false);
-    let last_index = rich.blocks.len() - 1;
-    let last_group = crate::semantic::normalize_group(last, &meta, None, false, false);
-    let before = block_spacing(&first_group, 0, typo).0;
-    let after = block_spacing(&last_group, last_index, typo).1;
-    (before, after)
 }
 
 #[allow(clippy::too_many_arguments)]

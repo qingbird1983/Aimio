@@ -33,7 +33,7 @@ struct Selection {
 /// 阅读基座状态（挂在 `App.base_reading`；不含第二套高度表）。
 #[derive(Default)]
 pub(crate) struct ReadingBase {
-    cache: md_base::LayoutCache,
+    pub(crate) cache: md_base::LayoutCache,
     /// 持久交互态：代码不折行 / frontmatter 展开 / 复制反馈 / 悬停块 / 选择。
     unwrapped: HashSet<BlockId>,
     frontmatter_open: HashSet<BlockId>,
@@ -50,12 +50,8 @@ pub(crate) struct ReadingBase {
     scroll_x: HashMap<BlockId, i32>,
     /// 上一帧悬停的胶囊按钮（逐按钮底色进入基座缓存键）。
     action_hover: Option<(BlockId, md_base::ActionKind)>,
-    /// 换文档后把代理滚动容器归零一次。
+    /// 换文档后把各横向滚动区归零一次。
     scroll_reset: bool,
-    /// 当前视口顶锚点（上一帧排版），切换编辑页时沿用。
-    scroll_anchor: Option<(BlockId, f32)>,
-    /// 从编辑页切回时待恢复的锚点（下一帧消费）。
-    pending_anchor: Option<(BlockId, f32)>,
 }
 
 impl ReadingBase {
@@ -89,10 +85,6 @@ impl ReadingBase {
         self.cache.local_wanted()
     }
 
-    pub(crate) fn local_wants(&self, url: &str, max_px: u32) -> bool {
-        self.cache.wants_local(url, max_px)
-    }
-
     pub(crate) fn local_settled(&self, url: &str, max_px: u32) -> bool {
         self.cache.local_settled(url, max_px)
     }
@@ -104,22 +96,6 @@ impl ReadingBase {
         outcome: aimio_markdown::media::image::LocalDecodeOutcome,
     ) -> bool {
         self.cache.apply_local_outcome(url, max_px, outcome)
-    }
-
-    /// 翻译行整行排版（Phase-12 W3）：全量排版并写入块缓存，返回该行 `LaidDoc`。
-    pub(crate) fn layout_row(
-        &mut self,
-        base: &Path,
-        scale: f32,
-        rich: &RichDoc,
-        style: &ReadingStyle,
-        fonts: &cpui::FontSystem,
-        width: f32,
-    ) -> LaidDoc {
-        self.cache.set_base_path(Some(base.to_path_buf()));
-        self.cache.set_scale_factor(scale);
-        self.cache
-            .layout(rich, style, fonts, width, DisplayOptions::default())
     }
 
     /// 文档换新 / 重解析落地：交互态与上一帧几何作废（块 ID 重新分配）。
@@ -136,25 +112,38 @@ impl ReadingBase {
         self.scroll_x.clear();
         self.action_hover = None;
         self.scroll_reset = true;
-        self.scroll_anchor = None;
-        self.pending_anchor = None;
     }
 
-    /// 当前视口顶锚点（上一帧排版）；进入编辑页时取走。
-    pub(crate) fn current_anchor(&self) -> Option<(BlockId, f32)> {
-        self.scroll_anchor
+    /// 上一帧基座排版（视口锚点换算用）。
+    pub(crate) fn last_layout(&self) -> Option<&LaidDoc> {
+        self.last_layout.as_ref()
     }
 
-    /// 从编辑页锁定回阅读页时设置待恢复锚点。
-    pub(crate) fn set_pending_anchor(&mut self, anchor: Option<(BlockId, f32)>) {
-        self.pending_anchor = anchor;
-    }
-
-    /// 用本帧排版把待恢复锚点换成滚动偏移（内容坐标 + 页顶留白）。
-    pub(crate) fn take_restore_offset(&mut self, page_top: f32) -> Option<f32> {
-        let (block, within) = self.pending_anchor.take()?;
+    /// 当前视口（内容坐标）覆盖的可见顶层源块索引范围（译文视图窗口化续译用）。
+    pub(crate) fn visible_source_range(
+        &self,
+        offset: f32,
+        viewport_h: f32,
+        page_top: f32,
+    ) -> Option<std::ops::Range<usize>> {
         let laid = self.last_layout.as_ref()?;
-        query::scroll_offset_for(laid, block, within).map(|y| page_top + y)
+        let top = offset - page_top;
+        let bottom = top + viewport_h;
+        let mut first: Option<usize> = None;
+        let mut last: Option<usize> = None;
+        for (index, &block_top) in laid.tops.iter().enumerate() {
+            let height = laid.blocks.get(index).map_or(0.0, |block| block.height);
+            if block_top + height < top || block_top > bottom {
+                continue;
+            }
+            let source = laid.sources.get(index).copied().unwrap_or(index);
+            first.get_or_insert(source);
+            last = Some(source);
+        }
+        match (first, last) {
+            (Some(a), Some(b)) => Some(a..b + 1),
+            _ => None,
+        }
     }
 }
 
@@ -278,7 +267,6 @@ pub(crate) fn render_document(
             crate::md_base::remote::RemoteState::Pending => {}
         }
     }
-    state.scroll_anchor = query::scroll_anchor(&laid, offset - page_top);
     let total_h = laid.total_height.max(1.0);
     let scene = md_base::scene(&laid, viewport, &ui_state);
     // 表外操作图标超出内容列右缘：画布向右扩宽到页边留白内，否则图标被列宽裁剪不可见。

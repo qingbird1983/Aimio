@@ -77,13 +77,6 @@ impl LayoutCache {
         self.local_wanted.borrow().clone()
     }
 
-    pub(crate) fn wants_local(&self, url: &str, max_px: u32) -> bool {
-        self.local_wanted
-            .borrow()
-            .iter()
-            .any(|want| want.url == url && want.max_px == max_px)
-    }
-
     /// 本地/data 请求是否已有定论（缓存命中/失败/悬空），后台任务不重复发起。
     pub(crate) fn local_settled(&self, url: &str, max_px: u32) -> bool {
         self.core.images().borrow().local_settled(url, max_px)
@@ -168,6 +161,7 @@ impl LayoutCache {
     }
 
     /// 整篇排版（所有块实排，未变块命中缓存）。
+    #[cfg(test)]
     pub(crate) fn layout(
         &mut self,
         doc: &aimio_markdown::document::RichDoc,

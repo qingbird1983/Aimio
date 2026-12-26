@@ -9,11 +9,11 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use crate::semantic::normalize_group;
-use crate::typeset::types::{BlockUiState, DisplayKey, LaidDoc, UiState};
+use crate::typeset::types::{BlockUiState, DisplayKey, LaidBlock, LaidDoc, UiState};
 
 use super::{
-    BlockCacheKey, BlockEnv, CACHE_LIMIT, CachedBlock, Ctx, LayoutCache, LayoutEnv,
-    WINDOW_OVERSCAN, layout_group_top,
+    BlockCacheKey, BlockEnv, CACHE_LIMIT, CachedBlock, Ctx, EstimateEntry, EstimateKey,
+    LayoutCache, LayoutEnv, WINDOW_OVERSCAN, layout_group_top,
 };
 
 /// 窗口化排版输入签名：同一文档/风格/交互/视口未变时整篇复用上一帧结果。
@@ -109,7 +109,8 @@ impl LayoutCache {
             let key = self.skeleton_rows[idx].key.clone();
             let id = laid.blocks[idx].id;
             let height = laid.blocks[idx].height;
-            laid.blocks[idx] = super::placeholder_for(&mut self.estimates, &key, id, height);
+            laid.blocks[idx] =
+                placeholder_for(&mut self.estimates, &key.estimate_key(), id, height);
             laid.estimated[idx] = true;
             self.entries.remove(&key);
         }
@@ -258,7 +259,7 @@ impl LayoutCache {
             // 实排高度回写估算表，供未来整篇重建保持定位稳定。
             for &idx in &to_lay {
                 let key = &self.skeleton_rows[idx].key;
-                if let Some(entry) = self.estimates.get_mut(key) {
+                if let Some(entry) = self.estimates.get_mut(&key.estimate_key()) {
                     entry.height = laid.blocks[idx].height;
                     entry.placeholder = None;
                 }
@@ -290,5 +291,45 @@ impl LayoutCache {
         self.last_hits = laid.blocks.len();
         self.last_misses = 0;
         self.last_estimated = laid.estimated.iter().filter(|&&value| value).count();
+    }
+}
+
+/// 估算占位 `Rc<LaidBlock>`：同键/同块 id/同高度复用，避免每帧为上万离屏块重新分配。
+pub(super) fn placeholder_for(
+    estimates: &mut std::collections::HashMap<EstimateKey, EstimateEntry>,
+    key: &EstimateKey,
+    id: BlockId,
+    height: f32,
+) -> Rc<LaidBlock> {
+    let bits = height.max(1.0).to_bits();
+    if let Some(entry) = estimates.get_mut(key)
+        && let Some((cached_id, cached_bits, rc)) = &entry.placeholder
+        && *cached_id == id
+        && *cached_bits == bits
+    {
+        return Rc::clone(rc);
+    }
+    let rc = Rc::new(placeholder(id, height));
+    if let Some(entry) = estimates.get_mut(key) {
+        entry.placeholder = Some((id, bits, Rc::clone(&rc)));
+    }
+    rc
+}
+
+fn placeholder(id: BlockId, height: f32) -> LaidBlock {
+    LaidBlock {
+        id,
+        height: height.max(1.0),
+        items: Vec::new(),
+        media: Vec::new(),
+        block_source: false,
+        chrome: Vec::new(),
+        text: String::new(),
+        spans: Vec::new(),
+        lines: Vec::new(),
+        leaves: Vec::new(),
+        anchors: Vec::new(),
+        scrolls: Vec::new(),
+        media_requests: Vec::new(),
     }
 }

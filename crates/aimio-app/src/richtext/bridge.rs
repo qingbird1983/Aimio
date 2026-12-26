@@ -4,6 +4,7 @@ use aimio_i18n::t;
 
 use crate::app::{ActiveSurface, App, Layout, MainView};
 use crate::workspace::document::Document;
+use aimio_markdown::document::{RichDoc, RichEditor};
 
 /// 超过此字节数的文档解锁编辑页时，后台导入 `RichEditor`（短文档仍同步，保持即时可编辑）。
 const ASYNC_SESSION_MIN_BYTES: usize = 32 * 1024;
@@ -30,6 +31,7 @@ pub(crate) fn poll_session(app: &mut App) {
                 Ok(editor) => {
                     app.rich_editor.editor = Some(editor);
                     app.rich_editor.synced_text = started_text;
+                    app.rich_editor.live_prefix = false;
                     app.rich_editor.rebuild_aria_value();
                     app.rich_editor.focus_reset();
                 }
@@ -57,6 +59,40 @@ pub(crate) fn poll_offscreen_unlock(app: &mut App) {
 }
 
 impl App {
+    /// 后台解析落地：把富文档装入唯一活文档会话（预览/编辑同读这份 `RichDoc`）。
+    /// 已有活文档且是页面编辑产生的（长度不短于解析结果/正在编辑）时只刷新解析派生数据，
+    /// 不用重新导入的结果替换，避免块 id 重排与光标/滚动跳位；空会话或首屏前缀升级为
+    /// 整篇解析时装入新文档。
+    pub(crate) fn install_parsed_rich(&mut self, rich: RichDoc, prefix: bool) {
+        if self.rich_editor.editor.is_none() {
+            self.rich_editor.editor = Some(RichEditor::new(rich));
+            self.rich_editor.synced_text =
+                self.rich_editor.editor.as_ref().unwrap().doc.source.clone();
+            self.rich_editor.live_prefix = prefix;
+            self.rich_editor.rebuild_aria_value();
+            self.rich_editor.focus_reset();
+            return;
+        }
+        // 已有活文档：只有首屏前缀遇到整篇解析时升级一次；编辑产物/已整篇的
+        // 后台派生解析只刷新 units/outline/脚注，不替换编辑中的文档与块 id。
+        let upgrade = !prefix
+            && self.rich_editor.live_prefix
+            && !self.is_editing_page()
+            && self
+                .rich_editor
+                .editor
+                .as_ref()
+                .is_some_and(|editor| editor.doc.source.len() < rich.source.len());
+        if !upgrade {
+            return;
+        }
+        self.rich_editor.editor = Some(RichEditor::new(rich));
+        self.rich_editor.synced_text = self.rich_editor.editor.as_ref().unwrap().doc.source.clone();
+        self.rich_editor.live_prefix = false;
+        self.rich_editor.rebuild_aria_value();
+        self.rich_editor.focus_reset();
+    }
+
     /// 当前是否处于解锁编辑页且编辑页真的可见（文档内容表面 + Preview + 未锁；
     /// 主页/设置/宫格时即便锁态残留也不算编辑页，审计 25·1）。
     pub(crate) fn is_editing_page(&self) -> bool {
@@ -72,18 +108,82 @@ impl App {
         if layout == self.layout {
             return;
         }
+        let previous = self.layout;
         self.rich_editor.clear_pending();
         if layout != Layout::Preview {
             if !self.page_locked {
-                self.preview_scroll = self.rich_editor.view_offset;
                 self.flush_rich_to_reading();
-                self.preview_scroll_reset = true;
-                self.base_reading
-                    .set_pending_anchor(self.rich_editor.anchor);
+                self.viewport.keep_anchor();
             }
             self.page_locked = true;
         }
+        if layout != Layout::Split {
+            self.source_scroll_byte = None;
+        }
         self.layout = layout;
+        if layout == Layout::Split {
+            self.sync_into_split(previous);
+        }
+    }
+
+    /// 切入分栏：按切入前所在页的位置初始化两侧同步锚点（不跳顶）。
+    fn sync_into_split(&mut self, previous: Layout) {
+        if previous == Layout::Source {
+            let Some(byte) = crate::workspace::scroll_sync::source_byte_at_offset(self) else {
+                return;
+            };
+            self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::at(byte);
+            let view = if self.translation_on {
+                self.translate_base.last_layout().and_then(|laid| {
+                    self.translation_projection
+                        .as_ref()
+                        .or_else(|| self.rich_editor.editor.as_ref().map(|editor| &editor.doc))
+                        .map(|doc| (doc, laid))
+                })
+            } else {
+                self.rich_editor
+                    .editor
+                    .as_ref()
+                    .zip(self.base_reading.last_layout())
+                    .map(|(editor, laid)| (&editor.doc, laid))
+            };
+            if let Some((doc, laid)) = view
+                && let Some(anchor) = crate::workspace::scroll_sync::byte_to_anchor(doc, laid, byte)
+            {
+                self.viewport.pending_anchor = Some(anchor);
+            }
+            return;
+        }
+        // 预览/编辑：按右栏当前锚点换算源码字节，编辑器下一帧定位到该行。
+        let view = if self.is_editing_page() {
+            self.rich_editor
+                .editor
+                .as_ref()
+                .zip(self.rich_editor.laid.as_ref())
+                .map(|(editor, laid)| (&editor.doc, laid))
+        } else if self.translation_on {
+            self.translate_base.last_layout().and_then(|laid| {
+                self.translation_projection
+                    .as_ref()
+                    .or_else(|| self.rich_editor.editor.as_ref().map(|editor| &editor.doc))
+                    .map(|doc| (doc, laid))
+            })
+        } else {
+            self.rich_editor
+                .editor
+                .as_ref()
+                .zip(self.base_reading.last_layout())
+                .map(|(editor, laid)| (&editor.doc, laid))
+        };
+        let byte = view.and_then(|(doc, laid)| {
+            self.viewport
+                .anchor
+                .and_then(|anchor| crate::workspace::scroll_sync::anchor_to_byte(doc, laid, anchor))
+        });
+        if let Some(byte) = byte {
+            self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::at(byte);
+            self.source_scroll_byte = Some((byte.max(0.0) as usize).min(self.editor.len()));
+        }
     }
 
     /// 离开编辑页（锁定回阅读 / 切到源码或分栏）前：把当前编辑内容立即投影到原文与
@@ -91,18 +191,15 @@ impl App {
     /// 后台解析随后补齐大纲/脚注/译文单元（完成后唤醒下一帧收割）。
     pub(crate) fn flush_rich_to_reading(&mut self) {
         self.sync_rich_to_app();
-        let Some(editor) = self.rich_editor.editor.as_ref() else {
+        if self.rich_editor.editor.is_none() {
             return;
-        };
-        let doc = editor.doc.clone();
+        }
         if self.editor != self.source {
             self.source = self.editor.clone();
             self.source_counts = crate::workspace::status_bar::counts(&self.source);
             self.message = None;
             self.reparse_units();
         }
-        self.source_rich = Some(doc);
-        self.base_reading.reset_doc();
     }
 
     /// 顶栏锁按钮：锁住阅读 ↔ 解锁编辑页；翻译进行中禁止解锁并提示；
@@ -112,12 +209,9 @@ impl App {
             Layout::Preview if !self.page_locked => {
                 self.page_locked = true;
                 self.rich_editor.clear_pending();
-                // 回阅读页沿用编辑页滚动位置（与阅读→编辑对称），并立即同步编辑内容。
-                self.preview_scroll = self.rich_editor.view_offset;
+                // 回阅读页沿用编辑页滚动锚点（同一活文档与几何，只换叠加层）。
                 self.flush_rich_to_reading();
-                self.preview_scroll_reset = true;
-                self.base_reading
-                    .set_pending_anchor(self.rich_editor.anchor);
+                self.viewport.keep_anchor();
             }
             Layout::Preview => {
                 if self.running {
@@ -134,10 +228,8 @@ impl App {
                 self.scroll_jump = None;
                 self.jump_row = None;
                 self.page_locked = false;
-                // 编辑页从阅读位置进入，不跳回文首；按视口顶内容块恢复。
-                self.rich_editor.view_offset = self.preview_scroll;
-                self.rich_editor.scroll_to = Some(self.preview_scroll);
-                self.rich_editor.pending_anchor = self.base_reading.current_anchor();
+                // 编辑页从阅读位置进入，不跳回文首；按视口顶内容锚点恢复。
+                self.viewport.keep_anchor();
                 if let Err(error) = self.ensure_rich_session() {
                     self.page_locked = true;
                     self.message = Some(t!("richtext-parse-failed", error = error).to_string());
@@ -159,9 +251,7 @@ impl App {
         self.visible_blocks = None;
         self.scroll_jump = None;
         self.jump_row = None;
-        self.rich_editor.view_offset = 0.0;
-        self.rich_editor.scroll_to = Some(0.0);
-        self.rich_editor.pending_anchor = None;
+        self.viewport.reset();
         if let Err(error) = self.ensure_rich_session() {
             self.page_locked = true;
             self.message = Some(t!("richtext-parse-failed", error = error).to_string());
@@ -200,6 +290,7 @@ impl App {
             .map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
         self.rich_editor.synced_text = self.editor.clone();
+        self.rich_editor.live_prefix = false;
         self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
         Ok(())

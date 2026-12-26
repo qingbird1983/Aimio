@@ -186,7 +186,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(3);
         loop {
             harness.frame();
-            if harness.app.source_rich.is_some() {
+            if harness.app.rich_editor.editor.is_some() {
                 break;
             }
             assert!(Instant::now() < deadline, "document did not load");

@@ -50,7 +50,7 @@ fn long_document_loads_async_and_shows_prefix_before_full_parse() {
     let mut prefix_blocks = None;
     while prefix_blocks.is_none() {
         app.poll_parse();
-        if let Some(rich) = app.source_rich.as_ref() {
+        if let Some(rich) = app.rich_editor.editor.as_ref().map(|e| &e.doc) {
             prefix_blocks = Some(rich.blocks.len());
         }
         assert!(Instant::now() < deadline, "prefix parse timed out");
@@ -62,7 +62,14 @@ fn long_document_loads_async_and_shows_prefix_before_full_parse() {
         assert!(Instant::now() < deadline, "full parse timed out");
         std::thread::sleep(Duration::from_millis(2));
     }
-    let full_blocks = app.source_rich.as_ref().expect("full rich").blocks.len();
+    let full_blocks = app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("full rich")
+        .doc
+        .blocks
+        .len();
     assert!(
         full_blocks > prefix_blocks,
         "full parse replaces the prefix ({prefix_blocks} -> {full_blocks})"

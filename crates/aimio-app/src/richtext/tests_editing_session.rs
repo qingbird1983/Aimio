@@ -27,9 +27,11 @@ fn doc_text(harness: &Harness<App>) -> String {
 fn reading_text(harness: &Harness<App>) -> String {
     harness
         .app
-        .source_rich
+        .rich_editor
+        .editor
         .as_ref()
-        .expect("reading model")
+        .expect("read rig live editor")
+        .doc
         .blocks
         .iter()
         .map(|block| block.text.text.clone())

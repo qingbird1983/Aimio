@@ -28,7 +28,7 @@ fn wheel_scroll_offsets_move_forward_smoothly() {
         harness.ctx.input.scroll_notches = true;
         harness.scroll_at((700., 400.), 0., 80.);
         harness.advance(Duration::from_millis(16));
-        offsets.push(harness.app.preview_scroll);
+        offsets.push(harness.app.viewport.offset);
     }
     for pair in offsets.windows(2) {
         assert!(
@@ -112,13 +112,13 @@ fn long_table_scroll_keeps_visible_content_continuous() {
         }
         labels
     };
-    let mut prev_off = harness.app.preview_scroll;
+    let mut prev_off = harness.app.viewport.offset;
     let mut prev = visible(&harness);
     let mut compared = 0;
     for _ in 0..50 {
         harness.scroll_at((600., 400.), 0., -120.);
         harness.advance(Duration::from_millis(16));
-        let off = harness.app.preview_scroll;
+        let off = harness.app.viewport.offset;
         let now = visible(&harness);
         let moved = prev_off - off;
         for (name, y) in &now {
@@ -184,7 +184,7 @@ fn long_document_scroll_stays_stable_at_bottom() {
     let mut offsets = Vec::new();
     for _ in 0..60 {
         harness.scroll_at((400., 300.), 0., 200.);
-        offsets.push(harness.app.preview_scroll);
+        offsets.push(harness.app.viewport.offset);
     }
     for pair in offsets.windows(2) {
         assert!(
@@ -207,13 +207,13 @@ fn long_document_scroll_stays_stable_at_bottom() {
         }
         labels
     };
-    let mut prev_off = harness.app.preview_scroll;
+    let mut prev_off = harness.app.viewport.offset;
     let mut prev = visible(&harness);
     let mut compared = 0;
     for _ in 0..40 {
         harness.scroll_at((400., 300.), 0., -120.);
         harness.advance(Duration::from_millis(16));
-        let off = harness.app.preview_scroll;
+        let off = harness.app.viewport.offset;
         let now = visible(&harness);
         let moved = prev_off - off;
         for (name, y) in &now {

@@ -145,7 +145,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
     let row = block_row_point(&harness, 0);
     harness.move_to(row);
     assert_eq!(
-        harness.app.rich_editor.cache.last_misses, 0,
+        harness.app.base_reading.cache.last_misses, 0,
         "row hover must not re-layout"
     );
     harness.settle();
@@ -315,7 +315,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
     harness.move_to((bx, by));
     harness.settle();
     assert_eq!(
-        harness.app.rich_editor.cache.last_misses, 0,
+        harness.app.base_reading.cache.last_misses, 0,
         "row hover must not re-layout"
     );
     let toggle = hit_center(&harness, ActionKind::MediaSourceToggle, Some(""))

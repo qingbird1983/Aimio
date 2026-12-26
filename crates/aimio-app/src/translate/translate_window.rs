@@ -43,15 +43,17 @@ impl App {
             self.visible_blocks = None;
             self.scroll_jump = None;
             self.jump_row = None;
+            self.viewport.keep_anchor();
             return;
         }
         let was_on = self.translation_on;
         self.translation_side_by_side = side;
         self.scroll_jump = None;
         self.jump_row = None;
+        self.viewport.keep_anchor();
         if was_on {
-            // 对照 / 仅译文换了渲染模式:行数据要按新模式重建。
-            self.rebuild_translation_rows();
+            // 对照 / 仅译文换了显示层：同一基座模型，不重排结构（Phase-23 D）。
+            self.rebuild_translation_projection();
         } else {
             self.toggle_translation(ui);
         }
@@ -76,6 +78,7 @@ impl App {
             self.visible_blocks = None;
             self.scroll_jump = None;
             self.jump_row = None;
+            self.viewport.keep_anchor();
             return;
         }
         if !matches!(self.document, Document::Loaded { .. }) {
@@ -90,8 +93,9 @@ impl App {
         self.visible_blocks = None;
         self.scroll_jump = None;
         self.jump_row = None;
+        self.viewport.keep_anchor();
         // 进入译文视图先按当前缓存建行:未译段落回落原文 + 「翻译此段」,不白板等第一批。
-        self.rebuild_translation_rows();
+        self.rebuild_translation_projection();
         if !self.units_ready {
             self.message = Some(t!("commands-parsing").to_string());
             return;

@@ -192,7 +192,7 @@ fn highlight_renders_background_and_footnotes_jump_both_ways() {
 }
 
 #[test]
-fn reference_links_and_images_render_while_definitions_stay_hidden() {
+fn reference_links_and_images_render_with_visible_definitions() {
     let root = std::env::temp_dir().join(format!("aimio-w4-{}-refs", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
@@ -222,17 +222,18 @@ fn reference_links_and_images_render_while_definitions_stay_hidden() {
         labels.iter().any(|(name, _)| name.contains("示例链接")),
         "reference link label renders: {labels:?}"
     );
+    // Phase-23 I2：Definition 源码框属于同一基座几何，预览与编辑同显（隐藏会让两页块表/高度分叉）。
     assert!(
-        !labels
+        labels
             .iter()
             .any(|(name, _)| name.contains("[ref]") || name.contains("https://example.com")),
-        "definition blocks stay hidden: {labels:?}"
+        "definition source box visible in the shared baseline: {labels:?}"
     );
     assert!(
-        !labels
+        labels
             .iter()
             .any(|(name, _)| name.contains("[img]") || name.contains("pic.svg")),
-        "image definition stays hidden: {labels:?}"
+        "image definition source box visible in the shared baseline: {labels:?}"
     );
     assert!(
         labels.iter().any(|(name, _)| name == "引用图片"),

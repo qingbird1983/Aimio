@@ -28,13 +28,25 @@ fn as_inline_line(line: &LaidLine) -> InlineLine {
 
 /// 命中探测：内容坐标点 →（块、块内文字偏移、模型位置）。
 pub fn hit_test(doc: &LaidDoc, engine: &dyn TextEngine, point: Point) -> Option<Hit> {
-    let mut found: Option<usize> = None;
-    for (index, block) in doc.blocks.iter().enumerate() {
+    // 预览基准下空段落/空单元格块高为 0，但编辑覆盖层仍需凭锚点行命中：
+    // 先按真实块高命中正文块；落空时再把带锚点行的零高块按行高作为命中区。
+    let mut found: Option<usize> = doc.blocks.iter().enumerate().find_map(|(index, block)| {
         let top = *doc.tops.get(index)?;
-        if point.y >= top && point.y <= top + block.height {
-            found = Some(index);
-            break;
-        }
+        (point.y >= top && point.y <= top + block.height).then_some(index)
+    });
+    if found.is_none() {
+        found = doc.blocks.iter().enumerate().find_map(|(index, block)| {
+            if block.height > 0.001 || block.lines.is_empty() {
+                return None;
+            }
+            let top = *doc.tops.get(index)?;
+            let bottom = block
+                .lines
+                .iter()
+                .map(|line| top + line.top + line.line_h)
+                .fold(top, f32::max);
+            (point.y >= top && point.y <= bottom + 0.5).then_some(index)
+        });
     }
     let index = found?;
     let block = &doc.blocks[index];

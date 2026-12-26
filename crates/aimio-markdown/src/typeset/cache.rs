@@ -20,16 +20,17 @@ use crate::media::MediaEnv;
 use crate::ports::{Localizer, RasterCodec, TextEngine};
 use crate::render::highlight::HighlightCache;
 use crate::scene::Align;
-use crate::semantic::source::{LayoutFamily, LayoutGroup};
+use crate::semantic::source::LayoutGroup;
 use crate::semantic::{normalize_group, step_align};
 
 #[path = "cache_window.rs"]
 mod window;
 
-use window::{SkeletonKey, SkeletonRow, WindowKey, doc_signature, ui_signature};
+use window::{SkeletonKey, SkeletonRow, WindowKey, doc_signature, placeholder_for, ui_signature};
 
+use super::blocks::block_spacing;
 use super::cache_estimate::estimate_group;
-use super::layout::{BlockEnv, Ctx, block_spacing, layout_group_top};
+use super::layout::{BlockEnv, Ctx, layout_group_top};
 use super::style::RenderStyle;
 use super::types::{BlockUiState, DisplayKey, DisplayOptions, LaidBlock, LaidDoc, UiState};
 
@@ -51,6 +52,8 @@ pub struct LayoutEnv<'a> {
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 struct BlockCacheKey {
+    /// 块身份（语义哈希不表达 id；同内容多块不得复用带别的 id 的 `LaidBlock`）。
+    block: BlockId,
     content: u64,
     env: u64,
     width_bits: u32,
@@ -69,6 +72,41 @@ fn align_code(align: Align) -> u8 {
         Align::Left => 0,
         Align::Center => 1,
         Align::Right => 2,
+    }
+}
+
+/// 估算缓存键：与块身份无关（相同内容/环境/交互/宽度的重复块共享高度估计），
+/// 实排回写的高度因此可惠及同内容的所有块；`EstimateEntry.placeholder` 仍按当前块 id 各自缓存。
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+struct EstimateKey {
+    content: u64,
+    env: u64,
+    width_bits: u32,
+    dark: bool,
+    body_size_bits: u32,
+    line_height_bits: u32,
+    still: bool,
+    strike: bool,
+    options: DisplayOptions,
+    align: u8,
+    ui: BlockUiState,
+}
+
+impl BlockCacheKey {
+    fn estimate_key(&self) -> EstimateKey {
+        EstimateKey {
+            content: self.content,
+            env: self.env,
+            width_bits: self.width_bits,
+            dark: self.dark,
+            body_size_bits: self.body_size_bits,
+            line_height_bits: self.line_height_bits,
+            still: self.still,
+            strike: self.strike,
+            options: self.options,
+            align: self.align,
+            ui: self.ui.clone(),
+        }
     }
 }
 
@@ -100,7 +138,7 @@ struct EstimateEntry {
 /// 核心块级排版缓存（跨帧保留；覆盖层不持有第二份高度表）。
 pub struct LayoutCache {
     entries: HashMap<BlockCacheKey, CachedBlock>,
-    estimates: HashMap<BlockCacheKey, EstimateEntry>,
+    estimates: HashMap<EstimateKey, EstimateEntry>,
     highlight: RefCell<HighlightCache>,
     source_cards: RefCell<super::media_card::SourceCardCache>,
     math: RefCell<crate::media::math::MathCache>,
@@ -344,6 +382,7 @@ impl LayoutCache {
             };
             let block_env = BlockEnv::top(index, env.options, core_align);
             let key = BlockCacheKey {
+                block: block.id,
                 // origin_hash 随内容维护（不变量测试保证与 semantic_hash 一致），长文档不再重复哈希。
                 content: block.origin_hash,
                 env: env_hash(block_env),
@@ -389,7 +428,7 @@ impl LayoutCache {
             }
             let estimate_cached = if viewport.is_some() {
                 self.estimates
-                    .get(&key)
+                    .get(&key.estimate_key())
                     .map(|entry| (entry.before, entry.after, entry.height))
             } else {
                 None
@@ -403,14 +442,6 @@ impl LayoutCache {
                     env.style.colors.is_dark,
                     env.options.editing,
                 );
-                let only_definitions = !normalized.blocks.is_empty()
-                    && normalized
-                        .blocks
-                        .iter()
-                        .all(|laid| matches!(laid.family, LayoutFamily::Definition { .. }));
-                if only_definitions && !env.options.editing {
-                    continue;
-                }
                 group = Some(normalized);
             }
             let (before, after, estimate) = if let Some((before, after, height)) = estimate_cached {
@@ -422,7 +453,7 @@ impl LayoutCache {
                     viewport.map(|_| estimate_group(normalized, index, &env.style.typo, width));
                 if let Some(height) = height {
                     self.estimates.insert(
-                        key.clone(),
+                        key.estimate_key(),
                         EstimateEntry {
                             height,
                             before,
@@ -451,7 +482,7 @@ impl LayoutCache {
                 if !visible {
                     self.last_estimated += 1;
                     is_estimated = true;
-                    placeholder_for(&mut self.estimates, &key, block.id, estimate)
+                    placeholder_for(&mut self.estimates, &key.estimate_key(), block.id, estimate)
                 } else {
                     self.last_misses += 1;
                     let normalized = group.take().unwrap_or_else(|| {
@@ -474,7 +505,7 @@ impl LayoutCache {
                     );
                     // 实排高度回写估算表，避免重宽/媒体注入后滚动高度反复跳变（审计 27·3）
                     self.estimates.insert(
-                        key.clone(),
+                        key.estimate_key(),
                         EstimateEntry {
                             height: laid.height,
                             before,
@@ -498,7 +529,7 @@ impl LayoutCache {
                     },
                 );
                 self.estimates.insert(
-                    key.clone(),
+                    key.estimate_key(),
                     EstimateEntry {
                         height: laid.height,
                         before,
@@ -557,44 +588,5 @@ impl LayoutCache {
             self.window_key = Some(key);
         }
         laid
-    }
-}
-
-fn placeholder_for(
-    estimates: &mut HashMap<BlockCacheKey, EstimateEntry>,
-    key: &BlockCacheKey,
-    id: BlockId,
-    height: f32,
-) -> Rc<LaidBlock> {
-    let bits = height.max(1.0).to_bits();
-    if let Some(entry) = estimates.get_mut(key)
-        && let Some((cached_id, cached_bits, rc)) = &entry.placeholder
-        && *cached_id == id
-        && *cached_bits == bits
-    {
-        return Rc::clone(rc);
-    }
-    let rc = Rc::new(placeholder(id, height));
-    if let Some(entry) = estimates.get_mut(key) {
-        entry.placeholder = Some((id, bits, Rc::clone(&rc)));
-    }
-    rc
-}
-
-fn placeholder(id: BlockId, height: f32) -> LaidBlock {
-    LaidBlock {
-        id,
-        height: height.max(1.0),
-        items: Vec::new(),
-        media: Vec::new(),
-        block_source: false,
-        chrome: Vec::new(),
-        text: String::new(),
-        spans: Vec::new(),
-        lines: Vec::new(),
-        leaves: Vec::new(),
-        anchors: Vec::new(),
-        scrolls: Vec::new(),
-        media_requests: Vec::new(),
     }
 }

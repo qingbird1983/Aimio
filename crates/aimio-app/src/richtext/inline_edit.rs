@@ -148,7 +148,7 @@ pub(crate) fn render_math_panel(
     let color = style.colors.text;
     let math_size = style.typo.body.size;
     let math = app
-        .rich_editor
+        .base_reading
         .cache
         .layout_math(edit.tex.trim(), false, math_size, color, &fonts);
     let pad = 8.0f32;

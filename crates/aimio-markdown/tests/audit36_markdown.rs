@@ -355,11 +355,15 @@ fn empty_rendering_html_blocks_keep_placeholder_height_and_source_entry() {
             matches!(doc.blocks[0].kind, BlockKind::HtmlBlock { .. }),
             "expected html block for {raw:?}"
         );
+        let reading = lay(&doc, 400.0, false, &UiState::default());
         let folded = lay(&doc, 400.0, true, &UiState::default());
         let block = &folded.blocks[0];
+        assert_eq!(folded.blocks.len(), reading.blocks.len());
         assert!(
-            block.height > 0.0,
-            "{raw:?}: empty html block has placeholder height"
+            (block.height - reading.blocks[0].height).abs() < 0.01,
+            "{raw:?}: empty html block height matches preview baseline (read={} edit={})",
+            reading.blocks[0].height,
+            block.height
         );
         assert!(block.block_source, "{raw:?}: block source entry exists");
         assert!(

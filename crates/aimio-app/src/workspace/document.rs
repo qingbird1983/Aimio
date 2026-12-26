@@ -147,7 +147,6 @@ impl App {
         self.parse_pending = false;
 
         // 先释放上一篇文档派生的大对象（不等到新文档解析完），页面骨架先出。
-        self.source_rich = None;
         self.base_reading.clear_document_cache();
         self.translate_base.clear();
         self.rich_editor.clear();
@@ -169,17 +168,18 @@ impl App {
         self.commit_queue = aimio_translate::OrderedCommitter::new();
         self.visible_blocks = None;
         self.pumped_window = None;
-        // 旧文档的译文行不能留到新文档(译文列表按行渲染)。
-        self.translation_rows.clear();
-        self.translation_scroll = 0.;
-        self.preview_scroll = 0.;
-        self.preview_scroll_reset = true;
+        // 旧文档的译文投影不能留到新文档。
+        self.translation_projection = None;
+        self.translation_revision += 1;
+        self.viewport.reset();
         // 上一篇文档的待跳锚点不带到新文档（审计 36 Nice）。
         self.pending_anchor = None;
         self.jump_row = None;
         self.scroll_jump = None;
         self.reading_scroll_response = None;
         self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::default();
+        self.source_scroll_offset = 0.0;
+        self.source_scroll_byte = None;
         self.stream_drawn = 0;
         self.source_dirty_at = None;
         self.message = cache_error
@@ -422,9 +422,7 @@ impl App {
         self.rich_editor.clear();
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
-        self.preview_scroll = 0.;
-        self.translation_scroll = 0.;
-        self.preview_scroll_reset = true;
+        self.viewport.reset();
         self.units.clear();
         // 空文档没有要解析的内容:置 ready,否则「解析中…」常驻通知没有解析任务来关掉它。
         self.units_ready = true;
@@ -438,10 +436,13 @@ impl App {
         self.outline_reveal = false;
         self.outline_follow = None;
         self.outline_tops.clear();
+        self.source_scroll_offset = 0.0;
+        self.source_scroll_byte = None;
         self.pending_anchor = None;
         self.visible_blocks = None;
         self.pumped_window = None;
-        self.translation_rows.clear();
+        self.translation_projection = None;
+        self.translation_revision += 1;
         self.stream_drawn = 0;
         self.stream_units.clear();
         self.source_dirty_at = None;

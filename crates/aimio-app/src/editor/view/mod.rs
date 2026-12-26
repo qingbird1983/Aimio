@@ -13,7 +13,7 @@ use aimio_i18n::t;
 use cpui::{Font, IconName, Response, Sizing, Ui};
 
 use crate::app::App;
-use crate::editor::layout::{self, PAD_X};
+use crate::editor::layout::{self, PAD_TOP, PAD_X};
 
 /// 行号数字与文本列之间的间距（px）。
 pub(crate) const GUTTER_GAP: f32 = 12.0;
@@ -95,6 +95,19 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
             &measure,
         );
     }
+    // 切入分栏的源码字节目标：按当前折行布局换算出目标滚动偏移。
+    let scroll_target = app.source_scroll_byte.take().map(|byte| {
+        let Some(layout) = app.source_editor.layout.as_ref() else {
+            return 0.0;
+        };
+        if layout.lines.is_empty() {
+            return 0.0;
+        }
+        let pos = byte.min(app.editor.len());
+        PAD_TOP + layout.row_of(pos) as f32 * layout.line_h
+    });
+    let scroll_offset = scroll_target.unwrap_or(scroll_offset);
+    app.source_scroll_offset = scroll_offset;
     // canvas 至少铺满视口：点/右击下方空白也落在编辑器上（光标夹到最后一行）。
     let content_h = app
         .source_editor
@@ -132,6 +145,9 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
             .aria_value(editor)
             .paint(|p| paint::paint_editor(p, editor, state, find, &view, is_dark))
     });
+    if let Some(target) = scroll_target {
+        ui.set_scroll_offset(&scroll_resp, target);
+    }
     app.editor_response = Some(scroll_resp);
     input::handle_input(app, ui, &canvas, &view);
     // 光标闪烁半周期重绘：handle_input 已把 focused 更新为本帧真实聚焦态。

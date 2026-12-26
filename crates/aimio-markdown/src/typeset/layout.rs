@@ -10,7 +10,6 @@ use crate::document::{BlockId, PlacePath, RichDoc};
 use crate::media::MediaEnv;
 use crate::ports::{Localizer, TextEngine};
 use crate::render::highlight::HighlightCache;
-use crate::render::typography::Typography;
 use crate::scene::{Align, Color, FontSpec as Font, Rect};
 use crate::semantic::DiagramKind;
 use crate::semantic::image::MediaRequest;
@@ -336,23 +335,6 @@ pub(super) fn append_inline_impl(
     laid
 }
 
-pub(super) fn block_spacing(group: &LayoutGroup, index: usize, typo: &Typography) -> (f32, f32) {
-    let z = typo.body.size / 16.0;
-    if group.from_html {
-        return (typo.block_gap, typo.block_gap);
-    }
-    match group.blocks.first().map(|block| &block.family) {
-        Some(LayoutFamily::Heading { level }) => {
-            let spec = typo.heading_at(*level, index == 0);
-            (spec.top, spec.bottom)
-        }
-        Some(LayoutFamily::Table(_)) => (22.0 * z, 22.0 * z),
-        Some(LayoutFamily::Callout { .. }) => (16.0 * z, 24.0 * z),
-        Some(LayoutFamily::ImageBlock(_)) => (16.0 * z, 18.0 * z),
-        _ => (typo.block_gap, typo.block_gap),
-    }
-}
-
 pub(super) fn linear_color(ctx: &Ctx<'_>, env: BlockEnv) -> Color {
     if env.task_done {
         ctx.style.colors.task_done
@@ -496,7 +478,15 @@ pub(super) fn layout_block_into(
             });
             height
         }
-        LayoutFamily::Definition { .. } => 0.0,
+        LayoutFamily::Definition { raw } => source_box::layout_editable_source(
+            ctx,
+            out,
+            &block.path,
+            raw,
+            origin_x,
+            origin_y,
+            width,
+        ),
     }
 }
 

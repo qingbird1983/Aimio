@@ -37,7 +37,6 @@ pub mod text;
 pub mod types;
 pub mod wrap;
 
-pub use blocks::row_spacing;
 pub use cache::{LayoutCache, LayoutEnv};
 pub use layout::layout_doc;
 pub use style::RenderStyle;

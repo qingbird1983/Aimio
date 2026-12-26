@@ -16,6 +16,8 @@ pub(crate) struct RichEditorState {
     pub(crate) editor: Option<aimio_markdown::document::RichEditor>,
     /// 最近一次与 `App.editor` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
+    /// 活文档目前来自首屏前缀解析，等待整篇解析升级为完整 `RichDoc`。
+    pub(crate) live_prefix: bool,
     /// 长文档后台导入编辑会话：(发起时原文, 结果通道)；就绪前编辑页显示骨架不冻结 UI。
     pub(crate) pending: Option<(
         String,
@@ -24,8 +26,7 @@ pub(crate) struct RichEditorState {
     /// 无障碍值缓存（审计 27·13）：随 `synced_text` 变化才重建，编辑页每帧只
     /// clone `Arc`（原子计数），不再每帧分配 + memcpy 最多 256KB 文本。
     pub(crate) aria_value: std::sync::Arc<str>,
-    /// 基座排版/媒体缓存（与阅读页同一 `md_base::LayoutCache`）。
-    pub(crate) cache: crate::md_base::LayoutCache,
+    /// 基座排版/媒体缓存由 `App.base_reading` 唯一持有。
     /// 最近一帧基座排版结果（生产用于悬停命中，测试用于几何断言）。
     pub(crate) laid: Option<crate::md_base::LaidDoc>,
     /// 最近一帧编辑画布原点（窗口坐标，悬停命中用）。
@@ -53,7 +54,6 @@ pub(crate) struct RichEditorState {
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
     pub(crate) view_h: f32,
-    pub(crate) view_offset: f32,
     pub(crate) style_key: Option<(u8, u32, bool)>,
     pub(crate) focused: bool,
     pub(crate) dragging: Option<DocPos>,
@@ -64,12 +64,6 @@ pub(crate) struct RichEditorState {
     pub(crate) follow: bool,
     pub(crate) last_preedit: String,
     pub(crate) refocus: bool,
-    /// 进入编辑页首帧要恢复的滚动偏移（回退值，排版视口先用它）；只消费一次。
-    pub(crate) scroll_to: Option<f32>,
-    /// 进入编辑页首帧要恢复的内容锚点（阅读页视口顶的块 + 块内偏移）；只消费一次。
-    pub(crate) pending_anchor: Option<(BlockId, f32)>,
-    /// 最近一帧视口顶锚点，锁回阅读页时沿用。
-    pub(crate) anchor: Option<(BlockId, f32)>,
     /// 远程图片在途需求（按布局从上到下顺序；url + 解码像素宽）；就绪/失败后移除。
     pub(crate) remote_watch: Vec<(String, u32)>,
     pub(crate) find: find::FindEdit,

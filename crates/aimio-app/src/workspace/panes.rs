@@ -143,7 +143,7 @@ fn reading_body(
         .as_ref()
         .map(|jump| jump.block)
         .or(app.jump_row);
-    let offset = app.preview_scroll;
+    let offset = app.viewport.offset();
     let reading_scroll = app.reading_scroll_response;
     let scroll_view = reading_scroll
         .and_then(|response| {
@@ -172,7 +172,7 @@ fn reading_body(
         page.top,
         page.bottom,
         |ui| {
-            if let Some(rich) = app.source_rich.as_ref() {
+            if let Some(rich) = app.rich_editor.editor.as_ref().map(|editor| &editor.doc) {
                 let map = crate::workspace::reading_base::render_document(
                     ui,
                     rich,
@@ -220,21 +220,25 @@ fn reading_body(
     });
     crate::workspace::reading_base::maybe_start_jump(app, jump_row, jump_offset, offset);
     let mut restored = None;
-    if std::mem::take(&mut app.preview_scroll_reset) {
-        // 换文档复位到顶部；从编辑页锁定回来则恢复到编辑页的偏移（放弃进行中动画）。
-        app.scroll_jump = None;
-        app.jump_row = None;
-        ui.set_scroll_offset(&scroll, app.preview_scroll);
-        restored = Some(app.preview_scroll);
-    }
-    if let Some(target) = app.base_reading.take_restore_offset(page.top) {
-        // 按内容锚点恢复（两边块缓存估计/实排状态不同，纯像素偏移会错位）。
-        let target = ui
-            .scroll_metrics(&scroll)
-            .map_or(target, |metrics| target.min(metrics.max_offset()))
-            .max(0.0);
-        ui.set_scroll_offset(&scroll, target);
-        restored = Some(target);
+    match app
+        .viewport
+        .take_restore(app.base_reading.last_layout(), page.top)
+    {
+        crate::workspace::doc_viewport::ViewportRestore::None => {}
+        crate::workspace::doc_viewport::ViewportRestore::Top => {
+            app.scroll_jump = None;
+            app.jump_row = None;
+            ui.set_scroll_offset(&scroll, 0.0);
+            restored = Some(0.0);
+        }
+        crate::workspace::doc_viewport::ViewportRestore::Offset(target) => {
+            let target = ui
+                .scroll_metrics(&scroll)
+                .map_or(target, |metrics| target.min(metrics.max_offset()))
+                .max(0.0);
+            ui.set_scroll_offset(&scroll, target);
+            restored = Some(target);
+        }
     }
     let requested = crate::workspace::reading_base::advance_jump(
         app,
@@ -256,7 +260,9 @@ fn reading_body(
     }
     let offset = requested.unwrap_or_else(|| ui.scroll_offset(&scroll));
     app.reading_scroll_response = Some(scroll);
-    app.preview_scroll = offset;
+    if let Some(laid) = app.base_reading.last_layout() {
+        app.viewport.record(laid, offset, page.top);
+    }
     crate::workspace::outline::sync_active(app, offset);
 }
 
@@ -307,7 +313,7 @@ pub(crate) fn render_document_skeleton(ui: &mut cpui::Ui<'_>) {
     });
 }
 
-/// 阅读正文解析中的骨架（source_rich 尚未就绪时显示，不让正文区空白）。
+/// 阅读正文解析中的骨架（活文档尚未就绪时显示，不让正文区空白）。
 pub(crate) fn render_reading_skeleton(ui: &mut cpui::Ui<'_>, width: f32) {
     use cpui::{Painter, Rect, Sizing};
     let muted = ui.theme().muted_foreground;

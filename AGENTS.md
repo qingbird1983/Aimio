@@ -72,6 +72,10 @@
 6. **后端优先**:新功能/能力先判能否独立成后端核心逻辑块并暴露公开入口;除必须 UI 接管的呈现/交互/
    平台界面适配外,纯逻辑一律归后端分组,`aimio-app` 零业务/算法/IO/文档几何逻辑,混合文件先拆接缝;
    细节见 [standards/11](docs/design/standards/11-backend-first.md) 与 [ADR-0016](docs/design/adr/ADR-0016-ui-only-app-backend-core.md)。
+7. **单一活文档 + 预览唯一基准（ADR-0023）**:预览/编辑/译文/分栏/缩略图共用同一活文档 `RichDoc` 与
+   同一基座 `LayoutCache`/`LaidDoc`;**预览页是全部页面的几何对齐基准**;编辑页=预览几何+编辑覆盖层,
+   译文页=预览几何+同结构文字层,分栏页=预览+锚点滚动跟随层;任何页面解析/渲染/排版缺陷先在基座修
+   根因,禁止页面私有第二套排版/估算/间距/滚动补丁;详见 [Phase-23 设计稿](docs/design/specs/phase-23/00-unified-preview-baseline.md)。
 
 ## 一轮工作(按流程走;细则见 [standards/08](docs/design/standards/08-ai-collaboration.md) 与各规范)
 

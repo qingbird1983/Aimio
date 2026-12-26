@@ -16,7 +16,7 @@ pub(crate) mod types;
 // `Item` 仅 reading_base 测试按 `crate::md_base::Item` 消费（门禁 all-targets 下计入）。
 #[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use aimio_markdown::typeset::{
-    ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState, row_spacing,
+    ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState,
 };
 
 pub(crate) use adapters::{CpuiCodec, CpuiText, build_scene as scene, cpui_bitmap};

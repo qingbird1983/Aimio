@@ -249,9 +249,7 @@ pub(super) fn layout_editing_block(
             width,
             block.align.unwrap_or(env.align),
         ),
-        LayoutFamily::Definition { raw } => {
-            layout_editable_source(ctx, out, path, raw, origin_x, origin_y, width)
-        }
+        LayoutFamily::Definition { .. } => return None,
         _ => return None,
     })
 }

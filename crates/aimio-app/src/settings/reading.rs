@@ -237,13 +237,11 @@ mod tests {
                 crate::boot::offscreen(page, Some(path.clone()), None, false),
             );
             let deadline = Instant::now() + Duration::from_secs(5);
-            while harness
-                .find(
-                    Role::Label,
-                    "这是一段用于验证阅读排版偏好实时生效的正文段落。",
-                )
-                .is_none()
-            {
+            while !harness.all(Role::Label).iter().any(|node| {
+                node.name().is_some_and(|name| {
+                    name.contains("这是一段用于验证阅读排版偏好实时生效的正文段落。")
+                })
+            }) {
                 assert!(Instant::now() < deadline, "{page}: 文档未落地");
                 harness.frame();
                 std::thread::sleep(Duration::from_millis(2));
@@ -251,14 +249,33 @@ mod tests {
             if page != "preview" {
                 assert!(harness.app.translation_on, "{page}: 应进入译文视图");
             }
-            let label = "这是一段用于验证阅读排版偏好实时生效的正文段落。";
-            let small = harness.get(Role::Label, label).rect().h;
+            let small = harness
+                .all(Role::Label)
+                .into_iter()
+                .find(|node| {
+                    node.name().is_some_and(|name| {
+                        name.contains("这是一段用于验证阅读排版偏好实时生效的正文段落。")
+                    })
+                })
+                .expect("paragraph label")
+                .rect()
+                .h;
 
             harness.app.config.reading_font_size = 28;
             harness.app.config.reading_line_height = 2.0;
             harness.frame();
             harness.settle();
-            let large = harness.get(Role::Label, label).rect().h;
+            let large = harness
+                .all(Role::Label)
+                .into_iter()
+                .find(|node| {
+                    node.name().is_some_and(|name| {
+                        name.contains("这是一段用于验证阅读排版偏好实时生效的正文段落。")
+                    })
+                })
+                .expect("paragraph label")
+                .rect()
+                .h;
             assert!(
                 large > small * 1.5,
                 "{page}: paragraph should grow with reading prefs: {small} -> {large}"
@@ -269,7 +286,17 @@ mod tests {
             harness.app.config.reading_line_height = 2.2;
             harness.frame();
             harness.settle();
-            let tall = harness.get(Role::Label, label).rect().h;
+            let tall = harness
+                .all(Role::Label)
+                .into_iter()
+                .find(|node| {
+                    node.name().is_some_and(|name| {
+                        name.contains("这是一段用于验证阅读排版偏好实时生效的正文段落。")
+                    })
+                })
+                .expect("paragraph label")
+                .rect()
+                .h;
             assert!(
                 tall > 26.0 && tall < large,
                 "{page}: line height alone should change height: {tall}"

@@ -409,8 +409,8 @@ pub(crate) fn render(
     });
     if is_open && !app.menu.is_open_on(canvas) {
         // 菜单关闭时会把焦点还给编辑画布；cpui 聚焦超大画布会滚动对齐顶部，
-        // 用 scroll_to 在下一趟排版恢复当前滚动偏移。
-        app.rich_editor.scroll_to = Some(app.rich_editor.view_offset);
+        // 下一帧按同一视口锚点恢复。
+        app.viewport.pending_anchor = app.viewport.anchor;
     }
     app.rich_editor.menu_expand = if app.menu.is_open_on(canvas) {
         expand

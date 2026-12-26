@@ -252,11 +252,11 @@ fn drag_edge_auto_scrolls_and_indicator_renders_in_dark_theme() {
             .as_ref()
             .is_some_and(|drag| drag.active)
     );
-    let before = harness.app.rich_editor.view_offset;
+    let before = harness.app.viewport.offset;
     for _ in 0..10 {
         harness.frame();
     }
-    let after = harness.app.rich_editor.view_offset;
+    let after = harness.app.viewport.offset;
     assert!(
         after > before + 10.0,
         "bottom edge auto-scroll advances viewport: {before} -> {after}"

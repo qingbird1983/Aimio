@@ -235,8 +235,9 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
     harness.settle();
     harness.settle();
     let state = &harness.app.rich_editor;
+    let view_offset = harness.app.viewport.offset;
     assert_eq!(state.find.current, 1);
-    assert!(state.view_offset > 0.0, "jump scrolls to off-screen match");
+    assert!(view_offset > 0.0, "jump scrolls to off-screen match");
     let matched = state.find.results.matches[1].clone();
     let page_top = harness.app.reading_style(false).typo.page.top;
     let pos = DocPos {
@@ -248,9 +249,9 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
     let rect = aimio_markdown::query::caret_rect(laid, &engine, &pos).expect("match rect");
     let cy = page_top + rect.y;
     assert!(
-        cy >= state.view_offset - 1.0 && cy <= state.view_offset + state.view_h + 1.0,
+        cy >= view_offset - 1.0 && cy <= view_offset + state.view_h + 1.0,
         "match block inside viewport: y={cy} offset={} view_h={}",
-        state.view_offset,
+        view_offset,
         state.view_h
     );
     let _ = std::fs::remove_dir_all(&root);

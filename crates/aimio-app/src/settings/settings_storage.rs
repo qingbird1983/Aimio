@@ -269,7 +269,7 @@ fn reset_in_memory_translation(app: &mut App) {
     app.cache = aimio_translate::TranslationCache::new();
     app.apply_cache_scope();
     app.failures.clear();
-    app.rebuild_translation_rows();
+    app.rebuild_translation_projection();
     crate::workspace::outline::invalidate_titles(app);
 }
 

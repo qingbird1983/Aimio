@@ -30,6 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Phase-23 页面边界与预览唯一基准（单一活文档 / 预览基准几何 / 编辑·译文·分栏只叠层 / 清理页面私有补丁） | 已实现（2026-12-26，待所有者实机验收；阶段 A~E 落地，安装版待验收后重建）；[方案](../plans/phase-23-page-boundary-and-preview-baseline.md) / [设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) / [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) |
 | Q-217 修复审计 36 全部发现（排版崩溃/多窗口会话注册表/侧栏目录清理/HTML 实体编辑/导出覆盖保护/本地链接白名单/路径归一/宽表媒体槽/空 HTML 块/源码卡交互/远程图配额等） | ✅ 2026-12-26 所有者实机验收通过（6 条 Must + 14 条 Should + 全部 Nice 项落地，门禁全绿），安装版已重建（0.1.0 未升）；[调研 36](../research/36-ponytail-audit-2026-12-26.md) |
 | Phase-20 编辑器强化（输入手感 + 容器与定义编辑 + 块级重排） | ✅ 2026-12-24 所有者分四批实机验收通过（M1 输入手感、M2 嵌套容器与 `Definition`、M3 块手柄/块菜单/`Alt+↑/↓`、M4 顶层块拖拽排序，拖拽动效顺延 backlog），安装版已重建（0.1.0 未升）；[方案](../plans/phase-20-editor-strengthening.md) / [设计稿](../specs/phase-20/00-editor-strengthening.md) / [报告](../specs/phase-20/report.md) |
 | Q-215 修复审计 35 全部编号发现 + 顺手项（新状态层失效与清理面：译文缓存清理/域口径/目录快照失效/宫格空文件夹卡/加载态与草稿覆盖等） | ✅ 2026-12-25 所有者实机验收通过（20 条编号发现 + 1 条未编号 Should + 13 条 Nice 全部落地；全量测试 1124 通过 0 失败、门禁全绿），安装版已重建（0.1.0 未升）；[调研 35](../research/35-ponytail-audit-2026-12-25.md) |
