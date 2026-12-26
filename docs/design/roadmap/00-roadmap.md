@@ -28,12 +28,13 @@
 
 **进行中**
 
-- **Q-201-A 统一锚定浮层宿主 + 链接/Callout/代码语言三条面板迁移**：三条编辑辅助面板由占正文流改为不占流的锚定输入浮层；交付形态：标准定稿、统一宿主、三条迁移与 Harness 回归；自验：全量测试 + 几何断言 + `check-size`/`check-secrets` 已完成，待所有者实机；状态：进行中（待验收；[方案](../plans/q-201-unified-overlay-host.md)）。
+无（当前没有在途任务）。
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 26）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-201-A 锚定输入浮层宿主与链接/Callout/代码语言迁移（编辑辅助面板不占正文流；Callout 预设下拉） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-201-unified-overlay-host.md) |
 | Phase-23 页面边界与预览唯一基准（单一活文档 / 预览几何基准 / 编辑·译文·分栏只叠层） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-23-page-boundary-and-preview-baseline.md) / [设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) / [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) |
 | 分栏左右滚动跟随修复（回声抑制 / 同帧跟随） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升） |
 | Q-217 修复审计 36 全部发现（排版崩溃 / 多窗口会话 / 侧栏目录 / HTML 实体编辑 / 导出保护 / 本地链接等） | ✅ 2026-12-26 验收通过，安装版已重建；[调研 36](../research/36-ponytail-audit-2026-12-26.md) |
@@ -127,7 +128,7 @@
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
-| 编辑器 | **Q-201-B 查找替换条迁统一锚定浮层**：富编辑与源码共用查找条改由统一宿主承载，贴编辑区右上角，收无结果态/外点关闭/定位闭环；Q-201-A 验收后紧接 | 待 Q-201-A 验收；[Q-201 方案](../plans/q-201-unified-overlay-host.md)；功能面其余未闭环项按 [总表](../ui/editing-flow-checklist.md) 移交后续 |
+| 编辑器 | **Q-201-B 查找替换条迁统一锚定浮层**：富编辑与源码共用查找条改由统一宿主承载，贴编辑区右上角，收无结果态/外点关闭/定位闭环 | 下一轮首项（Q-201-A 已验收）；[Q-201 方案](../plans/q-201-unified-overlay-host.md)；功能面其余未闭环项按 [总表](../ui/editing-flow-checklist.md) 移交后续 |
 | 编辑器 | **Q-204 统一标准后续迁移**：面板进入退出接 `motion::panel`（menu_system/popup_list/selection_toolbar/自绘模态/侧滑）、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、统一浮层宿主（G-01）、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；逐项闭环，不得只做标准不落地 |
 | 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [动作标准](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
 | 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
