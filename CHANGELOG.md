@@ -7,37 +7,38 @@
 
 ### Added
 
-- **Q-204-K 组件阶梯逐项评估与原生控件无障碍名称收口（2026-12-27 实现完成、待所有者实机验收）**：
+- **Q-204-K 组件阶梯逐项评估与原生控件无障碍名称收口（2026-12-27 实现完成、已验收）**：
+  - 验收与安装版：2026-12-27 所有者全部验收通过（Q-204-F~K）；安装版重建 `dist\aimio-md-0.1.0-setup.exe` 8,384,366 B（`target\release\aimio-md.exe` 22,066,688 B，0.1.0 未升）。
   - 评估结论（方案 §2）：G-02 焦点环原生经 theme 达标（新增原生开关像素断言）；G-03 行布局设置页统一 `setting_row` 达标；G-04 按钮原生经 theme 达标、弹层页脚 ghost 取消 + primary 保存、不新建包装入口；G-06 补齐空文本原生开关/下拉的 `aria_label` + 语句级守卫；分段/tab 官方自带滑条不重复接；SideSheet 无使用场景不建统一组件（保留 §5 规格）。
   - `settings/mod.rs`：语言 select 与 hide-sidebar/reduce-motion/scroll-sync/status-bar 四个开关加 `aria_label`。`settings/settings_editor_models.rs`：模型开关加 `aria_label(name.clone())`。`settings/settings_provider.rs`：供应商开关加 `aria_label(title.clone())`。`settings/settings_proxy.rs`：代理开关加 `aria_label(t!("settings-proxy-enabled"))`。`settings/settings_translation.rs`：翻译模型 select 加 `aria_label(label)`、disable-reasoning 开关加 `aria_label(t!("settings-disable-reasoning"))`。`settings/nav.rs`：拆出 `nav_column`（`mod.rs` 加标签后 605 行超过 600 硬上限，拆出后 518 行，行为不变）。
   - 测试：`tests/structure_guard.rs` 新增 `settings_native_controls_have_accessible_names`（16 passed）；`tests/input_focus_style.rs` 新增 `native_switch_keyboard_focus_uses_blue_hairline`（5 passed）。
   - 自验：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量测试 107 targets 1256 passed / 0 failed / 1 ignored（`tmp\q204k-test4.log`；期间三次并行偶发失败各不同、单跑通过，见 roadmap §3.1 测试债务）；check-size（2 项既有提醒：briefs 82>30、tmp 277+>20）、check-secrets（377 文件）通过。方案：[phase-24-q204-component-ladder.md](docs/design/plans/phase-24-q204-component-ladder.md)；组件标准 §5/§9/§10、roadmap §1/§3.1/§4 同步。
-- **Q-204-J 侧栏文件树选中高亮平滑游走（2026-12-27 实现完成、待所有者实机验收）**：
+- **Q-204-J 侧栏文件树选中高亮平滑游走（2026-12-27 实现完成、已验收）**：
   - `workspace/sidebar/paint.rs`：新增 `RowSelection { top, height }`；`render_row(..., selection: Option<RowSelection>)` 只画与 `[0, row_h]` 相交的选中段（文字之前、行容器裁剪内、`pointer_events_none`），整块落在本行内才带 `radius_sm` 圆角，跨行段直角；悬停底色只在 `hovered && !row.selected` 时画；`selection.is_none() && row.selected` 的分组头（主页/资料库）即时画选中底色。
   - `workspace/sidebar/tree.rs`：新增 `ROW_HEIGHTS_KEY = "sidebar-row-heights"`（`ui.local_mut`），按上一帧实际行高求内容坐标前缀和；选中索引只取 `RowKind::Workspace` / `RowKind::Entry` 且 `paint_row(...).selected` 的行；`top = motion::glide(ui, "sidebar-selected-block", prefix[index] + 1.)`、块高 `(heights[index] - 2.).max(0.)`；每行传 `RowSelection { top: block_top - prefix[index], height }`；本帧不可见行高重置为 `row_height` 并写回。
   - `workspace/sidebar/reveal_tests.rs`：新增 `sidebar_tree_selection_highlight_glides_between_rows`（`Setup::new().motion(true)`）：60ms 中间帧旧行底部仍有高亮段、新行底部未到，`settle` 后旧行清空、新行落位。
   - 自验：`--lib sidebar` 29 passed；`--test sidebar_standard` 3 passed；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量测试 107 targets 1254 passed / 0 failed / 1 ignored（`tmp\q204j-test.log`）；fmt、check-size（2 项既有提醒：briefs 82>30、tmp 274>20）、check-secrets（376 文件）通过。方案：[phase-24-q204-glide-sidebar-row.md](docs/design/plans/phase-24-q204-glide-sidebar-row.md)；动效标准 §3/§6、roadmap §1/§3.1/§4 同步。
-- **Q-204-I 编辑器光标平滑游走（2026-12-27 实现完成、待所有者实机验收）**：
+- **Q-204-I 编辑器光标平滑游走（2026-12-27 实现完成、已验收）**：
   - `ui/motion/mod.rs`：新增 `glide_tracks_the_target_and_snaps_without_motion` 单测（`Setup::motion(true)` 首帧/中间帧/settle 与默认 motion 0 直达）。
   - `richtext/overlay.rs` / `richtext/mod.rs`：`caret_rect` 公开为 `caret_anchor`；`paint_caret` 用即时 `anchor` 给 `p.ime_caret`、用平滑 `shown` 画光标竖条；画布声明前按 `app.rich_editor.focused` 走 `motion::glide(ui, "richtext-caret-x"/"richtext-caret-y", …)` 或 `snap_glide`。
   - `editor/view/paint.rs` / `editor/view/mod.rs`：抽出 `width_with`/`caret_target` 供测量与平滑共用；`paint_editor`/`paint_caret` 增平滑坐标参数（preedit 非空时光标即时落 `cx + w`）；源码编辑器画布前用 `ui.font_system().measure` 同口径测量后走 `motion::glide(ui, "source-caret-x"/"source-caret-y", …)` / `snap_glide`。
   - `app.rs` / `app_init.rs`：新增 `editor_was_focused`，每帧开头记录上一帧源码编辑器聚焦态再清零 `source_editor.focused`（绘制期该字段恒 false，平滑分支不可达）。
   - `tests/source_editor.rs`：新增 `caret_column`/`visible_caret_x` 与 `source_caret_glides_between_columns_and_snaps_without_motion`（像素采样：16ms 步进出现中间列、最终到行末；`reduce_motion` 即时落位）。
   - 自验：`--lib ui::motion` 11 passed、`--test source_editor` 11 passed、`--lib editor::` 20 passed、`--lib richtext::` 80 passed；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量测试 107 targets 1253 passed / 0 failed / 1 ignored；fmt、check-size、check-secrets 通过（375 文件）。方案：[phase-24-q204-glide-editor-caret.md](docs/design/plans/phase-24-q204-glide-editor-caret.md)；动效标准 §3/§6、roadmap §1/§3.1/§4 同步。
-- **Q-204-H 高亮游走接入（2026-12-27 实现完成、待所有者实机验收）**：
+- **Q-204-H 高亮游走接入（2026-12-27 实现完成、已验收）**：
   - `ui/components.rs`：`nav_row` 增加 `shared: bool`，行内自绘高亮拆出为父列共享块；行内只留未选中悬停底色 `nav_fill(0.5)`。
   - `settings/mod.rs`：设置页左导航在 8 行之前画单一共享高亮块，`y = motion::glide(ui, "settings-nav-highlight", selected_index * theme.row_height + 1.0)`，`h = row_height - 2`、`w = available_width`、圆角 `radius_sm`、底色 `nav_fill(1.0)`；`back_entry` 与 `sidebar/mod.rs:258` 调用传 `shared=false`。
   - `shell/quick_open.rs`：弹层选中行底色改为共享块 `y = motion::glide(ui, "quick-open-highlight", header_h + selected * RESULT_ROW_HEIGHT + 1.0)`，`left 6`、`w = available_width - 12`、`h = RESULT_ROW_HEIGHT - 2`、圆角 `theme.radius_sm`、底色 `row_fills(&theme).1`；无结果态 `snap_glide(ui, "quick-open-highlight", 0.0)`；`paint_hit_row` 只对 `hovered && !selected` 画悬停底色。
   - 新增 `sidebar_standard::settings_nav_highlight_glides_between_rows`：`Setup::motion(true)` 下 60ms 中间帧旧行仍有块、新行尚无块，900ms 后块落到新行、旧行清空；`sidebar_standard` 3 passed、`phase17_home_quick_open` 11 passed、`--lib settings` 23 passed、`structure_guard` 15 passed。
   - 官方分段/tab 自带滑条不重复接入；方案：[phase-24-q204-glide-navigation-rows.md](docs/design/plans/phase-24-q204-glide-navigation-rows.md)；动效标准 §3/§6、roadmap §1/§3.1/§4 同步。
-- **Q-204-G 高亮游走接入（2026-12-27 实现完成、待所有者实机验收）**：
+- **Q-204-G 高亮游走接入（2026-12-27 实现完成、已验收）**：
   - `ui/motion/mod.rs`：`glide` 去掉 `dead_code` 允许；新增 `snap_glide(ui, key, value)`（落位并清速度）。
   - `richtext/popup_list.rs`：选中行背景从逐行自绘改为单一共享高亮块，纵向位置由 `motion::glide(ui, "selected-block", (selected-start)*ROW_H)` 求；无选中/越界 `snap_glide(0.0)` 不画；`paint_row` 仅保留非选中行悬停底色。
   - `ui/menu_row.rs`：行画布不再自绘高亮背景（`lit` 仅决定图标颜色）。
   - `ui/menu_panel.rs` / `ui/menu_system.rs` / `ui/menu_system_controls.rs`：菜单行高亮改为面板内单一共享块，按活动行（悬停优先、次键盘焦点）局部 y 走 `motion::glide`；`OpenMenu` 新增 `lit_y`/`sub_lit_y` 跨帧保存，主菜单键 `(key,0)`、子菜单 `(key,index+1)`；刚打开以第一行为目标并 `snap_glide` 落位。
   - 自验：`cargo check -p aimio-app --all-targets` 通过；fmt/clippy（`-p aimio-app --all-targets -D warnings`）通过；`--lib ui::menu_system` 7 passed、`--lib richtext::tests::m1c` 4 passed。
   - 方案：[phase-24-q204-glide-highlight.md](docs/design/plans/phase-24-q204-glide-highlight.md)；动效标准 §3/§6、roadmap §1/§3.1 同步。
-- **Q-204-F 列表时间列截断全文 + 自绘控件 aria 标签守卫（2026-12-27 实现完成、待所有者实机验收）**：
+- **Q-204-F 列表时间列截断全文 + 自绘控件 aria 标签守卫（2026-12-27 实现完成、已验收）**：
   - 宫格列表整行唯一响应 `ui.tooltip(&hit, …)` 按指针所在列切换：时间列（修改/创建/访问，窄窗仅存在的列）悬停显示该列完整时间，标题列、`⋯` 列与空隙仍为行名；与显示共用 `time_label`，不新增响应、不拆覆盖层。
   - 守卫：`tests/structure_guard.rs::focusable_controls_have_aria_labels` 扫描 `src/**/*.rs`（跳过测试文件与注释行），含 `.focusable()` 的语句必须同句含 `.aria_label(`；三处跨语句绑定白名单（`ui/buttons.rs`、`richtext/selection_toolbar.rs`、`ui/menu_row.rs`）带原因。盘点 26 处 `.focusable()`，23 处同句已带标签。
   - 文档同步：组件标准 §10、方案 `docs/design/plans/phase-24-q204-aria-time-tooltips.md`、roadmap §1/§3.1/§4。

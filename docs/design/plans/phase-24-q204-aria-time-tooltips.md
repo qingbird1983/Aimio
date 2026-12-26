@@ -1,6 +1,6 @@
 # 方案：Phase 24 Q-204-F 列表时间列截断全文 + 自绘控件 aria 标签守卫
 
-- 状态：实现完成、待所有者实机验收（2026-12-27）；门禁见 §6
+- 状态：已验收（2026-12-27）；门禁见 §6
 - 日期：2026-12-27
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.1/§4 · [组件标准 §2/§3/§10](../ui/component-standards.md) · [Q-204-D 方案](phase-24-q204-truncation-tooltip-guard.md)
 - 何时读：接手 Q-204 余项（列表时间列全文、aria 标签守卫）的实现、验收或后续 `glide`/SideSheet/组件阶梯评估时
