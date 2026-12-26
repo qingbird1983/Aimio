@@ -216,14 +216,18 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                                 ui.text(name.clone())
                                     .text_size(size)
                                     .truncate()
-                                    .tooltip(name);
+                                    .tooltip(name.clone());
                                 ui.text(summary.clone())
                                     .text_size(small)
                                     .text_color(muted)
                                     .truncate()
                                     .tooltip(summary);
                             });
-                            if ui.switch(&mut enabled, "").changed() {
+                            if ui
+                                .switch(&mut enabled, "")
+                                .aria_label(name.clone())
+                                .changed()
+                            {
                                 enable = Some((id.clone(), enabled));
                             }
                             let remove_label = t!("settings-remove-model");

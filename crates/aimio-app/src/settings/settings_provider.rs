@@ -172,7 +172,11 @@ fn row(
                 *edit = Some(id.clone());
             }
             let mut checked = enabled;
-            if ui.switch(&mut checked, "").changed() {
+            if ui
+                .switch(&mut checked, "")
+                .aria_label(title.clone())
+                .changed()
+            {
                 *toggle = Some((id.clone(), checked));
             }
             // ⋯ 菜单:编辑 / 测试连接 / 删除。

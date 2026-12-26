@@ -300,7 +300,7 @@ fn model_row(app: &mut App, ui: &mut Ui<'_>, width: f32) {
     let desc = t!("settings-model-desc");
     setting_row(ui, label, desc, |ui| {
         let mut value = current.clone();
-        ui.select(&mut value, &options).w(width);
+        ui.select(&mut value, &options).w(width).aria_label(label);
         if value != current
             && let Some(provider) = provider.clone()
         {
@@ -369,7 +369,8 @@ fn disable_reasoning_row(app: &mut App, ui: &mut Ui<'_>) {
         t!("settings-disable-thinking-desc"),
         |ui| {
             let mut value = app.config.translation_disable_reasoning();
-            ui.switch(&mut value, "");
+            ui.switch(&mut value, "")
+                .aria_label(t!("settings-disable-reasoning"));
             if value != app.config.translation_disable_reasoning() {
                 app.config.features.translation.disable_reasoning = Some(value);
                 if let Some((provider_id, model_id)) = app

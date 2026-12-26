@@ -151,7 +151,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-proxy-enabled-desc"),
             |ui| {
                 let mut enabled = app.config.proxy.enabled;
-                ui.switch(&mut enabled, "");
+                ui.switch(&mut enabled, "")
+                    .aria_label(t!("settings-proxy-enabled"));
                 if enabled != app.config.proxy.enabled {
                     app.config.proxy.enabled = enabled;
                     if !enabled {

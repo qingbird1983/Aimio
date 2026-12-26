@@ -991,3 +991,42 @@ fn workspace_domain_logic_lives_in_aimio_workspace() {
         "trash dependency belongs to aimio-workspace"
     );
 }
+
+/// Q-204-K（G-06）：设置页原生开关/下拉必须有无障碍名称（component-standards.md §3/§9）。
+///
+/// 设置行的说明文字在左侧标签上，控件自身文本为空，所以每个 `ui.switch` / `ui.select`
+/// 语句链必须同句带 `.aria_label(...)`。跳过测试文件。
+#[test]
+fn settings_native_controls_have_accessible_names() {
+    let dir = crate_root().join("src").join("settings");
+    let mut files = Vec::new();
+    collect_rs(&dir, &mut files);
+    for file in files {
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        let rel = file
+            .strip_prefix(crate_root().join("src"))
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&file).expect("source");
+        let code = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for statement in code.split(';') {
+            if statement.contains("ui.switch(") || statement.contains("ui.select(") {
+                assert!(
+                    statement.contains(".aria_label("),
+                    "app src/{rel} native control needs .aria_label(...): `{}` \
+                     (component-standards.md §9 G-06, Q-204-K)",
+                    statement.trim()
+                );
+            }
+        }
+    }
+}

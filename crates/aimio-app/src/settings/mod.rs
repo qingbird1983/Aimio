@@ -6,6 +6,7 @@
 //! 快捷键(只读表)/ 关于。容器与行控件走 W2 组件层(`components`)。
 
 pub(crate) mod config_store;
+pub(crate) mod nav;
 pub(crate) mod reading;
 pub(crate) mod settings_display;
 pub(crate) mod settings_editor;
@@ -101,7 +102,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     ui.column().w_fill().h_fill().bg(background).children(|ui| {
         ui.row().w_fill().h_fill().children(|ui| {
             if showing {
-                nav_column(app, ui, progress);
+                nav::nav_column(app, ui, progress);
             }
             ui.column().w_fill().h_fill().children(|ui| {
                 ui.row()
@@ -137,72 +138,6 @@ fn back_entry(app: &mut App, ui: &mut Ui<'_>) {
             if crate::ui::components::nav_row(ui, IconName::ArrowLeft, label, false, false) {
                 crate::gallery::snapshot::close_settings_with_transition(app, ui);
             }
-        });
-}
-
-/// 左导航 rail(宽度取进入设置页时的主侧栏宽度快照):顶部 48 区两个按钮 + 「设置」标题 + 8 行。
-/// 外层按 fold 进度收窄并裁剪,内层保持快照宽度,动画期间内容不被挤扁。
-fn nav_column(app: &mut App, ui: &mut Ui<'_>, progress: f32) {
-    let panel = ui.theme().muted;
-    let nav_width = app.settings_nav_width;
-    ui.column()
-        .w(nav_width * progress)
-        .h_fill()
-        .overflow_hidden()
-        .children(|ui| {
-            ui.column().w(nav_width).h_fill().bg(panel).children(|ui| {
-                // 顶部 48:与主区顶栏对齐的占位(返回/收起已移到主区顶栏左侧,Q-103)。
-                ui.row()
-                    .w_fill()
-                    .h(crate::shell::title_bar::BAR_HEIGHT)
-                    .children(|_| {});
-                // 导航行(30 行 / 28 高亮,sidebar_item)。
-                ui.scroll().w_fill().h_fill().children(|ui| {
-                    ui.column().w_fill().px(14.).children(|ui| {
-                        let heading_size = ui.theme().font_size_heading;
-                        ui.text(t!("workspace-settings"))
-                            .text_size(heading_size)
-                            .mx(4.)
-                            .mb(6.);
-                        let labels: [&'static str; 8] = Section::ALL.map(|section| section.label());
-                        let theme = ui.theme();
-                        ui.column().w_fill().children(|ui| {
-                            let row_height = theme.row_height;
-                            let inner_w = ui.available_width();
-                            let selected_index = Section::ALL
-                                .iter()
-                                .position(|section| *section == app.settings_section)
-                                .unwrap_or(0)
-                                as f32;
-                            let y = crate::ui::motion::glide(
-                                ui,
-                                "settings-nav-highlight",
-                                selected_index * row_height + 1.0,
-                            );
-                            ui.column()
-                                .absolute()
-                                .left(0.)
-                                .top(y)
-                                .w(inner_w)
-                                .h((row_height - 2.).max(1.))
-                                .rounded(theme.radius_sm)
-                                .bg(crate::ui::tokens::nav_fill(&theme, 1.0));
-                            for (section, label) in Section::ALL.into_iter().zip(labels) {
-                                let selected = app.settings_section == section;
-                                if crate::ui::components::nav_row(
-                                    ui,
-                                    section.icon(),
-                                    label,
-                                    selected,
-                                    true,
-                                ) {
-                                    app.settings_section = section;
-                                }
-                            }
-                        });
-                    });
-                });
-            });
         });
 }
 
@@ -305,7 +240,9 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-language-desc"),
             |ui| {
                 let mut choice = app.config.language;
-                ui.select(&mut choice, &languages).w(dropdown_width);
+                ui.select(&mut choice, &languages)
+                    .w(dropdown_width)
+                    .aria_label(t!("settings-language"));
                 if choice != app.config.language {
                     app.config.language = choice;
                     let locale = crate::i18n::apply(choice);
@@ -346,7 +283,8 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-open-hides-sidebar-desc"),
             |ui| {
                 let mut hides = app.config.opened_file_hides_sidebar;
-                ui.switch(&mut hides, "");
+                ui.switch(&mut hides, "")
+                    .aria_label(t!("settings-open-hides-sidebar"));
                 if hides != app.config.opened_file_hides_sidebar {
                     app.config.opened_file_hides_sidebar = hides;
                     save_config(app);
@@ -388,7 +326,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-reduce-motion-desc"),
             |ui| {
                 let mut reduce = app.config.reduce_motion;
-                ui.switch(&mut reduce, "");
+                ui.switch(&mut reduce, "")
+                    .aria_label(t!("settings-reduce-motion"));
                 if reduce != app.config.reduce_motion {
                     app.config.reduce_motion = reduce;
                     ui.set_themes(
@@ -497,7 +436,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-scroll-sync-desc"),
             |ui| {
                 let mut sync = app.config.scroll_sync.unwrap_or(true);
-                ui.switch(&mut sync, "");
+                ui.switch(&mut sync, "")
+                    .aria_label(t!("settings-scroll-sync"));
                 if app.config.scroll_sync != Some(sync) {
                     app.config.scroll_sync = Some(sync);
                     save_config(app);
@@ -512,7 +452,8 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             t!("settings-show-status-bar-desc"),
             |ui| {
                 let mut show = app.config.show_status_bar;
-                ui.switch(&mut show, "");
+                ui.switch(&mut show, "")
+                    .aria_label(t!("settings-show-status-bar"));
                 if show != app.config.show_status_bar {
                     app.config.show_status_bar = show;
                     save_config(app);

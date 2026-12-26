@@ -187,3 +187,23 @@ fn self_built_dropdown_focus_and_open_border_match_native_select() {
     drop(harness);
     let _ = std::fs::remove_dir_all(&fixture.root);
 }
+
+/// G-02：原生开关走同一份主题 ring/focus_ring_width，键盘焦点是 1px accent 发丝线。
+#[test]
+fn native_switch_keyboard_focus_uses_blue_hairline() {
+    let fixture = Fixture::new("focus-ring-switch");
+    let width = 1200.0;
+    let mut harness = common::open(
+        "settings/appearance",
+        None,
+        Some(fixture.root.clone()),
+        false,
+        (width as u32, 800),
+    );
+    let switch = tab_to(&mut harness, |el| {
+        el.node.role() == Role::Switch && el.name() == Some("显示 Markdown 标记")
+    });
+    assert_hairline_ring(&harness, width, switch.rect());
+    drop(harness);
+    let _ = std::fs::remove_dir_all(&fixture.root);
+}
