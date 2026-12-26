@@ -202,6 +202,18 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
     assert_eq!(rects.len(), 2, "both visible matches get highlight rects");
     assert_eq!(rects[0].1, FIND_HIGHLIGHT_CURRENT, "current match is solid");
     assert!(rects[1].1.a < 0.5, "other matches are faded");
+    let first_block_bottom = laid.blocks[0].height + laid.tops[0];
+    let clipped = crate::richtext::find::highlight_rects(
+        &laid,
+        &engine,
+        &harness.app.rich_editor.find,
+        (0.0, first_block_bottom),
+    );
+    assert_eq!(
+        clipped.len(),
+        1,
+        "matches in off-viewport blocks are skipped before measuring"
+    );
     let before_selection = harness
         .app
         .rich_editor

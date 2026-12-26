@@ -38,6 +38,7 @@ pub fn download(
         return Err(UpdateError::TooLarge);
     }
     std::fs::create_dir_all(dest_dir)?;
+    sweep_stale_parts(dest_dir, &asset.name);
     let Some(expected_sha) = asset.sha256.clone() else {
         return Err(UpdateError::MissingDigest);
     };
@@ -107,6 +108,23 @@ pub fn download(
         Err(error) => {
             let _ = std::fs::remove_file(&temp);
             Err(error)
+        }
+    }
+}
+
+/// 清理中断（崩溃/断电）后遗留的该安装包 `.part-*` 半成品。
+fn sweep_stale_parts(dest_dir: &Path, asset_name: &str) {
+    let prefix = format!(".{asset_name}.part-");
+    let Ok(entries) = std::fs::read_dir(dest_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(&prefix))
+        {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
 }
@@ -236,6 +254,30 @@ mod tests {
         );
         // 头缺失或不可解析：用 GitHub 元数据兜底。
         assert_eq!(resolve_total(None, 4096).unwrap(), 4096);
+    }
+
+    #[test]
+    fn stale_part_files_are_swept_for_this_installer_only() {
+        let dir = std::env::temp_dir().join(format!(
+            "aimio-sweep-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let stale = dir.join(".setup.exe.part-1-0");
+        let other = dir.join(".other.exe.part-1-0");
+        let keep = dir.join("keep.txt");
+        std::fs::write(&stale, b"partial").unwrap();
+        std::fs::write(&other, b"partial").unwrap();
+        std::fs::write(&keep, b"data").unwrap();
+        sweep_stale_parts(&dir, "setup.exe");
+        assert!(!stale.exists(), "stale part for this installer is removed");
+        assert!(other.exists(), "other installers' parts are untouched");
+        assert!(keep.exists(), "unrelated files are untouched");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

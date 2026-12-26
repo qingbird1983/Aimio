@@ -340,6 +340,8 @@ fn row_view(
     let hover_bg = nav_fill(&theme, 1.0);
     let radius = theme.radius_sm;
     let border = theme.border.alpha(0.6);
+    // 每行每帧只算一次时间文本：渲染的时间列与全文 tooltip 共用。
+    let times = time_texts(row, cols, current_year, locale);
     let mut more_clicked = false;
     let mut more_rect = Rect::new(0., 0., 0., 0.);
     let (hit, _) = ui
@@ -385,8 +387,7 @@ fn row_view(
                 .py(1.)
                 .items_center()
                 .children(|ui| {
-                    let (clicked, rect) =
-                        row_content(ui, row, cols, locale, current_year, &theme, true);
+                    let (clicked, rect) = row_content(ui, row, cols, &times, &theme, true);
                     more_clicked = clicked;
                     more_rect = rect;
                 });
@@ -394,7 +395,6 @@ fn row_view(
         });
     // 整行命中层只挂一个响应 tooltip：指针在时间列上时换成该列的完整时间，
     // 其余区域仍是行名（覆盖层行的兄弟文本不能自己挂 tooltip，见 Q-204-D）。
-    let times = time_texts(row, cols, current_year, locale);
     let tip = ui
         .pointer()
         .and_then(|(px, py)| {
@@ -460,8 +460,7 @@ pub(super) fn row_content(
     ui: &mut Ui<'_>,
     row: &ListRow,
     cols: &Columns,
-    locale: aimio_i18n::Locale,
-    current_year: u16,
+    times: &[String],
     theme: &Theme,
     interactive: bool,
 ) -> (bool, Rect) {
@@ -482,12 +481,13 @@ pub(super) fn row_content(
                 .text_color(theme.foreground)
                 .truncate();
         });
-    time_cell(ui, row.modified, current_year, locale, theme);
+    time_cell(ui, &times[0], theme);
     if cols.show_created {
-        time_cell(ui, row.created, current_year, locale, theme);
+        time_cell(ui, &times[1], theme);
     }
     if cols.show_accessed {
-        time_cell(ui, row.accessed, current_year, locale, theme);
+        let index = if cols.show_created { 2 } else { 1 };
+        time_cell(ui, &times[index], theme);
     }
     let mut clicked = false;
     let mut rect = Rect::new(0., 0., 0., 0.);
@@ -508,20 +508,13 @@ pub(super) fn row_content(
     (clicked, rect)
 }
 
-pub(super) fn time_cell(
-    ui: &mut Ui<'_>,
-    secs: Option<u64>,
-    current_year: u16,
-    locale: aimio_i18n::Locale,
-    theme: &Theme,
-) {
-    let text = time_label(secs, current_year, locale);
+pub(super) fn time_cell(ui: &mut Ui<'_>, text: &str, theme: &Theme) {
     ui.column()
         .w(TIME_COL)
         .h_fill()
         .justify_center()
         .children(|ui| {
-            ui.text(text.clone())
+            ui.text(text.to_owned())
                 .text_size(theme.font_size)
                 .text_color(theme.muted_foreground)
                 .truncate();

@@ -18,7 +18,7 @@ mod sidebar;
 mod storage;
 mod trail;
 
-pub use aimio_translate::normalized_path_text;
+pub use aimio_translate::{normalized_path_text, same_path_resolved, same_spelling};
 pub use dir_view::{
     DirListing, DirNode, FolderSummary, NodeEntry, NodeFolder, RootSummary, ShallowDoc,
     ShallowFile, ShallowFolder, cleanup_legacy_workspace_snapshots, listing_entries,

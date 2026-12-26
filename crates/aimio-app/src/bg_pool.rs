@@ -53,8 +53,21 @@ fn worker_loop(pool: &Pool) {
                 queue = pool.ready.wait(queue).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)) {
+            eprintln!(
+                "aimio bg pool job panicked: {}",
+                panic_message(payload.as_ref())
+            );
+        }
     }
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "non-string panic payload".to_owned())
 }
 
 /// 提交一个后台任务；返回的句柄用于判断任务是否已结束（含 panic 结束）。
@@ -82,7 +95,7 @@ pub(crate) fn submit(job: impl FnOnce() + Send + 'static) -> JobHandle {
 
 #[cfg(test)]
 mod tests {
-    use super::{JobHandle, WORKERS, submit};
+    use super::{JobHandle, WORKERS, panic_message, submit};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
@@ -112,6 +125,16 @@ mod tests {
         assert!(
             peak.load(Ordering::SeqCst) <= WORKERS,
             "pool must not exceed the worker bound"
+        );
+    }
+
+    #[test]
+    fn panic_message_extracts_str_and_string_payloads() {
+        let payload = std::panic::catch_unwind(|| panic!("boom")).unwrap_err();
+        assert_eq!(panic_message(payload.as_ref()), "boom");
+        assert_eq!(
+            panic_message(&42u32 as &(dyn std::any::Any + Send)),
+            "non-string panic payload"
         );
     }
 

@@ -329,8 +329,7 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
     let copy = harness.get(Role::Button, &copy_label).rect();
     harness.move_to((copy.x + copy.w * 0.5, copy.y + copy.h * 0.5));
     harness.settle();
-    let expected =
-        crate::md_base::core_color(harness.app.reading_style(false).colors.code_pill_hover);
+    let expected = aimio_markdown::render::colors::colors(false).code_pill_hover;
     // 悬停胶囊为静态 chrome：排版期算好几何/hover_fill，悬停瞬时换色由场景消费（不重排）。
     assert_eq!(
         harness.app.base_reading.action_hover.map(|(_, kind)| kind),

@@ -1,7 +1,9 @@
 //! 编辑页查找/替换（M1a）：状态、按 `(query, revision)` 重算缓存、命中高亮矩形、
 //! 右上角查找条浮层（Q-201-B）与当前命中滚动定位（不改变编辑器选区）。
 
-use aimio_markdown::document::{DocPos, DocSelection};
+use std::collections::HashMap;
+
+use aimio_markdown::document::{BlockId, DocPos, DocSelection};
 use aimio_markdown::query;
 use cpui::{Color, FontSystem, Rect, Response, Ui};
 
@@ -166,9 +168,26 @@ pub(crate) fn highlight_rects(
     if !find.open || find.results.matches.is_empty() {
         return Vec::new();
     }
+    // 帧首建块几何表：命中先按所在块预筛，视口外的块不量测也不 clone path。
+    let block_bounds: HashMap<BlockId, (f32, f32)> = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(index, block)| {
+            laid.tops
+                .get(index)
+                .map(|top| (block.id, (*top, *top + block.height)))
+        })
+        .collect();
     let faded = FIND_HIGHLIGHT_CURRENT.alpha(0.22);
     let mut out = Vec::new();
     for (index, matched) in find.results.matches.iter().enumerate() {
+        let Some(&(top, bottom)) = block_bounds.get(&matched.block) else {
+            continue;
+        };
+        if bottom < viewport.0 || top > viewport.1 {
+            continue;
+        }
         let start = DocPos {
             block: matched.block,
             path: matched.path.clone(),

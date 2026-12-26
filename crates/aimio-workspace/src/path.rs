@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use aimio_config::Config;
+use aimio_translate::folded_path;
 
 /// 统一成平台原生分隔符（Windows 上把正斜杠换成反斜杠）。
 ///
@@ -47,29 +48,6 @@ pub fn plain(path: &Path) -> PathBuf {
     PathBuf::from(text)
 }
 
-/// 路径写法折叠（纯文本、保留原大小写）：去 `\\?\`（UNC 还原）、Windows 下
-/// `/`→`\`、折叠 `.`/`..` 组件并去尾分隔符（与 `aimio_translate::normalized_path_text`
-/// 同口径，只是不折叠大小写——映射后的相对路径要保留真实写法）。
-fn folded_path(path: &Path) -> PathBuf {
-    let path = plain(&native(path));
-    let relative = !path.is_absolute();
-    let mut folded = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if matches!(folded.components().next_back(), Some(Component::Normal(_))) {
-                    folded.pop();
-                } else if relative {
-                    folded.push("..");
-                }
-            }
-            other => folded.push(other.as_os_str()),
-        }
-    }
-    folded
-}
-
 #[cfg(windows)]
 fn component_eq(a: Component<'_>, b: Component<'_>) -> bool {
     a.as_os_str().to_string_lossy().to_lowercase() == b.as_os_str().to_string_lossy().to_lowercase()
@@ -97,6 +75,7 @@ pub fn strip_path_prefix(path: &Path, prefix: &Path) -> Option<PathBuf> {
 }
 
 /// 同一路径判定（统一分隔符/`.`/`..`，Windows 忽略大小写写法差异；不做 IO）。
+/// 需要 `canonicalize` 兜底（symlink/subst）时用 [`aimio_translate::same_path_resolved`]。
 pub fn same_path(a: &Path, b: &Path) -> bool {
     a == b || strip_path_prefix(a, b).is_some_and(|rest| rest.as_os_str().is_empty())
 }
@@ -204,15 +183,29 @@ pub fn normalize_config_paths(config: &mut Config) -> bool {
     changed
 }
 
+fn longest_root(
+    path: &Path,
+    workspaces: &[PathBuf],
+    resolve: impl Fn(&Path) -> PathBuf,
+    key: impl Fn(&Path) -> usize,
+) -> Option<PathBuf> {
+    let path = resolve(path);
+    workspaces
+        .iter()
+        .map(|root| resolve(root))
+        .filter(|root| strip_path_prefix(&path, root).is_some())
+        .max_by_key(|root| key(root))
+}
+
 /// 路径所属的工作区根：最长前缀匹配（嵌套工作区时取最深的那个）。
 pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
     // 两侧都规范化:配置里可能是相对路径("."),调用方的路径可能已是绝对路径。
-    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    workspaces
-        .iter()
-        .map(|root| root.canonicalize().unwrap_or_else(|_| root.clone()))
-        .filter(|root| strip_path_prefix(&path, root).is_some())
-        .max_by_key(|root| root.as_os_str().len())
+    longest_root(
+        path,
+        workspaces,
+        |path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
+        |root| root.as_os_str().len(),
+    )
 }
 
 /// `path` 是否等于 `root` 或位于其目录子树内（按规范组件与目录边界判断，不做 IO）。
@@ -230,11 +223,12 @@ pub fn relative_under(path: &Path, root: &Path) -> Option<PathBuf> {
 /// 与 [`workspace_root_for`] 的区别：不做 `canonicalize`，供首帧/侧栏缓存等
 /// 不能触发文件系统 IO 的路径使用。
 pub fn workspace_root_for_normalized(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
-    workspaces
-        .iter()
-        .filter(|root| path_starts_with(path, root))
-        .max_by_key(|root| aimio_translate::normalized_path_text(root).len())
-        .cloned()
+    longest_root(
+        path,
+        workspaces,
+        |path| path.to_path_buf(),
+        |root| aimio_translate::normalized_path_text(root).len(),
+    )
 }
 
 #[cfg(test)]

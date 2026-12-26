@@ -132,8 +132,28 @@ impl GallerySettings {
 
     pub fn set_accessed_at(&mut self, dir: &Path, secs: u64) {
         self.folder_accessed.insert(folder_key(dir), secs);
+        // 封顶：丢弃过期记录；仍超上限时只留最近访问的 N 条。
+        self.folder_accessed
+            .retain(|_, at| secs.saturating_sub(*at) <= FOLDER_ACCESSED_MAX_AGE_SECS);
+        if self.folder_accessed.len() > FOLDER_ACCESSED_MAX_ENTRIES {
+            let mut by_time: Vec<(String, u64)> = self
+                .folder_accessed
+                .iter()
+                .map(|(key, at)| (key.clone(), *at))
+                .collect();
+            by_time.sort_by_key(|a| std::cmp::Reverse(a.1));
+            self.folder_accessed = by_time
+                .into_iter()
+                .take(FOLDER_ACCESSED_MAX_ENTRIES)
+                .collect();
+        }
     }
 }
+
+/// 目录访问记录保留窗口（秒，约半年）。
+const FOLDER_ACCESSED_MAX_AGE_SECS: u64 = 180 * 24 * 60 * 60;
+/// 目录访问记录条数上限。
+const FOLDER_ACCESSED_MAX_ENTRIES: usize = 200;
 
 #[cfg(test)]
 mod tests {
@@ -178,6 +198,38 @@ mod tests {
         assert_eq!(settings.sort.field, GallerySortField::Title);
         assert_eq!(settings.sort.order, GallerySortOrder::Asc);
         assert!(!settings.sort.folders_first);
+    }
+
+    #[test]
+    fn folder_accessed_prunes_stale_and_caps_entries() {
+        let mut settings = GallerySettings::default();
+        let now = 1_800_000_000;
+        settings.set_accessed_at(
+            Path::new(r"F:\Docs\stale"),
+            now - FOLDER_ACCESSED_MAX_AGE_SECS - 1,
+        );
+        settings.set_accessed_at(Path::new(r"F:\Docs\fresh"), now);
+        assert!(
+            settings.accessed_at(Path::new(r"F:\Docs\stale")).is_none(),
+            "stale access records are pruned"
+        );
+        assert_eq!(settings.accessed_at(Path::new(r"F:\Docs\fresh")), Some(now));
+        for index in 0..(FOLDER_ACCESSED_MAX_ENTRIES + 20) {
+            settings.set_accessed_at(Path::new(&format!(r"F:\Docs\{index}")), now + index as u64);
+        }
+        assert_eq!(settings.folder_accessed.len(), FOLDER_ACCESSED_MAX_ENTRIES);
+        assert!(
+            settings.accessed_at(Path::new(r"F:\Docs\fresh")).is_none(),
+            "oldest entries are evicted beyond the cap"
+        );
+        assert!(
+            settings
+                .accessed_at(Path::new(&format!(
+                    r"F:\Docs\{}",
+                    FOLDER_ACCESSED_MAX_ENTRIES + 19
+                )))
+                .is_some()
+        );
     }
 
     #[test]

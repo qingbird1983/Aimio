@@ -293,14 +293,6 @@ impl LayoutCache {
         &self.images
     }
 
-    pub fn math_cache(&self) -> &RefCell<crate::media::math::MathCache> {
-        &self.math
-    }
-
-    pub fn diagram_cache(&self) -> &RefCell<crate::media::diagram::DiagramCache> {
-        &self.diagram
-    }
-
     /// 整篇/窗口化排版：`viewport=None` 全部实排；`Some((v0, v1))` 时视口外未命中块估算占位。
     pub fn layout(
         &mut self,

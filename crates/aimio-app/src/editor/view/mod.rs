@@ -200,6 +200,9 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
 /// 编辑器右键菜单：撤销/重做、剪切/复制/粘贴/全选、选区命令（加粗/行内代码/插入链接）、
 /// 翻译选区。统一经共享命令层 `editor::commands` 执行与门控（与键盘路径同一实现）。
 fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
+    if !crate::ui::menu_system::context_would_open(&app.menu, canvas) {
+        return;
+    }
     use crate::editor::commands::EditorCommand;
     use crate::ui::menu_system::Item;
     let (undo, redo) = (t!("menu-undo"), t!("menu-redo"));

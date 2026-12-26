@@ -201,11 +201,6 @@ fn raster_from_image(image: RasterImage, limit: Option<ScaleTo>) -> RasterImage 
     image
 }
 
-/// 按魔数分派解码并转为内容（测试/兼容入口；无缩放）。
-pub fn decode_bytes(bytes: &[u8], codec: &dyn RasterCodec) -> Result<ImageContent, ImageError> {
-    decode_bytes_scaled_raw(bytes, None, codec).map(DecodedImage::into_content)
-}
-
 /// 按魔数分派解码并可按目标尺寸缩小：PNG / JPEG / WebP / GIF / SVG 子集。
 pub fn decode_bytes_scaled_raw(
     bytes: &[u8],

@@ -225,6 +225,13 @@ pub(crate) fn dropdown<'c, T>(
     render_open(ui, menus, body)
 }
 
+/// 右键菜单此刻是否会打开（供调用方跳过未打开时构建菜单项/文案）。
+pub(crate) fn context_would_open(menus: &MenuSystem, target: &Response) -> bool {
+    let key = target.id();
+    menus.open.as_ref().is_some_and(|open| open.key == key)
+        || (menus.open.as_ref().is_none_or(|open| open.closing) && target.secondary_clicked())
+}
+
 /// 上下文菜单：在 `target` 上按次键打开（位置取指针），或经 [`MenuSystem::open_at`] 预设打开。
 pub(crate) fn context<'c, T>(
     ui: &mut Ui<'_>,
@@ -232,6 +239,9 @@ pub(crate) fn context<'c, T>(
     target: &Response,
     body: impl FnOnce(&mut MenuBuilder<'c, T>),
 ) -> Option<T> {
+    if !context_would_open(menus, target) {
+        return None;
+    }
     let key = target.id();
     let ours = menus.open.as_ref().is_some_and(|open| open.key == key);
     if !ours {

@@ -3,17 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-/// 同一路径判定（审计 36·5）：先用统一归一文本（大小写/分隔符/`.`/`..`），
-/// 再以 `canonicalize` 兜底（symlink / subst 等文件系统层差异）；两侧都不存在时
-/// 仅凭归一文本判定，不把 `None == None` 当作同一文件。
-fn same_path(a: &Path, b: &Path) -> bool {
-    a == b
-        || crate::view::normalized_path_text(a) == crate::view::normalized_path_text(b)
-        || matches!(
-            (a.canonicalize(), b.canonicalize()),
-            (Ok(x), Ok(y)) if x == y
-        )
-}
+use crate::view::same_path_resolved as same_path;
 
 /// 导出目标是当前文档本身 → 拒绝（导出只产出派生文件，原文仅由保存写回）。
 pub fn is_source_target(target: &Path, document: Option<&Path>) -> bool {

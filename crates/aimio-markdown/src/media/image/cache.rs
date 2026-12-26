@@ -415,11 +415,6 @@ impl ImageCache {
     pub fn previous_len(&self) -> usize {
         self.previous.len()
     }
-
-    /// 当前代中某源已解码条目（测试/诊断）。
-    pub fn local_entry(&self, url: &str, max_px: u32) -> Option<Option<Rc<ImageContent>>> {
-        self.images.get(&local_image_key(url, max_px)).cloned()
-    }
 }
 #[cfg(test)]
 #[path = "cache_tests.rs"]

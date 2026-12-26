@@ -10,6 +10,7 @@ use crate::ui::tokens::ICON_SM;
 
 use super::list::{
     CONTENT_LEFT, HEADER_HEIGHT, MORE_COL, ROW_HEIGHT, ROW_PAD, TIME_COL, columns, row_content,
+    time_texts,
 };
 
 /// 列表转场快照（离屏静态渲染：不接菜单/交互、不碰缩略图；行内容与实时行共用
@@ -91,6 +92,7 @@ pub(crate) fn render_snapshot(
                 .w(width)
                 .h(ROW_HEIGHT)
                 .children(|ui| {
+                    let times = time_texts(row, &cols, current_year, locale);
                     ui.row()
                         .absolute()
                         .left(CONTENT_LEFT)
@@ -99,7 +101,7 @@ pub(crate) fn render_snapshot(
                         .h(ROW_HEIGHT - 2.)
                         .items_center()
                         .children(|ui| {
-                            row_content(ui, row, &cols, locale, current_year, &theme, false);
+                            row_content(ui, row, &cols, &times, &theme, false);
                         });
                     ui.column()
                         .absolute()

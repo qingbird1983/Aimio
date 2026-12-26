@@ -53,14 +53,12 @@ pub(crate) fn is_media_source_block(
 }
 
 /// 可折叠源码卡的块：媒体块（公式/图表/独占图片）+ HTML 属性块 + 行内徽标/图片所在段落与表格。
-fn is_source_fold_block(doc: &aimio_markdown::document::RichDoc, block: BlockId) -> bool {
-    doc.find_block(block).is_some_and(|block| {
-        is_media_source_kind(&block.kind)
-            || matches!(
-                block.kind,
-                BlockKind::HtmlBlock { .. } | BlockKind::Paragraph | BlockKind::Table { .. }
-            )
-    })
+fn is_source_fold_kind(kind: &BlockKind) -> bool {
+    is_media_source_kind(kind)
+        || matches!(
+            kind,
+            BlockKind::HtmlBlock { .. } | BlockKind::Paragraph | BlockKind::Table { .. }
+        )
 }
 
 /// 源码卡媒体目标仍存在：HTML 块按 raw 中现存 `<img>` 序号，其它媒体按上一帧排版槽数。
@@ -91,7 +89,7 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
                 .doc
                 .blocks
                 .iter()
-                .filter(|block| is_source_fold_block(&editor.doc, block.id))
+                .filter(|block| is_source_fold_kind(&block.kind))
                 .map(|block| block.id)
                 .collect()
         })
@@ -157,8 +155,12 @@ pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
 pub(crate) fn escape_close_source(app: &mut App) -> bool {
     let source_block = app.rich_editor.editor.as_ref().and_then(|editor| {
         let block = editor.selection.caret.block;
-        (app.rich_editor.source_open == Some(block) && is_source_fold_block(&editor.doc, block))
-            .then_some(block)
+        (app.rich_editor.source_open == Some(block)
+            && editor
+                .doc
+                .find_block(block)
+                .is_some_and(|found| is_source_fold_kind(&found.kind)))
+        .then_some(block)
     });
     let Some(block) = source_block else {
         return false;

@@ -101,42 +101,16 @@ impl SyntaxColors {
     }
 }
 
-/// 文档区全部颜色（核心调色板镜像；cpui 适配副本）。
-#[allow(dead_code)]
+/// 文档区绘制实际读取的颜色（核心调色板 cpui 适配副本；其余色值直接取核心真源）。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DocumentColors {
     pub(crate) is_dark: bool,
     pub(crate) text: Color,
     pub(crate) caption: Color,
-    pub(crate) marker: Color,
-    pub(crate) border: Color,
-    pub(crate) quote_border: Color,
-    pub(crate) divider: Color,
-    pub(crate) link: Color,
-    pub(crate) task_border: Color,
-    pub(crate) task_done: Color,
-    pub(crate) image_shadow: Color,
     pub(crate) code_fill: Color,
-    pub(crate) code_border: Color,
-    pub(crate) code_text: Color,
-    pub(crate) code_shadow: Color,
-    pub(crate) code_inner_rim: Color,
     pub(crate) code_border_hover: Color,
-    pub(crate) code_header_fill: Color,
-    pub(crate) code_header_divider: Color,
     pub(crate) code_header_ink: Color,
-    pub(crate) code_pill_fill: Color,
-    pub(crate) code_pill_hover: Color,
-    pub(crate) code_active_pill_fill: Color,
-    pub(crate) code_active_pill_ink: Color,
-    pub(crate) code_copied_fill: Color,
-    pub(crate) code_copied_ink: Color,
     pub(crate) code_line_number: Color,
-    pub(crate) inline_fill: Color,
-    pub(crate) inline_text: Color,
-    pub(crate) table_line: Color,
-    pub(crate) table_header: Color,
-    pub(crate) highlight_bg: Color,
     pub(crate) syntax: SyntaxColors,
 }
 
@@ -147,35 +121,10 @@ impl DocumentColors {
             is_dark: core.is_dark,
             text: c(core.text),
             caption: c(core.caption),
-            marker: c(core.marker),
-            border: c(core.border),
-            quote_border: c(core.quote_border),
-            divider: c(core.divider),
-            link: c(core.link),
-            task_border: c(core.task_border),
-            task_done: c(core.task_done),
-            image_shadow: c(core.image_shadow),
             code_fill: c(core.code_fill),
-            code_border: c(core.code_border),
-            code_text: c(core.code_text),
-            code_shadow: c(core.code_shadow),
-            code_inner_rim: c(core.code_inner_rim),
             code_border_hover: c(core.code_border_hover),
-            code_header_fill: c(core.code_header_fill),
-            code_header_divider: c(core.code_header_divider),
             code_header_ink: c(core.code_header_ink),
-            code_pill_fill: c(core.code_pill_fill),
-            code_pill_hover: c(core.code_pill_hover),
-            code_active_pill_fill: c(core.code_active_pill_fill),
-            code_active_pill_ink: c(core.code_active_pill_ink),
-            code_copied_fill: c(core.code_copied_fill),
-            code_copied_ink: c(core.code_copied_ink),
             code_line_number: c(core.code_line_number),
-            inline_fill: c(core.inline_fill),
-            inline_text: c(core.inline_text),
-            table_line: c(core.table_line),
-            table_header: c(core.table_header),
-            highlight_bg: c(core.highlight_bg),
             syntax: SyntaxColors::from_core(core.syntax),
         }
     }
@@ -223,8 +172,6 @@ mod tests {
         let app = colors(false);
         assert_eq!(app.text, to_cpui(core.text));
         assert_eq!(app.text, Color::hex(0x1f2329));
-        assert_eq!(app.divider, to_cpui(core.divider));
-        assert_eq!(app.highlight_bg, to_cpui(core.highlight_bg));
         assert!(!app.is_dark);
         let dark = colors(true);
         assert!(dark.is_dark);

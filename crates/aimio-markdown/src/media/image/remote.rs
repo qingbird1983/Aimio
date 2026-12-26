@@ -138,10 +138,6 @@ impl RemoteImageService {
         matches!(self.entries.get(url), Some(Entry::Failed))
     }
 
-    pub fn is_pending(&self, url: &str) -> bool {
-        matches!(self.entries.get(url), Some(Entry::Pending))
-    }
-
     pub fn contains(&self, url: &str) -> bool {
         self.entries.contains_key(url) || self.oversized.contains_key(url)
     }

@@ -123,7 +123,7 @@ pub const DOMAIN_MODEL: &str = "model";
 /// 路径写法折叠（保留原大小写）：剥 `\\?\`（`\\?\UNC\` 还原 `\\` UNC 形式——
 /// canonicalize 会把 UNC 写成 `\\?\UNC\server\share`，只剥 `\\?\` 会得到 `UNC\...`），
 /// Windows 下 `/`→`\`，按组件折叠 `.`/`..` 并去尾分隔符。
-fn fold_path_text(path: &Path) -> String {
+pub fn folded_path(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     let text = match text.strip_prefix(r"\\?\UNC\") {
         Some(rest) => format!(r"\\{rest}"),
@@ -150,7 +150,7 @@ fn fold_path_text(path: &Path) -> String {
             other => folded.push(other.as_os_str()),
         }
     }
-    folded.to_string_lossy().into_owned()
+    folded
 }
 
 /// 路径归一化文本（比较 / 哈希共用口径，全仓收敛到这一处）：
@@ -158,12 +158,30 @@ fn fold_path_text(path: &Path) -> String {
 /// Unicode 大小写折叠（与 `cache_path` 同口径，ASCII 折叠会漏掉非 ASCII 字母的
 /// 大小写差异），非 Windows 保留大小写（审计 35·15③ + 审计 36·8）。
 pub fn normalized_path_text(path: &Path) -> String {
-    let text = fold_path_text(path);
+    let text = folded_path(path).to_string_lossy().into_owned();
     if cfg!(windows) {
         text.to_lowercase()
     } else {
         text
     }
+}
+
+/// 写法归一比较：走共享归一口径；非 Windows 下补 ASCII 折叠保持既有跨平台语义。
+pub fn same_spelling(a: &Path, b: &Path) -> bool {
+    let (a, b) = (normalized_path_text(a), normalized_path_text(b));
+    a == b || a.eq_ignore_ascii_case(&b)
+}
+
+/// 路径同一性（归一 + `canonicalize` 兜底）：解析 symlink / subst 等文件系统层差异；
+/// 两侧都不存在时 `canonicalize` 不参与判定（`None == None` 不算同一路径，审计 36·19）。
+/// 与无 IO 的 `aimio_workspace::same_path` 区分。
+pub fn same_path_resolved(a: &Path, b: &Path) -> bool {
+    a == b
+        || same_spelling(a, b)
+        || matches!(
+            (a.canonicalize(), b.canonicalize()),
+            (Ok(x), Ok(y)) if x == y
+        )
 }
 
 /// 路径的稳定哈希键（16 hex；归一口径见 [`normalized_path_text`]）。

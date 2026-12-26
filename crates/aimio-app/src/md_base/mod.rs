@@ -45,9 +45,3 @@ pub(crate) fn display_key(width: f32, style: &ReadingStyle, options: DisplayOpti
     let style = adapters::render_style(style);
     DisplayKey::new(width, &style, options)
 }
-
-/// cpui 颜色 → 核心颜色（覆盖层/测试比较 Item 颜色用）。
-#[cfg(test)]
-pub(crate) fn core_color(color: cpui::Color) -> aimio_markdown::scene::Color {
-    adapters::to_core_color(color)
-}

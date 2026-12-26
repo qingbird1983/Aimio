@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use aimio_i18n::t;
 use aimio_workspace::{
-    DirListing, Entry, Kind, RootSummary, ScanOutcome, ShallowDoc, markdown_stem,
+    DirListing, Entry, Kind, RootSummary, ScanOutcome, ShallowDoc, markdown_stem, same_spelling,
 };
 
 use crate::sort::{RecentLookup, SortSpec, compare_two, sort_entries};
@@ -428,27 +428,10 @@ pub fn list_rows_from_listing(
     rows
 }
 
-/// 路径同一性:先比精确写法,再比归一写法(统一分隔符/`.`/`..`/去 `\\?\` 还原 UNC +
-/// 大小写折叠,见 `aimio_workspace::normalized_path_text`),最后才兜底 `canonicalize`
-/// (解析 symlink / subst 等文件系统层差异);两侧都不存在时 `canonicalize` 不参与判定
-/// (审计 36·19:不能把 `None == None` 判成同一路径)。
+/// 路径同一性:归一写法 + `canonicalize` 兜底（共享实现见
+/// `aimio_workspace::same_path_resolved`）。
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    a == b
-        || same_spelling(a, b)
-        || matches!(
-            (a.canonicalize(), b.canonicalize()),
-            (Ok(x), Ok(y)) if x == y
-        )
-}
-
-/// 写法归一比较:走共享归一口径;非 Windows 下共享口径保留大小写,再补 ASCII 折叠
-/// 保持既有跨平台语义。
-fn same_spelling(a: &Path, b: &Path) -> bool {
-    let (a, b) = (
-        aimio_workspace::normalized_path_text(a),
-        aimio_workspace::normalized_path_text(b),
-    );
-    a == b || a.eq_ignore_ascii_case(&b)
+    aimio_workspace::same_path_resolved(a, b)
 }
 
 /// 在扫描树里找 `dir` 的直接子项。

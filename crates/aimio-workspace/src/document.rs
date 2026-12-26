@@ -276,6 +276,17 @@ mod tests {
             !modified_since(&dir.join("missing.md"), baseline),
             "unreadable target never blocks save"
         );
+        // 拒绝正例：载入后磁盘被外部改动（mtime 基线不一致）必须拦住覆盖。
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(baseline.unwrap() + std::time::Duration::from_secs(10))
+            .unwrap();
+        assert!(
+            modified_since(&file, baseline),
+            "changed mtime blocks overwrite"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
