@@ -392,6 +392,7 @@ fn row_view(
                 });
             hit
         });
+    ui.tooltip(&hit, row.name.clone());
 
     let target = if workspace_root {
         MenuTarget::Workspace(row.path.clone())
@@ -506,7 +507,7 @@ pub(super) fn time_cell(
         .h_fill()
         .justify_center()
         .children(|ui| {
-            ui.text(text)
+            ui.text(text.clone())
                 .text_size(theme.font_size)
                 .text_color(theme.muted_foreground)
                 .truncate();

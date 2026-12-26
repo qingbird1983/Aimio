@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Q-204-D 截断文本完整信息通道（2026-12-27 实现；待所有者实机验收；安装版未重建，所有者要求暂不构建，0.1.0 未升）**：
+  - 全文 tooltip：15 个文件、33 处 `.truncate()` 文本全部挂上完整文本 tooltip（面包屑、宫格列表文件名、富编辑链接面板 URL、标题栏/侧栏/大纲行文本、自研下拉触发框与选项、设置页各截断行、代理测试结果行等）；既有 `settings_proxy.rs` 结果提示语义保留（先挂全文，`tip` 非空时覆盖）。
+  - 交互覆盖层行（侧栏树/资料库、大纲、标题栏路径段、面包屑根名与返回段、宫格列表行、自研下拉触发框与选项）全文 tooltip 挂真实命中响应 `ui.tooltip(&hit/&response, 全文)`，文本只保留 `.truncate()`；首轮给这些文本直接挂 `.tooltip()` 时 cpui 把纯文本登记为装饰抢走按压命中（app lib 7、display_filter 1、gallery_list_view 4、layout 10~11、phase17 1、sidebar_tree 1 失败），修复后目标回归单跑通过。
+  - 守卫：`tests/structure_guard.rs::truncated_text_keeps_full_tooltip` 扫描 `src/**/*.rs`（跳过测试文件与注释行），含 `.truncate()` 的语句必须同句含 `.tooltip(`；交互覆盖层 owner 文件在 `OVERLAY_OWNERS` 显式豁免（全文走响应 tooltip）；守卫 14 条通过。
+  - 文档同步：`docs/design/ui/component-standards.md` §3/§10、方案 `docs/design/plans/phase-24-q204-truncation-tooltip-guard.md`、roadmap §1/§3.1/§4。
+  - 门禁（2026-12-27）：fmt 通过；clippy `--workspace --all-targets -D warnings` 0 警告；`cargo test --workspace --locked --offline --no-fail-fast` 107 targets 首轮 1247 通过 1 失败 1 ignored（唯一失败 `workspace::links::tests::anchor_and_relative_markdown_links_navigate` 单跑 0.03s 通过）；`scripts/check-size` 通过（既有 briefs 82 / tmp 261 提醒）；`scripts/check-secrets` 通过（371 文件）；静帧 `shot` 不适用（仅追加 tooltip 附加层，末帧与改前一致）。
+
 - **Q-204-C 颜色 token 守卫（2026-12-26 所有者实机验收通过；安装版未重建，所有者要求暂不构建，0.1.0 未升）**：
   - 裸色收口：`ui/tokens.rs` 新增 `lightbox_scrim()`（`0x000000` α0.78）与 `lightbox_fg()`（`0xffffff`）；`preview/lightbox.rs` 删本地 `MASK`/`MASK_ALPHA`/`OVERLAY_FG` 与 `scrim()`/`overlay_fg()` 改调 token；`preview/document_theme.rs` 新增 `FIND_HIGHLIGHT_CURRENT`（`0xfab818`）；`editor/find_replace.rs` 删 `HIGHLIGHT_CURRENT`，`editor/view/paint.rs`、`richtext/find.rs`、`richtext/tests_m1a.rs` 改引 `document_theme::FIND_HIGHLIGHT_CURRENT`；色值/alpha/使用点逐字搬移，视觉零变化。
   - 守卫：`tests/structure_guard.rs::ui_colors_come_from_tokens` 扫描 `src/**/*.rs`（跳过 `tests*.rs`/`*_tests.rs` 与注释行），禁止 `Color::hex(`/`Color::rgb(`/`Color::rgba(`；白名单 `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、前缀 `gallery/card/`。

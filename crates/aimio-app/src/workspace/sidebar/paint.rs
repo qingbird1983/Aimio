@@ -256,6 +256,8 @@ pub(crate) fn render_row(
                         .aria_label(label.clone())
                         .paint(|_| {})
                 });
+            // 截断全文提示挂真实命中层：纯文本挂 `.tooltip()` 会成为指针装饰、抢走覆盖层点击路由。
+            ui.tooltip(&response, label.clone());
             let hovered = response.hovered();
             let icon_color = if row.selected || hovered || row.current_section {
                 theme.foreground

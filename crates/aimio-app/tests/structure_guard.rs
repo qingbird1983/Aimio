@@ -805,6 +805,61 @@ fn ui_colors_come_from_tokens() {
     }
 }
 
+/// Q-204-D：截断文本必须保留完整信息通道（component-standards §3）。
+///
+/// 纯展示文本：语句含 `.truncate()` 必须同句带 `.tooltip(`。
+/// 交互覆盖层行（透明画布 canvas 承接点击 + 兄弟文本）：cpui 会把带 tooltip 的纯文本注册成
+/// 指针装饰（`press_through_decorations`），按压沿父链找覆盖层之外的 owner，点文本区就失效。
+/// 所以这类行的全文 tooltip 挂真实命中响应 `ui.tooltip(&hit/&response, …)`，文本只截断；
+/// 它们在 `OVERLAY_OWNERS` 里显式豁免——该文件内新增截断文本必须同样走响应 tooltip。
+/// 测试文件跳过（同颜色守卫）。
+#[test]
+fn truncated_text_keeps_full_tooltip() {
+    const OVERLAY_OWNERS: &[&str] = &[
+        "gallery/breadcrumb.rs",
+        "gallery/list.rs",
+        "shell/title_bar.rs",
+        "ui/components.rs",
+        "ui/provider_select.rs",
+        "workspace/outline.rs",
+        "workspace/sidebar/paint.rs",
+    ];
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        if OVERLAY_OWNERS.contains(&rel.as_str()) {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for statement in code.split(';') {
+            if statement.contains(".truncate()") {
+                assert!(
+                    statement.contains(".tooltip("),
+                    "app src/{rel} truncates text without .tooltip(...): `{}` \
+                     (component-standards.md §3, Q-204-D)",
+                    statement.trim()
+                );
+            }
+        }
+    }
+}
+
 /// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
 /// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
 #[test]

@@ -280,6 +280,7 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                     for (index, text, active) in rows {
                         let color = if active { ink } else { muted };
                         let label = text.clone();
+                        let tip = label.clone();
                         // 整行视觉走官方容器，透明画布覆盖整行承载点击/焦点/读屏语义。
                         let (hit, _) = ui
                             .row()
@@ -309,6 +310,7 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                                     })
                                     .0
                             });
+                        ui.tooltip(&hit, tip);
                         if crate::ui::components::activated(ui, &hit) {
                             app.outline_target = Some(index);
                             app.outline_active = Some(index);

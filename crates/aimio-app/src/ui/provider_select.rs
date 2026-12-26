@@ -91,6 +91,7 @@ pub(crate) fn select(
                             })
                             .0
                     });
+                ui.tooltip(&response, option.label.clone());
                 if crate::ui::components::activated(ui, &response) {
                     return Some(option.value.clone());
                 }

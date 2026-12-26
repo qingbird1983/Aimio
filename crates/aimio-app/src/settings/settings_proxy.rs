@@ -228,10 +228,11 @@ fn auto_row(app: &mut App, ui: &mut Ui<'_>) {
         .px(SETTINGS_ROW_PAD_X)
         .py(SETTINGS_ROW_PAD_Y)
         .children(|ui| {
-            ui.text(status)
+            ui.text(status.clone())
                 .text_size(small)
                 .text_color(muted)
-                .truncate();
+                .truncate()
+                .tooltip(status);
             ui.spacer();
             if ui.button(redetect).outline().disabled(detecting).clicked() {
                 again = true;
@@ -272,7 +273,8 @@ fn manual_row(app: &mut App, ui: &mut Ui<'_>) {
                 ui.text(hint.clone())
                     .text_size(small)
                     .text_color(if bad { danger } else { muted })
-                    .truncate();
+                    .truncate()
+                    .tooltip(hint.clone());
             });
             if ui
                 .add(
@@ -339,7 +341,8 @@ fn test_row(app: &mut App, ui: &mut Ui<'_>) {
                     .text(text.clone())
                     .text_size(small)
                     .text_color(if bad { danger } else { muted })
-                    .truncate();
+                    .truncate()
+                    .tooltip(text.clone());
                 if !tip.is_empty() {
                     element.tooltip(tip);
                 }

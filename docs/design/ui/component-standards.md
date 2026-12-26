@@ -50,7 +50,7 @@
 | 边框 | 常态 1px `border`；悬停 `border_strong`；聚焦 1px `accent`（输入框/框类） |
 | 焦点环 | **全局 1px `accent` 蓝色发丝线**，圆角跟随控件；键盘焦点可见；指针焦点不显示（输入框聚焦边框常显）；禁止 3px 粗环/自定义环宽 |
 | 滚动安全边距 | 按 [layout-standards](layout-standards.md) §2：最小 18 / 推荐 22–24；面板内滚动条距边框 6 |
-| 截断 | 可截断文本保留完整信息通道：承载决策/校验/路径的截断必须 tooltip 或可展开（待补 helper 与守卫） |
+| 截断 | 可截断文本保留完整信息通道：纯展示文本 `.truncate()` 后必须链式挂全文 `.tooltip(完整文本)`（既有结果提示可在其后覆盖）；交互覆盖层行（透明画布承接点击 + 兄弟文本）的全文 tooltip 挂真实命中响应 `ui.tooltip(&hit/&response, 完整文本)`，文本只截断——挂文本会被 cpui 登记为指针装饰、点击文本区失效。`tests/structure_guard.rs::truncated_text_keeps_full_tooltip` 守卫，覆盖层行文件见其 `OVERLAY_OWNERS`（Q-204-D） |
 | 图标 | 尺寸/颜色/按钮盒按 [icon-system](icon-system.md)；不照抄第三方图标尺寸 |
 | 下拉框 | 原生 `ui.select` 与自研图标/品牌下拉（`settings` 全部下拉）统一：**同页同组下拉统一宽**（`uniform_select_width` 按该页全部选项文本测量：原生按 cpui `ui.select` 框架、自研带图标另加图标/对勾空间，取最大需求且不低于 `SELECT_MIN_WIDTH` 160；不跨页硬套固定值，长模型名时原生模型下拉与自研模型商/免费源下拉一起加长）；高 `control_height`、内边距/间距同原生 Medium（12/8）、`surface` 底圆角 `theme.radius`；键盘焦点 1px accent 发丝环、展开态 1px accent 边框、悬停 `border_strong`；三角 10×6 / 1.5 笔画 `muted_foreground`、当前项对勾 10×8 / 1.5 笔画 `accent`（实现 `ui::components::{select_trigger, select_chevron, select_check, uniform_select_width}`） |
 
@@ -150,11 +150,12 @@
 - `tests/structure_guard.rs::ui_font_weights_are_uniform`：禁止界面 `font_medium()` / `font_bold()`（品牌首字块例外）。
 - `tests/structure_guard.rs::manual_motion_timings_are_forbidden`：禁止页面/业务模块手写 `Motion::new` / `ui.animate_with`（唯一白名单 `ui/motion/mod.rs` 出口自身；动效一律经 `ui::motion` 预设）。
 - `tests/structure_guard.rs::ui_colors_come_from_tokens`：禁止页面/控件手写 `Color::hex` / `Color::rgb` / `Color::rgba`（白名单 `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、`gallery/card/*`；测试文件跳过）。
+- `tests/structure_guard.rs::truncated_text_keeps_full_tooltip`：纯展示文本挂 `.truncate()` 的语句必须同时挂 `.tooltip(...)`；交互覆盖层行文件在守卫 `OVERLAY_OWNERS` 显式豁免该句规则，其全文 tooltip 改挂真实命中响应 `ui.tooltip(&hit/&response, …)`（Q-204-D）。
 - `tests/input_focus_style.rs`：输入框发丝线边框 + 原生按钮/自定义导航行键盘焦点均为 **1px accent** 环（像素断言）。
 - `src/ui/tokens.rs` 单测：`app_theme` 亮暗 `focus_ring_width == 1.0` 且 `ring == accent`；行高亮唯一真源。
 - `tests/q201_guard.rs`：`anchored_editor_panels_use_shared_overlay_host`（三条面板必须走 `anchor_overlay::show`、宿主保留 `Place::Anchored`/`Place::Fill`/Esc/motion，`richtext/mod.rs` 不得回潮 `render_bar`）；`link_hover_hint_stays_off_while_an_anchor_panel_is_open`（P-069）。
   几何/交互回归：`richtext/tests_q201.rs`（不位移、外点/Esc 不穿透、底部翻上、面板互斥）。
-- 后续补：G-03/G-04 控件尺寸/状态测试、截断 tooltip 守卫、`aria_label` 覆盖检查；
+- 后续补：G-03/G-04 控件尺寸/状态测试、`aria_label` 覆盖检查；
   菜单/下拉/模态等浮层的统一留 Q-204（Q-204-A 已接 `panel` 进出场，统一宿主评估不并入）。
 - 代码评审清单：新控件必须在 §9 登记并按阶梯给出理由；页面不得新增 3px 环/裸原生输入/私有色值/私有按钮样式/
   手写动效时长；同属性/动作/状态查 §2~§8 唯一标准，不得各自为政；新动作查 [action-standards](action-standards.md)。

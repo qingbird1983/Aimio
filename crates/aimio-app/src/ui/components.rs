@@ -122,6 +122,7 @@ pub(crate) fn select_trigger(
     aria_label: String,
     content: impl FnOnce(&mut Ui<'_>),
 ) -> cpui::Response {
+    let tip = aria_label.clone();
     let last_id: Option<cpui::Id> = ui.local(("select-trigger", key), || None);
     let open = last_id.is_some_and(|id| menus.is_open(id));
     let theme = ui.theme();
@@ -166,6 +167,7 @@ pub(crate) fn select_trigger(
         || None::<cpui::Id>,
         |slot| *slot = Some(trigger.id()),
     );
+    ui.tooltip(&trigger, tip);
     trigger
 }
 
@@ -235,6 +237,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
                             })
                             .0
                     });
+                ui.tooltip(&response, *label);
                 if crate::ui::components::activated(ui, &response) {
                     return Some(*value);
                 }
@@ -372,7 +375,11 @@ pub(crate) fn setting_row(
             ui.column().w_fill().gap(3.).children(|ui| {
                 ui.text(label).text_size(size);
                 if !description.is_empty() {
-                    ui.text(&description).muted().text_size(small).truncate();
+                    ui.text(&description)
+                        .muted()
+                        .text_size(small)
+                        .truncate()
+                        .tooltip(&description);
                 }
             });
             control(ui);

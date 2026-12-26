@@ -425,13 +425,17 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                 }
                 if index == last {
                     // 当前文件名:加深但不高亮、不加粗。
-                    ui.text(label.clone()).text_color(ink).truncate();
+                    ui.text(label.clone())
+                        .text_color(ink)
+                        .truncate()
+                        .tooltip(label.clone());
                 } else if let Some(dir) = dir {
                     // 中间目录段:可点进宫格;默认浅灰,悬停加深,无背景。
                     let key = ("crumb", dir.clone());
                     let hovered = crate::ui::components::hover_shown(ui, &key);
                     let color = if hovered { ink } else { muted };
                     let label_text = label.clone();
+                    let tip = label_text.clone();
                     // 透明覆盖层：文本视觉不变，整段可点击/聚焦/读屏。
                     let (hit, _) = ui.row().children_with_response(|ui| {
                         ui.text(label.clone()).text_color(color).truncate();
@@ -452,6 +456,7 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                             })
                             .0
                     });
+                    ui.tooltip(&hit, tip);
                     crate::ui::components::hover_commit(ui, &key, hit.hovered());
                     // 面包屑回退:按住登记 Exit 意图(旧文档不可快照→新宫格单向下场)。
                     if hit.pressed() {
@@ -466,7 +471,10 @@ fn breadcrumb(app: &mut App, ui: &mut cpui::Ui<'_>, max_width: f32) {
                         open_dir = Some(dir.clone());
                     }
                 } else {
-                    ui.text(label.clone()).text_color(muted).truncate();
+                    ui.text(label.clone())
+                        .text_color(muted)
+                        .truncate()
+                        .tooltip(label.clone());
                 }
             }
         });
