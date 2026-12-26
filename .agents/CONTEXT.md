@@ -1,11 +1,11 @@
 # 会话交接接口
 
-- 更新：2026-12-26 · 会话主题：**分栏左右滚动跟随修复（回声抑制 + 右栏同帧写入；待所有者实机验收）** · 分支 `main`
+- 更新：2026-12-26 · 会话主题：**分栏左右滚动跟随修复（已验收，安装版已重建 `dist\aimio-md-0.1.0-setup.exe` 8,346,176 B / 2026-12-26 18:49:49，0.1.0 未升）** · 分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0 不升；未推送、未打 tag；本地提交见 `git log`。
-- **待验收修复：分栏滚动跟随「滚不动/卡顿」（2026-12-26）**：`crates/aimio-app/src/workspace/scroll_sync.rs` 两处根因——① 同步写入对侧后的落点被当成用户滚动反拖主动侧（右栏滚轮 37→69→48 反复回弹），加程序写入回声抑制（一 tick），回声不算用户滚动；② 右栏只设 `viewport.pending_anchor` 导致跟随隔帧步进，改为按块锚点算偏移后同一次布局 `ui.set_scroll_offset(&right, …)` 并同步 `viewport.offset/anchor`、清 `pending_anchor`。回归：`panes_tests.rs` 两条双向上下滚轮（右栏主导/编辑器主导，主动侧不回弹、跟随侧不反向、右栏逐帧跟随），`scroll_sync` 单测 +2，`tests/phase23_guard.rs` 锁定直接写入与回声字段。`cargo fmt --check` / `clippy --workspace --all-targets -- -D warnings` / 全量 workspace 测试 / `check-size`（既有 briefs+tmp 提醒）/ `check-secrets` 通过；安装版未重建（待所有者实机验收后按惯例重建）。
+- **分栏滚动跟随「滚不动/卡顿」已验收（2026-12-26）**：`crates/aimio-app/src/workspace/scroll_sync.rs` 两处根因——① 同步写入对侧后的落点被当成用户滚动反拖主动侧（右栏滚轮 37→69→48 反复回弹），加程序写入回声抑制（一 tick），回声不算用户滚动；② 右栏只设 `viewport.pending_anchor` 导致跟随隔帧步进，改为按块锚点算偏移后同一次布局 `ui.set_scroll_offset(&right, …)` 并同步 `viewport.offset/anchor`、清 `pending_anchor`。回归：`panes_tests.rs` 两条双向上下滚轮（右栏主导/编辑器主导，主动侧不回弹、跟随侧不反向、右栏逐帧跟随），`scroll_sync` 单测 +2，`tests/phase23_guard.rs` 锁定直接写入与回声字段。`cargo fmt --check` / `clippy --workspace --all-targets -- -D warnings` / 全量 workspace 测试 / `check-size`（既有 briefs+tmp 提醒）/ `check-secrets` 通过；实现提交 `e0904b9`；所有者实机验收通过后重建安装版 `cargo build --release -p aimio --locked`（3m42s）→ `ISCC.exe installer\aimio-md.iss`（4.66s）→ `dist\aimio-md-0.1.0-setup.exe` **8,346,176 B**（2026-12-26 18:49:49，0.1.0 未升）。
 - **Phase-23 已验收封存（2026-12-26）**：所有者实机验收通过，安装版已重建 `dist\aimio-md-0.1.0-setup.exe` **8,342,286 B**（2026-12-26 14:58:14，0.1.0 未升）；全量测试 **1228 通过 0 失败 1 ignored**，fmt / clippy `-D warnings` / check-size（仅既有 briefs/tmp 提醒）/ check-secrets 通过；实现提交 `722bdf8`，文档验收记录随后一并提交。ADR-0023 + 设计稿 00 §7 + 方案；阶段 A~E 落地：
   - A 基座：`BlockCacheKey` 含 `BlockId`；空段/空 HTML/尾随空白/折行两态同几何；估算缓存按内容共享、占位按块 id；`Definition` 源码框统一为基座块（预览与编辑同显）。
   - B 单一活文档：预览/编辑共用 `RichEditor.doc` 与 `base_reading.cache`；前缀仅升级整篇一次；锁/解锁与后台派生解析不替换活文档/块 id；锁回保留内存编辑，磁盘只由保存写回。
@@ -31,8 +31,7 @@
 
 ## 下一步
 
-1. 所有者实机复验分栏滚动（左/右栏滚轮、上/下、目录跳转后跟随）；验收通过后重建安装版 `cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio-md.iss`。
-2. 无 Phase-23 遗留。既有 backlog 见 roadmap §3（Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令等）；Phase-22 Block 4+ 示例按案例驱动下次续做。
+1. 无遗留。既有 backlog 见 roadmap §3（Q-201 统一浮层宿主、Q-205 动作注册表与 CLI 主命令等）；Phase-22 Block 4+ 示例按案例驱动下次续做。
 
 ## 风险 / 待留意
 
@@ -41,5 +40,6 @@
 - **译文投影缓存**：`project_translation` 每次重建克隆整篇 `RichDoc` 并重新解析已译片段（`origin_hash` 刷新后进基座缓存）；流式 150ms 节拍在超长文档上可能较耗，若实机长文翻译卡顿可改为按命中块增量更新。
 - **对照模式文本**：对照在原文与译文之间加硬换行，同块高度随文本变化；原精确标签查找测试已改为包含匹配。
 - **布局缓存键不变量**：`origin_hash` 必须随内容刷新（投影/编辑均刷新），否则基座缓存命中旧几何；`BlockCacheKey` 必须含 `BlockId`。
-- **分栏字节映射**：按顶层块源码范围比例换算（嵌套/编辑后 stale source 为近似），范围边界的极精确对齐（行级）仍有近似余量；首帧进入分栏走 `pending_anchor`。
+- **分栏字节映射**：按顶层块源码范围比例换算（嵌套/编辑后 stale source 为近似），范围边界的极精确对齐（行级）仍有近似余量；切入分栏仍走 `pending_anchor`，运行中同步由 `tick` 同次布局直接写右栏滚动容器。
+- **分栏回声抑制时序**：`scroll_sync` 依赖「同步写入本帧布局即生效、下一 tick 读到回声」，故右栏必须直接 `ui.set_scroll_offset`；`tests/phase23_guard.rs` 禁止回到 `viewport.pending_anchor = Some`（会隔帧步进），暂停同步（关闭开关/目录跳转动画）时清回声计数。
 - 历史风险：`bg_pool` 挂起 SMB、`LocalFile` 白名单、`source_scan` 等见上一轮；并行 flake 三例、check-size briefs/tmp 提醒仍有效。
