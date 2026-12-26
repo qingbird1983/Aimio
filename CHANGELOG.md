@@ -7,13 +7,14 @@
 
 ### Added
 
-- **Q-201-B 查找替换条迁统一锚定浮层（富编辑 + 源码；2026-12-26；已实现并自测通过，待所有者实机验收）**：
+- **Q-201-B 查找替换条迁统一锚定浮层（富编辑 + 源码；2026-12-26 所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - 宿主：`ui/anchor_overlay.rs` 新增 `AnchorOverlayKind::Find`（入场动效键 `anchor-overlay-find`）与 `show_top_end(ui, pane, width, progress, children)`（锚点 `Rect::new(pane.x, pane.y, pane.w, 0)` + `Side::Bottom` + `Align::End`，贴编辑区右上角；窄窗上限 `窗宽 - 8`）；Esc 与外点遮罩、回焦协议沿用宿主，原 `show`/`show_aligned` 不动。
   - 富编辑：`richtext/find.rs` 查找条从正文流内挪出，改由 `richtext/mod.rs` 在画布/面板之后调 `render_overlay(app, ui, scroll_rect, find_progress)` 挂 `show_top_end`；不占正文流、不改块顶与滚动；收起查询行与展开替换行同排、右缘钉住；无结果计数走共享外壳（0/0、truncated）；Esc/外点/关闭按钮统一 `close_and_refocus` 关闭回焦；查找跳转滚动只动正文，浮层位置不变。
   - 源码页：`editor/find_replace.rs` + `editor/view/mod.rs` 同一 `render_find_bar` 内容装进 `show_top_end`（pane = `editor_response.rect()`）；`close_source_find` 三路统一关状态并置 `source_editor.refocus`，回焦帧恢复源码视口偏移（`refocus_scroll`，不把滚到中段的内容拉回文首）；与富编辑共用 460/800 两档宽（`find_bar_width`，固定宽 + 计数预留槽；`ponytail:` 注记：窄窗会被夹到窗宽 - 8）。
   - 测试：新增 `richtext/tests_q201_find.rs` 3 条（富编辑浮层贴右上且跳转/正文滚动时位置不变；展开替换同排并右缘钉住 + 无结果计数 0；源码打开/关闭不改滚动、Esc 真实回焦 `Role::MultilineTextInput` 且不拉回文首、外点只关不改正文）；`m1a` 查找替换用例补外点关闭语义；`tests/source_editor.rs` 替换全部后补 Esc 关浮层再回焦（窄编辑区浮层覆盖原点击点）。
-  - 文档：方案 [Q-201](docs/design/plans/q-201-unified-overlay-host.md) 补 §9 实现落点；roadmap / `component-standards` / `editing-flow-checklist` 标 Q-201-B 已接入待验收。
+  - 文档：方案 [Q-201](docs/design/plans/q-201-unified-overlay-host.md) 补 §9 实现落点与验收；roadmap 移入已完成表并从 backlog 移除、`component-standards` / `editing-flow-checklist` 标 Q-201-B 已验收（2026-12-26）。
   - 门禁：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`cargo test --workspace --locked --offline --no-fail-fast` 完整复跑 **1241 通过 0 失败 1 ignored**（首轮全量 CLI 过滤输出仅剩 `error: 1 target failed`、失败目标名被截断，重跑完整日志 0 失败）；`scripts/check-size`（仅既有 briefs/tmp 提醒）与 `scripts/check-secrets` 通过。
+  - 验收与安装版：所有者 2026-12-26 实机验收通过；`cargo build --release -p aimio --locked`（4m48s）→ `ISCC.exe installer\aimio-md.iss`（4.67s）→ `dist\aimio-md-0.1.0-setup.exe` **8,361,535 B**（2026-12-26 21:35:22，版本 0.1.0 未升）。
 - **Q-201-A 锚定输入浮层统一宿主 + 链接/Callout/代码语言迁移（2026-12-26 所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - 统一宿主 `ui/anchor_overlay.rs`：`prime` 每帧推进入场进度（`motion::panel`，关闭态也推进；`reduce_motion` 直显）；`show` 用 cpui 官方 `Place::Anchored { side: Bottom, align: Center }`（下方优先、下方不足翻上、窗口 4px 避让）+ 全屏透明 `Place::Fill` 遮罩吃掉外点 + 消费 Esc；`surface`/1px `border`/`radius_lg`/`shadow(16,4)`。业务状态、校验、提交/取消、事务与一步撤销留给各面板。
   - 迁移三条编辑辅助面板：链接编辑为锚定选区/光标的纵向三字段卡片（文字/地址/标题）；Callout 头部类型流式换行 + 标题；代码语言标签 + 输入；页脚 ghost 取消 + primary 应用。删除编辑滚动区前的三次 `render_bar`；新增 `richtext/panels.rs` 统一算锚点并渲染（选区/光标锚点、块顶锚点）。三条面板互斥；面板打开时链接悬停气泡停显（P-069：气泡会压住浮层首行抢走首次点击焦点）。`bar.rs` 只留字段/动作行/块锚点/收尾协议。

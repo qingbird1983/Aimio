@@ -28,13 +28,13 @@
 
 **进行中**
 
-无在途实现任务；**Q-201-B 查找替换条迁统一锚定浮层**已实现并自测通过（2026-12-26），待所有者实机验收
-（去向见 §3.1 该行）。
+无在途实现任务（Q-201-B 已验收封存）；下一项按 §3.1 backlog 顺序取。
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 26）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-201-B 查找替换条迁统一锚定浮层（富编辑 + 源码；贴编辑区右上角 / 外点 Esc 关闭回焦 / 无结果计数） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-201-unified-overlay-host.md) |
 | Q-201-A 锚定输入浮层宿主与链接/Callout/代码语言迁移（编辑辅助面板不占正文流；Callout 预设下拉） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-201-unified-overlay-host.md) |
 | Phase-23 页面边界与预览唯一基准（单一活文档 / 预览几何基准 / 编辑·译文·分栏只叠层） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-23-page-boundary-and-preview-baseline.md) / [设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) / [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) |
 | 分栏左右滚动跟随修复（回声抑制 / 同帧跟随） | ✅ 2026-12-26 验收通过，安装版已重建（0.1.0 未升） |
@@ -127,9 +127,8 @@
 | 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
-| 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
+| 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地 / Q-201-B 首轮全量 `error: 1 target failed` 被过滤截断未定位、完整复跑通过） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
-| 编辑器 | **Q-201-B 查找替换条迁统一锚定浮层**：富编辑与源码共用查找条改由统一宿主承载，贴编辑区右上角，收无结果态/外点关闭/定位闭环 | 已实现、自测通过（2026-12-26），待所有者实机验收；[Q-201 方案](../plans/q-201-unified-overlay-host.md)；功能面其余未闭环项按 [总表](../ui/editing-flow-checklist.md) 移交后续 |
 | 编辑器 | **Q-204 统一标准后续迁移**：面板进入退出接 `motion::panel`（menu_system/popup_list/selection_toolbar/自绘模态/侧滑）、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、统一浮层宿主（G-01）、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；逐项闭环，不得只做标准不落地 |
 | 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [动作标准](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
 | 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
