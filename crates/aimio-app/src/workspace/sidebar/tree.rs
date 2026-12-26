@@ -14,12 +14,16 @@ use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
 use crate::ui::motion;
 use crate::workspace::Kind;
 use crate::workspace::sidebar::model::{self, RowKey, RowKind};
-use crate::workspace::sidebar::paint::{NAV_RIGHT_INSET, PaintContext, paint_row, render_row};
+use crate::workspace::sidebar::paint::{
+    NAV_RIGHT_INSET, PaintContext, RowSelection, paint_row, render_row,
+};
 
 /// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
 const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
 /// 可展开路径候选集合（上一帧；驱动 `motion::fold` 折叠进度）。
 const FOLD_PATHS_KEY: &str = "sidebar-fold-paths";
+/// 各行上一帧的实际行高（选中高亮块的内容坐标前缀和用）。
+const ROW_HEIGHTS_KEY: &str = "sidebar-row-heights";
 
 enum RowClick {
     Home,
@@ -120,6 +124,29 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         library_turn: library_share,
     };
     let row_height = ui.theme().row_height;
+    // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `motion::glide` 追踪选中行顶部，
+    // 每个可见行只画与本行相交的一段（文字之下、被行容器裁剪），随行一起滚动，
+    // 无需在滚轮里算补偿。行高用上一帧的实际值（折叠动画中相差一帧）。
+    let mut heights = ui.local_mut(ROW_HEIGHTS_KEY, Vec::<f32>::new, |heights| heights.clone());
+    if heights.len() != rows.len() {
+        heights = vec![row_height; rows.len()];
+    }
+    let mut prefix = Vec::with_capacity(rows.len() + 1);
+    prefix.push(0.);
+    for height in &heights {
+        prefix.push(prefix.last().copied().unwrap_or(0.) + *height);
+    }
+    // 共享高亮块只追踪文件树行（工作区/条目）；分组头（主页/资料库）的当前分组底色
+    // 仍由行内即时绘制，否则根视图下「资料库」头先于树行命中，块会落在分组头。
+    let selected_index = rows.iter().position(|row| {
+        matches!(&row.kind, RowKind::Workspace { .. } | RowKind::Entry { .. })
+            && paint_row(row, &paint_ctx).selected
+    });
+    let selection_block = selected_index.map(|index| {
+        let top = motion::glide(ui, "sidebar-selected-block", prefix[index] + 1.);
+        (index, top, (heights[index] - 2.).max(0.))
+    });
+    let mut touched = vec![false; rows.len()];
     // 定位目标在可见行序列中的行号(滚动用;目标行在链展开后必在 rows 里)。
     let reveal_index = reveal_target.as_ref().and_then(|target| {
         rows.iter().position(|row| match &row.key {
@@ -139,9 +166,19 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let list_response = list.show(|ui, index| {
         let row = &rows[index];
         let row_h = (row_height * row.scale).clamp(0., row_height);
+        if let Some(slot) = heights.get_mut(index) {
+            *slot = row_h;
+        }
+        if let Some(slot) = touched.get_mut(index) {
+            *slot = true;
+        }
         let paint = paint_row(row, &paint_ctx);
         let is_library = matches!(&row.kind, RowKind::SectionLibrary);
-        let view = render_row(ui, &paint, row_height, row_h, &add_hint);
+        let selection = selection_block.map(|(_, block_top, block_height)| RowSelection {
+            top: block_top - prefix[index],
+            height: block_height,
+        });
+        let view = render_row(ui, &paint, row_height, row_h, &add_hint, selection);
         let response = view.response;
         if view.plus_clicked {
             clicks.push(RowClick::AddFolder);
@@ -209,6 +246,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             }
         }
     });
+    // 本帧不可见的行按静止行高记（折叠动画中的不可见行在滚入视口时立即校正）。
+    for (slot, seen) in heights.iter_mut().zip(touched.iter()) {
+        if !seen {
+            *slot = row_height;
+        }
+    }
+    ui.local_mut(ROW_HEIGHTS_KEY, Vec::<f32>::new, |stored| *stored = heights);
     // 定位滚动:滚到目标行刚好露出(行可见则不动;最小扰动,不强制居中)。
     if let Some(index) = reveal_index {
         ui.scroll_to_row(&list_response, index);

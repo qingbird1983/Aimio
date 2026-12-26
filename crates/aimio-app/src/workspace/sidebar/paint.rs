@@ -5,7 +5,7 @@ use aimio_i18n::t;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use cpui::{Color, Font, IconName, Key, Painter, Response, Ui, accesskit::Role};
+use cpui::{Color, Font, IconName, Key, Painter, Rect, Response, Ui, accesskit::Role};
 
 use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
 use crate::workspace::Kind;
@@ -218,6 +218,13 @@ pub(crate) struct RowView {
     pub(crate) plus_clicked: bool,
 }
 
+/// 选中高亮块在本行坐标系中的位置（Q-204-J）：`top` 可负（块从上一行滑入本行）。
+#[derive(Clone, Copy)]
+pub(crate) struct RowSelection {
+    pub(crate) top: f32,
+    pub(crate) height: f32,
+}
+
 /// 按官方自定义组件写法组合一行：透明命中 canvas 承载 TreeItem 角色/名称/焦点/键盘；
 /// 行内容用官方原子件（row/icon/text.truncate/icon_button）组合；折叠箭头用局部 canvas；
 /// 缩进竖线用 1px 色条。行高由外层裁剪容器控制（折叠动画），内容按完整行高布局从顶部露出。
@@ -227,6 +234,7 @@ pub(crate) fn render_row(
     full_height: f32,
     row_h: f32,
     plus_hint: &str,
+    selection: Option<RowSelection>,
 ) -> RowView {
     let theme = ui.theme();
     let icon_slot = nav_icon_slot(&theme);
@@ -266,14 +274,36 @@ pub(crate) fn render_row(
             };
             let shift = level_shift(row.depth) as f32 * ROW_DEPTH_INDENT;
             let mut plus = false;
-            // 高亮盒：左右各 14、内高 28、圆角 radius_sm；悬停 0.5 / 选中 1（前景透明度口径）。
-            let lit = if row.selected {
-                Some(1.)
-            } else if hovered {
-                Some(0.5)
-            } else {
-                None
-            };
+            // 选中块由树在内容坐标系里 glide、每个可见行只画与本行相交的一段：
+            // 段画在文字之前、被行容器裁剪，不拦截指针；整块落在本行内才带圆角。
+            if let Some(sel) = selection {
+                let bottom = (sel.top + sel.height).min(row_h);
+                let top = sel.top.max(0.);
+                if bottom > top {
+                    let seg_w = (width - 2. * NAV_PAD_X).max(0.);
+                    let seg_h = bottom - top;
+                    let fill = nav_fill(&theme, 1.);
+                    let radius = theme.radius_sm;
+                    let whole = sel.top >= 0. && sel.top + sel.height <= row_h;
+                    ui.column()
+                        .absolute()
+                        .left(NAV_PAD_X)
+                        .top(top)
+                        .children(|ui| {
+                            ui.canvas(seg_w, seg_h)
+                                .pointer_events_none()
+                                .paint(move |p| {
+                                    let rect = Rect::new(0., 0., seg_w, seg_h);
+                                    if whole {
+                                        p.rounded(rect, radius, fill);
+                                    } else {
+                                        p.rect(rect, fill);
+                                    }
+                                });
+                        });
+                }
+            }
+            // 悬停盒：左右各 14、内高 28、圆角 radius_sm；选中行由上面的共享段负责。
             let mut highlight = ui
                 .column()
                 .w_fill()
@@ -281,8 +311,11 @@ pub(crate) fn render_row(
                 .my(1.)
                 .mx(NAV_PAD_X)
                 .rounded(theme.radius_sm);
-            if let Some(lit) = lit {
-                highlight = highlight.bg(nav_fill(&theme, lit));
+            if hovered && !row.selected {
+                highlight = highlight.bg(nav_fill(&theme, 0.5));
+            } else if selection.is_none() && row.selected {
+                // 分组头（主页/资料库）的当前分组底色照旧即时绘制；共享块只负责文件树行。
+                highlight = highlight.bg(nav_fill(&theme, 1.));
             }
             highlight.children(|ui| {
                 if row.empty {

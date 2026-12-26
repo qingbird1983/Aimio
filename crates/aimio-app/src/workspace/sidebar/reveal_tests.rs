@@ -166,3 +166,72 @@ fn sidebar_row_menu_has_no_reveal_in_sidebar_item() {
     harness.settle();
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn sidebar_tree_selection_highlight_glides_between_rows() {
+    const WIDTH: f32 = 1200.;
+    fn pixel_at(harness: &Harness<crate::app::App>, at: (f32, f32)) -> (u8, u8, u8) {
+        let snapshot = harness.snapshot();
+        let scale = snapshot.width as f32 / WIDTH;
+        let index = (at.1 * scale) as usize * snapshot.width as usize + (at.0 * scale) as usize;
+        let pixel = snapshot.pixels[index] & 0x00ff_ffff;
+        ((pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8)
+    }
+    let root = temp_root("glide");
+    std::fs::write(root.join("a.md"), "# A\n").expect("write");
+    std::fs::create_dir_all(root.join("sub")).expect("mkdir");
+    std::fs::write(root.join("sub/one.md"), "# One\n").expect("write");
+    let mut harness = Harness::with(
+        Setup::new()
+            .motion(true)
+            .size(1200, 800)
+            .fonts(crate::preview::fonts::document_fonts()),
+        crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+    );
+    harness.settle();
+    harness.app.library_roots = true;
+    harness.app.library_expanded = true;
+    harness.app.expanded.insert(root.clone());
+    harness.app.sidebar_selected = Some(root.clone());
+    harness.settle();
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let root_row = harness.get(Role::TreeItem, &root_name).rect();
+    let sub_row = harness.get(Role::TreeItem, "sub").rect();
+    let x = root_row.x + root_row.w - 20.;
+    let root_top = (x, root_row.y + 5.);
+    let root_bottom = (x, root_row.y + root_row.h - 5.);
+    let sub_bottom = (x, sub_row.y + sub_row.h - 5.);
+    let bg = pixel_at(&harness, (5., root_row.y + 5.));
+    assert_ne!(
+        pixel_at(&harness, root_top),
+        bg,
+        "start: the highlight sits on the selected root row"
+    );
+
+    harness.app.sidebar_selected = Some(root.join("sub"));
+    harness.frame();
+    harness.advance(std::time::Duration::from_millis(60));
+    let mid_root_bottom = pixel_at(&harness, root_bottom);
+    let mid_sub_bottom = pixel_at(&harness, sub_bottom);
+    assert_ne!(
+        mid_root_bottom, bg,
+        "mid: the block still overlaps the old row while gliding"
+    );
+    assert_eq!(
+        mid_sub_bottom, bg,
+        "mid: the block has not reached the bottom of the new row yet"
+    );
+
+    harness.settle();
+    assert_eq!(
+        pixel_at(&harness, root_top),
+        bg,
+        "end: the old row is clear once the glide settles"
+    );
+    assert_ne!(
+        pixel_at(&harness, sub_bottom),
+        bg,
+        "end: the block rests on the newly selected row"
+    );
+    std::fs::remove_dir_all(&root).ok();
+}

@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Q-204-J 侧栏文件树选中高亮平滑游走（2026-12-27 实现完成、待所有者实机验收）**：
+  - `workspace/sidebar/paint.rs`：新增 `RowSelection { top, height }`；`render_row(..., selection: Option<RowSelection>)` 只画与 `[0, row_h]` 相交的选中段（文字之前、行容器裁剪内、`pointer_events_none`），整块落在本行内才带 `radius_sm` 圆角，跨行段直角；悬停底色只在 `hovered && !row.selected` 时画；`selection.is_none() && row.selected` 的分组头（主页/资料库）即时画选中底色。
+  - `workspace/sidebar/tree.rs`：新增 `ROW_HEIGHTS_KEY = "sidebar-row-heights"`（`ui.local_mut`），按上一帧实际行高求内容坐标前缀和；选中索引只取 `RowKind::Workspace` / `RowKind::Entry` 且 `paint_row(...).selected` 的行；`top = motion::glide(ui, "sidebar-selected-block", prefix[index] + 1.)`、块高 `(heights[index] - 2.).max(0.)`；每行传 `RowSelection { top: block_top - prefix[index], height }`；本帧不可见行高重置为 `row_height` 并写回。
+  - `workspace/sidebar/reveal_tests.rs`：新增 `sidebar_tree_selection_highlight_glides_between_rows`（`Setup::new().motion(true)`）：60ms 中间帧旧行底部仍有高亮段、新行底部未到，`settle` 后旧行清空、新行落位。
+  - 自验：`--lib sidebar` 29 passed；`--test sidebar_standard` 3 passed；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量测试 107 targets 1254 passed / 0 failed / 1 ignored（`tmp\q204j-test.log`）；fmt、check-size（2 项既有提醒：briefs 82>30、tmp 274>20）、check-secrets（376 文件）通过。方案：[phase-24-q204-glide-sidebar-row.md](docs/design/plans/phase-24-q204-glide-sidebar-row.md)；动效标准 §3/§6、roadmap §1/§3.1/§4 同步。
 - **Q-204-I 编辑器光标平滑游走（2026-12-27 实现完成、待所有者实机验收）**：
   - `ui/motion/mod.rs`：新增 `glide_tracks_the_target_and_snaps_without_motion` 单测（`Setup::motion(true)` 首帧/中间帧/settle 与默认 motion 0 直达）。
   - `richtext/overlay.rs` / `richtext/mod.rs`：`caret_rect` 公开为 `caret_anchor`；`paint_caret` 用即时 `anchor` 给 `p.ime_caret`、用平滑 `shown` 画光标竖条；画布声明前按 `app.rich_editor.focused` 走 `motion::glide(ui, "richtext-caret-x"/"richtext-caret-y", …)` 或 `snap_glide`。
