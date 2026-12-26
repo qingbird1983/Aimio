@@ -1,6 +1,6 @@
 # 方案：Phase 24 Q-204-B 动效出口收口——白名单手写 `animate_with` 迁入 `ui::motion`
 
-- 状态：实现完成、门禁通过，待所有者实机验收（2026-12-26）；自验见 §6
+- 状态：实现完成、门禁通过，所有者 2026-12-26 实机验收通过；安装版已重建（0.1.0 未升）；自验见 §6
 - 日期：2026-12-26
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.1/§4 · [动效标准 §1/§2/§3/§5/§6](../ui/motion-standards.md) · [03-motion-library](../../architecture/03-motion-library.md) · [Q-204-A 方案](phase-24-q204-panel-motion.md)
 - 何时读：接手 Q-204-B（动效出口收口）的实现、验收或后续 Q-204 余项时
@@ -47,18 +47,19 @@
 
 ## 5. 验收方式
 
-- [ ] B1 侧栏树展开 / 收起（文件树与资料库分组）仍为 fold 档 ≈0.2s 平滑，无跳变。
-- [ ] B2 目录跟随滚动仍为 0.20s easeOutCubic 跟手，用户滚动打断正常。
-- [ ] B3 目录 / 脚注 / 查找跳转仍为 0.32s easeOutCubic，打断 / 修正正常。
-- [ ] B4 `reduce_motion` 下三处均直达终态。
+- [x] B1 侧栏树展开 / 收起（文件树与资料库分组）仍为 fold 档 ≈0.2s 平滑，无跳变。
+- [x] B2 目录跟随滚动仍为 0.20s easeOutCubic 跟手，用户滚动打断正常。
+- [x] B3 目录 / 脚注 / 查找跳转仍为 0.32s easeOutCubic，打断 / 修正正常。
+- [x] B4 `reduce_motion` 下三处均直达终态。
 - [x] B5 全量门禁（2026-12-26 自验通过）：fmt、clippy、test、check-size、check-secrets（数字见 §6）。
-- [ ] B6 所有者实机目测通过后重建安装版（0.1.0 未升）。
+- [x] B6 所有者实机目测通过后重建安装版（0.1.0 未升）。
 
 ## 6. 实现落点与自验
 
 - 测试：`ui/motion/mod.rs::tests::scroll_presets_use_the_shared_tiers_and_snap_restarts_from_zero`（有动效：follow 240ms 到 1、jump 240ms 中间值、360ms 到 1；reduce：同帧 1；`snap` 重置起点）；`duration_tiers` 增 `SCROLL_FOLLOW_SECONDS == 0.20`；`tests/structure_guard.rs` 12 条通过（白名单收紧）；`layout::long_outline_follows_the_active_item_smoothly`、`diagrams_images::outline_jump_aligns_sequence_heading_and_keeps_diagram_visible`、`--lib sidebar` 29 条通过。
 - 门禁：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`cargo test --workspace --locked --offline --no-fail-fast` 完整复跑 **1246 通过 0 失败 1 ignored**（107 targets）；首轮全量并行出现 6 条失败（gallery 列表快照、IME 输入、layout 4 条：full_width / 右键菜单 / 目录面板 / 宫格悬停），单跑与复跑通过，已记入 roadmap §3.1 测试债务；`scripts/check-size` 通过（既有 briefs 82 / tmp 253 两项提醒）；`scripts/check-secrets` 通过（369 文件）。
 - 静帧 `shot` 不适用（末帧与改前一致，动效为动态行为）。
+- 安装版：所有者 2026-12-26 实机验收通过；`cargo build --release -p aimio --locked --offline`（4m07s）→ `ISCC.exe installer\aimio-md.iss`（5.656s）→ `dist\aimio-md-0.1.0-setup.exe` **8,360,736 B**（2026-12-26 23:46:17，0.1.0 未升）；`target\release\aimio-md.exe` 21,972,480 B。
 
 ## 7. 风险与开放问题
 
