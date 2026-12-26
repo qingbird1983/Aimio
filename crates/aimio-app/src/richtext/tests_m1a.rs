@@ -8,7 +8,7 @@ use cpui_test::{Harness, Role};
 
 use super::{editor_rect, open_document, paragraph_screen_point, unlock};
 use crate::app::{App, Layout};
-use crate::editor::find_replace::HIGHLIGHT_CURRENT;
+use crate::preview::document_theme::FIND_HIGHLIGHT_CURRENT;
 
 fn type_query(harness: &mut Harness<App>, query: &str) {
     harness.shortcut(Shortcut::command('f'));
@@ -200,7 +200,7 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
         (0.0, view_h),
     );
     assert_eq!(rects.len(), 2, "both visible matches get highlight rects");
-    assert_eq!(rects[0].1, HIGHLIGHT_CURRENT, "current match is solid");
+    assert_eq!(rects[0].1, FIND_HIGHLIGHT_CURRENT, "current match is solid");
     assert!(rects[1].1.a < 0.5, "other matches are faded");
     let before_selection = harness
         .app

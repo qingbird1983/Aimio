@@ -759,6 +759,52 @@ fn manual_motion_timings_are_forbidden() {
     }
 }
 
+/// Q-204：界面颜色只经 theme / token（component-standards §6）；禁止页面/控件手写
+/// `Color::hex` / `Color::rgb` / `Color::rgba`。白名单只留 token/主题/品牌与既有定稿装饰 owner。
+#[test]
+fn ui_colors_come_from_tokens() {
+    const ALLOWLIST: &[&str] = &[
+        "ui/tokens.rs",
+        "ui/provider_logo.rs",
+        "preview/document_theme.rs",
+        "preview/diagram_theme.rs",
+    ];
+    const ALLOW_PREFIXES: &[&str] = &["gallery/card/"];
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        if ALLOWLIST.contains(&rel.as_str())
+            || ALLOW_PREFIXES.iter().any(|prefix| rel.starts_with(prefix))
+        {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in ["Color::hex(", "Color::rgb(", "Color::rgba("] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} hand-writes `{needle}`; use theme / tokens \
+                 (component-standards.md §6, Q-204)"
+            );
+        }
+    }
+}
+
 /// Phase-14 结构守卫：工作区/文件/文档域纯逻辑只经 `aimio-workspace` 公开入口调用，
 /// app 不得再定义扫描/过滤/写盘/链接/大纲/文件动作实现，也不得直接依赖回收站 crate。
 #[test]

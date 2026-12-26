@@ -6,10 +6,9 @@ use aimio_markdown::query;
 use cpui::{Color, FontSystem, Rect, Response, Ui};
 
 use crate::app::App;
-use crate::editor::find_replace::{
-    FindBarAction, FindBarState, HIGHLIGHT_CURRENT, find_bar_width, render_find_bar,
-};
+use crate::editor::find_replace::{FindBarAction, FindBarState, find_bar_width, render_find_bar};
 use crate::md_base::{CpuiText, LaidDoc};
+use crate::preview::document_theme::FIND_HIGHLIGHT_CURRENT;
 use crate::ui::anchor_overlay::{self, OverlayOutcome};
 
 use super::RichEditorState;
@@ -167,7 +166,7 @@ pub(crate) fn highlight_rects(
     if !find.open || find.results.matches.is_empty() {
         return Vec::new();
     }
-    let faded = HIGHLIGHT_CURRENT.alpha(0.22);
+    let faded = FIND_HIGHLIGHT_CURRENT.alpha(0.22);
     let mut out = Vec::new();
     for (index, matched) in find.results.matches.iter().enumerate() {
         let start = DocPos {
@@ -186,7 +185,7 @@ pub(crate) fn highlight_rects(
                 continue;
             }
             let color = if index == find.current {
-                HIGHLIGHT_CURRENT
+                FIND_HIGHLIGHT_CURRENT
             } else {
                 faded
             };

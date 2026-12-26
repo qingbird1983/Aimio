@@ -2,7 +2,7 @@
 //! 滚轮与按钮 1x~3x 缩放，放大后拖动平移（不新开窗口）。
 
 use aimio_i18n::t;
-use cpui::{Color, CursorIcon, IconName, Key, Sizing, Ui, accesskit::Role};
+use cpui::{CursorIcon, IconName, Key, Sizing, Ui, accesskit::Role};
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -15,17 +15,7 @@ use aimio_markdown::scene::{DrawOp, HitPayload, Scene, SceneAsset, VectorAsset};
 
 use crate::md_base::{CpuiCodec, cpui_bitmap};
 use crate::ui::motion;
-
-const MASK: u32 = 0x000000;
-const MASK_ALPHA: f32 = 0.78;
-const OVERLAY_FG: u32 = 0xffffff;
-/// 遮罩与覆盖层前景色集中出口（裸 hex 只留在常量定义处）。
-fn scrim() -> Color {
-    Color::hex(MASK).alpha(MASK_ALPHA)
-}
-fn overlay_fg() -> Color {
-    Color::hex(OVERLAY_FG)
-}
+use crate::ui::tokens;
 const MIN_ZOOM: f32 = 1.0;
 const MAX_ZOOM: f32 = 3.0;
 const ZOOM_STEP: f32 = 0.25;
@@ -290,7 +280,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         .top(0.)
         .w(ww)
         .h(wh)
-        .bg(scrim())
+        .bg(tokens::lightbox_scrim())
         .opacity(progress)
         .children_with_response(|ui| {
             let ((), image) = ui
@@ -329,7 +319,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             let close_hint = t!("preview-lightbox-close");
             ui.column().absolute().right(20.).top(20.).children(|ui| {
                 if overlay_button(ui, close_hint, 36.0, |ui| {
-                    crate::ui::icons::icon(ui, IconName::Close, 16., overlay_fg());
+                    crate::ui::icons::icon(ui, IconName::Close, 16., tokens::lightbox_fg());
                 }) && !closing
                 {
                     close = true;
@@ -349,7 +339,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .children(|ui| {
                     ui.row()
                         .rounded(18.)
-                        .bg(overlay_fg().alpha(0.12))
+                        .bg(tokens::lightbox_fg().alpha(0.12))
                         .px(8.)
                         .py(6.)
                         .gap(4.)
@@ -370,7 +360,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 .children(|ui| {
                                     let size = ui.theme().font_size;
                                     ui.text(format!("{:.0}%", item.zoom * 100.0))
-                                        .text_color(overlay_fg())
+                                        .text_color(tokens::lightbox_fg())
                                         .text_size(size);
                                 });
                             if overlay_button(ui, zoom_in_hint, 32.0, |ui| {
@@ -402,7 +392,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 fn glyph(ui: &mut Ui<'_>, text: &str) {
     let size = ui.theme().font_size + 1.;
     ui.text(text.to_owned())
-        .text_color(overlay_fg())
+        .text_color(tokens::lightbox_fg())
         .text_size(size);
 }
 
@@ -412,7 +402,7 @@ fn overlay_button(
     size: f32,
     draw: impl FnOnce(&mut Ui<'_>),
 ) -> bool {
-    let fg = overlay_fg();
+    let fg = tokens::lightbox_fg();
     let label = hint.to_string();
     let aria = label.clone();
     // 视觉保持原容器；透明覆盖层承载焦点/键盘/读屏语义。

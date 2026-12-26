@@ -101,7 +101,7 @@
 | 危险 / 成功 / 警告 | `danger` 仅破坏性动作/错误提示/校验失败；`success` 仅成功确认；`warning` 仅警示；禁止混用或当装饰色 |
 | 边框 / 分隔线 | `border`（常态 1px）、`border_strong`（悬停/输入框 hover）、`header/separator` 用 `border`；不引入额外灰阶 hex |
 | 装饰色（文档内容） | 只允许在 `preview/document_theme.rs`（阅读色板 ArcMD 纸面）、`preview/diagram_theme.rs`（Mermaid 配色）、Callout/语法高亮既有定稿表；界面外壳不得引用这些色作为控件颜色 |
-| 品牌 / 例外色 | `ui/provider_logo.rs` 品牌色与首字白底、`ui/tokens.rs` 主题覆写（如 secondary）、`gallery/card/*` 卡片插画渐变/软阴影为**既有定稿装饰例外**；新增 hex 只能进 token/主题/上述 owner 文件并登记，页面/控件禁止 `Color::hex` |
+| 品牌 / 例外色 | `ui/provider_logo.rs` 品牌色与首字白底、`ui/tokens.rs` 主题覆写（如 secondary）与图片灯箱遮罩/前景（`lightbox_scrim` / `lightbox_fg`）、`gallery/card/*` 卡片插画渐变/软阴影为**既有定稿装饰例外**；查找当前命中色 `FIND_HIGHLIGHT_CURRENT` 归 `preview/document_theme.rs`；新增 hex 只能进 token/主题/上述 owner 文件并登记，页面/控件禁止 `Color::hex` |
 | 亮暗 | 所有颜色由 theme/token 自动随亮暗切换；禁止只适配亮色或硬编码白/黑（品牌 logo 白底例外）；对比度按 cpui 语义色使用 |
 
 ## 7. 悬停与选中高亮标准
@@ -149,11 +149,12 @@
 - `tests/structure_guard.rs::manual_focus_rings_are_forbidden`：禁止页面手写 `Style::ring` 自定环宽/颜色。
 - `tests/structure_guard.rs::ui_font_weights_are_uniform`：禁止界面 `font_medium()` / `font_bold()`（品牌首字块例外）。
 - `tests/structure_guard.rs::manual_motion_timings_are_forbidden`：禁止页面/业务模块手写 `Motion::new` / `ui.animate_with`（唯一白名单 `ui/motion/mod.rs` 出口自身；动效一律经 `ui::motion` 预设）。
+- `tests/structure_guard.rs::ui_colors_come_from_tokens`：禁止页面/控件手写 `Color::hex` / `Color::rgb` / `Color::rgba`（白名单 `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、`gallery/card/*`；测试文件跳过）。
 - `tests/input_focus_style.rs`：输入框发丝线边框 + 原生按钮/自定义导航行键盘焦点均为 **1px accent** 环（像素断言）。
 - `src/ui/tokens.rs` 单测：`app_theme` 亮暗 `focus_ring_width == 1.0` 且 `ring == accent`；行高亮唯一真源。
 - `tests/q201_guard.rs`：`anchored_editor_panels_use_shared_overlay_host`（三条面板必须走 `anchor_overlay::show`、宿主保留 `Place::Anchored`/`Place::Fill`/Esc/motion，`richtext/mod.rs` 不得回潮 `render_bar`）；`link_hover_hint_stays_off_while_an_anchor_panel_is_open`（P-069）。
   几何/交互回归：`richtext/tests_q201.rs`（不位移、外点/Esc 不穿透、底部翻上、面板互斥）。
-- 后续补：G-03/G-04 控件尺寸/状态测试、截断 tooltip 守卫、`aria_label` 覆盖检查、
-  颜色 token 守卫（禁止页面 `Color::hex`）；菜单/下拉/模态等浮层的统一留 Q-204。
+- 后续补：G-03/G-04 控件尺寸/状态测试、截断 tooltip 守卫、`aria_label` 覆盖检查；
+  菜单/下拉/模态等浮层的统一留 Q-204（Q-204-A 已接 `panel` 进出场，统一宿主评估不并入）。
 - 代码评审清单：新控件必须在 §9 登记并按阶梯给出理由；页面不得新增 3px 环/裸原生输入/私有色值/私有按钮样式/
   手写动效时长；同属性/动作/状态查 §2~§8 唯一标准，不得各自为政；新动作查 [action-standards](action-standards.md)。

@@ -7,6 +7,12 @@
 
 ### Added
 
+- **Q-204-C 颜色 token 守卫（2026-12-26 实现完成、门禁通过，待所有者实机验收）**：
+  - 裸色收口：`ui/tokens.rs` 新增 `lightbox_scrim()`（`0x000000` α0.78）与 `lightbox_fg()`（`0xffffff`）；`preview/lightbox.rs` 删本地 `MASK`/`MASK_ALPHA`/`OVERLAY_FG` 与 `scrim()`/`overlay_fg()` 改调 token；`preview/document_theme.rs` 新增 `FIND_HIGHLIGHT_CURRENT`（`0xfab818`）；`editor/find_replace.rs` 删 `HIGHLIGHT_CURRENT`，`editor/view/paint.rs`、`richtext/find.rs`、`richtext/tests_m1a.rs` 改引 `document_theme::FIND_HIGHLIGHT_CURRENT`；色值/alpha/使用点逐字搬移，视觉零变化。
+  - 守卫：`tests/structure_guard.rs::ui_colors_come_from_tokens` 扫描 `src/**/*.rs`（跳过 `tests*.rs`/`*_tests.rs` 与注释行），禁止 `Color::hex(`/`Color::rgb(`/`Color::rgba(`；白名单 `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、前缀 `gallery/card/`。
+  - 测试：`tests/structure_guard.rs` 13 条通过（含新增守卫）；`--lib lightbox` 4 条、`--lib find` 14 条通过。
+  - 自查与门禁：颜色值逐字搬移、末帧与改前一致，`shot` 静帧不适用。`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`cargo test --workspace --locked --offline --no-fail-fast` 首轮全量并行 5 条 layout 失败（full_width / editor_context_menu / outline_panel / outline_trigger / gallery_hover，与 Q-204-B 同类偶发），单跑 `-p aimio-app --test layout` 55 通过；合计 **1247 通过 0 失败 1 ignored**（107 targets）；`scripts/check-size` 通过（既有 briefs/tmp 2 项提醒）；`scripts/check-secrets` 通过（370 文件）。
+  - 文档：方案 [phase-24-q204-color-token-guard.md](docs/design/plans/phase-24-q204-color-token-guard.md)、组件标准 §6/§10、动效标准 §3/§6 过期项、roadmap、本文件、CONTEXT 同步。
 - **Q-204-B 动效出口收口（2026-12-26 所有者实机验收通过；安装版已重建，0.1.0 未升）**：
   - `ui/motion/mod.rs` 新增 `SCROLL_FOLLOW_SECONDS`（0.20s）、`scroll_jump`（0.32s）、`scroll_follow`（0.20s）、`snap`（0 时长对齐进度），共用 easeOutCubic 贝塞尔 `(1/3, 1, 2/3, 1)`；`theme.motion == 0` 由 cpui `animate_with` 置 0 秒直达终态。
   - 三处白名单手写迁入出口：`workspace/outline.rs` 删本地 `FOLLOW_SECONDS` / `follow_motion` 改 `motion::scroll_follow` / `motion::snap`；`workspace/reading_base/shell.rs` 删本地 `jump_motion` 改 `motion::scroll_jump` / `motion::snap`；`workspace/sidebar/tree.rs` 删本地 `fold_motion` 与 `ui.theme().motion` 读取改 `motion::fold`；`workspace/scroll_motion.rs` 删无调用方的 `JUMP_DURATION`。

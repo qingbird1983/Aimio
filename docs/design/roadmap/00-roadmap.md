@@ -28,7 +28,7 @@
 
 **进行中**
 
-- （无在途任务；下一项按 §3.1 backlog 顺序取——Q-204 余项、Q-205/Q-206、测试债务等）
+- Q-204-C 颜色 token 守卫（三处裸色收口到 token/主题 owner + `ui_colors_come_from_tokens` 守卫）：实现完成、门禁通过，待所有者实机验收；[方案](../plans/phase-24-q204-color-token-guard.md)
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 26）**
 
@@ -129,9 +129,9 @@
 | 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
-| 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地 / Q-201-B 首轮全量 `error: 1 target failed` 被过滤截断未定位、完整复跑通过 / Q-204-B 全量并行 gallery 列表快照、IME 输入、layout 4 条（full_width / 右键菜单 / 目录面板 / 宫格悬停）失败、单跑与复跑通过） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
+| 测试 | 并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地 / Q-201-B 首轮全量 `error: 1 target failed` 被过滤截断未定位、完整复跑通过 / Q-204-B 全量并行 gallery 列表快照、IME 输入、layout 4 条（full_width / 右键菜单 / 目录面板 / 宫格悬停）失败、单跑与复跑通过 / Q-204-C 全量并行 layout 5 条（full_width / editor_context_menu / outline_panel / outline_trigger / gallery_hover）失败、单跑 55 通过） | 待查：`cargo test --workspace --locked` 并行偶发失败、单跑/复跑通过（新增一例单跑 0.26s、整轮复跑通过）；疑并行负载下加载/转场时机或共享状态竞态 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
-| 编辑器 | **Q-204 统一标准后续迁移（余项）**：侧滑面板（SideSheet）接 `motion::panel`+`slot`、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签/颜色 token 守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态）；余项逐项闭环 |
+| 编辑器 | **Q-204 统一标准后续迁移（余项）**：侧滑面板（SideSheet）接 `motion::panel`+`slot`、自研下拉/三点/右键菜单面板高亮平滑游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）、截断 tooltip/aria 标签守卫 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已实现、待验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态）；余项逐项闭环 |
 | 编辑器 | **Q-205 统一动作注册表与 CLI 主功能命令化**：`edit`/`batch`/`export`、导出/块删除复制等动作快捷键可录制补齐、动作 id 在菜单/快捷键/CLI 同源 | 标准见 [动作标准](../ui/action-standards.md)；未开始；T2/T3 见 Q-206 |
 | 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
@@ -257,6 +257,8 @@
 | 2026-12-26 | **Q-204-A 实现要点**：`motion::panel` 进度驱动 `opacity` + `slot(4px)`；关闭先播后清、淡出中禁输入、`is_open` 立即 false；cpui `animate_with` 首次见键即落 target，进场需先以 0 预热键（`entered` 标记 / 关闭态每帧预热）；静帧 `shot` 不适用动效，以 Harness 虚拟时间断言自验 | 实现中核对 cpui 源码得出；方案 §7 记实现落点 | [方案](../plans/phase-24-q204-panel-motion.md) |
 | 2026-12-26 | **Q-204-B 动效出口收口立项**（Phase 24 方案）：把结构守卫白名单里最后三处手写 `animate_with`（侧栏树折叠、大纲跟随、阅读滚动）迁入 `ui::motion` 出口，守卫白名单收紧为出口自身；行为（时长 / 曲线 / 打断 / `reduce_motion`）不变；glide、SideSheet、组件阶梯、守卫扩展留 §3.1 backlog | 动效标准要求所有动效只经 `ui::motion`，但白名单仍豁免三个业务文件，时长 / 曲线散落；先收口出口、风险低、可自验；[方案](../plans/phase-24-q204-motion-outlet.md) |
 | 2026-12-26 | **Q-204-B 实现要点**：`ui::motion` 增 `scroll_jump` / `scroll_follow` / `snap` 与 `SCROLL_FOLLOW_SECONDS`，共用 easeOutCubic 贝塞尔；三处调用方改走出口；删 `JUMP_DURATION`；守卫白名单只剩 `ui/motion/mod.rs`；Harness 虚拟时间断言时长档与中间值；门禁见 CHANGELOG | 行为逐字等价、出口唯一真源；方案 §6 记实现落点 | [方案](../plans/phase-24-q204-motion-outlet.md) |
+| 2026-12-26 | **Q-204-C 颜色 token 守卫立项**（Phase 24 方案）：三处界面裸色收口——图片灯箱遮罩/前景进 `ui/tokens.rs`（`lightbox_scrim` / `lightbox_fg`）、查找当前命中色进 `preview/document_theme.rs`（`FIND_HIGHLIGHT_CURRENT`）；新增结构守卫 `ui_colors_come_from_tokens` 禁止页面/控件 `Color::hex` / `rgb` / `rgba`（白名单 token/主题/品牌/既有定稿装饰 owner，测试文件跳过）；SideSheet、`glide`、组件阶梯、截断 tooltip/aria 标签守卫留 backlog | 组件标准 §6 已立规则但三处业务文件仍裸色、§10 颜色守卫一直待补；接入点集中、风险低、可自验；SideSheet 无使用场景且官方 Sheet 路径已顺延 | [方案](../plans/phase-24-q204-color-token-guard.md) |
+| 2026-12-26 | **Q-204-C 实现要点**：色值/alpha/使用点逐字搬移（视觉零变化）；守卫扫描 `src/**/*.rs` 跳过 `tests*.rs` / `*_tests.rs` 与注释行；白名单 = `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、前缀 `gallery/card/` | 与组件标准 §6 白名单逐项对应、不误伤测试断言；方案 §6 记实现落点 | [方案](../plans/phase-24-q204-color-token-guard.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

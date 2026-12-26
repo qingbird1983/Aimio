@@ -6,16 +6,13 @@
 
 use aimio_i18n::t;
 
-use cpui::{Color, IconName, Rect, Ui};
+use cpui::{IconName, Rect, Ui};
 
 use crate::app::App;
 use crate::editor::model::{Join, TextEdit};
 use crate::ui::anchor_overlay::{self, OverlayOutcome};
 
 pub(crate) use aimio_editor::{FindState, replacement_edits, step, sync_matches};
-
-/// 当前命中实色(高对比琥珀;观感对齐原版内置搜索)。
-pub(crate) const HIGHLIGHT_CURRENT: Color = Color::hex(0xfab818);
 
 impl App {
     /// Ctrl+F:打开查找;再次按关(原版面板 Esc 亦可关)。

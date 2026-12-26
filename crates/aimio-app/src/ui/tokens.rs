@@ -110,6 +110,16 @@ pub(crate) fn row_fills(theme: &Theme) -> (Color, Color) {
     }
 }
 
+/// 图片 lightbox 遮罩（比模态 scrim 更深，突出图片；亮暗同色）。
+pub(crate) fn lightbox_scrim() -> Color {
+    Color::hex(0x000000).alpha(0.78)
+}
+
+/// 图片 lightbox 覆盖层前景（关闭图标/缩放条/说明文字；亮暗同色）。
+pub(crate) fn lightbox_fg() -> Color {
+    Color::hex(0xffffff)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

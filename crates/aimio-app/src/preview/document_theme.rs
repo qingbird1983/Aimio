@@ -6,6 +6,9 @@ use cpui::Color;
 pub(crate) use crate::preview::typography::{ReadingStyle, Typography};
 pub(crate) use aimio_markdown::document::callout::CalloutKind;
 
+/// 文档内容区查找当前命中实色（高对比琥珀；亮暗同色，观感对齐原版内置搜索）。
+pub(crate) const FIND_HIGHLIGHT_CURRENT: Color = Color::hex(0xfab818);
+
 /// 核心自有 Color → cpui Color（分量逐一照搬，不改变数值）。
 pub(crate) fn to_cpui(color: aimio_markdown::scene::Color) -> Color {
     Color {

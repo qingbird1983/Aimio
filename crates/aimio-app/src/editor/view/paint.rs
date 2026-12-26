@@ -5,11 +5,11 @@ use std::ops::Range;
 
 use cpui::{Color, Font, Painter, Rect};
 
-use crate::editor::find_replace::{FindState, HIGHLIGHT_CURRENT};
+use crate::editor::find_replace::FindState;
 use crate::editor::layout::{Layout, PAD_TOP, VisualLine};
 use crate::editor::model::EditorState;
 use crate::editor::view::{GUTTER_GAP, ViewMetrics};
-use crate::preview::document_theme::{self, SyntaxColors};
+use crate::preview::document_theme::{self, FIND_HIGHLIGHT_CURRENT, SyntaxColors};
 use crate::preview::highlight::Token;
 
 /// 与排版同一口径的显示宽度：ASCII 一格（`cell`）、Tab 四格、控制符零宽、非 ASCII 走字体量测。
@@ -49,7 +49,7 @@ pub(crate) fn paint_editor(
     let theme = *p.theme();
     let current_logical = layout.lines[layout.row_of(state.cursor.caret)].logical;
     let current_line_bg = colors.text.alpha(0.045);
-    let match_bg = HIGHLIGHT_CURRENT.alpha(0.22);
+    let match_bg = FIND_HIGHLIGHT_CURRENT.alpha(0.22);
     let selection = state.cursor.selection();
     let has_selection = state.cursor.has_selection();
     let visible = layout.visible(view.offset, view.view_h);
@@ -69,7 +69,7 @@ pub(crate) fn paint_editor(
                     break;
                 }
                 let color = if index == find.current {
-                    HIGHLIGHT_CURRENT
+                    FIND_HIGHLIGHT_CURRENT
                 } else {
                     match_bg
                 };
