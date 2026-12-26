@@ -1,6 +1,6 @@
 # Phase-23 设计稿 00：统一预览基准与页面叠加层
 
-- 状态：已实现（2026-12-26，待所有者实机验收）
+- 状态：✅ 已实现并所有者实机验收通过（2026-12-26）
 - 日期：2026-12-26
 - 关联：[ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) · [Phase-23 方案](../../plans/phase-23-page-boundary-and-preview-baseline.md) · [Phase-12 设计稿 00](../phase-12/00-unified-markdown-base.md) · [ADR-0017](../adr/ADR-0017-editor-display-uses-base.md) · [standards/11](../../standards/11-backend-first.md)
 - 何时读：动文档会话、`LayoutCache`/`typeset`/`semantic`/`query`、预览/编辑/译文/分栏渲染或滚动前。

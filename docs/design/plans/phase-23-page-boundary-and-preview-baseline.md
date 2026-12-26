@@ -1,6 +1,6 @@
 # Phase-23 方案：页面边界与预览唯一基准
 
-- 状态：已实现（2026-12-26，待所有者实机验收；阶段 A~E 落地，见设计稿 §7）
+- 状态：✅ 已实现并所有者实机验收通过（2026-12-26；阶段 A~E，见设计稿 §7）
 - 日期：2026-12-26
 - 关联：[ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) · [设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) · [roadmap](../roadmap/00-roadmap.md) · [standards/11](../standards/11-backend-first.md) · [standards/06](../standards/06-documentation.md) · [standards/07](../standards/07-testing.md)
 - 何时读：实现/修改文档正文任一页面（预览、编辑、译文、分栏、缩略图）、文档会话、`LayoutCache`、滚动/锚点或翻译显示层之前。
