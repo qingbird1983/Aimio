@@ -20,17 +20,21 @@ fn emit_error(command: &str, error: CliError) -> i32 {
 fn run_command(command: &str, rest: &[String]) -> i32 {
     match dispatch(command, rest) {
         Ok((args, response)) => {
-            let body = match args.format {
-                OutputFormat::Json | OutputFormat::Jsonl => format!(
-                    "{}\n",
-                    success_envelope(&args.command, &response.data, &response.warnings)
-                ),
-                OutputFormat::Text => {
-                    if response.text.ends_with('\n') {
-                        response.text
-                    } else {
-                        format!("{}\n", response.text)
-                    }
+            let text_output = if response.text.ends_with('\n') {
+                response.text
+            } else {
+                format!("{}\n", response.text)
+            };
+            let body = if args.command == "batch" {
+                // batch 已经是逐行 envelope 流（每行自带 id），不再套一层 envelope。
+                text_output
+            } else {
+                match args.format {
+                    OutputFormat::Json | OutputFormat::Jsonl => format!(
+                        "{}\n",
+                        success_envelope(&args.command, &response.data, &response.warnings)
+                    ),
+                    OutputFormat::Text => text_output,
                 }
             };
             match write_result(args.output.as_deref(), &body) {

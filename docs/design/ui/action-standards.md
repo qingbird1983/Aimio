@@ -138,8 +138,9 @@ T1 目标（Q-205-B 落地），`translate` 为 T2 目标（Q-206 落地），`G
 
 - **T0 已有（Phase-18 v1）**：`capabilities` / `schema` / `parse` / `document` / `outline` / `links` / `footnotes` /
   `layout` / `scene` / `validate` / `version` / `help`（`find` 的查询能力由 `scene --query` 覆盖）。
-- **T1 主功能（Q-205-B 下一轮）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑等 ops，输出新文档或 diff）、
-  `export`（导出译文/导出到派生文件；不写原文）、`batch`（JSONL 请求列表）。
+- **T1 主功能（Q-205-B，2026-12-27 实现完成待验收）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑/表格/callout 等 ops，输出新文档；显式 `--output` 或 `--in-place` 原子写）、
+  `export`（Markdown → 规范化 markdown / 纯文本 / 语义化 HTML 片段；禁止覆盖原文件；译文派生文件归 Q-206 `translate`）、
+  `batch`（JSONL 请求列表，每行响应含 `id`）。
 - **T2 域命令（Q-206）**：`translate`（切块/缓存/导出派生文件）、`workspace`、`settings`。
 - **T3 GUI 专属**：见 §5.2 登记表，经 `aimio-platform` IPC GUI-bridge 或明确保持 GUI-only。
 - **结论**：Q-205-A 完成动作注册表真源与四个可录制项补齐；菜单/提示/快捷键页的标签和键位查询同源到
@@ -159,11 +160,13 @@ T1 目标（Q-205-B 落地），`translate` 为 T2 目标（Q-206 落地），`G
 
 ## 7. 待办（Q-205 / Q-206）
 
-- [x] **Q-205-A**（2026-12-27 实现完成，待所有者验收；[方案](../plans/phase-25-action-registry.md)）：统一动作注册表
+- [x] **Q-205-A**（2026-12-27 所有者验收通过，按所有者要求暂不构建安装版；[方案](../plans/phase-25-action-registry.md)）：统一动作注册表
       （`aimio-actions` 零依赖 crate：id/label/group/default/cli/gate）与 app 菜单/快捷键页/键位查询同源；唯一 id 统一连字符
       （旧配置下划线键读取归一、写回新键）；补齐导出译文/导出到/删除块/复制 Markdown 可录制项（默认空）；
       `cli` 字段填 T1 目标或 T3 `GuiOnly(reason)` + T3 登记表（§5.2）。
-- [ ] **Q-205-B**（下一轮）：实现 `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` / `aimio-editor` / `aimio-translate`
-      公开入口，不写原文件除显式 `--output`/`--in-place` 且原子写），按注册表 `cli` 字段落地；覆盖矩阵填满。
+- [x] **Q-205-B**（2026-12-27 实现完成，待所有者验收；[方案](../plans/phase-25-action-registry.md)）：`aimio-core` 实现
+      `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` 公开编辑与导出入口；`export` 含 markdown/text/html，
+      译文派生文件归 Q-206 `translate`；不写原文件除显式 `--output`/`--in-place` 且原子写）；`action-standards` 覆盖矩阵
+      的 `edit`/`export` 目标已落地，`scene`（find）为 T0，`translate` 目标待 Q-206；`capabilities`/`schema`/`help` 同步。
 - [ ] **Q-206**：`workspace` / `translate` / `settings` T2 命令与 T3 GUI-bridge 登记；自动检查“主要动作
       必须可 CLI 或登记 T3”的守卫/脚本。

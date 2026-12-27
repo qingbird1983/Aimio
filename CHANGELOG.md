@@ -7,7 +7,14 @@
 
 ### Added
 
-- **Q-205-A 动作注册表统一（2026-12-27 实现完成，待所有者验收）**：
+- **Q-205-B CLI 主功能命令化（2026-12-27 实现完成，待所有者验收）**：
+  - `aimio-core edit --input <md|-> --ops <json|-> [--in-place]`：顺序应用 JSON ops（`replace_all` / `toggle_format` / `set_link` / `apply_link` / `insert_text` / `delete_selection` / `paste` / `set_block_kind` / `move_block` / `delete_block` / `block_markdown` / `edit_source_block` / `set_code_language` / `set_callout_head` / `table_edit`），复用 `aimio-markdown::document` 公开编辑事务；位置协议 `{block, offset, children?, cell?}` + `selection{anchor,caret}`；JSON 输出 `data.{changed,ops_applied,markdown,results,block_count,semantic_hash,in_place}`，`--format text` 输出纯 Markdown；`--in-place` 原子写回输入文件（保留末尾换行，与 stdin/`--output` 互斥），失败 op 立即返回带 `op_index`/`op`/`applied_before` 的稳定错误且不写盘；`--ops -` 支持 stdin。
+  - `aimio-core export --input <md|-> --to <markdown|text|html>`：后端新增 `aimio-markdown::document::{export_plain_text, export_html}`（`document/export_text.rs`，纯逻辑归后端，不读 AST）；输出规范化 Markdown / 可读纯文本 / 语义化 HTML 片段；`--output` 原子写派生文件并拒绝指向原输入文件；`--format text` 输出派生内容。
+  - `aimio-core batch --input <jsonl|->`：每行 `{"id","command","args"}` → 每行一个响应 envelope（`id` 在最前）；`args` 布尔 `true` 转 flag、`false`/`null` 省略、对象/数组序列化为 JSON 字符串；复用既有 `dispatch`，坏行/未知命令/失败命令逐行隔离；默认且仅支持 `--format jsonl`，支持 `--output` 原子写。
+  - 自描述与文档：`commands/schema.rs` 拆为 `commands/schema/{mod,input,output}.rs`；`COMMAND_DOCS` 15 命令（新增 `edit`/`export`/`batch`）、input/output schema、`capabilities.features`（`edit-ops`/`export-markdown-text-html`/`batch-jsonl`）与 `security.writes`、`HELP_TEXT`、`crates/aimio-cli/README.md`、动作标准 §5/§7、Phase-25 方案 §7（Q-205-B 追加方案，不另立文档）同步；`Cargo.lock` 无变更、无新增依赖。
+  - 测试：`crates/aimio-cli/tests/edit_export_batch.rs` 7 条（edit 序列/行内与块操作/源码·表格·callout/写入边界与失败原子性/export 三格式与源保护/batch 隔离/schema·能力·help）；`aimio-markdown::document::export_text` 单测 2 条；`tests/cli.rs` 更新命令清单与 schema 计数 15。
+  - 自验（2026-12-27）：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；`cargo test -p aimio-cli` 15 passed；全量 `cargo test --workspace --locked --offline --no-fail-fast -- --test-threads=1` 112 targets **1286 passed / 0 failed / 1 ignored**（`tmp/q205b-test.log`）；`scripts/check-size --quiet` 通过（2 项既有提醒：briefs、tmp）；`scripts/check-secrets --quiet` 通过（383 文件）；`govern.py verify` 全部通过。
+- **Q-205-A 动作注册表统一（2026-12-27 所有者验收通过；按所有者要求暂不构建安装版）**：
   - 新 crate `aimio-actions`（零依赖、零 UI、零 IO）：`ACTIONS` 为动作唯一真源，字段含 `id`（小写连字符）/ `label`（i18n key）/ `group` / `default` / `cli`（`Core(命令名)` 或 `GuiOnly(理由)`）/ `gate`，附 `action` / `specs_in_group` / `canonical_id` 查询；单测覆盖 id 唯一与连字符、默认键位不冲突、分组覆盖、旧下划线 id 归一。
   - app 同源：`shell/shortcuts_defs.rs` 保留 `cpui::actions!` 生成的 `Action` 枚举作 keymap 类型句柄（测试锁定与注册表一一对应），`DEFS`/`Def` 删除、快捷键页与键位查询直接消费 `ACTIONS`；更多菜单、块菜单、源码/富文本右键菜单、顶栏/侧栏/首页提示的键位查询与静态标签改为注册表取（`shortcuts::label` 统一取显示名）。
   - 动作 id 统一连字符（配置覆盖键如 `save-as` / `block-move-up`）；`aimio-config` 新增 `Config::normalize_shortcut_ids` 在读取与写盘时把旧下划线键归一为连字符（新旧键并存新键优先，其余项保留），v0.1.0 用户录制升级不丢。

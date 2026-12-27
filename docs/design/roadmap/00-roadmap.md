@@ -28,13 +28,14 @@
 
 **进行中**
 
-- **Q-205-A 动作注册表统一**：实现完成、待所有者验收（2026-12-27）——`aimio-actions` 唯一真源（id/标签/分组/默认键位/CLI 分类/门控）与 app 菜单、快捷键页、键位查询同源；补齐导出/块动作可录制项；T3 GUI-only 登记表已落 — [方案](../plans/phase-25-action-registry.md)
-- 下一项按 §3.1 backlog 顺序取——Q-205-B CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等
+- **Q-205-B CLI 主功能命令化**：实现完成、待所有者验收（2026-12-27）——`aimio-core` 的 `edit` / `export` / `batch` 按 `aimio-actions` 注册表 `cli` 字段落地（默认只读、显式 `--output`/`--in-place` 原子写、schema/能力自描述同步）— [方案](../plans/phase-25-action-registry.md) §7
+- 下一项按 §3.1 backlog 顺序取——Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 27）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-205-A 动作注册表统一（`aimio-actions` 唯一真源、动作 id 连字符与旧配置兼容、补齐导出/块动作可录制项、T3 GUI-only 登记表） | ✅ 2026-12-27 所有者验收通过（按所有者要求暂不重建安装版）；[方案](../plans/phase-25-action-registry.md) |
 | Q-221 正名 Aimio、关于页应用内更新接线、Windows CI 与 v0.1.0 测试版发布（GitHub Release prerelease；资产带 sha256 digest） | ✅ 2026-12-27 完成并发布：[Release v0.1.0](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0)；[ADR-0024](../adr/ADR-0024-rename-aimio-and-release-channel.md) |
 | Q-220 交互与视觉反馈修复（悬停气泡收口到图标按钮/特殊说明；所见即所得光标按落点字号自适应高度、源码光标/文字居中与测量修正；菜单高亮居中与下拉/列表/目录游走补齐；侧栏开关图标 16×14；根视图显示菜单隐藏文件夹优先/仅此文件夹） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-220-ui-interaction-polish.md) |
 | Q-219 修复审计 38 全部发现（编辑页折叠块与查找高亮每帧路径优化、`modified_since` 拒绝正例、`DocumentColors` 零读清理与 5 个死导出删除、路径归一/`same_path` 单一实现、`folder_accessed` 封顶、update `.part` 清扫、bg_pool panic 留痕、`workspace_root_for*` 骨架合并；另带掉右键菜单与列表时间文本每帧分配） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[调研 38](../research/38-ponytail-audit-2026-12-27.md) |
@@ -146,7 +147,6 @@
 | 路径 | **工作区根路径别名统一（Windows 8.3 短名 / 旧配置短名）** | `gallery::open` 已有 canonicalize 兜底（`workspace_root_for_original`）；`add_workspace`/启动配置仍保留输入写法，其它入口出现长短名失配时再统一规范 |
 | 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | 剩余：非测试 200~450 行长函数约 22 个，按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
 | 编辑器 | **Q-204 统一标准后续项（余项，已全部验收闭环）**：菜单/下拉/三点/右键菜单面板高亮游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）；SideSheet 评估无使用场景不建 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；截断 tooltip 守卫 Q-204-D 已于 2026-12-27 验收（见 §1；[方案](../plans/phase-24-q204-truncation-tooltip-guard.md)）；余项 Q-204-F~K 已于 2026-12-27 全部验收（见 §1；安装版已重建、0.1.0 未升）：F 列表时间列截断全文与 aria 标签守卫（[方案](../plans/phase-24-q204-aria-time-tooltips.md)）、G 下拉弹层与菜单面板高亮游走（[方案](../plans/phase-24-q204-glide-highlight.md)）、H 设置页左导航与快速打开弹层选中块高亮游走（[方案](../plans/phase-24-q204-glide-navigation-rows.md)）、I 编辑器光标平滑游走（[方案](../plans/phase-24-q204-glide-editor-caret.md)）、J 侧栏文件树选中高亮游走（[方案](../plans/phase-24-q204-glide-sidebar-row.md)）、K 组件阶梯逐项评估与原生控件无障碍名称收口（[方案](../plans/phase-24-q204-component-ladder.md)）；SideSheet 评估无使用场景不建、G-03/G-04 尺寸/状态回归测试留测试债务；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态） |
-| 编辑器 | **Q-205-B CLI 主功能命令化**：按 `aimio-actions` 注册表落地 `edit`/`export`/`batch` 命令（复用 `aimio-markdown` 公开编辑与导出入口，写盘仅显式 `--output`/`--in-place` 且原子写） | 未开始；Q-205-A 动作注册表本轮进行中（[方案](../plans/phase-25-action-registry.md)）；标准见 [动作标准](../ui/action-standards.md) |
 | 编辑器 | **Q-206 工作区/翻译/设置域 CLI 命令与 GUI-bridge**：`workspace`/`translate`/`settings` 命令、GUI-only 动作登记与 IPC bridge、主要动作可 CLI 或登记 T3 的自动检查 | 标准见 [动作标准](../ui/action-standards.md)；未开始 |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |

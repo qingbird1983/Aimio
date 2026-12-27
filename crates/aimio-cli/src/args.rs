@@ -166,7 +166,11 @@ pub fn parse_args(
         command: command.to_owned(),
         input,
         output,
-        format: format.unwrap_or(OutputFormat::Json),
+        format: format.unwrap_or(if command == "batch" {
+            OutputFormat::Jsonl
+        } else {
+            OutputFormat::Json
+        }),
         schema_version: schema_version.unwrap_or(SCHEMA_VERSION),
         values,
         positionals,

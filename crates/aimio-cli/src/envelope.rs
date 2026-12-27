@@ -73,6 +73,11 @@ pub fn write_stdout(text: &str) -> Result<(), CliError> {
         .map_err(|error| io_error("write stdout", &error))
 }
 
+/// 显式写盘的原子替换（同目录临时文件 + rename）；`edit --in-place` 等命令共用。
+pub fn write_atomic_text(path: &Path, text: &str) -> Result<(), CliError> {
+    atomic_write(path, text.as_bytes())
+}
+
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
     let parent = path
         .parent()

@@ -1,7 +1,10 @@
 //! 命令分发与公共 IO/解析错误映射。
 
 pub mod ast;
+mod batch;
 pub mod document;
+mod edit;
+mod export;
 pub mod render;
 pub mod schema;
 
@@ -9,6 +12,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
+use aimio_markdown::document::EditError;
 use aimio_markdown::parse::ParseError;
 use serde_json::{Value, json};
 
@@ -57,6 +61,12 @@ const PARSE_OPTS: &[OptSpec] = &[
     crate::args::flag("--frontmatter"),
 ];
 const DOCUMENT_OPTS: &[OptSpec] = &[crate::args::flag("--check-roundtrip")];
+const EDIT_OPTS: &[OptSpec] = &[
+    crate::args::value_opt("--ops"),
+    crate::args::flag("--in-place"),
+];
+const EXPORT_OPTS: &[OptSpec] = &[crate::args::value_opt("--to")];
+const BATCH_OPTS: &[OptSpec] = &[];
 const QUERY_OPTS: &[OptSpec] = &[];
 const LAYOUT_OPTS: &[OptSpec] = &[
     crate::args::value_opt("--width"),
@@ -85,6 +95,9 @@ pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response),
         "schema" => (SCHEMA_OPTS, true),
         "parse" => (PARSE_OPTS, false),
         "document" => (DOCUMENT_OPTS, false),
+        "edit" => (EDIT_OPTS, false),
+        "export" => (EXPORT_OPTS, false),
+        "batch" => (BATCH_OPTS, false),
         "outline" | "links" | "footnotes" => (QUERY_OPTS, false),
         "layout" => (LAYOUT_OPTS, false),
         "scene" => (SCENE_OPTS, false),
@@ -103,6 +116,9 @@ pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response),
         "schema" => schema::schema_command(&args)?,
         "parse" => ast::parse_command(&args)?,
         "document" => document::document_command(&args)?,
+        "edit" => edit::edit_command(&args)?,
+        "export" => export::export_command(&args)?,
+        "batch" => batch::batch_command(&args)?,
         "outline" => ast::outline_command(&args)?,
         "links" => ast::links_command(&args)?,
         "footnotes" => ast::footnotes_command(&args)?,
@@ -187,6 +203,25 @@ pub fn map_parse_error(error: ParseError) -> CliError {
         format!("failed to parse markdown: {reason}"),
     )
     .with_details(json!({ "kind": kind, "reason": reason }))
+}
+
+/// 编辑事务错误 → 稳定错误码：位置/选区/文本问题算输入错误；不支持的功能保持 UNSUPPORTED。
+pub fn map_edit_error(error: EditError, index: usize, op: &str, applied_before: usize) -> CliError {
+    let code = match &error {
+        EditError::InvalidPosition(_)
+        | EditError::InvalidRange(_)
+        | EditError::EmptySelection
+        | EditError::InvalidText(_) => ErrorCode::InvalidInput,
+        EditError::Unsupported(_) => ErrorCode::Unsupported,
+        EditError::Serialize(_) | EditError::Invariant(_) => ErrorCode::Internal,
+    };
+    let reason = error.to_string();
+    CliError::new(code, format!("edit op #{index} `{op}` failed: {reason}")).with_details(json!({
+        "op_index": index,
+        "op": op,
+        "applied_before": applied_before,
+        "reason": reason
+    }))
 }
 
 /// 有限浮点转 JSON 数字；非有限值降级为 null（避免序列化 panic）。

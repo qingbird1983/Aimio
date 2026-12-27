@@ -1,0 +1,421 @@
+//! 派生格式导出：纯文本与语义化 HTML 片段（Q-205-B；纯函数、零 UI）。
+//!
+//! 只消费 `RichDoc` 模型；不读解析 AST、不依赖 `render`/`typeset`。输出为确定性文本，
+//! 供 `aimio-core export --to text|html` 使用。
+
+use crate::document::export::ExportError;
+use crate::document::import::import_inline;
+use crate::document::model::*;
+
+fn inline_plain(text: &RichText) -> String {
+    let mut out = String::new();
+    for run in &text.runs {
+        let slice = text.text.get(run.range.clone()).unwrap_or("");
+        match &run.marks.inline {
+            Some(InlineObject::Math(tex)) => out.push_str(tex),
+            Some(InlineObject::Image { alt, .. }) | Some(InlineObject::ImageRef { alt, .. }) => {
+                out.push_str(alt)
+            }
+            Some(InlineObject::FootnoteRef { identifier, .. }) => {
+                out.push_str("[^");
+                out.push_str(identifier);
+                out.push(']');
+            }
+            Some(InlineObject::RawHtml { raw }) => out.push_str(raw),
+            Some(InlineObject::Break { hard }) => {
+                if *hard {
+                    out.push('\n');
+                } else {
+                    out.push(' ');
+                }
+            }
+            None => out.push_str(slice),
+        }
+    }
+    out
+}
+
+fn plain_blocks(blocks: &[Block], out: &mut Vec<String>) {
+    for block in blocks {
+        let rendered = plain_block(block);
+        if !rendered.is_empty() {
+            out.push(rendered);
+        }
+    }
+}
+
+fn plain_block(block: &Block) -> String {
+    match &block.kind {
+        BlockKind::Paragraph | BlockKind::Heading { .. } => inline_plain(&block.text),
+        BlockKind::CodeBlock { .. } => block.text.text.clone(),
+        BlockKind::Blockquote { .. } => {
+            let mut parts = Vec::new();
+            plain_blocks(&block.children, &mut parts);
+            parts.join("\n\n")
+        }
+        BlockKind::List { ordered, start } => {
+            let mut lines = Vec::new();
+            let mut number = start.unwrap_or(1);
+            for item in &block.children {
+                let marker = if *ordered {
+                    let current = number;
+                    number = number.saturating_add(1);
+                    format!("{current}. ")
+                } else {
+                    "- ".to_owned()
+                };
+                let checkbox = match &item.kind {
+                    BlockKind::ListItem {
+                        checked: Some(true),
+                    } => "[x] ",
+                    BlockKind::ListItem {
+                        checked: Some(false),
+                    } => "[ ] ",
+                    _ => "",
+                };
+                let mut parts = Vec::new();
+                plain_blocks(&item.children, &mut parts);
+                let body = parts.join("\n");
+                lines.push(format!("{marker}{checkbox}{}", body.replace('\n', "\n  ")));
+            }
+            lines.join("\n")
+        }
+        BlockKind::ListItem { .. } => {
+            let mut parts = Vec::new();
+            plain_blocks(&block.children, &mut parts);
+            parts.join("\n\n")
+        }
+        BlockKind::Table { header, rows, .. } => {
+            let mut lines = Vec::new();
+            if !header.is_empty() {
+                let cells: Vec<String> = header.iter().map(inline_plain).collect();
+                lines.push(cells.join("\t"));
+            }
+            for row in rows {
+                let cells: Vec<String> = row.iter().map(inline_plain).collect();
+                lines.push(cells.join("\t"));
+            }
+            lines.join("\n")
+        }
+        BlockKind::MathBlock { tex } => tex.clone(),
+        BlockKind::Image { source } => inline_plain(&import_inline(source)),
+        BlockKind::HtmlBlock { raw }
+        | BlockKind::Frontmatter { raw }
+        | BlockKind::Definition { raw }
+        | BlockKind::Raw { raw } => raw.clone(),
+        BlockKind::ThematicBreak => "---".to_owned(),
+        BlockKind::FootnoteDefinition { identifier, .. } => {
+            let mut parts = Vec::new();
+            plain_blocks(&block.children, &mut parts);
+            format!("[^{identifier}]: {}", parts.join("\n\n"))
+        }
+    }
+}
+
+/// 把富文档导出为可读纯文本（保留块结构与行内文字，去掉 Markdown 样式标记）。
+pub fn export_plain_text(doc: &RichDoc) -> Result<String, ExportError> {
+    let mut parts = Vec::new();
+    plain_blocks(&doc.blocks, &mut parts);
+    Ok(parts.join("\n\n"))
+}
+
+fn escape_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn html_link_open(target: &LinkTarget) -> String {
+    match target {
+        LinkTarget::Inline { url, title } => match title {
+            Some(title) if !title.is_empty() => {
+                format!(
+                    "<a href=\"{}\" title=\"{}\">",
+                    escape_html(url),
+                    escape_html(title)
+                )
+            }
+            _ => format!("<a href=\"{}\">", escape_html(url)),
+        },
+        LinkTarget::Ref { identifier, .. } => {
+            format!("<a href=\"#ref-{}\">", escape_html(identifier))
+        }
+    }
+}
+
+fn wrap_inline_marks(inner: &str, marks: &Marks) -> String {
+    let mut out = inner.to_owned();
+    if marks.code {
+        out = format!("<code>{out}</code>");
+    }
+    if marks.highlight {
+        out = format!("<mark>{out}</mark>");
+    }
+    if marks.delete {
+        out = format!("<del>{out}</del>");
+    }
+    if marks.italic {
+        out = format!("<em>{out}</em>");
+    }
+    if marks.bold {
+        out = format!("<strong>{out}</strong>");
+    }
+    if let Some(target) = &marks.link {
+        out = format!("{}{out}</a>", html_link_open(target));
+    }
+    out
+}
+
+fn inline_html(text: &RichText) -> String {
+    let mut out = String::new();
+    for run in &text.runs {
+        let slice = text.text.get(run.range.clone()).unwrap_or("");
+        match &run.marks.inline {
+            Some(InlineObject::Math(tex)) => {
+                let inner = format!("<span class=\"math\">{}</span>", escape_html(tex));
+                out.push_str(&wrap_inline_marks(&inner, &run.marks));
+            }
+            Some(InlineObject::Image { url, alt, title }) => {
+                let title_attr = title
+                    .as_deref()
+                    .filter(|value| !value.is_empty())
+                    .map(|value| format!(" title=\"{}\"", escape_html(value)))
+                    .unwrap_or_default();
+                let tag = format!(
+                    "<img src=\"{}\" alt=\"{}\"{title_attr}>",
+                    escape_html(url),
+                    escape_html(alt)
+                );
+                out.push_str(&wrap_inline_marks(&tag, &run.marks));
+            }
+            Some(InlineObject::ImageRef {
+                identifier, alt, ..
+            }) => {
+                let tag = format!(
+                    "<img src=\"#ref-{}\" alt=\"{}\">",
+                    escape_html(identifier),
+                    escape_html(alt)
+                );
+                out.push_str(&wrap_inline_marks(&tag, &run.marks));
+            }
+            Some(InlineObject::FootnoteRef { identifier, .. }) => {
+                out.push_str(&format!(
+                    "<sup><a href=\"#fn-{}\">{}</a></sup>",
+                    escape_html(identifier),
+                    escape_html(identifier)
+                ));
+            }
+            Some(InlineObject::RawHtml { raw }) => out.push_str(raw),
+            Some(InlineObject::Break { hard }) => {
+                if *hard {
+                    out.push_str("<br>");
+                } else {
+                    out.push('\n');
+                }
+            }
+            None => {
+                let escaped = escape_html(slice);
+                out.push_str(&wrap_inline_marks(&escaped, &run.marks));
+            }
+        }
+    }
+    out
+}
+
+fn html_blocks(blocks: &[Block], out: &mut Vec<String>) {
+    for block in blocks {
+        let rendered = html_block(block);
+        if !rendered.is_empty() {
+            out.push(rendered);
+        }
+    }
+}
+
+fn html_block(block: &Block) -> String {
+    match &block.kind {
+        BlockKind::Paragraph => format!("<p>{}</p>", inline_html(&block.text)),
+        BlockKind::Heading { level } => {
+            let level = (*level).clamp(1, 6);
+            format!("<h{level}>{}</h{level}>", inline_html(&block.text))
+        }
+        BlockKind::CodeBlock { lang } => {
+            let class = lang
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .map(|value| format!(" class=\"language-{}\"", escape_html(value.trim())))
+                .unwrap_or_default();
+            format!(
+                "<pre><code{class}>{}</code></pre>",
+                escape_html(&block.text.text)
+            )
+        }
+        BlockKind::Blockquote { callout } => {
+            let kind_attr = callout
+                .as_ref()
+                .and_then(|head| {
+                    crate::document::parse_head(&head.raw).map(|(kind, _)| kind.as_str())
+                })
+                .map(|kind| format!(" data-callout=\"{}\"", escape_html(kind)))
+                .unwrap_or_default();
+            let mut children = Vec::new();
+            html_blocks(&block.children, &mut children);
+            format!(
+                "<blockquote{kind_attr}>{}</blockquote>",
+                children.join("\n")
+            )
+        }
+        BlockKind::List { ordered, start } => {
+            let (tag, open) = if *ordered {
+                ("ol", format!("<ol start=\"{}\">", start.unwrap_or(1)))
+            } else {
+                ("ul", "<ul>".to_owned())
+            };
+            let mut items = Vec::new();
+            for item in &block.children {
+                let mut parts = Vec::new();
+                html_blocks(&item.children, &mut parts);
+                let checkbox = match &item.kind {
+                    BlockKind::ListItem {
+                        checked: Some(checked),
+                    } => format!(
+                        "<input type=\"checkbox\" disabled{}> ",
+                        if *checked { " checked" } else { "" }
+                    ),
+                    _ => String::new(),
+                };
+                items.push(format!("<li>{checkbox}{}</li>", parts.join("\n")));
+            }
+            format!("{open}{}</{tag}>", items.join("\n"))
+        }
+        BlockKind::ListItem { .. } => {
+            let mut parts = Vec::new();
+            html_blocks(&block.children, &mut parts);
+            parts.join("\n")
+        }
+        BlockKind::Table {
+            align,
+            header,
+            rows,
+        } => {
+            let mut out = String::from("<table>");
+            if !header.is_empty() {
+                out.push_str("<thead><tr>");
+                for (index, cell) in header.iter().enumerate() {
+                    let style = align
+                        .get(index)
+                        .and_then(|value| match value {
+                            Align::Left => Some(" style=\"text-align: left\""),
+                            Align::Right => Some(" style=\"text-align: right\""),
+                            Align::Center => Some(" style=\"text-align: center\""),
+                            Align::None => None,
+                        })
+                        .unwrap_or("");
+                    out.push_str(&format!("<th{style}>{}</th>", inline_html(cell)));
+                }
+                out.push_str("</tr></thead>");
+            }
+            if !rows.is_empty() {
+                out.push_str("<tbody>");
+                for row in rows {
+                    out.push_str("<tr>");
+                    for (index, cell) in row.iter().enumerate() {
+                        let style = align
+                            .get(index)
+                            .and_then(|value| match value {
+                                Align::Left => Some(" style=\"text-align: left\""),
+                                Align::Right => Some(" style=\"text-align: right\""),
+                                Align::Center => Some(" style=\"text-align: center\""),
+                                Align::None => None,
+                            })
+                            .unwrap_or("");
+                        out.push_str(&format!("<td{style}>{}</td>", inline_html(cell)));
+                    }
+                    out.push_str("</tr>");
+                }
+                out.push_str("</tbody>");
+            }
+            out.push_str("</table>");
+            out
+        }
+        BlockKind::MathBlock { tex } => {
+            format!("<div class=\"math\">{}</div>", escape_html(tex))
+        }
+        BlockKind::Image { source } => {
+            format!("<p>{}</p>", inline_html(&import_inline(source)))
+        }
+        BlockKind::HtmlBlock { raw } => raw.clone(),
+        BlockKind::Frontmatter { raw } => {
+            format!("<pre class=\"frontmatter\">{}</pre>", escape_html(raw))
+        }
+        BlockKind::Definition { raw } => {
+            format!("<pre class=\"definition\">{}</pre>", escape_html(raw))
+        }
+        BlockKind::Raw { raw } => format!("<pre class=\"raw\">{}</pre>", escape_html(raw)),
+        BlockKind::ThematicBreak => "<hr>".to_owned(),
+        BlockKind::FootnoteDefinition { identifier, .. } => {
+            let mut parts = Vec::new();
+            html_blocks(&block.children, &mut parts);
+            format!(
+                "<div class=\"footnote\" id=\"fn-{}\">{}</div>",
+                escape_html(identifier),
+                parts.join("\n")
+            )
+        }
+    }
+}
+
+/// 把富文档导出为语义化 HTML 片段（不含 `<html>`/`<head>`/样式主题；块间换行分隔）。
+pub fn export_html(doc: &RichDoc) -> Result<String, ExportError> {
+    let mut parts = Vec::new();
+    html_blocks(&doc.blocks, &mut parts);
+    Ok(parts.join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::import::import;
+
+    #[test]
+    fn plain_text_strips_markup_and_keeps_block_structure() {
+        let doc = import(
+            "# 标题\n\n正文 **粗体** 与 [链接](https://example.com) 和 `code`。\n\n- 甲\n- 乙\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+        )
+        .expect("import");
+        let text = export_plain_text(&doc).expect("plain export");
+        assert_eq!(
+            text,
+            "标题\n\n正文 粗体 与 链接 和 code。\n\n- 甲\n- 乙\n\nA\tB\n1\t2"
+        );
+    }
+
+    #[test]
+    fn html_export_emits_semantic_fragment_with_escaping() {
+        let doc = import(
+            "# 标题\n\n**粗体** [链接](https://example.com \"T\") `a<b>`\n\n- 甲\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+        )
+        .expect("import");
+        let html = export_html(&doc).expect("html export");
+        assert!(html.contains("<h1>标题</h1>"), "{html}");
+        assert!(html.contains("<strong>粗体</strong>"), "{html}");
+        assert!(
+            html.contains("<a href=\"https://example.com\" title=\"T\">链接</a>"),
+            "{html}"
+        );
+        assert!(html.contains("<code>a&lt;b&gt;</code>"), "{html}");
+        assert!(html.contains("<ul><li><p>甲</p></li></ul>"), "{html}");
+        assert!(
+            html.contains("<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"),
+            "{html}"
+        );
+    }
+}

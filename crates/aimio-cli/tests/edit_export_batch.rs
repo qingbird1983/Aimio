@@ -1,0 +1,630 @@
+//! Q-205-B：`edit` / `export` / `batch` 三命令契约测试。
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::{Value, json};
+
+static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+fn temp_dir() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "aimio-core-q205b-{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+fn temp_file(name: &str, contents: &[u8]) -> PathBuf {
+    let dir = temp_dir();
+    let path = dir.join(name);
+    fs::write(&path, contents).expect("write temp file");
+    path
+}
+
+fn run(args: &[&str], stdin: Option<&[u8]>) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_aimio-core"));
+    command
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if stdin.is_some() {
+        command.stdin(Stdio::piped());
+    } else {
+        command.stdin(Stdio::null());
+    }
+    let mut child = command.spawn().expect("spawn aimio-core");
+    if let Some(bytes) = stdin {
+        let mut handle = child.stdin.take().expect("stdin pipe");
+        handle.write_all(bytes).expect("write stdin");
+    }
+    child.wait_with_output().expect("wait for aimio-core")
+}
+
+fn parse_json(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+        panic!(
+            "stdout is not valid JSON: {error}\nstdout: {}",
+            String::from_utf8_lossy(&output.stdout)
+        )
+    })
+}
+
+fn run_ok(args: &[&str], stdin: Option<&[u8]>) -> Value {
+    let output = run(args, stdin);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "expected success for {args:?}\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    parse_json(&output)
+}
+
+fn run_text(args: &[&str], stdin: Option<&[u8]>) -> String {
+    let output = run(args, stdin);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "expected success for {args:?}\nstdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    String::from_utf8(output.stdout).expect("utf-8 stdout")
+}
+
+fn assert_error(output: &Output, exit: i32, code: &str) -> Value {
+    assert_eq!(output.status.code(), Some(exit));
+    let value = parse_json(output);
+    assert_eq!(value["schema"], "aimio.core/v1");
+    assert_eq!(value["ok"], false);
+    assert_eq!(value["error"]["code"], code);
+    assert!(value["error"]["message"].is_string());
+    assert!(value["error"]["details"].is_object());
+    assert!(value["warnings"].is_array());
+    value
+}
+
+fn top_blocks(path: &Path) -> Vec<(u64, String)> {
+    let value = run_ok(&["document", "--input", path.to_str().unwrap()], None);
+    value["data"]["blocks"]
+        .as_array()
+        .expect("blocks")
+        .iter()
+        .map(|block| {
+            (
+                block["id"].as_u64().expect("id"),
+                block["kind"].as_str().expect("kind").to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn ops_arg(ops: &Value) -> String {
+    serde_json::to_string(ops).expect("serialize ops")
+}
+
+#[test]
+fn edit_applies_sequence_of_format_block_and_query_ops() {
+    let path = temp_file(
+        "edit-seq.md",
+        b"# Title\n\nalpha beta gamma\n\nsecond\n\nthird\n",
+    );
+    let blocks = top_blocks(&path);
+    let heading = blocks[0].0;
+    let paragraph = blocks[1].0;
+    let second = blocks[2].0;
+    let third = blocks[3].0;
+    let ops = json!([
+        {"op": "replace_all", "query": "beta", "replacement": "BETA"},
+        {"op": "toggle_format", "mark": "bold", "selection": {
+            "anchor": {"block": paragraph, "offset": 0},
+            "caret": {"block": paragraph, "offset": 5}
+        }},
+        {"op": "set_link", "url": "https://example.com", "selection": {
+            "anchor": {"block": paragraph, "offset": 6},
+            "caret": {"block": paragraph, "offset": 10}
+        }},
+        {"op": "set_block_kind", "block": second, "target": "heading-2"},
+        {"op": "move_block", "block": third, "direction": "up"},
+        {"op": "block_markdown", "block": heading}
+    ]);
+    let value = run_ok(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&ops),
+        ],
+        None,
+    );
+    assert_eq!(value["schema"], "aimio.core/v1");
+    assert_eq!(value["command"], "edit");
+    assert_eq!(value["data"]["changed"], true);
+    assert_eq!(value["data"]["ops_applied"], 6);
+    let expected = "# Title\n\n**alpha** [BETA](https://example.com) gamma\n\nthird\n\n## second";
+    assert_eq!(value["data"]["markdown"], expected);
+    assert_eq!(value["data"]["block_count"], 4);
+    let results = value["data"]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 6);
+    assert_eq!(results[5]["op"], "block_markdown");
+    assert_eq!(results[5]["outputs"]["markdown"], "# Title");
+    assert_eq!(results[0]["changed"], true);
+
+    let text = run_text(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&ops),
+            "--format",
+            "text",
+        ],
+        None,
+    );
+    assert_eq!(text.trim_end(), expected);
+}
+
+#[test]
+fn edit_supports_inline_edits_and_block_ops() {
+    let path = temp_file("edit-inline.md", b"abc\n\nkeep\n\ndrop\n");
+    let blocks = top_blocks(&path);
+    let (first, drop_block) = (blocks[0].0, blocks[2].0);
+    let select = |start: u64, end: u64| {
+        json!({
+            "anchor": {"block": first, "offset": start},
+            "caret": {"block": first, "offset": end}
+        })
+    };
+    let cases = [
+        (
+            json!({"op": "insert_text", "text": "X", "selection": select(1, 1)}),
+            "aXbc",
+        ),
+        (
+            json!({"op": "delete_selection", "selection": select(0, 1)}),
+            "bc",
+        ),
+        (
+            json!({"op": "paste", "text": "XY", "selection": select(0, 0)}),
+            "XYabc",
+        ),
+        (
+            json!({"op": "apply_link", "text": "site", "url": "https://x.test", "selection": select(0, 3)}),
+            "[site](https://x.test)",
+        ),
+        (
+            json!({"op": "set_link", "url": null, "selection": select(0, 3)}),
+            "abc",
+        ),
+    ];
+    for (op, expected_fragment) in cases {
+        let value = run_ok(
+            &[
+                "edit",
+                "--input",
+                path.to_str().unwrap(),
+                "--ops",
+                &ops_arg(&json!([op])),
+            ],
+            None,
+        );
+        let markdown = value["data"]["markdown"].as_str().expect("markdown");
+        assert!(
+            markdown.contains(expected_fragment),
+            "op {op} => {markdown}"
+        );
+    }
+    let value = run_ok(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&json!([{"op": "delete_block", "block": drop_block}])),
+        ],
+        None,
+    );
+    let markdown = value["data"]["markdown"].as_str().expect("markdown");
+    assert!(markdown.contains("abc"));
+    assert!(!markdown.contains("drop"));
+}
+
+#[test]
+fn edit_supports_source_table_and_callout_ops() {
+    let path = temp_file(
+        "edit-blocks.md",
+        b"> [!NOTE] Old\n> body\n\n```rust\nfn main() {}\n```\n\n$$\nx^2\n$$\n\n| A | B |\n|---|---|\n| 1 | 2 |\n",
+    );
+    let blocks = top_blocks(&path);
+    let kinds: Vec<&str> = blocks.iter().map(|(_, kind)| kind.as_str()).collect();
+    assert_eq!(kinds, ["blockquote", "code_block", "math_block", "table"]);
+    let (quote, code, math, table) = (blocks[0].0, blocks[1].0, blocks[2].0, blocks[3].0);
+    let ops = json!([
+        {"op": "set_callout_head", "block": quote, "kind": "warning", "title": "New"},
+        {"op": "set_code_language", "block": code, "lang": "python"},
+        {"op": "edit_source_block", "block": math, "text": "y^2"},
+        {"op": "table_edit", "block": table, "row": 0, "col": 0, "action": "set-align", "align": "center"},
+        {"op": "table_edit", "block": table, "row": 0, "col": 0, "action": "insert-row-below"}
+    ]);
+    let value = run_ok(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&ops),
+        ],
+        None,
+    );
+    let markdown = value["data"]["markdown"].as_str().expect("markdown");
+    assert!(markdown.contains("> [!WARNING] New"), "{markdown}");
+    assert!(markdown.contains("```python"), "{markdown}");
+    assert!(
+        markdown.contains("y^2") && !markdown.contains("x^2"),
+        "{markdown}"
+    );
+    assert!(markdown.contains(":---:"), "{markdown}");
+    assert!(markdown.contains("| 1 | 2 |"), "{markdown}");
+    assert_eq!(value["data"]["results"].as_array().unwrap().len(), 5);
+}
+
+#[test]
+fn edit_writes_only_on_explicit_flags_and_failures_leave_files_untouched() {
+    let path = temp_file("edit-write.md", b"# T\n\nold\n");
+    let ops = ops_arg(&json!([{"op": "replace_all", "query": "old", "replacement": "new"}]));
+    let ops_derived =
+        ops_arg(&json!([{"op": "replace_all", "query": "new", "replacement": "derived"}]));
+
+    let output = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops,
+            "--in-place",
+        ],
+        None,
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let value = parse_json(&output);
+    assert_eq!(value["data"]["in_place"], true);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "# T\n\nnew\n");
+    let names: Vec<_> = fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names,
+        ["edit-write.md"],
+        "in-place write must not leave temp files"
+    );
+
+    // --in-place with stdin input / with --output are rejected.
+    let stdin_ops = json!([{"op": "replace_all", "query": "new", "replacement": "x"}]);
+    let stdin_run = run(
+        &[
+            "edit",
+            "--input",
+            "-",
+            "--ops",
+            &ops_arg(&stdin_ops),
+            "--in-place",
+        ],
+        Some(b"# T\n\nnew\n"),
+    );
+    assert_error(&stdin_run, 2, "INVALID_ARGUMENT");
+    let out_path = path.parent().unwrap().join("out.md");
+    let both = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&stdin_ops),
+            "--in-place",
+            "--output",
+            out_path.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_error(&both, 2, "INVALID_ARGUMENT");
+
+    // --format text --output writes derived markdown; failing op leaves the source unchanged.
+    let out_text = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_derived,
+            "--format",
+            "text",
+            "--output",
+            out_path.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(out_text.status.code(), Some(0));
+    assert!(out_text.stdout.is_empty());
+    assert_eq!(fs::read_to_string(&out_path).unwrap(), "# T\n\nderived\n");
+
+    let source_before = fs::read_to_string(&path).unwrap();
+    let failing = json!([
+        {"op": "replace_all", "query": "new", "replacement": "changed"},
+        {"op": "delete_block", "block": 999999}
+    ]);
+    let failed = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&failing),
+            "--in-place",
+        ],
+        None,
+    );
+    let error = assert_error(&failed, 2, "INVALID_INPUT");
+    assert_eq!(error["error"]["details"]["op_index"], 1);
+    assert_eq!(error["error"]["details"]["op"], "delete_block");
+    assert_eq!(error["error"]["details"]["applied_before"], 1);
+    assert_eq!(fs::read_to_string(&path).unwrap(), source_before);
+
+    // Ops can be read from stdin when --input is a file.
+    let stdin_ops_arg =
+        ops_arg(&json!([{"op": "replace_all", "query": "new", "replacement": "final"}]));
+    let from_stdin = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            "-",
+            "--format",
+            "text",
+        ],
+        Some(stdin_ops_arg.as_bytes()),
+    );
+    assert_eq!(from_stdin.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(from_stdin.stdout).unwrap().trim_end(),
+        "# T\n\nfinal"
+    );
+
+    // Invalid argument / input cases.
+    let bad_json = run(
+        &["edit", "--input", path.to_str().unwrap(), "--ops", "{bad"],
+        None,
+    );
+    assert_error(&bad_json, 2, "INVALID_ARGUMENT");
+    let unknown_op = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(&json!([{"op": "bogus"}])),
+        ],
+        None,
+    );
+    assert_error(&unknown_op, 2, "INVALID_ARGUMENT");
+    let missing_ops = run(&["edit", "--input", path.to_str().unwrap()], None);
+    assert_error(&missing_ops, 2, "INVALID_ARGUMENT");
+    let missing_input = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            &ops_arg(
+                &json!([{"op": "toggle_format", "mark": "bold", "selection": {
+                    "anchor": {"block": 1, "offset": 0},
+                    "caret": {"block": 1, "offset": 0}
+                }}]),
+            ),
+        ],
+        None,
+    );
+    let error = assert_error(&missing_input, 2, "INVALID_INPUT");
+    assert_eq!(error["error"]["details"]["op_index"], 0);
+    assert_eq!(error["error"]["details"]["op"], "toggle_format");
+}
+
+#[test]
+fn export_supports_markdown_text_html_and_protects_the_source() {
+    let path = temp_file(
+        "export.md",
+        b"# Title\n\nHello **bold** [link](https://example.com) `code`.\n\n- one\n- two\n",
+    );
+    let path_str = path.to_str().unwrap();
+
+    let markdown = run_ok(&["export", "--input", path_str, "--to", "markdown"], None);
+    assert_eq!(markdown["command"], "export");
+    assert_eq!(markdown["data"]["format"], "markdown");
+    assert_eq!(
+        markdown["data"]["content"],
+        "# Title\n\nHello **bold** [link](https://example.com) `code`.\n\n- one\n- two"
+    );
+
+    let text = run_ok(&["export", "--input", path_str, "--to", "text"], None);
+    assert_eq!(
+        text["data"]["content"],
+        "Title\n\nHello bold link code.\n\n- one\n- two"
+    );
+
+    let html = run_ok(&["export", "--input", path_str, "--to", "html"], None);
+    let content = html["data"]["content"].as_str().unwrap();
+    assert!(content.contains("<h1>Title</h1>"), "{content}");
+    assert!(content.contains("<strong>bold</strong>"), "{content}");
+    assert!(
+        content.contains("<a href=\"https://example.com\">link</a>"),
+        "{content}"
+    );
+    assert!(content.contains("<code>code</code>"), "{content}");
+    assert!(content.contains("<li><p>one</p></li>"), "{content}");
+
+    let plain = run_text(
+        &[
+            "export", "--input", path_str, "--to", "text", "--format", "text",
+        ],
+        None,
+    );
+    assert_eq!(
+        plain.trim_end(),
+        "Title\n\nHello bold link code.\n\n- one\n- two"
+    );
+
+    let out = path.parent().unwrap().join("out.html");
+    let written = run(
+        &[
+            "export",
+            "--input",
+            path_str,
+            "--to",
+            "html",
+            "--format",
+            "text",
+            "--output",
+            out.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(written.status.code(), Some(0));
+    assert!(written.stdout.is_empty());
+    assert!(fs::read_to_string(&out).unwrap().contains("<h1>Title</h1>"));
+
+    let same = run(
+        &[
+            "export", "--input", path_str, "--to", "text", "--output", path_str,
+        ],
+        None,
+    );
+    assert_error(&same, 2, "INVALID_ARGUMENT");
+    let missing_to = run(&["export", "--input", path_str], None);
+    assert_error(&missing_to, 2, "INVALID_ARGUMENT");
+    let bad_to = run(&["export", "--input", path_str, "--to", "pdf"], None);
+    assert_error(&bad_to, 2, "INVALID_ARGUMENT");
+}
+
+#[test]
+fn batch_processes_jsonl_requests_and_isolates_line_errors() {
+    let path = temp_file("batch.md", b"# T\n\nalpha beta\n");
+    let path_str = path.to_str().unwrap();
+    let edit_ops = json!([{"op": "replace_all", "query": "beta", "replacement": "BETA"}]);
+    let requests = [
+        json!({"id": "a", "command": "parse", "args": {"input": path_str}}).to_string(),
+        "{not json".to_owned(),
+        json!({"id": "b", "command": "export", "args": {"input": path_str, "to": "text"}})
+            .to_string(),
+        json!({"id": "c", "command": "edit", "args": {"input": path_str, "ops": edit_ops}})
+            .to_string(),
+        json!({"id": "d", "command": "does-not-exist"}).to_string(),
+        json!({"id": "e", "command": "edit", "args": {"input": path_str, "ops": "not-json"}})
+            .to_string(),
+        json!({"id": "f", "command": "batch", "args": {"input": path_str}}).to_string(),
+        json!({"id": 7, "command": "version"}).to_string(),
+    ];
+    let input = requests.join("\n") + "\n";
+
+    let output = run(&["batch", "--input", "-"], Some(input.as_bytes()));
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "batch exits 0 on per-line errors"
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("json line"))
+        .collect();
+    assert_eq!(lines.len(), 8, "one response per request line");
+    assert_eq!(lines[0]["id"], "a");
+    assert_eq!(lines[0]["schema"], "aimio.core/v1");
+    assert_eq!(lines[0]["ok"], true);
+    assert_eq!(lines[0]["command"], "parse");
+    assert_eq!(lines[1]["id"], Value::Null);
+    assert_eq!(lines[1]["ok"], false);
+    assert_eq!(lines[1]["error"]["code"], "INVALID_INPUT");
+    assert_eq!(lines[2]["id"], "b");
+    assert_eq!(lines[2]["ok"], true);
+    assert_eq!(lines[2]["data"]["content"], "T\n\nalpha beta");
+    assert_eq!(lines[3]["id"], "c");
+    assert_eq!(lines[3]["ok"], true);
+    assert!(
+        lines[3]["data"]["markdown"]
+            .as_str()
+            .unwrap()
+            .contains("BETA")
+    );
+    assert_eq!(lines[4]["id"], "d");
+    assert_eq!(lines[4]["ok"], false);
+    assert_eq!(lines[4]["error"]["code"], "INVALID_ARGUMENT");
+    assert_eq!(lines[5]["id"], "e");
+    assert_eq!(lines[5]["ok"], false);
+    assert_eq!(lines[5]["error"]["code"], "INVALID_ARGUMENT");
+    assert_eq!(lines[6]["id"], "f");
+    assert_eq!(lines[6]["ok"], false);
+    assert_eq!(lines[6]["error"]["code"], "INVALID_ARGUMENT");
+    assert_eq!(lines[7]["id"], 7);
+    assert_eq!(lines[7]["ok"], true);
+
+    let out = path.parent().unwrap().join("responses.jsonl");
+    let written = run(
+        &["batch", "--input", "-", "--output", out.to_str().unwrap()],
+        Some(input.as_bytes()),
+    );
+    assert_eq!(written.status.code(), Some(0));
+    assert!(written.stdout.is_empty());
+    assert_eq!(fs::read_to_string(&out).unwrap(), stdout);
+
+    let bad_format = run(&["batch", "--input", "-", "--format", "text"], Some(b""));
+    assert_error(&bad_format, 2, "INVALID_ARGUMENT");
+}
+
+#[test]
+fn capabilities_schema_and_help_cover_new_commands() {
+    let capabilities = run_ok(&["capabilities"], None);
+    let features = capabilities["data"]["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>();
+    for expected in ["edit-ops", "export-markdown-text-html", "batch-jsonl"] {
+        assert!(features.contains(&expected), "missing feature {expected}");
+    }
+    let schema = run_ok(&["schema", "--command", "edit"], None);
+    assert_eq!(schema["data"]["input"]["required"], json!(["input", "ops"]));
+    assert_eq!(
+        schema["data"]["input"]["properties"]["in-place"]["type"],
+        "boolean"
+    );
+    let export = run_ok(&["schema", "--command", "export"], None);
+    assert_eq!(export["data"]["input"]["required"], json!(["input", "to"]));
+    assert_eq!(
+        export["data"]["input"]["properties"]["to"]["enum"],
+        json!(["markdown", "text", "html"])
+    );
+    let batch = run_ok(&["schema", "--command", "batch"], None);
+    assert_eq!(batch["data"]["input"]["required"], json!(["input"]));
+    assert_eq!(
+        batch["data"]["input"]["properties"]["format"]["enum"],
+        json!(["jsonl"])
+    );
+    let help = run_text(&["help", "--format", "text"], None);
+    assert!(help.contains("edit"));
+    assert!(help.contains("export"));
+    assert!(help.contains("batch"));
+    assert!(help.contains("--ops"));
+    assert!(help.contains("--to"));
+    assert!(help.contains("--in-place"));
+}

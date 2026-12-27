@@ -13,6 +13,7 @@ pub mod clipboard;
 pub mod convert;
 mod edit;
 mod export;
+mod export_text;
 pub mod flow;
 pub mod footnote;
 mod hash;
@@ -51,6 +52,7 @@ pub use edit::{
     split_block, toggle_format, toggle_task,
 };
 pub use export::{ExportError, export_markdown, serialize_block};
+pub use export_text::{export_html, export_plain_text};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use image_link_html::{image_tag as html_image_tag, image_tag_at as html_image_tag_at};
 pub use import::{import, import_document, import_inline, import_table_cells};

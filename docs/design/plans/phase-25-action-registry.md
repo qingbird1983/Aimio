@@ -73,3 +73,40 @@
 | 状态动态标签（编辑/预览锁、页宽分段等）不适合同源 | 风险 | 仅收口静态名称菜单项；动态标签保留独立文案并在方案/守卫例外中注明 |
 | 下一轮 Q-205-B 落地时 `cli` 字段目标名变化 | 待定 | 注册表单一真源，改名只改表一处并同步守卫；变化记决策日志 |
 | 拆分两轮导致中间态 `cli` 字段指向未实现命令 | 风险 | 字段语义为「目标入口/分类」而非「已实现」；A6 文档写明 T1 命令下一轮落地 |
+
+## 7. Q-205-B 追加方案：CLI 主功能命令化（`edit` / `export` / `batch`）
+
+- 状态：实现完成、待所有者验收（2026-12-27；按 Phase-25 §4 Q-205-B 拆分与 [动作标准](../ui/action-standards.md) §3/§5 落地；本方案并入 phase-25 文档，不另立方案文件）。
+
+### 7.1 目标与范围
+
+在 `aimio-core` 落地三个 T1 主功能命令，复用 `aimio-markdown` 公开文档事务与导出入口，CLI 只做参数解析、序列化与错误映射：
+
+- `edit --input <md|-> --ops <json|-> [--in-place]`：按顺序应用 JSON ops；输出新文档（JSON `data.markdown`，`--format text` 输出纯 Markdown）；`--in-place` 原子写回输入文件（stdin/`--output` 互斥，保留原文件末尾换行写法）；写盘仅显式 `--in-place` 或全局 `--output`。
+- `export --input <md|-> --to <markdown|text|html>`：规范化 Markdown / 可读纯文本 / 语义化 HTML 片段；后端新增 `aimio-markdown::document::{export_plain_text, export_html}`（`document/export_text.rs`，纯逻辑归后端）；默认 stdout，`--output` 原子写派生文件且禁止指向原输入文件。
+- `batch --input <jsonl|->`：每行 `{"id","command","args"}`，每行响应一个 envelope（`id` 插在最前）；`command` 除 `batch` 外任意已注册命令；`args` 布尔 `true` 转 flag、`false`/`null` 省略、对象/数组序列化为 JSON 字符串；坏行/失败命令逐行隔离；默认/唯一输出 JSONL。
+- 自描述与文档：`COMMAND_DOCS`（15 命令）、schema input/output、`capabilities.features`（`edit-ops` / `export-markdown-text-html` / `batch-jsonl`）、`security.writes`、`HELP_TEXT`、`crates/aimio-cli/README.md` 同步。
+- 不做：diff 输出（输出新文档）；译文派生文件（归 Q-206 `translate`）；HTML 主题样式（只输出语义化片段）；Q-206 的 `workspace`/`translate`/`settings` 与 GUI-bridge；`edit` 撤销历史/事务列表。
+
+### 7.2 `edit` ops 协议
+
+- `position = {block, offset, children?, cell?}`（`block` 顶层块 id；`children` 嵌套子块下标链；`cell` 表格单元格下标；`offset` 文本字节偏移）；`selection = {anchor, caret}`；块级 op 直接取 `block` id。
+- 支持 ops：`replace_all`（query/replacement）、`toggle_format`（mark/selection：`bold|italic|delete|highlight|code`，接受 `strikethrough`/`inline-code` 别名）、`set_link`、`apply_link`、`insert_text`、`delete_selection`、`paste`、`set_block_kind`（target + `ordered_start`/`task_checked`/`code_lang`）、`move_block`（direction up/down）、`delete_block`、`block_markdown`（只读，`results[].outputs.markdown`）、`edit_source_block`、`set_code_language`、`set_callout_head`、`table_edit`（insert/delete row/col、set-align）。
+- 失败原子性：每条 op 独立规划并顺序应用，任何一条失败立即返回 `INVALID_INPUT`（位置/选区/文本）或 `UNSUPPORTED`（后端不支持该状态）并带 `details{op_index,op,applied_before,reason}`，不写盘；`ops` 从 stdin（`--ops -`）读取时 `--input` 不能同为 `-`。
+
+### 7.3 验收
+
+- [x] B1 `edit` 正常：`replace_all` / `toggle_format` / `set_link` / `apply_link` / `insert_text` / `delete_selection` / `paste` / `set_block_kind` / `move_block` / `delete_block` / `block_markdown` / `edit_source_block` / `set_code_language` / `set_callout_head` / `table_edit` 均按预期生效；`--format text` 输出纯 Markdown，JSON 含逐 op `results`（`edit_export_batch.rs` 通过）。
+- [x] B2 `edit` 写入与错误：`--in-place` 原子写回并保留末尾换行；`--format text --output` 写派生文件；`--in-place` 与 stdin/`--output` 互斥；失败 op 不改原文件；非法 JSON/未知 op/未知块/空选区映射稳定错误码与 `op_index`/`op`（`edit_export_batch.rs` 通过）。
+- [x] B3 `export`：`markdown`/`text`/`html` 输出稳定且 `--format text --output` 原子写；`--output` 指原文件被拒绝；缺/坏 `--to` 报 `INVALID_ARGUMENT`（`edit_export_batch.rs` + `export_text` 单测通过）。
+- [x] B4 `batch`：多行请求逐行响应含 `id`；坏行/未知命令/失败命令不阻断后续行；`edit`/`export` 可批内调用；`--format text` 拒绝；`--output` 写入正常（`edit_export_batch.rs` 通过）。
+- [x] B5 自描述与门禁：`capabilities` 15 命令与三新 features、`schema --command` 覆盖 `edit`/`export`/`batch`、`help` 含新选项；`cargo test -p aimio-markdown -p aimio-cli`、全量 fmt/clippy/test（串行）/check-size/check-secrets/`govern.py verify` 通过。
+
+### 7.4 风险
+
+| 项 | 类型 | 应对 |
+|---|---|---|
+| 导出 HTML/纯文本是新的派生格式契约 | 风险 | 核心 `export_text` 单测锁基本块/行内/转义；语义化片段，样式扩展属兼容新增 |
+| 块级 op 用块内首个可编辑叶构造选区 | 风险 | 用 `RichDoc::editable_leaves()` 取首叶；集成测试覆盖段落/标题/引用/代码/表格/公式 |
+| `batch` 内请求若带 `output`/`in-place` 会写盘 | 风险 | 与单命令等价、显式参数才写盘；错误逐行隔离 |
+| 引用引用链接（`LinkTarget::Ref`）HTML 导出 | 待定 | 输出 `#ref-<identifier>` 锚点；完整引用定义解析留待后续需要时扩展 |
