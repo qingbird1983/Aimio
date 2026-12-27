@@ -61,7 +61,6 @@ pub(super) fn layers(
     lightbox: &mut Lightbox,
 ) -> Option<LinkClick> {
     let engine = CpuiText(fonts);
-    let mut link_action: Option<LinkClick> = None;
 
     // 选区高亮（内容坐标；半透明覆盖）。
     if let Some(selection) = state.selection.clone() {
@@ -148,6 +147,31 @@ pub(super) fn layers(
     }
 
     // 交互命中区：链接 / 任务 / 块级操作胶囊 / 图片 lightbox。
+    let link_action = handle_scene_hits(ui, scene, state, lightbox, page_top);
+
+    // 选择/复制（只读选择；拖选可跨块，双击选词，三击/Ctrl+A 选叶，Ctrl+C 复制）。
+    handle_selection_and_clipboard(
+        ui,
+        laid,
+        &engine,
+        scene,
+        state,
+        canvas_rect,
+        canvas_response,
+        scroll_view,
+    );
+
+    link_action
+}
+
+fn handle_scene_hits(
+    ui: &mut Ui<'_>,
+    scene: &Scene,
+    state: &mut ReadingBase,
+    lightbox: &mut Lightbox,
+    page_top: f32,
+) -> Option<LinkClick> {
+    let mut link_action: Option<LinkClick> = None;
     let now = ui.elapsed();
     let previous_hover = std::mem::take(&mut state.action_hover);
     for hit in &scene.hits {
@@ -316,8 +340,20 @@ pub(super) fn layers(
     if state.action_hover != previous_hover {
         ui.request_repaint();
     }
+    link_action
+}
 
-    // 选择/复制（只读选择；拖选可跨块，双击选词，三击/Ctrl+A 选叶，Ctrl+C 复制）。
+#[allow(clippy::too_many_arguments)]
+fn handle_selection_and_clipboard(
+    ui: &mut Ui<'_>,
+    laid: &LaidDoc,
+    engine: &CpuiText<'_>,
+    scene: &Scene,
+    state: &mut ReadingBase,
+    canvas_rect: Rect,
+    canvas_response: &cpui::Response,
+    scroll_view: (f32, f32),
+) {
     let (pressed, down, released, copy_key, select_all) = {
         let input = ui.input();
         (
@@ -337,7 +373,7 @@ pub(super) fn layers(
     });
     let local = pointer.map(|(px, py)| (px - canvas_rect.x, py - canvas_rect.y));
     let hit_at = |local: (f32, f32)| -> Option<(BlockId, usize)> {
-        let hit = query::hit_test(laid, &engine, Point::new(local.0, local.1))?;
+        let hit = query::hit_test(laid, engine, Point::new(local.0, local.1))?;
         let id = laid.blocks.get(hit.block)?.id;
         let offset = hit.text_offset.unwrap_or(0);
         Some((id, offset))
@@ -420,6 +456,4 @@ pub(super) fn layers(
             ui.copy_text(text);
         }
     }
-
-    link_action
 }

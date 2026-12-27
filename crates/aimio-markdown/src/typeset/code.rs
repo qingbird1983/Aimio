@@ -8,6 +8,7 @@ use super::inline;
 use super::inline_query;
 use super::layout::{BlockEnv, BuiltBlock, Ctx};
 use super::types::{ActionKind, Item, ScrollRegion};
+use crate::render::highlight::Token;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_code(
@@ -21,7 +22,7 @@ pub(super) fn layout_code(
     env: BlockEnv,
     lang: Option<&str>,
 ) -> f32 {
-    use crate::render::highlight::{Token, TokenKind, language_label, resolve_fence};
+    use crate::render::highlight::{TokenKind, language_label, resolve_fence};
     let _ = TokenKind::Text;
 
     let typo = &ctx.style.typo;
@@ -77,6 +78,74 @@ pub(super) fn layout_code(
     out.lines.reserve(source_lines.len() * 2);
     out.leaves.reserve(source_lines.len());
     out.items.reserve(token_count * 2 + source_lines.len() * 4);
+    let body_h = layout_code_lines(
+        ctx,
+        out,
+        path,
+        &source_lines,
+        &token_lines,
+        env,
+        origin_x,
+        body_top,
+        line_w,
+        show_numbers,
+    );
+    let height = spec.header_height + spec.body_pad_top + body_h + spec.code_bottom;
+    if !wrap {
+        out.scrolls.push(ScrollRegion {
+            rect: Rect::new(
+                origin_x,
+                body_top,
+                (width - spec.code_right).max(1.0),
+                body_h,
+            ),
+            content_w: spec.code_left + line_w,
+        });
+    }
+    let header_h = (spec.header_height - 1.0).max(1.0);
+    push_code_card_background(
+        out,
+        items_before,
+        origin_x,
+        origin_y,
+        width,
+        height,
+        header_h,
+        spec,
+        colors,
+    );
+    push_code_language_pill(
+        ctx, out, path, origin_x, origin_y, header_h, &label, lang, spec,
+    );
+    push_code_header_buttons(
+        ctx, out, origin_x, origin_y, width, header_h, wrap, value, spec,
+    );
+    // 扁平卡：无内缘高光、悬停不改外框（与表格同色、同静态外观）。
+    out.items.push(Item::Border {
+        rect: Rect::new(origin_x, origin_y, width, height),
+        color: colors.code_border,
+        width: spec.border,
+        radius: spec.radius,
+        inside: true,
+    });
+    height
+}
+
+#[allow(clippy::too_many_arguments)]
+fn layout_code_lines(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    source_lines: &[&str],
+    token_lines: &[Vec<Token>],
+    env: BlockEnv,
+    origin_x: f32,
+    body_top: f32,
+    line_w: f32,
+    show_numbers: bool,
+) -> f32 {
+    let spec = &ctx.style.typo.code;
+    let colors = ctx.style.colors;
     let number_font = Font::ui(spec.gutter_size).tabular_nums();
     let number_metrics = ctx.engine.font_metrics(number_font);
     let number_baseline = inline::baseline_in(&number_metrics, spec.line_height);
@@ -132,20 +201,21 @@ pub(super) fn layout_code(
         y += line_h;
         line_offset += line.len() + 1;
     }
-    let body_h = y - body_top;
-    let height = spec.header_height + spec.body_pad_top + body_h + spec.code_bottom;
-    if !wrap {
-        out.scrolls.push(ScrollRegion {
-            rect: Rect::new(
-                origin_x,
-                body_top,
-                (width - spec.code_right).max(1.0),
-                body_h,
-            ),
-            content_w: spec.code_left + line_w,
-        });
-    }
-    let header_h = (spec.header_height - 1.0).max(1.0);
+    y - body_top
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_code_card_background(
+    out: &mut BuiltBlock,
+    items_before: usize,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    height: f32,
+    header_h: f32,
+    spec: &crate::render::typography::CodeSpec,
+    colors: crate::render::DocumentColors,
+) {
     // 卡片底 → 卡头（顶部两角圆角）→ 卡头分隔线。
     out.items.insert(
         items_before.min(out.items.len()),
@@ -176,6 +246,21 @@ pub(super) fn layout_code(
             radius: 0.0,
         },
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_code_language_pill(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    path: &PlacePath,
+    origin_x: f32,
+    origin_y: f32,
+    header_h: f32,
+    label: &str,
+    lang: Option<&str>,
+    spec: &crate::render::typography::CodeSpec,
+) {
+    let colors = ctx.style.colors;
     let ui = ctx.ui.of(out.id);
     let fence_shown = ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart
         && ui
@@ -185,7 +270,7 @@ pub(super) fn layout_code(
     let pill_label = if fence_shown {
         format!("```{}", lang.unwrap_or(""))
     } else {
-        label.clone()
+        label.to_owned()
     };
     // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
     let z = spec.size / 14.0;
@@ -221,6 +306,22 @@ pub(super) fn layout_code(
             payload: String::new(),
         });
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_code_header_buttons(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+    header_h: f32,
+    wrap: bool,
+    value: &str,
+    spec: &crate::render::typography::CodeSpec,
+) {
+    let colors = ctx.style.colors;
+    let ui = ctx.ui.of(out.id);
     // 卡头右侧操作胶囊：几何/文案在排版期算好，悬停显隐与悬停底色由场景按瞬时 UiState 消费。
     let copied = ui.copied;
     let gap = 6.0;
@@ -337,15 +438,6 @@ pub(super) fn layout_code(
         });
         x += w + spec.pill_gap;
     }
-    // 扁平卡：无内缘高光、悬停不改外框（与表格同色、同静态外观）。
-    out.items.push(Item::Border {
-        rect: Rect::new(origin_x, origin_y, width, height),
-        color: colors.code_border,
-        width: spec.border,
-        radius: spec.radius,
-        inside: true,
-    });
-    height
 }
 
 /// 单行未折行快路径：分片宽度已测好，直接生成文本项，免 `inline_query::items` 再测。

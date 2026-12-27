@@ -21,6 +21,7 @@ mod scroll_clip;
 mod source_box;
 mod source_card;
 mod source_scan;
+mod table_layout;
 mod table_width;
 
 pub mod cache;

@@ -43,19 +43,20 @@ fn anchored_editor_panels_use_shared_overlay_host() {
         );
     }
     let richtext = read("richtext/mod.rs");
+    let render = read("richtext/render.rs");
     for forbidden in [
         "links::render_bar(",
         "lang_bar::render_bar(",
         "callout_bar::render_bar(",
     ] {
         assert!(
-            !richtext.contains(forbidden),
-            "richtext/mod.rs must not render flow bars: `{forbidden}`"
+            !richtext.contains(forbidden) && !render.contains(forbidden),
+            "richtext render must not draw flow bars: `{forbidden}`"
         );
     }
     assert!(
-        richtext.contains("panels::render("),
-        "richtext/mod.rs must render anchored panels after the canvas"
+        render.contains("panels::render("),
+        "richtext/render.rs must render anchored panels after the canvas"
     );
 }
 

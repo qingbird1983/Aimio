@@ -327,166 +327,10 @@ pub(super) fn build_spans(
             );
             marker_state = next;
         }
-        match &atom.node {
-            FlatNode::Text(content) | FlatNode::InlineCode(content) => {
-                let code = matches!(atom.node, FlatNode::InlineCode(_));
-                let span_style =
-                    text_atom_style(atom, code, base_font, size, base_color, style, strike_all);
-                let pieces = source_pieces(atom, content.len());
-                let mut cursor = 0usize;
-                for (len, raw_len, offset) in pieces {
-                    let end = (cursor + len).min(content.len());
-                    if cursor >= end {
-                        continue;
-                    }
-                    let slice = &content[cursor..end];
-                    let start = text.len();
-                    text.push_str(slice);
-                    spans.push(make_span(
-                        start..text.len(),
-                        model_for(leaf, offset),
-                        raw_len,
-                        &span_style,
-                        engine,
-                    ));
-                    cursor = end;
-                }
-            }
-            FlatNode::Math(tex) => {
-                let label = tex.clone();
-                let style_span = object_atom_style(
-                    atom, None, true, false, true, false, base_font, size, base_color, style,
-                    strike_all,
-                );
-                let start = text.len();
-                text.push_str(&label);
-                spans.push(make_span(
-                    start..text.len(),
-                    anchor_for(leaf, atom),
-                    text.len() - start,
-                    &style_span,
-                    engine,
-                ));
-            }
-            FlatNode::Image(image) => {
-                let unresolved = matches!(
-                    image.origin,
-                    crate::semantic::image::ImageOrigin::Unresolved
-                ) && matches!(
-                    image.state,
-                    crate::semantic::image::MediaState::UnresolvedRef
-                );
-                let label = if unresolved {
-                    format!("![{}][{}]", image.alt, image.source)
-                } else {
-                    image_object_label(&image.alt, &image.source)
-                };
-                let internal_link = if unresolved || image.source.is_empty() {
-                    None
-                } else {
-                    Some(image.source.clone())
-                };
-                let style_span = object_atom_style(
-                    atom,
-                    internal_link,
-                    false,
-                    !unresolved,
-                    false,
-                    false,
-                    base_font,
-                    size,
-                    base_color,
-                    style,
-                    strike_all,
-                );
-                let start = text.len();
-                text.push_str(&label);
-                spans.push(make_span(
-                    start..text.len(),
-                    anchor_for(leaf, atom),
-                    text.len() - start,
-                    &style_span,
-                    engine,
-                ));
-            }
-            FlatNode::FootnoteRef {
-                identifier,
-                label,
-                number,
-            } => {
-                let internal_link = number.map(|n| format!("{FOOTNOTE_DEF_PREFIX}{n}"));
-                let display = match number {
-                    Some(n) => n.to_string(),
-                    None => format!("[^{}]", label.as_deref().unwrap_or(identifier)),
-                };
-                let style_span = object_atom_style(
-                    atom,
-                    internal_link,
-                    false,
-                    number.is_some(),
-                    false,
-                    number.is_some(),
-                    base_font,
-                    size,
-                    base_color,
-                    style,
-                    strike_all,
-                );
-                let start = text.len();
-                text.push_str(&display);
-                spans.push(make_span(
-                    start..text.len(),
-                    anchor_for(leaf, atom),
-                    text.len() - start,
-                    &style_span,
-                    engine,
-                ));
-            }
-            FlatNode::Break => {
-                let style_span = SpanStyle {
-                    font: base_font,
-                    color: base_color,
-                    bg: None,
-                    bg_radius: 0.0,
-                    pad_x: 0.0,
-                    border: None,
-                    strike: false,
-                    link: None,
-                    shift: 0.0,
-                };
-                let start = text.len();
-                text.push('\n');
-                spans.push(make_span(
-                    start..text.len(),
-                    anchor_for(leaf, atom),
-                    text.len() - start,
-                    &style_span,
-                    engine,
-                ));
-            }
-            FlatNode::InlineUnknown { fallback_text } => {
-                let style_span = SpanStyle {
-                    font: base_font,
-                    color: base_color,
-                    bg: None,
-                    bg_radius: 0.0,
-                    pad_x: 0.0,
-                    border: None,
-                    strike: false,
-                    link: None,
-                    shift: 0.0,
-                };
-                let start = text.len();
-                text.push_str(fallback_text);
-                spans.push(make_span(
-                    start..text.len(),
-                    anchor_for(leaf, atom),
-                    text.len() - start,
-                    &style_span,
-                    engine,
-                ));
-            }
-        }
+        push_atom_content(
+            leaf, atom, &mut text, &mut spans, base_font, size, base_color, style, engine,
+            strike_all,
+        );
     }
     if markup {
         super::inline_markup::transition(
@@ -500,4 +344,179 @@ pub(super) fn build_spans(
         );
     }
     (text, spans)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_atom_content(
+    leaf: &Leaf<'_>,
+    atom: &FlatInline,
+    text: &mut String,
+    spans: &mut Vec<Span>,
+    base_font: Font,
+    size: f32,
+    base_color: Color,
+    style: &RenderStyle,
+    engine: &dyn TextEngine,
+    strike_all: bool,
+) {
+    match &atom.node {
+        FlatNode::Text(content) | FlatNode::InlineCode(content) => {
+            let code = matches!(atom.node, FlatNode::InlineCode(_));
+            let span_style =
+                text_atom_style(atom, code, base_font, size, base_color, style, strike_all);
+            let pieces = source_pieces(atom, content.len());
+            let mut cursor = 0usize;
+            for (len, raw_len, offset) in pieces {
+                let end = (cursor + len).min(content.len());
+                if cursor >= end {
+                    continue;
+                }
+                let slice = &content[cursor..end];
+                let start = text.len();
+                text.push_str(slice);
+                spans.push(make_span(
+                    start..text.len(),
+                    model_for(leaf, offset),
+                    raw_len,
+                    &span_style,
+                    engine,
+                ));
+                cursor = end;
+            }
+        }
+        FlatNode::Math(tex) => {
+            let label = tex.clone();
+            let style_span = object_atom_style(
+                atom, None, true, false, true, false, base_font, size, base_color, style,
+                strike_all,
+            );
+            let start = text.len();
+            text.push_str(&label);
+            spans.push(make_span(
+                start..text.len(),
+                anchor_for(leaf, atom),
+                text.len() - start,
+                &style_span,
+                engine,
+            ));
+        }
+        FlatNode::Image(image) => {
+            let unresolved = matches!(
+                image.origin,
+                crate::semantic::image::ImageOrigin::Unresolved
+            ) && matches!(
+                image.state,
+                crate::semantic::image::MediaState::UnresolvedRef
+            );
+            let label = if unresolved {
+                format!("![{}][{}]", image.alt, image.source)
+            } else {
+                image_object_label(&image.alt, &image.source)
+            };
+            let internal_link = if unresolved || image.source.is_empty() {
+                None
+            } else {
+                Some(image.source.clone())
+            };
+            let style_span = object_atom_style(
+                atom,
+                internal_link,
+                false,
+                !unresolved,
+                false,
+                false,
+                base_font,
+                size,
+                base_color,
+                style,
+                strike_all,
+            );
+            let start = text.len();
+            text.push_str(&label);
+            spans.push(make_span(
+                start..text.len(),
+                anchor_for(leaf, atom),
+                text.len() - start,
+                &style_span,
+                engine,
+            ));
+        }
+        FlatNode::FootnoteRef {
+            identifier,
+            label,
+            number,
+        } => {
+            let internal_link = number.map(|n| format!("{FOOTNOTE_DEF_PREFIX}{n}"));
+            let display = match number {
+                Some(n) => n.to_string(),
+                None => format!("[^{}]", label.as_deref().unwrap_or(identifier)),
+            };
+            let style_span = object_atom_style(
+                atom,
+                internal_link,
+                false,
+                number.is_some(),
+                false,
+                number.is_some(),
+                base_font,
+                size,
+                base_color,
+                style,
+                strike_all,
+            );
+            let start = text.len();
+            text.push_str(&display);
+            spans.push(make_span(
+                start..text.len(),
+                anchor_for(leaf, atom),
+                text.len() - start,
+                &style_span,
+                engine,
+            ));
+        }
+        FlatNode::Break => {
+            let style_span = SpanStyle {
+                font: base_font,
+                color: base_color,
+                bg: None,
+                bg_radius: 0.0,
+                pad_x: 0.0,
+                border: None,
+                strike: false,
+                link: None,
+                shift: 0.0,
+            };
+            let start = text.len();
+            text.push('\n');
+            spans.push(make_span(
+                start..text.len(),
+                anchor_for(leaf, atom),
+                text.len() - start,
+                &style_span,
+                engine,
+            ));
+        }
+        FlatNode::InlineUnknown { fallback_text } => {
+            let style_span = SpanStyle {
+                font: base_font,
+                color: base_color,
+                bg: None,
+                bg_radius: 0.0,
+                pad_x: 0.0,
+                border: None,
+                strike: false,
+                link: None,
+                shift: 0.0,
+            };
+            let start = text.len();
+            text.push_str(fallback_text);
+            spans.push(make_span(
+                start..text.len(),
+                anchor_for(leaf, atom),
+                text.len() - start,
+                &style_span,
+                engine,
+            ));
+        }
+    }
 }

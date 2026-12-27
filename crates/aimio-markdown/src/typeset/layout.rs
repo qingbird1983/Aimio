@@ -19,12 +19,13 @@ use super::blocks::{
     layout_callout, layout_empty_paragraph, layout_fallback_source, layout_frontmatter_block,
     layout_math, layout_mermaid, layout_quote,
 };
-use super::blocks_table::{layout_list, layout_table};
+use super::blocks_table::layout_list;
 use super::code::layout_code;
 use super::images::layout_image_block;
 use super::inline_flat::{FlatInline, flatten_inlines};
 use super::layout_flow::{layout_html_group, layout_paragraph};
 use super::style::RenderStyle;
+use super::table_layout::layout_table;
 use super::text::TextEngineExt;
 use super::types::{DisplayOptions, Item, LaidBlock, LaidDoc, LaidLine, ScrollRegion, Span};
 use super::{inline, source_box};

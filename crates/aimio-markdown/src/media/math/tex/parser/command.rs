@@ -9,26 +9,16 @@ use super::{Parser, Stop};
 impl Parser {
     /// 读完名字的命令 `name`，生成一个节点。
     pub(super) fn command_node(&mut self, name: &str) -> Node {
-        let arrow = match name {
-            "xrightarrow" => Some(Arrow::Right),
-            "xleftarrow" => Some(Arrow::Left),
-            "xleftrightarrow" => Some(Arrow::Both),
-            "xRightarrow" => Some(Arrow::DoubleRight),
-            "xLeftarrow" => Some(Arrow::DoubleLeft),
-            "xLeftrightarrow" => Some(Arrow::DoubleBoth),
-            "xmapsto" => Some(Arrow::Mapsto),
-            "xrightleftarrows" => Some(Arrow::RightLeft),
-            "xleftrightarrows" => Some(Arrow::LeftRight),
-            "xrightleftharpoons" => Some(Arrow::RightLeftHarpoons),
-            "xleftrightharpoons" => Some(Arrow::LeftRightHarpoons),
-            "xlongequal" => Some(Arrow::Equal),
-            _ => None,
-        };
-        if let Some(arrow) = arrow {
-            let under = self.optional().map(Box::new);
-            return Node::ExtensibleArrow(arrow, Box::new(self.argument()), under);
+        if let Some(node) = self.command_arrow(name) {
+            return node;
         }
         let boxed = |n: Node| Box::new(n);
+        if let Some(node) = self.command_style(name) {
+            return node;
+        }
+        if let Some(node) = spacing_command(name) {
+            return node;
+        }
         match name {
             "frac" | "dfrac" | "tfrac" | "cfrac" | "binom" | "dbinom" | "tbinom" => {
                 let num = self.argument();
@@ -95,36 +85,6 @@ impl Parser {
                 };
                 Node::Class(class, boxed(self.argument()))
             }
-            "mathnormal" => self.argument(),
-            "mathrm" | "mathup" | "rm" => restyle(self.argument(), Font::Roman),
-            "mathit" | "it" => restyle(self.argument(), Font::Italic),
-            "mathbf" | "bf" | "textbf*" => restyle(self.argument(), Font::Bold),
-            "boldsymbol" | "bm" | "pmb" | "mathbfit" => restyle(self.argument(), Font::BoldItalic),
-            "mathtt" | "tt" => restyle(self.argument(), Font::Mono),
-            "mathsf" | "mathsfit" | "sf" => restyle(self.argument(), Font::SansSerif),
-            "mathbb" | "Bbb" | "mathds" => restyle(self.argument(), Font::DoubleStruck),
-            "mathcal" | "mathscr" => restyle(self.argument(), Font::Calligraphic),
-            "mathfrak" => restyle(self.argument(), Font::Fraktur),
-            "hat" | "widehat" => Node::Accent(Accent::Hat, boxed(self.argument())),
-            "check" | "widecheck" => Node::Accent(Accent::Check, boxed(self.argument())),
-            "tilde" | "widetilde" => Node::Accent(Accent::Tilde, boxed(self.argument())),
-            "bar" | "overline" => Node::Accent(Accent::Bar, boxed(self.argument())),
-            "underline" => Node::Accent(Accent::Underline, boxed(self.argument())),
-            "vec" | "overrightarrow" => Node::Accent(Accent::Vec, boxed(self.argument())),
-            "overleftarrow" => Node::Accent(Accent::LeftArrow, boxed(self.argument())),
-            "overleftrightarrow" => Node::Accent(Accent::OverLeftRight, boxed(self.argument())),
-            "underleftarrow" => Node::Accent(Accent::UnderLeftArrow, boxed(self.argument())),
-            "underrightarrow" => Node::Accent(Accent::UnderRightArrow, boxed(self.argument())),
-            "underleftrightarrow" => Node::Accent(Accent::UnderLeftRight, boxed(self.argument())),
-            "acute" => Node::Accent(Accent::Acute, boxed(self.argument())),
-            "grave" => Node::Accent(Accent::Grave, boxed(self.argument())),
-            "breve" => Node::Accent(Accent::Breve, boxed(self.argument())),
-            "mathring" => Node::Accent(Accent::Ring, boxed(self.argument())),
-            "dot" => Node::Accent(Accent::Dot, boxed(self.argument())),
-            "ddot" => Node::Accent(Accent::DDot, boxed(self.argument())),
-            "dddot" => Node::Accent(Accent::DDDot, boxed(self.argument())),
-            "overbrace" => Node::Accent(Accent::OverBrace, boxed(self.argument())),
-            "underbrace" => Node::Accent(Accent::UnderBrace, boxed(self.argument())),
             "genfrac" => self.genfrac(),
             "pmod" => {
                 let arg = self.argument();
@@ -215,15 +175,6 @@ impl Parser {
                 self.group_text();
                 Node::empty()
             }
-            "," | "thinspace" => Node::Space(3),
-            ":" | ">" | "medspace" => Node::Space(4),
-            ";" | "thickspace" => Node::Space(5),
-            "!" | "negthinspace" | "negmedspace" | "negthickspace" => Node::Space(0),
-            " " | "space" | "nobreakspace" => Node::Space(4),
-            "quad" => Node::Space(18),
-            "qquad" => Node::Space(36),
-            "enspace" | "enskip" => Node::Space(9),
-            "hfill" => Node::Space(36),
             _ => match table::lookup(name) {
                 Some((text, kind)) => match kind {
                     Kind::Sym(class, font) => Node::Sym(text.to_owned(), class, font),
@@ -237,6 +188,68 @@ impl Parser {
                 None => Node::Error(format!("\\{name}")),
             },
         }
+    }
+
+    fn command_arrow(&mut self, name: &str) -> Option<Node> {
+        let arrow = match name {
+            "xrightarrow" => Some(Arrow::Right),
+            "xleftarrow" => Some(Arrow::Left),
+            "xleftrightarrow" => Some(Arrow::Both),
+            "xRightarrow" => Some(Arrow::DoubleRight),
+            "xLeftarrow" => Some(Arrow::DoubleLeft),
+            "xLeftrightarrow" => Some(Arrow::DoubleBoth),
+            "xmapsto" => Some(Arrow::Mapsto),
+            "xrightleftarrows" => Some(Arrow::RightLeft),
+            "xleftrightarrows" => Some(Arrow::LeftRight),
+            "xrightleftharpoons" => Some(Arrow::RightLeftHarpoons),
+            "xleftrightharpoons" => Some(Arrow::LeftRightHarpoons),
+            "xlongequal" => Some(Arrow::Equal),
+            _ => None,
+        };
+        let arrow = arrow?;
+        let under = self.optional().map(Box::new);
+        Some(Node::ExtensibleArrow(
+            arrow,
+            Box::new(self.argument()),
+            under,
+        ))
+    }
+
+    fn command_style(&mut self, name: &str) -> Option<Node> {
+        let boxed = |n: Node| Box::new(n);
+        Some(match name {
+            "mathnormal" => self.argument(),
+            "mathrm" | "mathup" | "rm" => restyle(self.argument(), Font::Roman),
+            "mathit" | "it" => restyle(self.argument(), Font::Italic),
+            "mathbf" | "bf" | "textbf*" => restyle(self.argument(), Font::Bold),
+            "boldsymbol" | "bm" | "pmb" | "mathbfit" => restyle(self.argument(), Font::BoldItalic),
+            "mathtt" | "tt" => restyle(self.argument(), Font::Mono),
+            "mathsf" | "mathsfit" | "sf" => restyle(self.argument(), Font::SansSerif),
+            "mathbb" | "Bbb" | "mathds" => restyle(self.argument(), Font::DoubleStruck),
+            "mathcal" | "mathscr" => restyle(self.argument(), Font::Calligraphic),
+            "mathfrak" => restyle(self.argument(), Font::Fraktur),
+            "hat" | "widehat" => Node::Accent(Accent::Hat, boxed(self.argument())),
+            "check" | "widecheck" => Node::Accent(Accent::Check, boxed(self.argument())),
+            "tilde" | "widetilde" => Node::Accent(Accent::Tilde, boxed(self.argument())),
+            "bar" | "overline" => Node::Accent(Accent::Bar, boxed(self.argument())),
+            "underline" => Node::Accent(Accent::Underline, boxed(self.argument())),
+            "vec" | "overrightarrow" => Node::Accent(Accent::Vec, boxed(self.argument())),
+            "overleftarrow" => Node::Accent(Accent::LeftArrow, boxed(self.argument())),
+            "overleftrightarrow" => Node::Accent(Accent::OverLeftRight, boxed(self.argument())),
+            "underleftarrow" => Node::Accent(Accent::UnderLeftArrow, boxed(self.argument())),
+            "underrightarrow" => Node::Accent(Accent::UnderRightArrow, boxed(self.argument())),
+            "underleftrightarrow" => Node::Accent(Accent::UnderLeftRight, boxed(self.argument())),
+            "acute" => Node::Accent(Accent::Acute, boxed(self.argument())),
+            "grave" => Node::Accent(Accent::Grave, boxed(self.argument())),
+            "breve" => Node::Accent(Accent::Breve, boxed(self.argument())),
+            "mathring" => Node::Accent(Accent::Ring, boxed(self.argument())),
+            "dot" => Node::Accent(Accent::Dot, boxed(self.argument())),
+            "ddot" => Node::Accent(Accent::DDot, boxed(self.argument())),
+            "dddot" => Node::Accent(Accent::DDDot, boxed(self.argument())),
+            "overbrace" => Node::Accent(Accent::OverBrace, boxed(self.argument())),
+            "underbrace" => Node::Accent(Accent::UnderBrace, boxed(self.argument())),
+            _ => return None,
+        })
     }
 
     /// `\genfrac{左}{右}{线粗}{样式}{分子}{分母}`。
@@ -379,4 +392,19 @@ fn delimiter_text(raw: &str) -> String {
             None => other.to_owned(),
         },
     }
+}
+
+fn spacing_command(name: &str) -> Option<Node> {
+    Some(match name {
+        "," | "thinspace" => Node::Space(3),
+        ":" | ">" | "medspace" => Node::Space(4),
+        ";" | "thickspace" => Node::Space(5),
+        "!" | "negthinspace" | "negmedspace" | "negthickspace" => Node::Space(0),
+        " " | "space" | "nobreakspace" => Node::Space(4),
+        "quad" => Node::Space(18),
+        "qquad" => Node::Space(36),
+        "enspace" | "enskip" => Node::Space(9),
+        "hfill" => Node::Space(36),
+        _ => return None,
+    })
 }

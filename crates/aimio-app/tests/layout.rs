@@ -766,13 +766,15 @@ fn translation_refills_translated_text() {
         aimio_app::offscreen("document+translate-run", Some(doc), None, false),
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
-    while harness.find(Role::Label, "第一段正文。").is_none() {
+    while harness.find(Role::Label, "第一段正文。").is_none()
+        && harness.find(Role::Label, "译文：第一段正文。").is_none()
+    {
         assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     // 文档就绪后 offscreen 自己触发全文翻译(mock provider 每段 120ms;并发跑测试时放宽)。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while std::time::Instant::now() < deadline {
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(5));

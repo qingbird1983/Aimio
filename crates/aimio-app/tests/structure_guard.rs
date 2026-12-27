@@ -383,7 +383,7 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
             );
         }
     }
-    let mod_rs = read("richtext/mod.rs");
+    let mod_rs = read("richtext/render.rs");
     assert!(mod_rs.contains("aimio_markdown::query"));
     assert!(mod_rs.contains("md_base::scene("));
     assert!(mod_rs.contains("md_base::paint_ops("));
@@ -392,7 +392,11 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     let overlay = read("richtext/overlay.rs");
     assert!(overlay.contains("query::selection_rects("));
     assert!(overlay.contains("query::caret_rect("));
-    let input = read("richtext/input.rs");
+    let input = format!(
+        "{}\n{}",
+        read("richtext/input.rs"),
+        read("richtext/input/keys.rs")
+    );
     assert!(input.contains("query::caret::"));
     let input_source = read("richtext/input_source.rs");
     // M1a 编辑页查找：高亮/跳转几何也只经核心 query，不自行排版。
@@ -431,7 +435,11 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(slash.contains("query::caret_rect("));
     assert!(slash.contains("set_block_kind("));
     assert!(slash.contains("insert_block("));
-    let menu = read("richtext/context_menu.rs");
+    let menu = format!(
+        "{}\n{}",
+        read("richtext/context_menu.rs"),
+        read("richtext/context_menu/menu.rs")
+    );
     assert!(menu.contains("query::block_at("));
     assert!(menu.contains("run_block_target("));
     assert!(menu.contains("run_insert("));

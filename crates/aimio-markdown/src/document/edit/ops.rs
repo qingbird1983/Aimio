@@ -206,35 +206,7 @@ pub fn apply_link(
         .map(str::to_owned);
 
     if doc.blocks.is_empty() {
-        if selection.anchor != DocPos::start() || selection.caret != DocPos::start() {
-            return Err(EditError::InvalidPosition(
-                "empty document only accepts sentinel caret".into(),
-            ));
-        }
-        let Some(new_text) = text.filter(|value| !value.is_empty()) else {
-            return Err(EditError::Unsupported("new link requires text".into()));
-        };
-        if invalid_link_text(new_text) {
-            return Err(EditError::InvalidText(
-                "link text contains invalid characters".into(),
-            ));
-        }
-        let Some(url) = url_owned else {
-            return Err(EditError::Unsupported("new link requires url".into()));
-        };
-        let mut work = doc.clone();
-        let end = insert_text_in_work(&mut work, selection, new_text, &Marks::default())?;
-        let start = end.offset - new_text.len();
-        let target = LinkTarget::Inline {
-            url,
-            title: title_owned,
-        };
-        if let Some(rich) = work.text_at_mut(&end) {
-            rich.edit_marks(start..end.offset, |marks| {
-                marks.link = Some(target.clone());
-            });
-        }
-        return finish_plan(doc, work, EditKind::Format, DocSelection::caret(end));
+        return apply_link_empty_doc(doc, selection, text, url_owned, title_owned);
     }
 
     validate_selection(doc, selection)?;
@@ -242,95 +214,7 @@ pub fn apply_link(
 
     // 1) 非空选区：单叶、非代码块、不跨行内对象；可改文字、设/改/清链接。
     if start != end {
-        if start.block != end.block || start.path != end.path {
-            return Err(EditError::Unsupported(
-                "link requires a single-leaf selection".into(),
-            ));
-        }
-        let Some(leaf_text) = doc.text_at(&start) else {
-            return Err(EditError::Unsupported("link requires editable text".into()));
-        };
-        let kind = leaf_block_ref(doc, &start)
-            .map(|block| block.kind.clone())
-            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-        if matches!(kind, BlockKind::CodeBlock { .. }) {
-            return Err(EditError::Unsupported(
-                "links are not allowed in code blocks".into(),
-            ));
-        }
-        let (trim_start, trim_end) = trim_selection_range(doc, &start, end.offset)?;
-        {
-            let overlapping: Vec<&Run> = leaf_text
-                .runs
-                .iter()
-                .filter(|run| run.range.end > trim_start && run.range.start < trim_end)
-                .collect();
-            if overlapping.is_empty() {
-                return Err(EditError::EmptySelection);
-            }
-            if overlapping.iter().any(|run| run.marks.inline.is_some()) {
-                return Err(EditError::Unsupported(
-                    "link across an inline object".into(),
-                ));
-            }
-        }
-        let selected = leaf_text.text[trim_start..trim_end].to_owned();
-        let replacement = match text {
-            Some(value) if value != selected => {
-                if value.is_empty() {
-                    return Err(EditError::Unsupported("link text is empty".into()));
-                }
-                if invalid_link_text(value) {
-                    return Err(EditError::InvalidText(
-                        "link text contains invalid characters".into(),
-                    ));
-                }
-                Some(value.to_owned())
-            }
-            _ => None,
-        };
-        let mut work = doc.clone();
-        let final_range = {
-            let rich = work
-                .text_at_mut(&start)
-                .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-            if let Some(new_text) = &replacement {
-                let mut base = rich.marks_at(trim_start);
-                base.link = None;
-                base.inline = None;
-                rich.replace_range(trim_start..trim_end, new_text, base);
-                trim_start..trim_start + new_text.len()
-            } else {
-                trim_start..trim_end
-            }
-        };
-        let target_link = url_owned.map(|url| LinkTarget::Inline {
-            url,
-            title: title_owned,
-        });
-        {
-            let rich = work
-                .text_at_mut(&start)
-                .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-            rich.edit_marks(final_range, |marks| {
-                marks.link = target_link.clone();
-            });
-        }
-        let selection_after = {
-            let rich = work
-                .text_at(&start)
-                .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-            let anchor = DocPos {
-                offset: clamp_text_offset(&rich.text, selection.anchor.offset),
-                ..selection.anchor.clone()
-            };
-            let caret = DocPos {
-                offset: clamp_text_offset(&rich.text, selection.caret.offset),
-                ..selection.caret.clone()
-            };
-            DocSelection::new(anchor, caret)
-        };
-        return finish_plan(doc, work, EditKind::Format, selection_after);
+        return apply_link_range(doc, selection, &start, &end, text, url_owned, title_owned);
     }
 
     // 2) 空选区：光标在链接 run 内（含起止边界）→ 编辑整段链接。
@@ -354,56 +238,15 @@ pub fn apply_link(
             .then_some(index)
     });
     if let Some(run_index) = link_run {
-        let run_range = leaf_text.runs[run_index].range.clone();
-        let existing_text = leaf_text.text[run_range.clone()].to_owned();
-        let new_text = match text {
-            Some(value) if value != existing_text => {
-                if value.is_empty() {
-                    return Err(EditError::Unsupported("link text is empty".into()));
-                }
-                if invalid_link_text(value) {
-                    return Err(EditError::InvalidText(
-                        "link text contains invalid characters".into(),
-                    ));
-                }
-                value.to_owned()
-            }
-            _ => existing_text.clone(),
-        };
-        let mut work = doc.clone();
-        let target_link = url_owned.map(|url| LinkTarget::Inline {
-            url,
-            title: title_owned,
-        });
-        let target_range = {
-            let rich = work
-                .text_at_mut(caret)
-                .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-            let range = if new_text != existing_text {
-                let mut base = rich.marks_at(run_range.start);
-                base.link = None;
-                base.inline = None;
-                rich.replace_range(run_range.clone(), &new_text, base);
-                run_range.start..run_range.start + new_text.len()
-            } else {
-                run_range
-            };
-            rich.edit_marks(range.clone(), |marks| {
-                marks.link = target_link.clone();
-            });
-            range
-        };
-        let selection_after = {
-            let rich = work
-                .text_at(caret)
-                .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
-            let offset = clamp_text_offset(&rich.text, caret.offset).min(target_range.end);
-            DocSelection::caret(DocPos {
-                offset,
-                ..caret.clone()
-            })
-        };
-        return finish_plan(doc, work, EditKind::Format, selection_after);
+        return apply_link_caret_run(
+            doc,
+            caret,
+            leaf_text,
+            run_index,
+            text,
+            url_owned,
+            title_owned,
+        );
     }
 
     // 3) 空选区且不在链接内：text 非空则插入文字并设链接。
@@ -435,6 +278,207 @@ pub fn apply_link(
         });
     }
     finish_plan(doc, work, EditKind::Format, DocSelection::caret(end_caret))
+}
+
+fn apply_link_empty_doc(
+    doc: &RichDoc,
+    selection: &DocSelection,
+    text: Option<&str>,
+    url_owned: Option<String>,
+    title_owned: Option<String>,
+) -> Result<EditPlan, EditError> {
+    if selection.anchor != DocPos::start() || selection.caret != DocPos::start() {
+        return Err(EditError::InvalidPosition(
+            "empty document only accepts sentinel caret".into(),
+        ));
+    }
+    let Some(new_text) = text.filter(|value| !value.is_empty()) else {
+        return Err(EditError::Unsupported("new link requires text".into()));
+    };
+    if invalid_link_text(new_text) {
+        return Err(EditError::InvalidText(
+            "link text contains invalid characters".into(),
+        ));
+    }
+    let Some(url) = url_owned else {
+        return Err(EditError::Unsupported("new link requires url".into()));
+    };
+    let mut work = doc.clone();
+    let end = insert_text_in_work(&mut work, selection, new_text, &Marks::default())?;
+    let start = end.offset - new_text.len();
+    let target = LinkTarget::Inline {
+        url,
+        title: title_owned,
+    };
+    if let Some(rich) = work.text_at_mut(&end) {
+        rich.edit_marks(start..end.offset, |marks| {
+            marks.link = Some(target.clone());
+        });
+    }
+    finish_plan(doc, work, EditKind::Format, DocSelection::caret(end))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_link_range(
+    doc: &RichDoc,
+    selection: &DocSelection,
+    start: &DocPos,
+    end: &DocPos,
+    text: Option<&str>,
+    url_owned: Option<String>,
+    title_owned: Option<String>,
+) -> Result<EditPlan, EditError> {
+    if start.block != end.block || start.path != end.path {
+        return Err(EditError::Unsupported(
+            "link requires a single-leaf selection".into(),
+        ));
+    }
+    let Some(leaf_text) = doc.text_at(start) else {
+        return Err(EditError::Unsupported("link requires editable text".into()));
+    };
+    let kind = leaf_block_ref(doc, start)
+        .map(|block| block.kind.clone())
+        .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+    if matches!(kind, BlockKind::CodeBlock { .. }) {
+        return Err(EditError::Unsupported(
+            "links are not allowed in code blocks".into(),
+        ));
+    }
+    let (trim_start, trim_end) = trim_selection_range(doc, start, end.offset)?;
+    {
+        let overlapping: Vec<&Run> = leaf_text
+            .runs
+            .iter()
+            .filter(|run| run.range.end > trim_start && run.range.start < trim_end)
+            .collect();
+        if overlapping.is_empty() {
+            return Err(EditError::EmptySelection);
+        }
+        if overlapping.iter().any(|run| run.marks.inline.is_some()) {
+            return Err(EditError::Unsupported(
+                "link across an inline object".into(),
+            ));
+        }
+    }
+    let selected = leaf_text.text[trim_start..trim_end].to_owned();
+    let replacement = match text {
+        Some(value) if value != selected => {
+            if value.is_empty() {
+                return Err(EditError::Unsupported("link text is empty".into()));
+            }
+            if invalid_link_text(value) {
+                return Err(EditError::InvalidText(
+                    "link text contains invalid characters".into(),
+                ));
+            }
+            Some(value.to_owned())
+        }
+        _ => None,
+    };
+    let mut work = doc.clone();
+    let final_range = {
+        let rich = work
+            .text_at_mut(start)
+            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+        if let Some(new_text) = &replacement {
+            let mut base = rich.marks_at(trim_start);
+            base.link = None;
+            base.inline = None;
+            rich.replace_range(trim_start..trim_end, new_text, base);
+            trim_start..trim_start + new_text.len()
+        } else {
+            trim_start..trim_end
+        }
+    };
+    let target_link = url_owned.map(|url| LinkTarget::Inline {
+        url,
+        title: title_owned,
+    });
+    {
+        let rich = work
+            .text_at_mut(start)
+            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+        rich.edit_marks(final_range, |marks| {
+            marks.link = target_link.clone();
+        });
+    }
+    let selection_after = {
+        let rich = work
+            .text_at(start)
+            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+        let anchor = DocPos {
+            offset: clamp_text_offset(&rich.text, selection.anchor.offset),
+            ..selection.anchor.clone()
+        };
+        let caret = DocPos {
+            offset: clamp_text_offset(&rich.text, selection.caret.offset),
+            ..selection.caret.clone()
+        };
+        DocSelection::new(anchor, caret)
+    };
+    finish_plan(doc, work, EditKind::Format, selection_after)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_link_caret_run(
+    doc: &RichDoc,
+    caret: &DocPos,
+    leaf_text: &RichText,
+    run_index: usize,
+    text: Option<&str>,
+    url_owned: Option<String>,
+    title_owned: Option<String>,
+) -> Result<EditPlan, EditError> {
+    let run_range = leaf_text.runs[run_index].range.clone();
+    let existing_text = leaf_text.text[run_range.clone()].to_owned();
+    let new_text = match text {
+        Some(value) if value != existing_text => {
+            if value.is_empty() {
+                return Err(EditError::Unsupported("link text is empty".into()));
+            }
+            if invalid_link_text(value) {
+                return Err(EditError::InvalidText(
+                    "link text contains invalid characters".into(),
+                ));
+            }
+            value.to_owned()
+        }
+        _ => existing_text.clone(),
+    };
+    let mut work = doc.clone();
+    let target_link = url_owned.map(|url| LinkTarget::Inline {
+        url,
+        title: title_owned,
+    });
+    let target_range = {
+        let rich = work
+            .text_at_mut(caret)
+            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+        let range = if new_text != existing_text {
+            let mut base = rich.marks_at(run_range.start);
+            base.link = None;
+            base.inline = None;
+            rich.replace_range(run_range.clone(), &new_text, base);
+            run_range.start..run_range.start + new_text.len()
+        } else {
+            run_range
+        };
+        rich.edit_marks(range.clone(), |marks| {
+            marks.link = target_link.clone();
+        });
+        range
+    };
+    let selection_after = {
+        let rich = work
+            .text_at(caret)
+            .ok_or_else(|| EditError::InvalidPosition("link target missing".into()))?;
+        let offset = clamp_text_offset(&rich.text, caret.offset).min(target_range.end);
+        DocSelection::caret(DocPos {
+            offset,
+            ..caret.clone()
+        })
+    };
+    finish_plan(doc, work, EditKind::Format, selection_after)
 }
 
 /// 粘贴纯文本（W3）：单换行在段内转硬换行、空行分段；代码块保留原始换行；

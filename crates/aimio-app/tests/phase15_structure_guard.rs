@@ -126,7 +126,7 @@ fn backend_domain_logic_lives_in_extracted_crates() {
 #[test]
 fn external_open_requests_are_polled_in_update_not_ui() {
     let src = crate_root().join("src");
-    let app = fs::read_to_string(src.join("app.rs")).expect("app.rs");
+    let app = fs::read_to_string(src.join("app_runner.rs")).expect("app_runner.rs");
     let update = app
         .find("fn update(&mut self, app: &mut cpui::AppControl<'_>)")
         .expect("App::update must exist");
