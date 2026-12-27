@@ -1,6 +1,6 @@
 # 方案：Phase 25 动作注册表统一与快捷动作收口（Q-205-A）
 
-- 状态：实现完成、待所有者验收（2026-12-27；方案经两轮 grilling 所有者确认）
+- 状态：所有者验收通过（Q-205-A/B 与 Q-206 均于 2026-12-27 验收；方案经两轮 grilling 所有者确认）
 - 日期：2026-12-27
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.1/§4 · [动作标准](../ui/action-standards.md) · [组件标准](../ui/component-standards.md) · [standards/11 后端优先](../standards/11-backend-first.md) · [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) · [Phase-18 设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md)
 - 何时读：接手 Q-205-A（动作注册表统一）、Q-205-B（CLI `edit`/`export`/`batch`）或 Q-206（T2 域命令与 GUI-bridge）的实现、验收，或查真源与口径时
@@ -76,7 +76,7 @@
 
 ## 7. Q-205-B 追加方案：CLI 主功能命令化（`edit` / `export` / `batch`）
 
-- 状态：实现完成、待所有者验收（2026-12-27；按 Phase-25 §4 Q-205-B 拆分与 [动作标准](../ui/action-standards.md) §3/§5 落地；本方案并入 phase-25 文档，不另立方案文件）。
+- 状态：所有者验收通过（2026-12-27；按 Phase-25 §4 Q-205-B 拆分与 [动作标准](../ui/action-standards.md) §3/§5 落地；本方案并入 phase-25 文档，不另立方案文件）。
 
 ### 7.1 目标与范围
 

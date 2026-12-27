@@ -1,13 +1,13 @@
 # 会话交接接口
 
-- 更新：2026-12-27 · 会话主题：**Q-206 验收通过 + 安装版重建；Q-205-B 待验收** · 分支 `main`
-- 下一轮首项：等待所有者验收 Q-205-B（CLI `edit`/`export`/`batch`；已实现并提交 `7b8e2b9`，所有者此前说稍后验收）→ 按 §3.1 backlog 顺序取下一项（长函数清理、测试债务等）。
+- 更新：2026-12-27 · 会话主题：**Q-205-A/B 与 Q-206 全部验收通过 + 安装版重建** · 分支 `main`
+- 下一轮首项：按 §3.1 backlog 顺序取下一项（长函数清理、测试债务等）；无待验收项。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0（不改）；仓库 `qingbird1983/Aimio`（public）；`v0.1.0` 测试版（prerelease）已发布。
 - **Q-205-A 动作注册表统一（2026-12-27 所有者验收通过）**：提交 `1731496`；`crates/aimio-actions` 真源（36 动作）、app 菜单/快捷键/提示同源、旧配置下划线键归一、四个可录制动作、T3 GUI-only 登记表。
-- **Q-205-B CLI 主功能命令化（2026-12-27 实现完成，待所有者验收）**：提交 `7b8e2b9`；`aimio-core` 新增 `edit`（15 种 JSON ops，显式 `--in-place` 保留末尾换行）、`export`（markdown/text/html，禁止覆盖原文件；后端 `document/export_text.rs`）、`batch`（JSONL 每行 envelope，坏行隔离）；`commands/schema.rs` 拆为 `schema/{mod,input,output}.rs`；`COMMAND_DOCS` 15 命令。
+- **Q-205-B CLI 主功能命令化（2026-12-27 所有者验收通过）**：提交 `7b8e2b9`；`aimio-core` 新增 `edit`（15 种 JSON ops，显式 `--in-place` 保留末尾换行）、`export`（markdown/text/html，禁止覆盖原文件；后端 `document/export_text.rs`）、`batch`（JSONL 每行 envelope，坏行隔离）；`commands/schema.rs` 拆为 `schema/{mod,input,output}.rs`；`COMMAND_DOCS` 15 命令。CLI 不随 GUI 安装包分发（`installer/aimio.iss` 只含 `aimio.exe` / LICENSE / THIRD-PARTY-NOTICES.md）；安装版已随同批 Q-206 验收重建。
 - **Q-206 T2 域命令与 T3 GUI-bridge（2026-12-27 所有者验收通过）**：提交 `9f61279`；
   1. `aimio-core workspace --input <dir|spec|-> [--action scan|rows|path|link|save-as|validate-name|next-path|targets]`（`commands/workspace.rs`）：复用 `aimio-workspace` 公开扫描/侧栏行/路径/链接/文件计划入口；全部只读。`scan` 目录缺失 `NOT_FOUND`、非目录/坏规格 `INVALID_INPUT`。
   2. `aimio-core translate --input <md|-> [--action plan|render|export] [--cache <path>] [--view both|translation|source]`（`commands/translate.rs`）：复用 `aimio-translate` 公开切块/计划/渲染/导出入口；`export` 收口译文派生文件（`derived_path` + 显式 `--output` 原子写且禁止指向原文件，纯译文文件配 `--format text`）；无网络、不调用 provider、不读凭据。

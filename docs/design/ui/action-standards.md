@@ -1,6 +1,6 @@
 # 动作、CLI 与快捷键统一标准（活文档）
 
-- 状态：生效（2026-12-24，Q-204；所有者定调；2026-12-27 Q-205-A 动作注册表落地；Q-206 T2 域命令与 GUI-bridge 验收通过）
+- 状态：生效（2026-12-24，Q-204；所有者定调；2026-12-27 Q-205-A 动作注册表落地；Q-205-B T1 命令与 Q-206 T2 域命令/GUI-bridge 验收通过）
 - 何时读：新增任何用户可执行动作、菜单项、工具栏按钮、快捷键、CLI 命令或 Agent 入口之前。
 - 关联：[component-standards](component-standards.md) · [editing-flow-checklist](editing-flow-checklist.md) ·
   [Phase-18 设计 02（CLI 与 Agent 铺垫）](../specs/phase-18/02-core-cli-and-agent-groundwork.md) ·
@@ -139,7 +139,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 
 - **T0 已有（Phase-18 v1）**：`capabilities` / `schema` / `parse` / `document` / `outline` / `links` / `footnotes` /
   `layout` / `scene` / `validate` / `version` / `help`（`find` 的查询能力由 `scene --query` 覆盖）。
-- **T1 主功能（Q-205-B，2026-12-27 实现完成待验收）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑/表格/callout 等 ops，输出新文档；显式 `--output` 或 `--in-place` 原子写）、
+- **T1 主功能（Q-205-B，2026-12-27 所有者验收通过）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑/表格/callout 等 ops，输出新文档；显式 `--output` 或 `--in-place` 原子写）、
   `export`（Markdown → 规范化 markdown / 纯文本 / 语义化 HTML 片段；禁止覆盖原文件；译文派生文件归 Q-206 `translate`）、
   `batch`（JSONL 请求列表，每行响应含 `id`）。
 - **T2 域命令（Q-206，2026-12-27 所有者验收通过）**：`workspace`（只读扫描/侧栏行/路径/链接/文件动作计划）、
@@ -169,7 +169,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
       （`aimio-actions` 零依赖 crate：id/label/group/default/cli/gate）与 app 菜单/快捷键页/键位查询同源；唯一 id 统一连字符
       （旧配置下划线键读取归一、写回新键）；补齐导出译文/导出到/删除块/复制 Markdown 可录制项（默认空）；
       `cli` 字段填 T1 目标或 T3 `GuiOnly(reason)` + T3 登记表（§5.2）。
-- [x] **Q-205-B**（2026-12-27 实现完成，待所有者验收；[方案](../plans/phase-25-action-registry.md)）：`aimio-core` 实现
+- [x] **Q-205-B**（2026-12-27 所有者验收通过；[方案](../plans/phase-25-action-registry.md)）：`aimio-core` 实现
       `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` 公开编辑与导出入口；`export` 含 markdown/text/html，
       译文派生文件归 Q-206 `translate`；不写原文件除显式 `--output`/`--in-place` 且原子写）；`action-standards` 覆盖矩阵
       的 `edit`/`export` 目标已落地，`scene`（find）为 T0，`translate` 目标待 Q-206；`capabilities`/`schema`/`help` 同步。
