@@ -1753,12 +1753,12 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
         ),
     );
     harness.settle();
+    // 点面包屑根目录段的无障碍覆盖层（Role::Link），命中区与真实点击一致。
     let crumb = harness
-        .all(Role::Label)
+        .all(Role::Link)
         .into_iter()
-        .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 48.)
-        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
-        .expect("document breadcrumb workspace label")
+        .find(|element| element.name() == Some(root_name.as_str()))
+        .expect("document breadcrumb workspace link")
         .rect();
     let center = (crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.);
     harness.press_at(center);
@@ -1772,9 +1772,35 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
         "gallery live content stays hidden during the incoming snapshot transition"
     );
     harness.settle();
-    common::wait_until(&mut harness, 5000, "gallery entry a renders", |h| {
-        h.find(Role::Button, "a").is_some()
-    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while harness.find(Role::Button, "a").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "gallery entry a renders; buttons={:?} links={:?} root_labels={:?}",
+            harness
+                .all(Role::Button)
+                .iter()
+                .filter_map(|e| e.name().map(str::to_owned))
+                .collect::<Vec<_>>(),
+            harness
+                .all(Role::Link)
+                .iter()
+                .filter_map(|e| e.name().map(str::to_owned))
+                .collect::<Vec<_>>(),
+            harness
+                .all(Role::Label)
+                .iter()
+                .filter(|e| e.name() == Some(root_name.as_str()))
+                .map(|e| {
+                    let r = e.rect();
+                    (r.x, r.y, r.w, r.h)
+                })
+                .collect::<Vec<_>>(),
+        );
+        // 推进虚拟时钟：即使 settle 提前退出留下转场，也能走完收尾并放行实时宫格。
+        harness.advance(std::time::Duration::from_millis(16));
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     let _ = fs::remove_dir_all(&root);
 }
 
