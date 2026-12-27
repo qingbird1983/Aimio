@@ -1,27 +1,28 @@
 # 会话交接接口
 
-- 更新：2026-12-28 · 会话主题：**39 号全仓健康审计落盘（Must 1 / Should 9 / Nice 10，未修复）** · 分支 `main`
-- 下一轮首项：从 [research/39](../docs/design/research/39-ponytail-audit-2026-12-27.md) 建修复 Q 行（Must 1「安装更新 quit 丢子窗口未保存编辑」优先，修法一行级；Should 2/3/4 为 CLI 写盘与脱敏边界）。无待验收项。
+- 更新：2026-12-28 · 会话主题：**Q-222 修复审计 39 全部发现（实现完成，待所有者验收）** · 分支 `main`（HEAD `3256365`）
+- 下一轮首项：所有者验收 Q-222（按 [research/39](../docs/design/research/39-ponytail-audit-2026-12-27.md) 逐条核对；数据安全 Must 1 建议实机验证：开两个文档子窗口、其一留未保存编辑 → 关于页点「立即安装」应拒绝并提示）。**验收通过后主动构建安装版**（release → ISCC，0.1.0 不升）。无待办阻塞。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0（不改）；仓库 `qingbird1983/Aimio`（public）；`v0.1.0` 测试版（prerelease）已发布。
-- 前情（均已验收封存）：Q-219（审计 38 全部 10 条修复；复核 8 闭环、发现 7 部分修复、发现 10 骨架合并但 key 口径残留→39 号发现 8）、Q-220（交互视觉打磨，含 tooltip 收口=明文决策）、Q-221（正名 Aimio + 关于页应用内更新接线——**Q-098「UI 未接线」已过时，更新链路已完整接通**——+ CI release + v0.1.0 发布）、Q-205-A（`aimio-actions` 36 动作注册表）、Q-205-B（CLI `edit`/`export`/`batch`）、Q-206（CLI `workspace`/`translate`/`settings` + GUI-bridge）。安装版 8,435,525 B（0.1.0 未升）。
-- **39 号审计（本轮落盘，未改代码）**：`docs/design/research/39-ponytail-audit-2026-12-27.md`（约 145 行；基线 `48df7f8..1336e4f` 26 提交 +7718/-1615 全量 diff + 38 号 Not-checked 区补漏；6 路并行子代理深审 + 全部发现逐条亲自交叉核实）。**尚未建修复 Q 行、未修复、未验收**。研究账本已到 39，下一份 40。
-- 39 号发现概要：**Must 1** 应用内更新「安装」quit 硬退绕过关窗拦截、丢文档子窗口未保存编辑（`settings_update.rs:395-408` + cpui `runner.rs:227`）。**Should 9**：CLI 自造 atomic_write 三缺（无 fsync/临时名不被清扫/无父目录，写原文共同路径）、`settings show` 泄露 proxy userinfo、`edit --in-place` 零改动重写+`--output` 旁路、bridge 转发失败误报成功+意外拉前台、bridge 消费绕过弹层/拖拽阻断、bridge 消费端零端到端测试、工作区根匹配三胞胎 key 口径、`workspace_root_for_original` 零测试、update tag 不可解析分支零测试+文案误导。**Nice 10**（skip_version 半接线/下载无取消/帧内 metadata/batch 死 summary/contains 判定/每 op 3 次哈希/callout 不能清+toggle_task 无入口/源码每帧双量测/键位守卫形状级/HtmlCache 未接线）+ 未编号小项约 10 处。Lean 约 -80 行 / -0 deps。
-- 已核实为**有意决策勿改**：tooltip 收口（Q-220 CHANGELOG 明文+验收；时间列完整时间暂无查看途径是已知代价）、prerelease 单渠道、旧 `%APPDATA%\Aimio-MD` 不迁移、v7→v7 归一不落盘（三处兜底）、sweep 只清当前资产名（测试断言 only）。
+- 前情（均已验收封存）：Q-219/Q-220/Q-221、Q-205-A/B、Q-206（含 GUI-bridge 与应用内更新接线）；审计 39（2026-12-28，`7281332` 落盘）。
+- **Q-222（本轮，5 提交 `4007dc3`→`3256365`）**：20 条编号发现全修 + 未编号小项。分组：① app 更新链路（Must 1 安装 quit 丢子窗口编辑守卫 `any_unsaved`、接通取消下载按钮、下载 size 后台线程取、删 `skip_version` 死字段+9 死 key）；② CLI（`envelope::atomic_write` 转发 `aimio_config::write_atomic`、`settings show` 补 proxy userinfo 脱敏、`edit` 零改动不重写+`--output` 闸+换行共用、batch summary 删+布尔判定、`doc_hash` 公开化清零 op 哈希、`set_callout_head` kind 可省=清除、新增 `toggle_task` op）；③ bridge（转发失败 exit(2) 不落 focus/notify、消费端两道闸=拖拽挂起+弹层只放行 quick-open、`validate_bridge_args` 纯函数+`tests/bridge.rs` 5 条端到端）；④ workspace/update/actions/markdown（根匹配 key 统一剥 `\\?\` 长度、`workspace_root_for_original` 补测、tag 不可解析改报 `NoInstallerAsset`、键位守卫 `mod-`→`ctrl-` 归一、删零接线 `HtmlCache`）；⑤ 未编号小项（next-path `--base` 接 `valid_component`、rows 空行补 warnings、table_edit 诚实报错、注释修正、export_text 补测）。
+- 门禁五连（HEAD `3256365` 前工作树实测）：fmt exit 0；clippy `-D warnings` exit 0；全量串行 **1310 passed / 0 failed / 1 ignored**（115 targets，基线 1295→1310，`tmp/q222-test.log`）；check-size 通过（briefs 82>30、tmp 312>20 既有提醒）；check-secrets 通过（384 文件）。零新增依赖。
 
-## 自验（2026-12-27/28，39 号审计）
+## 自验（2026-12-28，Q-222）
 
-- 只读审计未改产品代码；落盘文件：research/39 报告 + `docs/design/README.md` 账本行。
-- 门禁五连（HEAD `1336e4f` 实测）：全量 `cargo test --workspace --offline -- --test-threads=1` **1295 passed / 0 failed / 1 ignored**（114 targets，`tmp/q39-test.log`）；`fmt --check` exit 0；`clippy -D warnings` exit 0；`check-size` 通过（briefs 82>30、tmp 311>20 既有提醒）；`check-secrets` 通过（384 文件）。
-- **未做**：修复轮（本轮零代码改动）；`govern.py verify` 未跑。
+- 修复按审计报告逐条执行；20 条编号 + 未编号项全动；有意决策项（tooltip 收口等）未触碰。
+- 新增测试：多窗口 dirty 守卫、`workspace_root_for_original` 三行为、离线/在线根 key 一致性、tag 不可解析跳过、bridge 端到端 5 条、edit 零改动不重写/`--output` 闸/callout 清除+toggle_task、proxy userinfo 脱敏、export_text 分支、`validate_bridge_args`、config skip_version 退役往返。
+- **未做**：所有者实机验收；`govern.py verify` 未跑；安装版未重建（等验收）。
 
 ## 风险 / 待留意
 
-- **cpui `Ui::quit()` 是硬退**（`runner.rs:227` `requests.quit → event_loop.exit()`，不走 `close_requested` 逐窗询问——那条路径仅 macOS `Event::Quit` 用）。任何「退出前想拦截脏数据」的需求必须自己查 dirty，不能依赖关窗拦截；审计者曾据此误判一次（已修正），后续改动 quit 相关逻辑先核这条。
-- CLI 是新交付面：`envelope::atomic_write` 是 CLI 全部写盘共同路径且弱于 `aimio_config::write_atomic`（39 号 Should 2）；`settings show` 脱敏当前只覆盖 `api_key`，新增敏感字段需同步 `redact`（既有提醒仍有效，proxy userinfo 是已坐实缺口）。
-- bridge 为单向转发无 ACK；`boot.rs` 的 if/else-if 转发链失败时落到 focus/notify（39 号 Should 5）；bridge 消费端无端到端测试（Should 7）——改 bridge 前先补测试。
-- `Config::load` 旧版本配置迁移写回行为不变；`settings` 必须走 `load_read_only`（测试已锁）。
+- **cpui `Ui::quit()` 是硬退**（`runner.rs:227` `requests.quit → event_loop.exit()`，不走 `close_requested` 逐窗询问）。任何「退出前拦截」必须自查 dirty（本轮 Must 1 即此修法）；后续改动 quit 相关逻辑先核这条。
+- ** Must 1 验收注意**：安装守卫拒绝时只 toast 不阻断检查/下载；`Downloaded` 态取消下载已可用（`UpdateUi.cancel`）。
+- CLI 契约变更两点：`batch` 的 `data` 置 `null`（此前 `requests/failed` 从未被输出过，无消费方）；`edit` 的 `--format text` stdout 现以源文档末尾换行写法结尾（与 `--output`/in-place 产物一致）。schema 未变。
+- `UpdateSettings` 删了 `skip_version`：旧配置里的该键读取时被忽略、下次写盘自然消失（测试锁定不回写）。未来若做「跳过版本」UI 需重建字段+文案（7 个 dialog/skip key 已删，见 research/39 发现 11）。
+- CLI 是新交付面：写盘唯一路径 `aimio-config::write_atomic`（CLI 私有副本已删）；`settings show` 脱敏覆盖 `api_key` 与 proxy userinfo，新增敏感字段需同步 `redact`。
+- bridge 消费端已有端到端测试（`tests/bridge.rs`）；改 bridge 先跑它。转发失败=exit 2，不改。
 - 用户级 `govern.py` 有本地修改（verify 链接检查修正），重装/同步技能时需保留。
 - 保留前轮遗留：CI test 串行约 10~16 分钟；工作区路径别名仅在 `gallery::open` 兜底；check-size 常驻提醒 briefs(82>30) 与 tmp(>20)。
