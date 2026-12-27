@@ -7,13 +7,14 @@
 
 ### Added
 
-- **Q-220 交互与视觉反馈修复（2026-12-27 实现完成待验收）**：
+- **Q-220 交互与视觉反馈修复（2026-12-27 验收通过，安装版已重建）**：
+  - 验收与安装版：2026-12-27 所有者验收通过（含后续补齐所见即所得光标按落点字号自适应高度）；`cargo build --release -p aimio --locked --offline`（3m46s）→ `ISCC.exe installer\aimio-md.iss`（4.16s）→ `dist\aimio-md-0.1.0-setup.exe` 8,384,761 B（`target\release\aimio-md.exe` 22,093,312 B，0.1.0 未升）。
   - 悬停气泡收口：移除侧栏/文件树、资料库列表行、大纲目录栏、面包屑（宫格与文档顶栏）、设置页说明/状态/路径/模型/供应商/快捷键与「启动时打开」/免费源/模型商下拉的到达式 tooltip；仅保留图标按钮与链接悬停气泡、查找条提示；移除 `truncated_text_keeps_full_tooltip` 守卫并同步组件/布局规范。
   - 编辑器光标：富文本光标竖条按落点文字实际字号（标题/正文/代码各自字号，`query::caret_font_size`）取字高并随游走弹簧过渡高度，在行盒内垂直居中；源码与富文本游走弹簧改为 `motion::caret_spring()`（临界阻尼、频率 45）；目标位移/重新聚焦重置闪烁相位，游走期间保持可见。
   - 菜单/面板高亮：菜单面板高亮块改 28 高、上下各留 1、左对齐内容列，修正高亮比文字偏上 4px；「启动时打开」下拉改标准菜单项；免费源/模型商自绘下拉、资料库列表行悬停、目录面板当前项补共享高亮块游走。
   - 源码页：文字/行号在行高内垂直居中；光标与排版测量改用字体真实 `metrics.cell`（不再按物理像素取整），消除光标压字漂移。
   - 侧栏展开/收起图标外框 18×14 → 16×14；资料库根目录宫格/列表显示菜单隐藏「文件夹优先」「仅此文件夹」及二级面板（进入工作区恢复）。
-  - 自验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、全量 `cargo test --workspace --locked --offline --no-fail-fast`（1259 passed / 0 failed / 1 ignored，`target\test-out-q220.txt`）、`check-size`（2 项既有提醒）、`check-secrets`（380 文件）通过；新增根视图菜单、品牌下拉、列表悬停游走测试。方案：[q-220-ui-interaction-polish.md](docs/design/plans/q-220-ui-interaction-polish.md)；roadmap §1.1 同步。实机目测与安装版待验收后重建（0.1.0 未升）。
+  - 自验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、全量 `cargo test --workspace --locked --offline --no-fail-fast`（1259 passed / 0 failed / 1 ignored，`target\test-out-q220.txt`）、`check-size`（2 项既有提醒）、`check-secrets`（380 文件）通过；新增根视图菜单、品牌下拉、列表悬停游走、光标字号核心测试。方案：[q-220-ui-interaction-polish.md](docs/design/plans/q-220-ui-interaction-polish.md)；roadmap §1.1/§4 同步。
 - **Q-219 修复审计 38 全部发现（2026-12-27 验收通过，安装版已重建）**：
   - 验收与安装版：2026-12-27 所有者验收通过；`cargo build --release -p aimio --locked --offline`（3m51s）→ `ISCC.exe installer\aimio-md.iss`（4.589s）→ `dist\aimio-md-0.1.0-setup.exe` 8,382,070 B（`target\release\aimio-md.exe` 22,073,344 B，0.1.0 未升）。
   - 编辑页每帧成本：`richtext/blocks.rs` 折叠源码块判断改收 `&BlockKind`，`media_reveals` 遍历不再逐块 `find_block`（O(N²)→O(N)）；`richtext/find.rs` 查找高亮帧首建块 id→(top,bottom) 表，按块几何预筛视口外命中（省 `path.clone()` 与量测），`tests_m1a` 补视口外裁剪断言。

@@ -1,7 +1,7 @@
 # Q-220 交互与视觉反馈修复（悬停气泡 / 光标 / 菜单高亮 / 侧栏图标 / 根目录菜单）
 
 - 何时读：修悬停提示范围、编辑器光标与闪烁、菜单/列表/目录高亮游动、根视图显示菜单时。
-- 状态：实现完成待验收（2026-12-27）。
+- 状态：已验收（2026-12-27）；安装版已重建（`dist\aimio-md-0.1.0-setup.exe` 8,384,761 B，0.1.0 未升）。
 - 关联：[component-standards](../ui/component-standards.md) · [motion-standards](../ui/motion-standards.md) · [typography](../ui/typography.md)
 
 ## 目标
@@ -36,4 +36,4 @@
 
 - 新增/更新测试：`roots_display_menu_hides_folder_scope_items`、`provider_dropdown_selects_option_with_glide_highlight`、`list_row_hover_highlight_glides_between_rows`、`aimio-markdown::m3_editing_flow::caret_font_size_follows_the_text_at_the_caret`；`layout::settings_startup_select_lists_home_and_library` 改按标准 `MenuItem` 查找；`ui::buttons` 侧栏开关测试改 2× 缩放断言 16×14 宽高比；移除失效的列表时间列 tooltip 单测。
 - `cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量 `cargo test --workspace --locked --offline --no-fail-fast` 1259 passed / 0 failed / 1 ignored（`target\test-out-q220.txt`）；`check-size` 通过（既有 2 项提醒）；`check-secrets` 通过（380 文件）。
-- 实机目测与安装版重建待所有者验收。
+- 所有者 2026-12-27 实机验收通过（含补齐所见即所得光标按落点文字属性自适应高度）；安装版重建：`cargo build --release -p aimio --locked --offline`（3m46s）→ `ISCC.exe installer\aimio-md.iss`（4.16s）→ `dist\aimio-md-0.1.0-setup.exe` 8,384,761 B（`target\release\aimio-md.exe` 22,093,312 B，0.1.0 未升）。
