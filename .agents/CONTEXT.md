@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-28 · 会话主题：**Q-223 测试并行恢复（实现完成，待所有者验收）** · 分支 `main`
-- 下一轮首项：所有者验收 Q-223 后开工 **Q-224 长函数清理**（[phase-26-quality-debt.md](../docs/design/plans/phase-26-quality-debt.md)，开工先重扫勘误数字）；两项不改用户可见行为、验收后不重建安装版。
+- 更新：2026-12-28 · 会话主题：**Q-223 测试并行恢复（已验收）；Q-224 长函数清理（进行中）** · 分支 `main`
+- 下一轮首项：**Q-224 长函数清理进行中**（[phase-26-quality-debt.md](../docs/design/plans/phase-26-quality-debt.md)，开工先重扫勘误数字）；不改用户可见行为，验收后不重建安装版。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0（不改）；仓库 `qingbird1983/Aimio`（public）；`v0.1.0` 测试版（prerelease）已发布。
-- 本轮 Q-223 实现完成待验收：测试并行偶发失败四类根因已复现归类并修复（转场快照全局槽→thread_local；未等真实后台→`App::background_pending` + `Offscreen::thumbnails_pending` + wait_idle 统一等待与 30s 超时；预取取消用例的真实时序假设→确定性占位；系统剪贴板多线程堆损坏→`ui::clipboard_text` 进程锁）。CI test 步骤已去 `--test-threads=1`。细节见 CHANGELOG 与 P-010/P-049 增补。
+- Q-223 已验收封存（2026-12-28，提交 `25b1726`）：测试并行偶发失败四类根因已复现归类并修复（转场快照全局槽→thread_local；未等真实后台→`App::background_pending` + `Offscreen::thumbnails_pending` + wait_idle 统一等待与 30s 超时；预取取消用例的真实时序假设→确定性占位；系统剪贴板多线程堆损坏→`ui::clipboard_text` 进程锁）。CI test 步骤已去 `--test-threads=1`。细节见 CHANGELOG 与 P-010/P-049 增补。
 - 前情（均已验收封存）：同文档重开预览白屏修复（`127d34f`）、Q-222 修复审计 39 全部发现、Q-219/Q-220/Q-221、Q-205-A/B、Q-206；细节见 CHANGELOG 与 roadmap。
 
 ## 自验（2026-12-28，Q-223，证据分级）

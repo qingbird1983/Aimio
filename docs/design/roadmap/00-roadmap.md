@@ -28,13 +28,13 @@
 
 **进行中**
 
-- **Q-223 测试并行恢复**（[方案](../plans/phase-26-quality-debt.md)，实现完成待所有者验收，2026-12-28）：目标——本地与 CI 全量测试恢复默认并行并根治偶发失败；交付形态——测试隔离修复与 CI 去串行；自验方式——并行全量连续多次全绿 + 四门禁。
 - **Q-224 长函数清理**（[方案](../plans/phase-26-quality-debt.md)）：目标——按「一个函数一提」先清最长函数与贴门禁顶文件、余量分批；交付形态——行为等价拆分与外移；自验方式——行为不变 + 全量测试 + 门禁全绿。
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 28）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-223 测试并行恢复（转场快照槽线程本地化、真实后台等待判据、系统剪贴板进程锁、CI 默认并行） | ✅ 2026-12-28 验收通过（无安装版；CI 并行待 push 验证）；[方案](../plans/phase-26-quality-debt.md) |
 | 宫格返回目录后重开同一文档预览白屏修复（离开文档页回收保留唯一活文档 `RichDoc`，只丢编辑会话） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.0 未升） |
 | Q-222 修复审计 39 全部发现（Must 1 安装 quit 丢子窗口未保存编辑守卫、CLI 写盘原子性/proxy 脱敏/in-place 旁路、bridge 转发失败误报与消费闸门+端到端测试、路径根匹配 key 口径、update tag 分支测试与文案、Nice 批量与未编号小项） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.0 未升）；[调研 39](../research/39-ponytail-audit-2026-12-27.md) |
 | Q-205-B CLI 主功能命令化（`aimio-core` 的 `edit` / `export` / `batch` 按注册表 `cli` 字段落地，默认只读、显式写盘、自描述同步） | ✅ 2026-12-27 所有者验收通过；CLI 不随 GUI 安装包分发；[方案](../plans/phase-25-action-registry.md) §7 |
@@ -147,9 +147,8 @@
 | 图片 | **非本地/动图 lightbox 高清补解码** | 未实现：lightbox 高清只对本地路径位图生效；远程/data URL/GIF 放大可能发虚 |
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
-| 测试 | **Q-223 处理中（实现完成待验收，§1）**：并行偶发失败（缩略图点击 / 列表快照 / 宫格面包屑返回转场 / 2026-12-26 Q-201 全量 `layout::translation_refills_translated_text` 5s 文档未落地 / Q-201-B 首轮全量 `error: 1 target failed` 被过滤截断未定位、完整复跑通过 / Q-204-B 全量并行 gallery 列表快照、IME 输入、layout 4 条（full_width / 右键菜单 / 目录面板 / 宫格悬停）失败、单跑与复跑通过 / Q-204-C 全量并行 layout 5 条（full_width / editor_context_menu / outline_panel / outline_trigger / gallery_hover）失败、单跑 55 通过 / Q-204-D 并行首轮 6 target（app lib 7、display_filter 1、gallery_list_view 4、layout 11、phase17 1、sidebar_tree 1）系 tooltip 装饰抢按压的真实回归、修复后单跑通过；修复后 `--no-fail-fast` 全量 107 targets 1247 通过 1 失败（`workspace::links::tests::anchor_and_relative_markdown_links_navigate` 文档未打开）1 ignored，该条单跑 0.03s 通过；Q-204-K 全量并行首三轮分别 layout `full_width_keeps_the_body_inside_the_document_area`、再 `full_width`、`aimio-markdown` `media::image::cache::tests::width_reset_redecodes_when_previous_bitmap_is_smaller_than_new_request`（cache_tests.rs:92 left 150 vs right 50），均单跑通过；第四轮 107 targets 1256 passed / 0 failed / 1 ignored） | 部分已查/已缓解：Q-221 将 CI test 改串行（`--test-threads=1`）并把单测固定中文 locale、隔离 SVG 光栅缓存用例；修复 `harvest_dir_load` 结果收割竞态（每帧 `poll_dir_load`）与 Windows 8.3 短路径别名（`workspace_root_for_original` + `gallery::open` 兜底）；恢复并行前需继续排查共享全局状态/异步加载类测试 |
 | 路径 | **工作区根路径别名统一（Windows 8.3 短名 / 旧配置短名）** | `gallery::open` 已有 canonicalize 兜底（`workspace_root_for_original`）；`add_workspace`/启动配置仍保留输入写法，其它入口出现长短名失配时再统一规范 |
-| 代码卫生 | 全仓重复代码 / 长函数与死状态清理（静态扫描） | **Q-224 本轮处理中**（§1）：非测试 200 行以上长函数约 22~28 个（数字开工先重扫勘误），按「一个函数一提」分批（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
+| 代码卫生 | **Q-224 本轮处理中**（§1）：全仓长函数与贴门禁顶文件清理（静态重扫 2026-12-28：非测试 fn≥200 行 28 个，其中 ≥300 行 8 个最大 488 行；文件 ≥590 行 9 个最高 600 行），按「一个函数一提」分批，未清项登记去向（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md) 与 [Phase-26 方案](../plans/phase-26-quality-debt.md)） |
 | 编辑器 | **Q-204 统一标准后续项（余项，已全部验收闭环）**：菜单/下拉/三点/右键菜单面板高亮游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）；SideSheet 评估无使用场景不建 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；截断 tooltip 守卫 Q-204-D 已于 2026-12-27 验收（见 §1；[方案](../plans/phase-24-q204-truncation-tooltip-guard.md)）；余项 Q-204-F~K 已于 2026-12-27 全部验收（见 §1；安装版已重建、0.1.0 未升）：F 列表时间列截断全文与 aria 标签守卫（[方案](../plans/phase-24-q204-aria-time-tooltips.md)）、G 下拉弹层与菜单面板高亮游走（[方案](../plans/phase-24-q204-glide-highlight.md)）、H 设置页左导航与快速打开弹层选中块高亮游走（[方案](../plans/phase-24-q204-glide-navigation-rows.md)）、I 编辑器光标平滑游走（[方案](../plans/phase-24-q204-glide-editor-caret.md)）、J 侧栏文件树选中高亮游走（[方案](../plans/phase-24-q204-glide-sidebar-row.md)）、K 组件阶梯逐项评估与原生控件无障碍名称收口（[方案](../plans/phase-24-q204-component-ladder.md)）；SideSheet 评估无使用场景不建、G-03/G-04 尺寸/状态回归测试留测试债务；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态） |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |

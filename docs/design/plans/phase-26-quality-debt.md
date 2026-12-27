@@ -1,6 +1,6 @@
 # 方案：Phase 26 质量债轮——测试并行恢复与长函数清理
 
-- 状态：Q-223 实现完成待所有者验收（2026-12-28）；Q-224 待开工
+- 状态：Q-223 已验收（2026-12-28）；Q-224 进行中
 - 日期：2026-12-28
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.1/§4 · [调研 33](../research/33-ponytail-audit-2026-12-24.md) · [standards/07 测试](../standards/07-testing.md) · [ci.yml](../../../.github/workflows/ci.yml)
 - 何时读：接手 Q-223（测试并行恢复）或 Q-224（长函数清理）的实现、验收，或查本轮口径时
@@ -17,7 +17,7 @@
 ### 做
 
 - **Q-223 测试并行恢复**：定位并根治测试共享状态 / 异步加载时序类串扰；`.github/workflows/ci.yml` 与本地标准全量测试命令去掉 `--test-threads=1`，恢复默认并行；连续多次全量并行全绿；补齐必要的隔离/回归测试防复发。
-- **Q-224 长函数清理**：开工先重扫非测试长函数与贴顶文件并勘误 roadmap §3.1 数字；优先拆 450+ 三个（`scene/build.rs build`、`tex/table.rs lookup`、`flow/graph.rs build`）与 4 个贴 600 闸文件的外移；余量按「一个函数一提」继续清剩余 200+，收不完的在看板登记去向。
+- **Q-224 长函数清理**：开工重扫（2026-12-28）勘误——非测试 `fn` ≥200 行 28 个；≥300 行 8 个：`tex/table.rs lookup` 488、`richtext/mod.rs render` 412、`richtext/context_menu.rs render` 398、`reading_base/overlay.rs layers` 378、`richtext/input.rs handle_input` 377、`workspace/path.rs plain` 349、`typeset/code.rs layout_code` 337、`typeset/blocks_table.rs layout_table` 323（调研 33 旧列的 `scene/build.rs build`、`flow/graph.rs build` 已重构到 <200，`layout_table` 已 323 非 460）；文件 ≥590 行 9 个：`app.rs` 600、`workspace/dir_view.rs` 599、`query/mod.rs` 595、`ui/menu_system.rs` 595、`document/history/mod.rs` 594、`richtext/input.rs` 593、`typeset/blocks_table.rs` 592、`document/model.rs` 592、`richtext/mod.rs` 591。本轮优先拆 ≥300 的 8 个函数并给贴顶文件外移留余量；<300 的 200+ 余量按「一个函数一提」视体量分批，收不完的看板登记去向。
 
 ### 不做（明确排除）
 
@@ -35,7 +35,7 @@
 | 拆两轮顺序：Q-223 先行、Q-224 随后 | 两个 Q 各自独立验收，方案共用一个 phase-26 文档 | 两项互不相干；并行恢复收益立即（后续每轮回归都省时），且需多轮并行观察稳定性，先做它 |
 | 并行 flaky 按共享状态类别逐类定位根因 | 排查进程级静态状态（i18n locale、转场快照、SVG/图片缓存、字体/渲染全局）与异步加载/虚拟时钟类测试，修成独立实例或明确同步判据 | 历史 flaky 单跑通过、并行或慢机失败，指向共享状态与竞态；只修表象会复发 |
 | 验收看重复全量，不只看单次 | 本地与 CI 默认并行；本地连续 3 次全量并行全绿，CI 流水线以并行方式验证 | flaky 是偶发问题，一次通过不证明修好 |
-| 长函数冒头优先 + 一个函数一提 | 先重扫勘误，再拆 450+ 与贴顶文件；余量分批，行为等价 | 先消除 600 行门禁贴顶与最大阅读成本；机械拆分便于审 diff、不引入行为变化 |
+| 长函数冒头优先 + 一个函数一提 | 先重扫勘误，再拆 ≥300 的 8 个函数与 ≥590 行贴顶文件外移；余量分批，行为等价 | 先消除 600 行门禁贴顶与最大阅读成本；机械拆分便于审 diff、不引入行为变化 |
 | 纯内部改动，不重建安装版 | 验收只凭代码门禁与测试证据 | 无用户可见变化，重建无收益 |
 
 ## 4. 里程碑与任务
@@ -43,7 +43,7 @@
 | 编号 | 交付形态 | 自验方式 | 看板 |
 |---|---|---|---|
 | Q-223 测试并行恢复 | CI 与本地标准全量测试默认并行；共享状态隔离修复与防复发测试 | 并行全量连续 3 次全绿；fmt / clippy -D warnings / check-size / check-secrets 通过 | [roadmap §1](../roadmap/00-roadmap.md) |
-| Q-224 长函数清理 | 重扫勘误 + 450+ 三个与贴顶 4 文件外移 + 余量 200+ 分批拆；未清项登记去向 | 行为不变；全量测试通过；贴顶文件低于 600 闸；门禁全绿 | [roadmap §1](../roadmap/00-roadmap.md) |
+| Q-224 长函数清理 | 重扫勘误 + ≥300 的 8 个函数拆分与 ≥590 行贴顶文件外移 + 余量 200+ 分批拆；未清项登记去向 | 行为不变；全量测试通过；贴顶文件低于 600 闸；门禁全绿 | [roadmap §1](../roadmap/00-roadmap.md) |
 
 ## 5. 验收方式
 
@@ -52,8 +52,8 @@
 - [x] A1 Q-223：基础工作流 `ci.yml` 与本地标准全量测试命令不再带 `--test-threads=1`，默认并行。
 - [x] A2 Q-223：本地并行全量测试连续 3 次全绿（实际连续 10 轮 1312 passed / 0 failed / 1 ignored，无偶发失败；`tmp/q223-full-final-r1..10.log`）。
 - [ ] A3 Q-223：CI 并行全量测试流水线通过（本轮未 push，CI 侧记 not run，待所有者验收/推送后验证）。
-- [ ] A4 Q-224：开工重扫结果已回写勘误 roadmap §3.1 长函数数字与贴顶文件清单。
-- [ ] A5 Q-224：450+ 三个与 4 个贴顶文件已拆/外移，文件不再贴 600 闸；剩余 200+ 的处理结果与未清去向写入 roadmap / CHANGELOG。
+- [x] A4 Q-224：开工重扫结果已回写勘误 roadmap §3.1 长函数数字与贴顶文件清单。
+- [ ] A5 Q-224：≥300 的 8 个函数已拆、≥590 行贴顶文件已外移留余量；剩余 200+ 的处理结果与未清去向写入 roadmap / CHANGELOG。
 - [ ] A6 两项：fmt / clippy -D warnings / check-size / check-secrets 全绿；无新增依赖、无用户可见行为变化。
 
 ## 6. 风险与开放问题
