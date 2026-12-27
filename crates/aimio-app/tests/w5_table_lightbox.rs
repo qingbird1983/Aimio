@@ -106,7 +106,7 @@ fn ink_x_range(
             }
         }
     }
-    (min != usize::MAX).then(|| (min as f32 / scale, max as f32 / scale))
+    (min != usize::MAX).then_some((min as f32 / scale, max as f32 / scale))
 }
 
 fn overlay_image(harness: &Harness<impl cpui::App>, name: &str) -> Rect {
