@@ -1,4 +1,4 @@
-//! Aimio-MD 的 UI 层——整个工程唯一接触 cpui 的 crate(分层红线,standards/01 §2)。
+//! Aimio 的 UI 层——整个工程唯一接触 cpui 的 crate(分层红线,standards/01 §2)。
 //!
 //! 逻辑层(`aimio-markdown` / `aimio-translate` / `aimio-config` /
 //! `aimio-update`)全部零 UI 依赖;本 crate 只做窗口、组件组装与界面编排。

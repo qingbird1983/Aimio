@@ -1,0 +1,63 @@
+# Release —— push tag `v*` 时构建 Windows 安装包并发布 GitHub Release。
+# 资产命名 `aimio-{version}-setup.exe` 与 aimio-update 的定位约定一致（含 sha256 digest 校验）。
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 工具链(Rust)
+        uses: dtolnay/rust-toolchain@stable
+      - name: 缓存
+        uses: Swatinem/rust-cache@v2
+
+      - name: 构建 release
+        run: cargo build --release -p aimio --locked
+
+      - name: 构建安装包（Inno Setup 6）
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "Inno Setup 6 not found" }
+          & $iscc installer\aimio.iss
+          Get-ChildItem dist\aimio-*-setup.exe
+
+      - name: 发布 GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          ASSET="dist/aimio-${VERSION}-setup.exe"
+          test -f "$ASSET"
+          TITLE="Aimio ${GITHUB_REF_NAME}"
+          PRERELEASE=()
+          case "$GITHUB_REF_NAME" in *-*) PRERELEASE=(--prerelease);; esac
+          # 首个公开版本 v0.1.0 以测试版（prerelease）发布。
+          if [ "$GITHUB_REF_NAME" = "v0.1.0" ]; then
+            TITLE="Aimio ${GITHUB_REF_NAME} 测试版"
+            PRERELEASE=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$ASSET" \
+            --title "$TITLE" --generate-notes "${PRERELEASE[@]}"

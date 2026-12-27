@@ -30,7 +30,7 @@ pub(crate) fn message_box(text: &str, warning: bool) {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    let caption: Vec<u16> = std::ffi::OsStr::new("Aimio-MD")
+    let caption: Vec<u16> = std::ffi::OsStr::new("Aimio")
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
@@ -54,7 +54,7 @@ pub(crate) fn message_box(text: &str, warning: bool) {
 pub(crate) fn message_box(_text: &str, _warning: bool) {}
 
 pub(crate) fn notify_running() {
-    message_box("Aimio-MD 已在运行，请使用已打开的窗口。", false);
+    message_box("Aimio 已在运行，请使用已打开的窗口。", false);
 }
 
 pub(crate) fn start_incoming() {

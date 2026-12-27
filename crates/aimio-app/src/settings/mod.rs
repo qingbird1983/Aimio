@@ -18,6 +18,7 @@ pub(crate) mod settings_proxy;
 pub(crate) mod settings_shortcuts;
 pub(crate) mod settings_storage;
 pub(crate) mod settings_translation;
+pub(crate) mod settings_update;
 
 use aimio_config::Startup;
 use aimio_i18n::LocaleChoice;
@@ -196,7 +197,7 @@ fn content(app: &mut App, ui: &mut Ui<'_>) {
                         }
                         Section::Library => render_library(app, ui),
                         Section::Shortcuts => crate::settings::settings_shortcuts::render(app, ui),
-                        Section::About => render_about(app, ui),
+                        Section::About => crate::settings::settings_update::render_about(app, ui),
                     }
                 });
         });
@@ -517,21 +518,4 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
     if let Some(root) = remove {
         crate::workspace::sidebar::remove_workspace(app, &root);
     }
-}
-
-/// 关于:版本 / 许可证 / 自动检查更新(原版 about_page 的信息卡;
-/// 更新检查按钮随更新通道接入再补)。
-fn render_about(_app: &mut App, ui: &mut Ui<'_>) {
-    let version = env!("CARGO_PKG_VERSION").to_owned();
-    card(ui, |ui| {
-        let muted = ui.theme().muted_foreground;
-        setting_row(ui, t!("settings-about-version"), "", |ui| {
-            ui.text(version.clone()).text_color(muted);
-        });
-        row_divider(ui);
-        let license = t!("settings-about-license-value").to_string();
-        setting_row(ui, t!("settings-about-license"), "", |ui| {
-            ui.text(license).text_color(muted);
-        });
-    });
 }

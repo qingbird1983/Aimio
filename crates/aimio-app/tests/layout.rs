@@ -1569,7 +1569,7 @@ fn gallery_transition_bitmap_shows_the_old_page() {
     let _guard = TRANSITION_LOCK
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
-    // 打开宫格诊断日志(写 %TEMP%\aimio-md-debug.log),测试后人工核对链路。
+    // 打开宫格诊断日志(写 %TEMP%\aimio-debug.log),测试后人工核对链路。
     // SAFETY: 单线程初始化前设置,进程内 OnceLock 之后只读。
     let root = workspace("transition-bitmap");
     let mut harness = Harness::with(
@@ -1675,7 +1675,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     );
     harness.settle();
     // 用主页提示文字所在区域做像素探针(旧主页位图在转场首帧仍应覆盖在主区上)。
-    let hint = harness.get(Role::Label, "Aimio-MD").rect();
+    let hint = harness.get(Role::Label, "Aimio").rect();
     let probe = cpui_render::Rect::new(hint.x - 4., hint.y - 4., hint.w + 8., hint.h + 8.);
     let (_, _, before) = grab_rect(harness.snapshot(), probe, 1200.);
     let row = harness.get(Role::TreeItem, "资料库").rect();
@@ -1713,7 +1713,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     // 资料库根视图(Q-187):工作区卡片出现,主页内容退场。
     harness.get(Role::Button, &root_name);
     assert!(
-        harness.find(Role::Label, "Aimio-MD").is_none(),
+        harness.find(Role::Label, "Aimio").is_none(),
         "roots view replaces the home page"
     );
     // 回主页同样走 Switch 转场,且实时新页已在新表面(旧概览位图淡出)。
@@ -1726,7 +1726,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
     harness.release_at(home_center);
     harness.frame();
     assert!(
-        harness.find(Role::Label, "Aimio-MD").is_some(),
+        harness.find(Role::Label, "Aimio").is_some(),
         "incoming home page stays live during the switch transition"
     );
     harness.settle();
@@ -1800,11 +1800,11 @@ fn sidebar_click_from_document_to_home_plays_incoming_transition() {
     harness.release_at(center);
     harness.frame();
     assert!(
-        harness.find(Role::Label, "Aimio-MD").is_none(),
+        harness.find(Role::Label, "Aimio").is_none(),
         "live home content stays hidden while the incoming snapshot transition runs"
     );
     harness.settle();
-    harness.get(Role::Label, "Aimio-MD");
+    harness.get(Role::Label, "Aimio");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -1942,7 +1942,7 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
     // 点侧栏「主页」分组行：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
-    harness.get(Role::Label, "Aimio-MD");
+    harness.get(Role::Label, "Aimio");
     harness.click_at((1139., 23.));
     harness.settle();
     assert!(
@@ -1975,7 +1975,7 @@ fn home_page_empty_recent_state_is_shown() {
         aimio_app::offscreen("home", None, None, false),
     );
     harness.settle();
-    harness.get(Role::Label, "Aimio-MD");
+    harness.get(Role::Label, "Aimio");
     harness.get(Role::Label, "还没有最近打开的文档或工作区");
 }
 
@@ -1997,7 +1997,7 @@ fn home_layout_matches_reference_column_and_row_grid() {
     harness.click(Role::TreeItem, "主页");
     harness.settle();
 
-    let brand = harness.get(Role::Label, "Aimio-MD").rect();
+    let brand = harness.get(Role::Label, "Aimio").rect();
     let version = harness
         .get(Role::Label, &format!("版本 {}", env!("CARGO_PKG_VERSION")))
         .rect();
@@ -2068,7 +2068,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     // 启动时打开=资料库：右栏根视图（工作区卡片），主页不显示，树保持折叠。
     harness.get(Role::Button, &root_name);
     assert!(
-        harness.find(Role::Label, "Aimio-MD").is_none(),
+        harness.find(Role::Label, "Aimio").is_none(),
         "library startup must not show home"
     );
     assert!(
@@ -2229,7 +2229,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
 
     // 新启动：右栏主页、侧栏只有一级分组；资料库与二级条目都不展开。
-    harness.get(Role::Label, "Aimio-MD");
+    harness.get(Role::Label, "Aimio");
     harness.get(Role::TreeItem, "资料库");
     assert!(
         harness.find(Role::TreeItem, &root_name).is_none(),
@@ -2248,7 +2248,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.get(Role::Button, &root_name);
     assert!(
-        harness.find(Role::Label, "Aimio-MD").is_none(),
+        harness.find(Role::Label, "Aimio").is_none(),
         "library selection replaces the home page"
     );
     assert!(
@@ -2299,12 +2299,12 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     // 主页切换回来后再点资料库：主页退出并回到根视图。
     harness.click(Role::TreeItem, "主页");
     harness.settle();
-    harness.get(Role::Label, "Aimio-MD");
+    harness.get(Role::Label, "Aimio");
     harness.click(Role::TreeItem, "资料库");
     harness.settle();
     harness.get(Role::Button, &root_name);
     assert!(
-        harness.find(Role::Label, "Aimio-MD").is_none(),
+        harness.find(Role::Label, "Aimio").is_none(),
         "leaving home clears the home page"
     );
 

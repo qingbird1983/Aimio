@@ -1,7 +1,7 @@
 # aimio-app
 
 UI 层：cpui 0.4(CPU 渲染、immediate-mode)上的窗口 / 侧栏 / 宫格 / 预览编辑 / 译文 / 设置 /
-菜单快捷键,以及 `aimio-md.exe` 的组装入口(`run()`)。cpui 接触面**全仓唯一**在本 crate。
+菜单快捷键,以及 `aimio.exe` 的组装入口(`run()`)。cpui 接触面**全仓唯一**在本 crate。
 
 ## 用途
 
@@ -10,7 +10,7 @@ UI 层：cpui 0.4(CPU 渲染、immediate-mode)上的窗口 / 侧栏 / 宫格 / �
 - 阅读/编辑呈现:Markdown 解析/排版/场景在核心 `aimio-markdown`;本层 `md_base/` 只做端口与 cpui 绘制适配、`preview/` 保留主题/字体/图片解码/公式与 Mermaid 引擎/lightbox 等共享支撑(旧预览回退路径已于 Phase-12 M4c-2 删除)。
 - 翻译视图:翻译会话与译文对照展示(翻译逻辑在 `aimio-translate`,本层只做 UI 与会话编排)。
 - 宫格:主页 / 资料库卡片、缩略图预取、转场、离开宫格后的空闲工作集回收（Q-166）。
-- 设置:设置页、模型探测、配置写回(`%APPDATA%\Aimio-MD`)。
+- 设置:设置页、模型探测、配置写回(`%APPDATA%\Aimio`)。
 
 ## 用法
 

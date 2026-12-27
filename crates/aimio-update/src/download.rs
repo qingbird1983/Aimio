@@ -21,6 +21,11 @@ pub use aimio_config::CancelToken;
 /// 下载进度：已接收字节数与总字节数（服务端未给 Content-Length 时 total 为 0）。
 pub type Progress = (u64, u64);
 
+/// 默认安装包下载目录：`%TEMP%\Aimio-update`（可重建缓存，不入库）。
+pub fn default_download_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("Aimio-update")
+}
+
 /// 下载安装包到 `dest_dir`（文件名用资产名），完成后按 `asset.sha256` 校验。
 ///
 /// 返回落盘路径；取消时删除半成品并返回 [`UpdateError::Cancelled`]。

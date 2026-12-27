@@ -129,8 +129,8 @@ fn window_options(path: &std::path::Path) -> Options {
         )
         .centered()
         .decorations(false)
-        .app_id("Aimio-MD");
-    match cpui::Bitmap::from_png(include_bytes!("../assets/brand/aimio-md.png")) {
+        .app_id("Aimio");
+    match cpui::Bitmap::from_png(include_bytes!("../assets/brand/aimio.png")) {
         Ok(icon) => options.icon(icon),
         Err(_) => options,
     }

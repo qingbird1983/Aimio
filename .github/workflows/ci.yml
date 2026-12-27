@@ -1,14 +1,7 @@
-# CI —— 全门禁流水线（tier2 全文版；T1 精简版升级时整体替换）
-# 初始化时把「按语言替换」的步骤换成项目实际命令（与 docs/design/standards/02 §1、05 §1 的表格保持一致）。
-# 门禁组合固定五连：格式化检查 / lint(-D warnings 或 error 级) / 测试 / check-size（体量哨兵） / check-secrets（安全扫描）。
-#
-# 触发策略（按仓库可见性二选一，初始化时确定）：
-#   公共仓库（行动免费）→ 保持默认：push + pull_request 触发。
-#   私有仓库（分钟数计费）→ 建议改为仅 tag / 手动触发，本地小步 commit、按里程碑攒批 push（standards/05 §1）：
-#     on:
-#       push:
-#         tags: ['v*']
-#       workflow_dispatch:
+# CI —— 全门禁流水线（tier2 全文版）
+# 门禁组合固定五连：格式化检查 / lint（-D warnings）/ 测试 / check-size（体量哨兵） / check-secrets（安全扫描）。
+# 平台：Windows（应用仅 Windows 发布；FFI / winresource / Inno 安装链路均在 Windows 上验证）。
+# 公开仓库：push main 与 pull_request 触发。
 
 name: CI
 
@@ -20,15 +13,10 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest # 按需改 windows-latest / macos-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      # ── 按语言替换：环境准备 ──────────────────────────────
-      # Node:  - uses: actions/setup-node@v4  with: node-version: 20 + npm ci
-      # Python: - uses: actions/setup-python@v5 with: python-version: "3.12" + pip install -r requirements.txt
-      # Rust:  - uses: dtolnay/rust-toolchain@stable with: components: rustfmt, clippy + Swatinem/rust-cache@v2
-      # Go:    - uses: actions/setup-go@v5
       - name: 工具链(Rust)
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -36,16 +24,17 @@ jobs:
       - name: 缓存
         uses: Swatinem/rust-cache@v2
 
-      # ── 按语言替换：门禁五连 ──────────────────────────────
       - name: fmt（格式化检查）
-        run: cargo fmt --all --check
+        run: cargo fmt --all -- --check
       - name: lint（硬门槛）
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: check(类型检查)
-        run: cargo check --workspace --all-targets
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: check（类型检查）
+        run: cargo check --workspace --all-targets --locked
       - name: test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
       - name: check-size（体量哨兵）
+        shell: bash
         run: bash scripts/check-size
       - name: check-secrets（安全扫描，standards/03）
+        shell: bash
         run: bash scripts/check-secrets

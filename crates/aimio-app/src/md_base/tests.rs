@@ -318,7 +318,7 @@ fn windowed_layout_scrolls_incrementally_with_consistent_heights() {
 
 #[test]
 fn deferred_local_images_collect_demand_and_apply_background_outcome() {
-    let doc = import("![图标](assets/brand/aimio-md.png)\n").unwrap();
+    let doc = import("![图标](assets/brand/aimio.png)\n").unwrap();
     let fonts = fonts();
     let style = style();
     let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));

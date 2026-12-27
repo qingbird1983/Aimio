@@ -1,7 +1,7 @@
 //! 全局动作表与默认键位（短 actions! 宏 + DEFS 单一真源；设置页/快捷键层共用）。
 
 cpui::actions! {
-    /// Aimio-MD 的全局动作(动作 id 进配置 `shortcuts` 覆盖表)。
+    /// Aimio 的全局动作(动作 id 进配置 `shortcuts` 覆盖表)。
     pub enum Action {
         /// 保存当前文档(Ctrl+S)。
         Save = "save",

@@ -11,11 +11,11 @@ use crate::provider::{
 };
 
 /// 环境变量：API key。
-pub const ENV_API_KEY: &str = "AIMIO_MD_API_KEY";
+pub const ENV_API_KEY: &str = "AIMIO_API_KEY";
 /// 环境变量：接口基址（形如 `https://api.openai.com/v1`）。
-pub const ENV_BASE_URL: &str = "AIMIO_MD_BASE_URL";
+pub const ENV_BASE_URL: &str = "AIMIO_BASE_URL";
 /// 环境变量：模型名。
-pub const ENV_MODEL: &str = "AIMIO_MD_MODEL";
+pub const ENV_MODEL: &str = "AIMIO_MODEL";
 
 /// OpenAI 兼容的 chat completions provider（流式 SSE）。
 pub struct OpenAiCompatible {
@@ -143,7 +143,7 @@ pub fn is_local_endpoint(base_url: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || matches!(host, "127.0.0.1" | "::1" | "0.0.0.0")
 }
 
-/// 当前设置了哪些 `AIMIO_MD_*` 环境变量（它们优先于配置文件生效）。
+/// 当前设置了哪些 `AIMIO_*` 环境变量（它们优先于配置文件生效）。
 ///
 /// 设置页保存 provider 时据此提示「正被环境变量覆盖」——否则界面显示「已保存」，
 /// 用户却看不到改动生效（环境变量赢了）。返回逗号分隔的变量名；没有则 `None`。

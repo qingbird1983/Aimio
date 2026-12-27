@@ -34,6 +34,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-221 正名 Aimio、关于页应用内更新接线、Windows CI 与 v0.1.0 测试版发布（GitHub Release prerelease） | ✅ 2026-12-27 完成；[ADR-0024](../adr/ADR-0024-rename-aimio-and-release-channel.md) |
 | Q-220 交互与视觉反馈修复（悬停气泡收口到图标按钮/特殊说明；所见即所得光标按落点字号自适应高度、源码光标/文字居中与测量修正；菜单高亮居中与下拉/列表/目录游走补齐；侧栏开关图标 16×14；根视图显示菜单隐藏文件夹优先/仅此文件夹） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-220-ui-interaction-polish.md) |
 | Q-219 修复审计 38 全部发现（编辑页折叠块与查找高亮每帧路径优化、`modified_since` 拒绝正例、`DocumentColors` 零读清理与 5 个死导出删除、路径归一/`same_path` 单一实现、`folder_accessed` 封顶、update `.part` 清扫、bg_pool panic 留痕、`workspace_root_for*` 骨架合并；另带掉右键菜单与列表时间文本每帧分配） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[调研 38](../research/38-ponytail-audit-2026-12-27.md) |
 | Q-218 修复审计 37 可删/可简化项（删留档原型与 3 个直接依赖 / `ui/motion` 收口 / `path_norm` 下沉 `aimio-workspace::path` / 死字段与测试门面清理；实测代码 -3,000 行） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[调研 37](../research/37-ponytail-audit-2026-12-27.md) |
@@ -88,7 +89,7 @@
 
 ### 1.2 已发布里程碑摘要
 
-- 无（项目尚未发布任何版本；当前 0.1.0 安装版构建为 `dist/aimio-md-0.1.0-setup.exe`，随各轮验收重建，最新 2026-12-26）。
+- **v0.1.0 测试版（2026-12-27）**：正名为 Aimio，应用内更新接线；GitHub Release（prerelease）自动构建发布 `aimio-0.1.0-setup.exe`。
 
 ## 2. 工作单元：双轨（判定标准，详见 [standards/08 §2](../standards/08-ai-collaboration.md)）
 
@@ -156,7 +157,6 @@
 | 宫格 | 快照管线精修（预取策略 / 多页快照 / 缩放过场动效） | 初版已交付（首屏单页 + 哈希缓存）；精修未做 |
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
 | 性能 | 窗口化滚动锚定 | 折行宽度已固定并消除高度回填振荡；剩余：离屏块估算对 HTML/表格/图片粗估，编辑/跳转时的锚定未做 |
-| 发布 | 应用内更新 UI（检查/提示/下载入口） | `aimio-update` 逻辑层与代理检测已就位；自动检查开关暂隐藏，更新 UI 与更新源地址未接（Q-098） |
 
 ### 3.3 顺延 / 阻塞
 
@@ -182,9 +182,7 @@
 | 渲染 | 表格复制 Markdown 源格式 | ⏳ 顺延：Phase-6 只做 TSV（所有者 Q4 未选源码格式） |
 | 渲染 | 代码块交通灯与折叠/高度控件 | ⏳ 顺延：ArcMD 编辑态能力；本仓预览无对应交互，需要时再评 |
 | 排版 | 阅读偏好扩展（整页缩放 / 纸张预设 / `style.json` 自定义热加载 / 字体族切换 / 列宽连续滑杆） | ⏳ 顺延：Phase-6 只做正文字号/行距滑杆与窄档 680 列宽 |
-| 发布 | Q-098 修 CI 可构建性与更新通道（CI 改 windows + cpui 获取方式；更新源强制校验） | ⏳ 顺延：cpui 获取方式已定（[ADR-0007](../adr/ADR-0007-cpui-dependency-for-remote.md)）；仍依赖远端仓库 / 发布地址确认 |
 | 工作区 | 外部目录变化实时监听（`ReadDirectoryChangesW` / 窗口聚焦节流重扫） | ⏳ 顺延：分层目录节点按需读取，外部改动由手动重扫/快速打开按需全量扫描兜底；触发：需要即时感知外部改动 |
-| 治理 | `.github/workflows/ci.yml` 触发策略确认 | ⏳ 顺延：远端仓库就绪后按治理规范 CI 口径配置（本地门禁先行） |
 
 ### 3.4 不做（明确排除）
 
@@ -207,6 +205,7 @@
 
 | 日期 | 决策 | 理由 |
 |---|---|---|
+| 2026-12-27 | 正名 Aimio（应用名 / `aimio.exe` / `%APPDATA%\Aimio` / `AIMIO_*` / `installer\aimio.iss`）；关于页接通应用内更新；CI 改 Windows、tag 触发发布 v0.1.0 测试版（[ADR-0024](../adr/ADR-0024-rename-aimio-and-release-channel.md)） | 原 Aimio 已停止维护，所有者要求正名并发布；旧 `%APPDATA%\Aimio-MD` 不迁移 |
 | 2026-12-12 | 离屏渲染采用 cpui-test Harness（[ADR-0002](../adr/ADR-0002-offscreen-via-cpui-test.md)）：shot 自检 + 宫格真快照管线 | cpui 官方测试 crate 无窗口渲染；接触面收在 aimio-app |
 | 2026-12-12 | UI 交付先行设计文档、按 [standards/10](../standards/10-ui-delivery.md) 分级验收 | 复刻口径是逐项对照原版实物；教训入 [P-001](../../../.agents/pitfalls/P-001-复刻UI直用框架默认样式停在L0.md) |
 | 2026-12-12 | 治理体系 T2 装机；编译门禁四件套 + check-size + check-secrets 作提交前置 | 「检查绿 ≠ 完成」立为硬规则 |

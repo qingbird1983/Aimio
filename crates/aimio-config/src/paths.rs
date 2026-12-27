@@ -4,17 +4,16 @@ use std::path::PathBuf;
 
 use crate::atomic;
 
-/// 配置目录名（Windows 用 `Aimio-MD`，其余平台用小写 `aimio-md`）。
-/// 与原 Aimio 的 `Aimio` 目录隔离：两个应用可并存，配置互不覆盖。
-const APP_DIR: &str = "Aimio-MD";
+/// 配置目录名（Windows 用 `Aimio`，其余平台用小写 `aimio`）。
+const APP_DIR: &str = "Aimio";
 
 /// 配置文件名。
 const FILE_NAME: &str = "config.json";
 
 /// 配置目录解析核心（纯函数，便于单测两条分支的对照行为；不读环境变量）。
 ///
-/// Windows：`<appdata>\Aimio-MD`；其余平台：`<xdg>/aimio-md`（缺失或**空值**时退
-/// `<home>/.config/aimio-md`）。两条分支对空值的行为一致：视同缺失，绝不产生相对路径。
+/// Windows：`<appdata>\Aimio`；其余平台：`<xdg>/aimio`（缺失或**空值**时退
+/// `<home>/.config/aimio`）。两条分支对空值的行为一致：视同缺失，绝不产生相对路径。
 pub(crate) fn config_dir_from(
     windows: bool,
     appdata: Option<std::ffi::OsString>,
@@ -26,14 +25,14 @@ pub(crate) fn config_dir_from(
             .filter(|value| !value.is_empty())
             .map(|base| PathBuf::from(base).join(APP_DIR))
     } else if let Some(base) = xdg_config_home.filter(|value| !value.is_empty()) {
-        Some(PathBuf::from(base).join("aimio-md"))
+        Some(PathBuf::from(base).join("aimio"))
     } else {
-        home.map(|home| PathBuf::from(home).join(".config").join("aimio-md"))
+        home.map(|home| PathBuf::from(home).join(".config").join("aimio"))
     }
 }
 
-/// 配置目录：Windows 为 `%APPDATA%\Aimio-MD`，其余平台为 `$XDG_CONFIG_HOME/aimio-md`
-/// 或 `~/.config/aimio-md`。环境变量缺失或为**空值**时返回 `None`（调用方退回内置默认值），
+/// 配置目录：Windows 为 `%APPDATA%\Aimio`，其余平台为 `$XDG_CONFIG_HOME/aimio`
+/// 或 `~/.config/aimio`。环境变量缺失或为**空值**时返回 `None`（调用方退回内置默认值），
 /// 空值不产生相对路径（发现 18a）。
 pub fn config_dir() -> Option<PathBuf> {
     config_dir_from(
@@ -98,7 +97,7 @@ mod tests {
         let appdata = std::ffi::OsString::from(r"C:\Users\u\AppData\Roaming");
         let home = std::ffi::OsString::from(r"/home/u");
 
-        // Windows 分支：缺失 / 空值 → None；有值 → 基址 + Aimio-MD。
+        // Windows 分支：缺失 / 空值 → None；有值 → 基址 + Aimio。
         assert_eq!(config_dir_from(true, None, None, None), None);
         assert_eq!(
             config_dir_from(true, Some(std::ffi::OsString::new()), None, None),
@@ -117,11 +116,11 @@ mod tests {
                 Some(std::ffi::OsString::new()),
                 Some(home.clone())
             ),
-            Some(PathBuf::from(&home).join(".config").join("aimio-md"))
+            Some(PathBuf::from(&home).join(".config").join("aimio"))
         );
         assert_eq!(
             config_dir_from(false, None, None, Some(home)),
-            Some(PathBuf::from("/home/u/.config/aimio-md"))
+            Some(PathBuf::from("/home/u/.config/aimio"))
         );
         assert_eq!(config_dir_from(false, None, None, None), None);
     }

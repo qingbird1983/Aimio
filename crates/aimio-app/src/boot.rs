@@ -73,9 +73,9 @@ pub fn run() -> Result<(), cpui::Error> {
         .fonts(crate::preview::fonts::document_fonts())
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
         .keymap(crate::shell::shortcuts::keymap(&config.shortcuts))
-        .app_id("Aimio-MD");
+        .app_id("Aimio");
     // 窗口图标（cpui 分发文档）：与 exe/安装包图标同源的小尺寸 PNG；损坏不妨碍启动。
-    let options = match cpui::Bitmap::from_png(include_bytes!("../assets/brand/aimio-md.png")) {
+    let options = match cpui::Bitmap::from_png(include_bytes!("../assets/brand/aimio.png")) {
         Ok(icon) => options.icon(icon),
         Err(_) => options,
     };
@@ -104,7 +104,7 @@ fn parse_args() -> Args {
         if arg == std::ffi::OsStr::new("--mock-translator") {
             mock_translator = true;
         } else if arg == std::ffi::OsStr::new("--help") || arg == std::ffi::OsStr::new("-h") {
-            println!("用法: aimio-md [文档.md 或 文件夹] [--mock-translator]");
+            println!("用法: aimio [文档.md 或 文件夹] [--mock-translator]");
             println!("  不带参数时按配置里的「启动时打开」恢复上次状态。");
             std::process::exit(0);
         } else if path.is_none() {

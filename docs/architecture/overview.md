@@ -4,13 +4,13 @@
 - 日期:2026-12-12
 - 何时读:读源码、动 crate 边界或分层红线前
 
-Aimio-MD 把外文 Markdown 翻译成中文阅读:逐段对照,译文不覆盖原文。
+Aimio 把外文 Markdown 翻译成中文阅读:逐段对照,译文不覆盖原文。
 分层与逻辑行为完全沿用原 Aimio;唯一的大变更是 **UI 栈:gpui-kit 0.13 → cpui 0.4**。
 
 ## Crate 分层
 
 ```
-aimio (exe 薄壳,产物 aimio-md.exe)
+aimio (exe 薄壳,产物 aimio.exe)
  └─ aimio-app ──┬─ cpui + cpui-icons (UI 框架,唯一接触面)
                 ├─ aimio-markdown    Markdown 总后端(Phase-12/ADR-0015;零 UI):
                 │    parse (AST/偏移/大纲) · document (富文档/往返/编辑事务)
@@ -59,7 +59,7 @@ xtask ── aimio-markdown / aimio-translate(纯逻辑,无 UI)
 
 1. **渲染降级项**:侧栏毛玻璃(cpui 无模糊)→ 纯色;宫格缩略快照(无离屏渲染 API)→
    文本微缩卡;编辑器 tree-sitter 高亮(textarea 无富文本)→ 后续自定义编辑器阶段。
-2. **环境变量/目录**:前缀 `AIMIO_MD_*`;配置目录 `Aimio-MD`。
+2. **环境变量/目录**:前缀 `AIMIO_*`;配置目录 `Aimio`。
 3. **Phase-3 渲染能力增强(不跟随原版)**:自研词法高亮与代码块标题栏/行号/复制/折行切换、
    TeX 子集公式(KaTeX OFL 字体)、Mermaid 子集/SVG 子集/GIF 首帧/远程图片(aimio-update)、
    HTML 白名单/脚注与引用解析/`==高亮==`、表格自研布局(内容量权重列宽、≤5 列铺满、>5 列横滚、

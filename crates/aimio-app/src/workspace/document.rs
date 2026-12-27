@@ -4,7 +4,7 @@
 //! ([`crate::files::save::confirm_unsaved`]),只是确认后的落点不同:
 //! 关闭 → 关闭窗口;切换 → 载入另一篇。
 //!
-//! 与原 Aimio 的差异只有一处:窗口标题的应用名(Aimio → Aimio-MD)。
+//! 与原 Aimio 的差异只有一处:窗口标题的应用名(Aimio → Aimio)。
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ pub(crate) struct LoadedDocument {
 }
 
 /// 应用显示名(窗口标题、任务栏;与配置目录同名)。
-pub(crate) const APP_NAME: &str = "Aimio-MD";
+pub(crate) const APP_NAME: &str = "Aimio";
 
 /// 未保存确认后的落点:切换到另一篇,或关闭窗口(app.rs 的 `unsaved` 字段类型)。
 #[derive(Debug)]

@@ -73,7 +73,7 @@ mod windows {
     const MAX_MESSAGE: usize = 128 * 1024;
     const SEND_ATTEMPTS: u32 = 20;
     const SEND_RETRY: Duration = Duration::from_millis(25);
-    const IPC_PIPE: &str = r"\\.\pipe\Aimio-MD-single-instance";
+    const IPC_PIPE: &str = r"\\.\pipe\Aimio-single-instance";
     /// 无路径重新启动（双击桌面图标）：只请求已有实例把窗口恢复到前面。
     /// 控制字符开头，Windows 路径不可能以它开头。
     const FOCUS_MESSAGE: &str = "\u{1}focus";
@@ -98,7 +98,7 @@ mod windows {
     }
 
     pub fn acquire() -> Launch {
-        acquire_named("Local\\Aimio-MD-single-instance")
+        acquire_named("Local\\Aimio-single-instance")
     }
 
     fn acquire_named(name: &str) -> Launch {
@@ -344,7 +344,7 @@ mod windows {
 
         #[test]
         fn a_second_acquire_reports_already_running() {
-            let name = format!("Local\\Aimio-MD-test-{}", std::process::id());
+            let name = format!("Local\\Aimio-test-{}", std::process::id());
             let first = acquire_named(&name);
             assert!(matches!(&first, Launch::First(_)));
             assert!(matches!(acquire_named(&name), Launch::AlreadyRunning));
@@ -352,7 +352,7 @@ mod windows {
 
         #[test]
         fn a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections() {
-            let pipe = format!(r"\\.\pipe\Aimio-MD-test-{}-ipc", std::process::id());
+            let pipe = format!(r"\\.\pipe\Aimio-test-{}-ipc", std::process::id());
             let (tx, rx) = mpsc::channel();
             let listener_pipe = pipe.clone();
             std::thread::spawn(move || {

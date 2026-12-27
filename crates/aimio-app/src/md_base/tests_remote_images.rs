@@ -66,7 +66,7 @@ fn remote_image_cache_injection_replaces_placeholder() {
             .any(|(url, _)| url == "https://example.com/a.png"),
         "layout records remote image demand"
     );
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio.png");
     let content = aimio_markdown::media::image::decode::load_file_scaled_raw(
         &path,
         None,
@@ -98,7 +98,7 @@ fn consecutive_inline_images_flow_and_wrap() {
     let style = style();
     let mut cache = super::LayoutCache::default();
     let _ = cache.layout(&doc, &style, &fonts, 300.0, options());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio.png");
     let content = std::rc::Rc::new(
         aimio_markdown::media::image::decode::load_file_scaled_raw(
             &path,
@@ -147,7 +147,7 @@ fn raw_html_anchor_images_flow_without_text_splits() {
     let style = style();
     let mut cache = super::LayoutCache::default();
     let _ = cache.layout(&doc, &style, &fonts, 430.0, options());
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio.png");
     let content = std::rc::Rc::new(
         aimio_markdown::media::image::decode::load_file_scaled_raw(
             &path,

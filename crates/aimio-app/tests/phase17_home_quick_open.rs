@@ -26,7 +26,7 @@ fn home_shows_brand_actions_mixed_recent_and_clear() {
     );
 
     // 品牌区 + 快速打开入口 + 四行动作。
-    harness.get(Role::Label, "Aimio-MD");
+    harness.get(Role::Label, "Aimio");
     let version = format!("版本 {}", env!("CARGO_PKG_VERSION"));
     harness.get(Role::Label, &version);
     harness.get(Role::Label, "开始");

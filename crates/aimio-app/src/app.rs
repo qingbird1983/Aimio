@@ -300,6 +300,8 @@ pub(crate) struct App {
     pub(crate) proxy_ui: crate::settings::settings_proxy::ProxyUi,
     /// 设置页「存储与清理」状态（占用缓存 + 待确认清除项）。
     pub(crate) storage: crate::settings::settings_storage::StorageUi,
+    /// 设置页「关于 › 应用更新」状态机与后台任务通道。
+    pub(crate) update_ui: crate::settings::settings_update::UpdateUi,
     /// 宫格的目录栈(栈顶 = 当前目录;面包屑可回退)。
     pub(crate) gallery_stack: Vec<PathBuf>,
     /// 目录变化后的下一帧把宫格滚动归零(进子目录 / 面包屑回退都置位)。
@@ -483,6 +485,8 @@ impl App {
         crate::settings::settings_probe::poll(self);
         // 代理自动检测与连通测试的结果收割(及自动模式首次检测)。
         crate::settings::settings_proxy::poll(self, ui);
+        // 应用内更新：启动自动检查 / 检查与下载结果收割 / 安装退出。
+        crate::settings::settings_update::poll(self, ui);
         // 阅读排版滑杆的防抖落盘。
         crate::settings::reading::poll_save(self, ui);
         // 后台读盘结果落地（先出文档骨架，读盘/缓存读取完成再回填）+ 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。

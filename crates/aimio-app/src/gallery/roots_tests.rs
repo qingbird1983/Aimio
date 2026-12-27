@@ -252,10 +252,10 @@ fn slow_roots_load_renders_skeleton_instead_of_empty_library() {
 /// 审计 36 Nice：调试日志门控关闭时不打开/创建日志文件。
 #[test]
 fn disabled_debug_log_does_not_touch_log_file() {
-    if std::env::var_os("AIMIO_MD_DEBUG_GALLERY").is_some() {
+    if std::env::var_os("AIMIO_DEBUG_GALLERY").is_some() {
         return;
     }
-    let path = std::env::temp_dir().join("aimio-md-debug.log");
+    let path = std::env::temp_dir().join("aimio-debug.log");
     let existed = path.exists();
     crate::gallery::debug_log(|| "noop".to_owned());
     if !existed {

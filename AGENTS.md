@@ -8,8 +8,8 @@
 > (门禁 / 脚本 / 看板结构 / 疏导通道)——跟着流程走自然不偏。
 > **治理级别:T2(标准)· 模板版本:v2.1** —— 规范总览见 [standards/00](docs/design/standards/00-governance-index.md);
 > 下一级升级(T3 发布):由用户级治理套件(技能 `govern`)的 `upgrade` 命令驱动——铺 tier3 增量包后机械执行其 UPGRADE.md。
-> 项目定位一句话:Aimio(GPUI 版 Markdown 翻译阅读编辑器 v0.1.4)在 **cpui 0.4(CPU 渲染、immediate-mode)** 上的复刻;
-> 功能基线 = 原版已实现功能,逻辑层自原工程迁入,UI 层为 cpui 重写。
+> 项目定位一句话:Aimio——在 **cpui 0.4(CPU 渲染、immediate-mode)** 上的 Markdown 翻译阅读编辑器;
+> 功能基线 = 早期 Aimio v0.1.4 已实现功能,逻辑层自原工程迁入,UI 层为 cpui 重写。2026-12-27 起正名为 Aimio。
 
 ## 文档索引(按需进入)
 
@@ -49,7 +49,7 @@
 | `crates/aimio-editor/`:编辑器后端(源码文本模型/行布局/高亮/查找、选区包裹与链接命令计划、富文本源码框纯计算、富文本查找状态;零 UI) | [crates/aimio-editor/README.md](crates/aimio-editor/README.md) |
 | `crates/aimio-gallery/`:文档库宫格后端(卡片模型/目录装配/文件夹前纸、缩略预算与任务规划、缩放规格;零 UI) | [crates/aimio-gallery/README.md](crates/aimio-gallery/README.md) |
 | `crates/aimio-platform/`:平台无头能力(单实例互斥/命名管道 IPC/路径转发,唤醒端口注入;零 UI) | [crates/aimio-platform/README.md](crates/aimio-platform/README.md) |
-| `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio-MD`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
+| `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
 | `crates/aimio-i18n/`:界面文案(Fluent catalog + `t!`，含语言选择) | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
 | `crates/aimio-update/`:本机代理自动检测/连通测试 + 应用内更新(GitHub Releases) | [crates/aimio-update/README.md](crates/aimio-update/README.md) |
 | `xtask/`:样本文档生成与性能基准 | [xtask/README.md](xtask/README.md) |
@@ -63,8 +63,8 @@
    `aimio-workspace` / `aimio-editor` / `aimio-gallery` / `aimio-platform` / `aimio-translate` / `aimio-config` / `aimio-i18n` / `aimio-update`)零 UI 依赖;网络只出现在 translate 与 update;HTTP 全仓唯一 ureq;
    `aimio-markdown` 零 cpui/零 app、`semantic`~`scene`/`query`/`render`/`typeset` 不直接读 `parse` AST(核心 `tests/dependency_guard.rs` 与 app `tests/structure_guard.rs`,ADR-0015/0016)。
 2. **异步**:禁 tokio 运行时。后台工作 = `std::thread` + `mpsc` + `ui.waker()`(cpui 官方后台模式)。
-3. **身份隔离**:应用名 / 配置目录 / exe 产物 = **Aimio-MD**(`%APPDATA%\Aimio-MD`;XDG `aimio-md`);
-   env 前缀 `AIMIO_MD_*`;crate 名沿用原工程,仅 bin 名区分(`aimio-md.exe`)。
+3. **身份**:应用名 / 配置目录 / exe 产物 = **Aimio**(`%APPDATA%\Aimio`;XDG `aimio`);
+   env 前缀 `AIMIO_*`;crate 名沿用原工程命名(`aimio-*`),bin 产物 `aimio.exe`。
 4. **参考边界**:原 Aimio 逻辑层可迁入;`cpui`(Apache-2.0)path 依赖;`plinth`(Apache-2.0)可复制须保留版权声明;
    `Winc`(**GPL-3.0**)只读禁止复制任何代码;`quiet-md`(MIT)学风格不搬代码、Nucleo 图标禁提取。
    路径见 `local/paths.md`。
@@ -110,8 +110,10 @@
 - **授权边界**:**提交**在自测合格(门禁全连 + check-size + check-secrets)后主动执行,不必逐次询问
   (所有者授权,沿用原工程惯例);建分支、推送、开 PR、发布、改仓库设置仍须所有者明确要求该操作;
   工具权限 ≠ 授权。**安装版**：功能、优化或修复经所有者验收合格后**主动构建安装版**（`cargo build --release
-  -p aimio --locked` → `ISCC.exe installer\aimio-md.iss` → `dist\aimio-md-{版本}-setup.exe`），不必询问；
+  -p aimio --locked` → `ISCC.exe installer\aimio.iss` → `dist\aimio-{版本}-setup.exe`），不必询问；
   无特别要求**默认不升级版本号**（沿用当前 Cargo / exe 版本），升级版本号须所有者明确通知。
+  **发布**：push tag `v*` 触发 `.github/workflows/release.yml`，自动构建 `aimio-{版本}-setup.exe`
+  并发布 GitHub Release（测试版标 prerelease）。
 
 > 每条规则都挂执行器(机制 / 流程位置 / 疏导通道 / 显式纪律类);"为什么"在对应规范篇。
 > README 不逐轮改:仅重大变更(定位/架构/重要能力增删)或明显失真时修订——日常迭代只进 CHANGELOG 与 roadmap

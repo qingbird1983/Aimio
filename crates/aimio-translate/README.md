@@ -10,8 +10,8 @@
 - **失效判定**（`plan`）：对照缓存给出 `hits`（直接用译文）与 `missing`（需送译，同内容键只出现一次）。
 - **译文缓存**（`TranslationCache`）：按键存取译文，JSON 落盘（格式带版本号，文件缺失视为空缓存）。
 - **翻译 provider**（Q-007）：`TranslationProvider` trait（`name` / `translate`，带 `CancelToken` 与流式回调）、
-  `OpenAiCompatible`（OpenAI 兼容接口，SSE 流式，环境变量 `AIMIO_MD_API_KEY` / `AIMIO_MD_BASE_URL` /
-  `AIMIO_MD_MODEL`）、`EchoProvider`（假实现，端到端验证用）。
+  `OpenAiCompatible`（OpenAI 兼容接口，SSE 流式，环境变量 `AIMIO_API_KEY` / `AIMIO_BASE_URL` /
+  `AIMIO_MODEL`）、`EchoProvider`（假实现，端到端验证用）。
 - **对照视图与导出**（Q-007）：`render_view`（逐段对照 / 仅译文 / 仅原文，未译段落给
   `aimio://translate/<键>` 入口）、`export_translation`、`export_path`（`doc.md` → `doc.zh.md`）、
   `cache_path`（`doc.zh.cache.json`）。

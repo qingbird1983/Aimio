@@ -109,6 +109,7 @@ impl App {
             catalog_rx: None,
             proxy_ui: Default::default(),
             storage: Default::default(),
+            update_ui: Default::default(),
             find: crate::editor::find_replace::FindState::default(),
             editor_response: None,
             source_editor: crate::editor::model::EditorState::default(),

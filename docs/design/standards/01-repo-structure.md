@@ -62,7 +62,7 @@ apps/             各入口（CLI / 桌面 / Web，只做薄壳）
 
 ```
 crates/          逻辑层与 UI 层(每 crate src/ + tests/;README 说明书随 backlog 补齐)
-aimio-md/        可执行入口(薄壳 crate 名 aimio;bin 名 aimio-md;winresource 版本资源)
+aimio-md/        可执行入口(薄壳 crate 名 aimio;bin 名 aimio;winresource 版本资源)
 xtask/           开发自动化(samples / bench),不进入发布产物
 根 Cargo.toml    workspace 成员(`aimio-md` + `crates/*` + `xtask`)与共享依赖版本
 ```
@@ -74,7 +74,7 @@ crate 划分（逻辑层自原 Aimio v0.1.4 迁入并收敛至后端 crate；UI 
 | `aimio-markdown` | Markdown 总后端（Phase-12/ADR-0015）：`parse` 解析/`document` 富文档/`semantic`/`render`/`typeset`/`media`/`scene`/`query`/`ports` | 零 UI、零 cpui/`aimio-app`；零网络 |
 | `aimio-translate` | 块切分与哈希键、provider 抽象(OpenAI 兼容/免费源/mock)、译文缓存、无头翻译会话/窗口/导出/探测/目录、文档解析成单元（Phase-15 P3） | 零 UI;**翻译网络只在此 crate**;不产出界面文案（错误结构化，由 UI 取 `.ftl`）；不依赖 cpui/`aimio-app` |
 | `aimio-i18n` | 界面文案(Fluent catalog，`t!` / `tr`) | 零 UI、零网络；文案在 `locales/<tag>/<区域>.ftl` |
-| `aimio-config` | 配置结构(v6)、路径与缓存目录(`%APPDATA%\Aimio-MD`)、原子写 | 零 UI;只依赖 serde/serde_json |
+| `aimio-config` | 配置结构(v6)、路径与缓存目录(`%APPDATA%\Aimio`)、原子写 | 零 UI;只依赖 serde/serde_json |
 | `aimio-update` | 应用内更新(GitHub Releases)、本机代理自动检测与连通测试 | 零 UI;网络只在 translate / update |
 | `aimio-workspace` | 工作区/文件/文档域后端（Phase-14 P1）：扫描、路径、侧栏行模型、面包屑、过滤、文档会话、文件动作、保存、链接/大纲 | 零 UI、零 cpui/`aimio-app`；依赖 aimio-config / aimio-markdown / aimio-translate 公开 API 与既有 trash（不使用网络） |
 | `aimio-editor` | 编辑器后端（Phase-15 P2）：源码文本模型/行布局/高亮/查找、选区包裹与链接命令计划、富文本源码框纯计算、富文本查找状态 | 零 UI、零 cpui/`aimio-app`；依赖 aimio-markdown 公开入口；文档真源仍在 `aimio-markdown::document` |

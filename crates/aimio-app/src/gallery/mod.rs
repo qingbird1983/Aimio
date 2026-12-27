@@ -24,15 +24,15 @@ const ROW_PAD: f32 = 24.;
 /// 网格顶部 / 底部留白(本仓宫格无标题区,顶栏下方直接网格;原版 GRID_TOP=78 含标题区)。
 const GRID_PAD_Y: f32 = 24.;
 
-/// 实机诊断日志(设置了 `AIMIO_MD_DEBUG_GALLERY` 才写;追加到 `%TEMP%\aimio-md-debug.log`)。
+/// 实机诊断日志(设置了 `AIMIO_DEBUG_GALLERY` 才写;追加到 `%TEMP%\aimio-debug.log`)。
 /// 悬停/按下/转场链路的逐帧事实,用于定位 harness 复现不了、只在实机出现的断点。
-/// 调试日志（`AIMIO_MD_DEBUG_GALLERY` 开启才生效）。`msg` 由调用方传**惰性闭包**：
+/// 调试日志（`AIMIO_DEBUG_GALLERY` 开启才生效）。`msg` 由调用方传**惰性闭包**：
 /// 门控关闭时不再为每次调用求值 `format!`（审计 35 Nice；此前 14 个调用点每帧
 /// 无谓构造日志字符串）。
 pub(crate) fn debug_log(msg: impl FnOnce() -> String) {
     use std::sync::OnceLock;
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    let enabled = ENABLED.get_or_init(|| std::env::var_os("AIMIO_MD_DEBUG_GALLERY").is_some());
+    let enabled = ENABLED.get_or_init(|| std::env::var_os("AIMIO_DEBUG_GALLERY").is_some());
     // 门控关闭时先返回：不打开/创建日志文件，也不求值日志文本（审计 36 Nice）。
     if !*enabled {
         return;
@@ -40,7 +40,7 @@ pub(crate) fn debug_log(msg: impl FnOnce() -> String) {
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(std::env::temp_dir().join("aimio-md-debug.log"))
+        .open(std::env::temp_dir().join("aimio-debug.log"))
     {
         use std::io::Write as _;
         let at = std::time::SystemTime::now()

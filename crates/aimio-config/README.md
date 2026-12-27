@@ -51,7 +51,7 @@ let config = Config::load(&path).unwrap_or_default();
 println!("主题 {:?}，语言 {:?}", config.theme, config.language);
 ```
 
-环境变量 `AIMIO_MD_API_KEY` / `AIMIO_MD_BASE_URL` / `AIMIO_MD_MODEL` 优先级高于配置文件
+环境变量 `AIMIO_API_KEY` / `AIMIO_BASE_URL` / `AIMIO_MODEL` 优先级高于配置文件
 （合并逻辑在 `aimio-translate::OpenAiCompatible::from_sources`）。
 
 ## 测试

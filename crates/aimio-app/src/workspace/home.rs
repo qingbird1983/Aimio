@@ -186,10 +186,10 @@ pub(crate) fn snapshot(state: &SnapshotState, ui: &mut Ui<'_>) {
     let _ = view(&state.entries, &state.shortcuts, state.viewport_h, ui);
 }
 
-/// 应用图标（`assets/brand/aimio-md.png`，128×128 透明圆角，解码一次）。
+/// 应用图标（`assets/brand/aimio.png`，128×128 透明圆角，解码一次）。
 fn logo() -> Option<&'static Bitmap> {
     static LOGO: OnceLock<Option<Bitmap>> = OnceLock::new();
-    LOGO.get_or_init(|| Bitmap::from_png(include_bytes!("../../assets/brand/aimio-md.png")).ok())
+    LOGO.get_or_init(|| Bitmap::from_png(include_bytes!("../../assets/brand/aimio.png")).ok())
         .as_ref()
 }
 

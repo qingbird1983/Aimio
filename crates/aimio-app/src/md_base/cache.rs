@@ -340,7 +340,7 @@ mod tests {
     /// 上一代位图清晰度已满足新上限，同一像素共享直接跨代搬移，不再磁盘重读重解码。
     #[test]
     fn width_reset_keeps_previous_generation_of_local_image_decodes() {
-        let doc = import("![](assets/brand/aimio-md.png)\n").unwrap();
+        let doc = import("![](assets/brand/aimio.png)\n").unwrap();
         let fonts = cpui::FontSystem::new(&crate::preview::fonts::document_fonts()).expect("fonts");
         let style = ReadingStyle::new(false, 16, 1.625);
         let options = DisplayOptions::default();

@@ -1,14 +1,13 @@
 [package]
 name = "aimio"
-description = "Aimio-MD 可执行入口（薄壳，只调 aimio-app；crate 名沿用原版，产物为 aimio-md.exe）"
+description = "Aimio 可执行入口（薄壳，只调 aimio-app；产物为 aimio.exe）"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# 产物名区分应用身份：crate 薄壳沿用原版名 aimio，exe 叫 aimio-md。
 [[bin]]
-name = "aimio-md"
+name = "aimio"
 path = "src/main.rs"
 
 [dependencies]

@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Q-221 正名 Aimio、关于页应用内更新接线与 v0.1.0 测试版发布（2026-12-27）**：
+  - 应用身份：exe 产物 `aimio.exe`（bin 名 `aimio`，`ProductName`/`FileDescription` = Aimio）；窗口标题与主页品牌 `Aimio`；配置/缓存目录 `%APPDATA%\Aimio`（XDG `aimio`）；env 前缀 `AIMIO_*`；单实例管道 `Aimio-single-instance`；`AppUserModelID` = Aimio；品牌资产 `assets/brand/aimio.{ico,png,svg}`。
+  - 安装器：`installer/aimio.iss`（沿用原 Aimio 身份：AppId / `{autopf}\Aimio` / 显示名 Aimio / `.md` 关联 `Aimio.md`），产物 `dist/aimio-{版本}-setup.exe`，与更新通道资产约定一致。
+  - 应用内更新：设置 › 关于加入「应用更新」卡；`aimio-update` 提供默认下载目录 `%TEMP%\Aimio-update`；app 新增 `settings/update` 状态机与后台线程 + mpsc + Waker：启动自动检查（release、开启 `auto_check`、非 mock）/ 手动检查重试 / 下载进度 / 下载完成 / 立即安装并重启（有未保存修改时拒绝）/ 失败提示；取消下载回落可用版本。复用已有 i18n 文案，无新增依赖。
+  - CI/发布：`.github/workflows/ci.yml` 改 `windows-latest` 跑全门禁五连；新增 `.github/workflows/release.yml`，push tag `v*` 构建 release + Inno 安装包并发布 GitHub Release；v0.1.0 标 prerelease（测试版）。
+  - 文档：新增 [ADR-0024](docs/design/adr/ADR-0024-rename-aimio-and-release-channel.md)；README/AGENTS/架构/规范/UI 文档与 roadmap 同步；旧 `%APPDATA%\Aimio-MD` 不迁移。
+  - 自验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、`cargo test --workspace --locked --offline --no-fail-fast`（107 targets 1263 passed / 0 failed / 1 ignored）、`check-size`（2 项既有提醒）、`check-secrets` 通过；新增 `settings_update` 状态判定单测 4 条。
 - **Q-220 交互与视觉反馈修复（2026-12-27 验收通过，安装版已重建）**：
   - 验收与安装版：2026-12-27 所有者验收通过（含后续补齐所见即所得光标按落点字号自适应高度）；`cargo build --release -p aimio --locked --offline`（3m46s）→ `ISCC.exe installer\aimio-md.iss`（4.16s）→ `dist\aimio-md-0.1.0-setup.exe` 8,384,761 B（`target\release\aimio-md.exe` 22,093,312 B，0.1.0 未升）。
   - 悬停气泡收口：移除侧栏/文件树、资料库列表行、大纲目录栏、面包屑（宫格与文档顶栏）、设置页说明/状态/路径/模型/供应商/快捷键与「启动时打开」/免费源/模型商下拉的到达式 tooltip；仅保留图标按钮与链接悬停气泡、查找条提示；移除 `truncated_text_keeps_full_tooltip` 守卫并同步组件/布局规范。

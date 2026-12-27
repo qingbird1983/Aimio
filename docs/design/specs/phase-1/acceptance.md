@@ -14,16 +14,16 @@
 
 ## 怎么用
 
-- 从最新 `main` 构建:`cargo run --release --bin aimio-md`(不要用 debug 构建判断流畅度)。
+- 从最新 `main` 构建:`cargo run --release --bin aimio`(不要用 debug 构建判断流畅度)。
 - 每项按「操作 → 期望」执行。不符合期望时记:步骤 / 实际现象 / 截图路径 / 是否可复现。
 - 通过打 `[x]`;不通过保留 `[ ]` 并在行尾加 `~~失败:一句话~~`。
 - 证据等级:`passed`(实机通过)/ `failed` / `blocked`(缺外部条件,写原因)。不混用。
 
 ## 0. 环境与构建
 
-- [x] `cargo build --release` 无警告失败;产物 `target/release/aimio-md.exe` 存在。
-- [x] 首次启动不写仓库目录;配置落在 `%APPDATA%\Aimio-MD`。
-- [x] 窗口标题 = 文档名 + `Aimio-MD`;未保存时文档名带 `*`。
+- [x] `cargo build --release` 无警告失败;产物 `target/release/aimio.exe` 存在。
+- [x] 首次启动不写仓库目录;配置落在 `%APPDATA%\Aimio`。
+- [x] 窗口标题 = 文档名 + `Aimio`;未保存时文档名带 `*`。
 - [x] 删除配置文件后启动:回默认值,不崩溃,不覆盖出错误提示。
 
 ## 1. 窗口壳与侧栏

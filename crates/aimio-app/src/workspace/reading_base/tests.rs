@@ -19,7 +19,7 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     std::fs::write(&path, markdown).unwrap();
     if markdown.contains("brand.png") {
         let source =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio-md.png");
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/brand/aimio.png");
         std::fs::copy(source, root.join("brand.png")).unwrap();
     }
     (root, path)

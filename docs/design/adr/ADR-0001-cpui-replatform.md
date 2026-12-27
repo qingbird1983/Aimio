@@ -7,7 +7,7 @@
 
 ## 背景
 
-Aimio-MD 的目标是在 cpui 0.3(CPU 渲染、immediate-mode)上完全复刻 Aimio 的功能与
+Aimio 的目标是在 cpui 0.3(CPU 渲染、immediate-mode)上完全复刻 Aimio 的功能与
 逻辑方式。原工程在 2026-12-04 曾从 cpui 迁往 gpui-kit(附录 A 记录:当时的取舍涉及
 组件完备度与 Editor/TextView 的成熟度);cpui 0.3 发布后组件面已覆盖本项目所需。
 
@@ -25,8 +25,8 @@ Aimio-MD 的目标是在 cpui 0.3(CPU 渲染、immediate-mode)上完全复刻 Ai
      (参考 plinth-editor,Apache-2.0 可复制);
    - KaTeX/Mermaid/HTML 白名单渲染 → 后续渲染升级阶段(参考 plinth;Winc 为 GPL-3.0
      **只读借鉴,禁止复制代码**)。
-5. **身份隔离**:应用名 Aimio-MD;配置目录 `%APPDATA%\Aimio-MD`(XDG `aimio-md`);
-   环境变量前缀 `AIMIO_MD_*`;bin 产物 `aimio-md.exe`。与原 Aimio 可并存,互不覆盖。
+5. **身份**:应用名 Aimio（2026-12-27 正名，早期临时名 Aimio-MD 见 [ADR-0024](ADR-0024-rename-aimio-and-release-channel.md)）；
+   配置目录 `%APPDATA%\Aimio`（XDG `aimio`）；环境变量前缀 `AIMIO_*`；bin 产物 `aimio.exe`。
 
 ## 后果
 
