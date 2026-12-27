@@ -31,7 +31,8 @@ jobs:
       - name: check（类型检查）
         run: cargo check --workspace --all-targets --locked
       - name: test
-        run: cargo test --workspace --locked --no-fail-fast
+        # 串行执行：测试共享进程级 i18n / 转场快照静态状态，并行在慢机偶发串扰。
+        run: cargo test --workspace --locked --no-fail-fast -- --test-threads=1
       - name: check-size（体量哨兵）
         shell: bash
         run: bash scripts/check-size

@@ -25,7 +25,14 @@ impl App {
         config_error: Option<document::ConfigFailure>,
         provider: Option<Arc<dyn TranslationProvider>>,
     ) -> Self {
-        let locale = crate::i18n::apply(config.language);
+        // 单元测试进程共享全局 i18n/快照状态：固定中文，避免 CI 系统语言（en-US）
+        // 或并行测试互相改写全局语言导致界面与断言不一致。
+        let locale = if cfg!(test) {
+            aimio_i18n::set_locale(aimio_i18n::Locale::ZhCn);
+            aimio_i18n::Locale::ZhCn
+        } else {
+            crate::i18n::apply(config.language)
+        };
         let side_by_side =
             config.default_translation == aimio_config::DefaultTranslation::SideBySide;
         let workspaces: Vec<PathBuf> = config

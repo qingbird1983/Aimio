@@ -85,7 +85,9 @@ fn deferred_local_decode_waits_for_background_outcome() {
 #[test]
 fn width_reset_redecodes_when_previous_bitmap_is_smaller_than_new_request() {
     let mut cache = ImageCache::default();
-    let url = svg_url(200, 100);
+    // 全局 SVG 光栅缓存按内容哈希共享：本用例要验证第一解码宽度，
+    // 加唯一注释避开其它测试用同字节 SVG 预热的更大位图。
+    let url = svg_url(200, 100).replace("%3C%2Fsvg%3E", "%3C!--width-reset--%3E%3C%2Fsvg%3E");
     let codec = crate::media::image::decode::tests::NoCodec;
 
     let first = cache.load_image(&request(&url, 50), &codec);
