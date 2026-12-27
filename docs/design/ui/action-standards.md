@@ -1,6 +1,6 @@
 # 动作、CLI 与快捷键统一标准（活文档）
 
-- 状态：生效（2026-12-24，Q-204；所有者定调；2026-12-27 Q-205-A 动作注册表落地；Q-206 T2 域命令与 GUI-bridge 实现完成）
+- 状态：生效（2026-12-24，Q-204；所有者定调；2026-12-27 Q-205-A 动作注册表落地；Q-206 T2 域命令与 GUI-bridge 验收通过）
 - 何时读：新增任何用户可执行动作、菜单项、工具栏按钮、快捷键、CLI 命令或 Agent 入口之前。
 - 关联：[component-standards](component-standards.md) · [editing-flow-checklist](editing-flow-checklist.md) ·
   [Phase-18 设计 02（CLI 与 Agent 铺垫）](../specs/phase-18/02-core-cli-and-agent-groundwork.md) ·
@@ -142,7 +142,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 - **T1 主功能（Q-205-B，2026-12-27 实现完成待验收）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑/表格/callout 等 ops，输出新文档；显式 `--output` 或 `--in-place` 原子写）、
   `export`（Markdown → 规范化 markdown / 纯文本 / 语义化 HTML 片段；禁止覆盖原文件；译文派生文件归 Q-206 `translate`）、
   `batch`（JSONL 请求列表，每行响应含 `id`）。
-- **T2 域命令（Q-206，2026-12-27 实现完成待验收）**：`workspace`（只读扫描/侧栏行/路径/链接/文件动作计划）、
+- **T2 域命令（Q-206，2026-12-27 所有者验收通过）**：`workspace`（只读扫描/侧栏行/路径/链接/文件动作计划）、
   `translate`（切块/缓存计划/视图渲染/译文派生导出；无网络、不调用 provider）、`settings`（配置只读校验与脱敏显示；不改配置）。
 - **T3 GUI 专属**：见 §5.2 登记表；白名单六动作经 `aimio-platform` IPC GUI-bridge（`aimio.exe --bridge <action-id>`）触发，其余保持纯 GUI-only。
 - **结论**：Q-205-A 完成动作注册表真源与四个可录制项补齐；Q-205-B / Q-206 完成 T1/T2 命令并自动检查
@@ -173,6 +173,6 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
       `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` 公开编辑与导出入口；`export` 含 markdown/text/html，
       译文派生文件归 Q-206 `translate`；不写原文件除显式 `--output`/`--in-place` 且原子写）；`action-standards` 覆盖矩阵
       的 `edit`/`export` 目标已落地，`scene`（find）为 T0，`translate` 目标待 Q-206；`capabilities`/`schema`/`help` 同步。
-- [x] **Q-206**（2026-12-27 实现完成，待所有者验收；[方案](../plans/phase-25-action-registry.md) §8）：`workspace` / `translate` /
+- [x] **Q-206**（2026-12-27 所有者验收通过；[方案](../plans/phase-25-action-registry.md) §8）：`workspace` / `translate` /
       `settings` T2 域命令（只读、无网络、脱敏）、T3 GUI-bridge 白名单与 `aimio-platform` IPC 转发、动作矩阵/注册表/CLI 命令表自动守卫；
       `translate --action export` 收口译文派生文件。

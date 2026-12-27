@@ -113,7 +113,7 @@
 
 ## 8. Q-206 追加方案：T2 域命令（`workspace` / `translate` / `settings`）与 T3 GUI-bridge
 
-- 状态：实现完成、待所有者验收（2026-12-27；按 Phase-25 §4 后续拆分与 [动作标准](../ui/action-standards.md) §3/§5 落地；并入本方案文档）。
+- 状态：所有者验收通过（2026-12-27；按 Phase-25 §4 后续拆分与 [动作标准](../ui/action-standards.md) §3/§5 落地；并入本方案文档）。
 
 ### 8.1 目标与范围
 

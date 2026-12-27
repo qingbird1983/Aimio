@@ -29,13 +29,13 @@
 **进行中**
 
 - **Q-205-B CLI 主功能命令化**：实现完成、待所有者验收（2026-12-27）——`aimio-core` 的 `edit` / `export` / `batch` 按 `aimio-actions` 注册表 `cli` 字段落地（默认只读、显式 `--output`/`--in-place` 原子写、schema/能力自描述同步）— [方案](../plans/phase-25-action-registry.md) §7
-- **Q-206 T2 域命令与 T3 GUI-bridge**：实现完成、待所有者验收（2026-12-27）——`workspace` / `translate` / `settings` 只读域命令、`aimio.exe --bridge` 白名单转发、动作矩阵与 CLI 命令表自动守卫 — [方案](../plans/phase-25-action-registry.md) §8
 - 下一项按 §3.1 backlog 顺序取——长函数清理、测试债务等
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 27）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-206 T2 域命令（`workspace`/`translate`/`settings`）与 T3 GUI-bridge（`aimio.exe --bridge` 白名单转发、动作矩阵/CLI 命令表自动守卫） | ✅ 2026-12-27 所有者验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-25-action-registry.md) §8 |
 | Q-205-A 动作注册表统一（`aimio-actions` 唯一真源、动作 id 连字符与旧配置兼容、补齐导出/块动作可录制项、T3 GUI-only 登记表） | ✅ 2026-12-27 所有者验收通过（按所有者要求暂不重建安装版）；[方案](../plans/phase-25-action-registry.md) |
 | Q-221 正名 Aimio、关于页应用内更新接线、Windows CI 与 v0.1.0 测试版发布（GitHub Release prerelease；资产带 sha256 digest） | ✅ 2026-12-27 完成并发布：[Release v0.1.0](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0)；[ADR-0024](../adr/ADR-0024-rename-aimio-and-release-channel.md) |
 | Q-220 交互与视觉反馈修复（悬停气泡收口到图标按钮/特殊说明；所见即所得光标按落点字号自适应高度、源码光标/文字居中与测量修正；菜单高亮居中与下拉/列表/目录游走补齐；侧栏开关图标 16×14；根视图显示菜单隐藏文件夹优先/仅此文件夹） | ✅ 2026-12-27 验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/q-220-ui-interaction-polish.md) |
