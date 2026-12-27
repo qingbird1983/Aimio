@@ -108,13 +108,23 @@ fn deliver_bridge(app: &mut App, route: cpui::Window, actions: Vec<String>) {
 }
 
 /// 消费待执行的 GUI-bridge 动作（每帧在快捷键动作之后、录制/lightbox 之外调用）。
+///
+/// 与本地键同一纪律（审计 39 Should 6）：拖拽排序期间整队挂起；quick-open 弹层
+/// 打开时只消费 quick-open（再按即关闭），其余动作留下帧——远程触发不得比
+/// 本地键盘权力更大，弹层/拖拽态不被叠加上打断。
 pub(crate) fn apply_pending_bridge(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if app.pending_bridge.is_empty() {
+    if app.pending_bridge.is_empty() || app.rich_editor.block_drag_engaged() {
         return;
     }
+    let mut deferred = Vec::new();
     for action in std::mem::take(&mut app.pending_bridge) {
+        if app.quick_open_open && !matches!(bridge_action(&action), Some(BridgeAction::QuickOpen)) {
+            deferred.push(action);
+            continue;
+        }
         apply_bridge_action(app, ui, &action);
     }
+    app.pending_bridge = deferred;
 }
 
 fn apply_bridge_action(app: &mut App, ui: &mut cpui::Ui<'_>, action: &str) {

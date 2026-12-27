@@ -28,13 +28,8 @@ pub(crate) const WINDOW_MIN_HEIGHT: f64 = 480.;
 /// 窗口系统或渲染器初始化失败时返回 [`cpui::Error`]。
 pub fn run() -> Result<(), cpui::Error> {
     let args = parse_args();
-    if let Some(action) = args.bridge.as_deref()
-        && !aimio_actions::is_gui_bridge(action)
-    {
-        eprintln!(
-            "unknown GUI-bridge action `{action}` (available: {})",
-            aimio_actions::GUI_BRIDGE_ACTIONS.join(", ")
-        );
+    if let Err(message) = validate_bridge_args(&args) {
+        eprintln!("{message}");
         std::process::exit(2);
     }
     // 单实例：第二个实例把路径/桥接动作转交给已运行实例（文件关联双击/右键打开），成功即退出。
@@ -42,10 +37,16 @@ pub fn run() -> Result<(), cpui::Error> {
         crate::single_instance::Launch::First(guard) => guard,
         crate::single_instance::Launch::AlreadyRunning => {
             if let Some(action) = args.bridge.as_deref() {
-                if crate::single_instance::send_bridge_to_running(action) {
-                    return Ok(());
+                // bridge 是脚本化调用：转交失败立即报错退出 2，绝不落 focus/notify——
+                // 那会把已有窗口拉到前台、弹「已在运行」再以 0 谎报成功；正式版无
+                // 控制台，退出码是脚本唯一的成败信号（审计 39 Should 5）。
+                if !crate::single_instance::send_bridge_to_running(action) {
+                    eprintln!("could not deliver bridge action `{action}` to the running instance");
+                    std::process::exit(2);
                 }
-            } else if let Some(path) = &args.path {
+                return Ok(());
+            }
+            if let Some(path) = &args.path {
                 let path = crate::workspace::absolute(&crate::workspace::native(path));
                 if path.exists() && crate::single_instance::send_to_running(&path.to_string_lossy())
                 {
@@ -106,6 +107,18 @@ pub fn run() -> Result<(), cpui::Error> {
     cpui::run(options, app)
 }
 
+/// `--bridge` 参数校验（可测纯函数，审计 39 Should 7）：白名单外的动作 id 返回
+/// 报错文本，调用方以退出码 2 终止进程。
+fn validate_bridge_args(args: &Args) -> Result<(), String> {
+    match args.bridge.as_deref() {
+        Some(action) if !aimio_actions::is_gui_bridge(action) => Err(format!(
+            "unknown GUI-bridge action `{action}` (available: {})",
+            aimio_actions::GUI_BRIDGE_ACTIONS.join(", ")
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// 命令行参数。
 struct Args {
     path: Option<PathBuf>,
@@ -135,7 +148,7 @@ fn parse_args() -> Args {
             println!("用法: aimio [文档.md 或 文件夹] [--mock-translator] [--bridge <动作id>]");
             println!("  不带参数时按配置里的「启动时打开」恢复上次状态。");
             println!(
-                "  --bridge 经单实例 IPC 触发已运行窗口的界面动作：{}",
+                "  --bridge 经单实例 IPC 触发已运行窗口的界面动作：{}（与文档路径互斥：只转发动作、忽略路径）",
                 aimio_actions::GUI_BRIDGE_ACTIONS.join(", ")
             );
             std::process::exit(0);
@@ -430,5 +443,37 @@ mod tests {
             "relative workspace becomes absolute for session prefix matching"
         );
         assert_eq!(app.active_workspace.as_ref(), app.workspaces.first());
+    }
+
+    /// 审计 39 Should 7：`--bridge` 校验抽成纯函数——白名单六动作全通过、
+    /// 写盘动作与未知 id 拒绝（此前内嵌 `run()` 不可测，删掉校验测试全绿）。
+    #[test]
+    fn bridge_args_accept_the_whitelist_and_reject_the_rest() {
+        let base = || Args {
+            path: None,
+            mock_translator: false,
+            bridge: None,
+        };
+        assert!(validate_bridge_args(&base()).is_ok());
+        for id in aimio_actions::GUI_BRIDGE_ACTIONS {
+            let mut args = base();
+            args.bridge = Some((*id).to_owned());
+            assert!(validate_bridge_args(&args).is_ok(), "{id} must be accepted");
+        }
+        for bad in [
+            "save",
+            "save-as",
+            "open-file",
+            "add-folder",
+            "new-document",
+            "nope",
+        ] {
+            let mut args = base();
+            args.bridge = Some(bad.to_owned());
+            assert!(
+                validate_bridge_args(&args).is_err(),
+                "non-bridge action `{bad}` must be rejected"
+            );
+        }
     }
 }

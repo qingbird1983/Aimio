@@ -177,6 +177,28 @@ impl Offscreen {
             self.0.config.recent_workspaces.len(),
         )
     }
+
+    /// 测试钩子：投递 GUI-bridge 动作到待执行队列（审计 39 Should 7 端到端用例）。
+    #[doc(hidden)]
+    pub fn push_bridge(&mut self, action: &str) {
+        self.0.pending_bridge.push(action.to_owned());
+    }
+
+    /// 测试钩子：侧栏开合状态（bridge toggle-sidebar 断言用）。
+    #[doc(hidden)]
+    pub fn sidebar_open(&self) -> bool {
+        self.0.sidebar_open
+    }
+
+    /// 测试钩子：当前布局（bridge layout-* 断言用；preview / source / split）。
+    #[doc(hidden)]
+    pub fn layout(&self) -> &'static str {
+        match self.0.layout {
+            crate::app::Layout::Preview => "preview",
+            crate::app::Layout::Source => "source",
+            crate::app::Layout::Split => "split",
+        }
+    }
 }
 
 /// 离屏自检入口(`examples/shot.rs`,ADR-0002):按页面名构造无窗口 App。
