@@ -68,7 +68,28 @@ fn redact(config: &Config) -> Result<Value, CliError> {
             );
         }
     }
+    // 代理地址支持认证 userinfo（`socks5://user:pass@host:port`，后端原样保留）——
+    // show 是「脱敏」命令，凭据段必须打码（审计 39 Should 3）。
+    if let Some(address) = value
+        .get("proxy")
+        .and_then(|proxy| proxy.get("address"))
+        .and_then(Value::as_str)
+    {
+        let redacted = redact_proxy_address(address);
+        value["proxy"]["address"] = json!(redacted);
+    }
     Ok(value)
+}
+
+/// `scheme://user:pass@host:port` → `scheme://<redacted>@host:port`；无 userinfo 原样返回。
+fn redact_proxy_address(address: &str) -> String {
+    match address.split_once("://") {
+        Some((scheme, rest)) => match rest.split_once('@') {
+            Some((_, host)) => format!("{scheme}://<redacted>@{host}"),
+            None => address.to_owned(),
+        },
+        None => address.to_owned(),
+    }
 }
 
 pub fn settings_command(args: &ParsedArgs) -> Result<Response, CliError> {

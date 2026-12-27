@@ -418,4 +418,27 @@ mod tests {
             "{html}"
         );
     }
+
+    /// 审计 39 未编号项：代码块转义与引用 / 任务列表分支此前零断言（421 行
+    /// 后端只有 2 个单测）。
+    #[test]
+    fn exports_cover_code_block_quote_and_task_list() {
+        let doc = import("```html\n<div> & </div>\n```\n\n> 引用一句\n\n- [ ] 未办\n- [x] 已办\n")
+            .expect("import");
+        let html = export_html(&doc).expect("html export");
+        assert!(
+            html.contains("&lt;div&gt; &amp; &lt;/div&gt;"),
+            "code block content must be escaped: {html}"
+        );
+        assert!(html.contains("<blockquote>"), "quote renders: {html}");
+        assert!(html.contains("未办") && html.contains("已办"), "{html}");
+
+        let plain = export_plain_text(&doc).expect("plain export");
+        assert!(
+            plain.contains("<div> & </div>"),
+            "plain text keeps code verbatim: {plain}"
+        );
+        assert!(plain.contains("引用一句"), "{plain}");
+        assert!(plain.contains("未办") && plain.contains("已办"), "{plain}");
+    }
 }

@@ -41,73 +41,97 @@ fn error_line(id: &Value, command: &str, error: CliError) -> String {
     with_id(id, &error_envelope(command, &error, &[]))
 }
 
-fn run_line(line: &str, line_number: usize) -> String {
+/// 处理一行请求：返回（响应行，是否成功）。成功与否由 dispatch 结果直接给出，
+/// 不靠在序列化文本里找 `"ok":false`（审计 39 Nice 15——那是一个无人看守的
+/// 「成功 data 不得含 ok:false 字样」隐藏约束）。
+fn run_line(line: &str, line_number: usize) -> (String, bool) {
     let request: Value = match serde_json::from_str(line) {
         Ok(value) => value,
         Err(error) => {
-            return error_line(
-                &Value::Null,
-                "batch",
-                CliError::new(
-                    ErrorCode::InvalidInput,
-                    format!("batch line {line_number} is not valid JSON: {error}"),
-                )
-                .with_details(json!({ "line": line_number, "reason": error.to_string() })),
+            return (
+                error_line(
+                    &Value::Null,
+                    "batch",
+                    CliError::new(
+                        ErrorCode::InvalidInput,
+                        format!("batch line {line_number} is not valid JSON: {error}"),
+                    )
+                    .with_details(json!({ "line": line_number, "reason": error.to_string() })),
+                ),
+                false,
             );
         }
     };
     let Some(obj) = request.as_object() else {
-        return error_line(
-            &Value::Null,
-            "batch",
-            CliError::invalid_argument("batch request must be a JSON object")
-                .with_details(json!({ "line": line_number })),
+        return (
+            error_line(
+                &Value::Null,
+                "batch",
+                CliError::invalid_argument("batch request must be a JSON object")
+                    .with_details(json!({ "line": line_number })),
+            ),
+            false,
         );
     };
     let id = obj.get("id").cloned().unwrap_or(Value::Null);
     for key in obj.keys() {
         if !["id", "command", "args"].contains(&key.as_str()) {
-            return error_line(
-                &id,
-                obj.get("command")
-                    .and_then(Value::as_str)
-                    .unwrap_or("batch"),
-                CliError::invalid_argument(format!("unknown batch request field `{key}`"))
-                    .with_details(json!({ "line": line_number, "field": key })),
+            return (
+                error_line(
+                    &id,
+                    obj.get("command")
+                        .and_then(Value::as_str)
+                        .unwrap_or("batch"),
+                    CliError::invalid_argument(format!("unknown batch request field `{key}`"))
+                        .with_details(json!({ "line": line_number, "field": key })),
+                ),
+                false,
             );
         }
     }
     let Some(command) = obj.get("command").and_then(Value::as_str) else {
-        return error_line(
-            &id,
-            "batch",
-            CliError::invalid_argument("batch request requires string `command`")
-                .with_details(json!({ "line": line_number })),
+        return (
+            error_line(
+                &id,
+                "batch",
+                CliError::invalid_argument("batch request requires string `command`")
+                    .with_details(json!({ "line": line_number })),
+            ),
+            false,
         );
     };
     if command == "batch" {
-        return error_line(
-            &id,
-            command,
-            CliError::invalid_argument("nested batch is not allowed")
-                .with_details(json!({ "line": line_number })),
+        return (
+            error_line(
+                &id,
+                command,
+                CliError::invalid_argument("nested batch is not allowed")
+                    .with_details(json!({ "line": line_number })),
+            ),
+            false,
         );
     }
     let args_value = obj.get("args").cloned().unwrap_or_else(|| json!({}));
     let Some(args_obj) = args_value.as_object() else {
-        return error_line(
-            &id,
-            command,
-            CliError::invalid_argument("batch request `args` must be an object")
-                .with_details(json!({ "line": line_number })),
+        return (
+            error_line(
+                &id,
+                command,
+                CliError::invalid_argument("batch request `args` must be an object")
+                    .with_details(json!({ "line": line_number })),
+            ),
+            false,
         );
     };
     let argv = args_to_argv(args_obj);
-    let envelope = match dispatch(command, &argv) {
-        Ok((_args, response)) => success_envelope(command, &response.data, &response.warnings),
-        Err(error) => error_envelope(command, &error, &[]),
+    let (envelope, ok) = match dispatch(command, &argv) {
+        Ok((_args, response)) => (
+            success_envelope(command, &response.data, &response.warnings),
+            true,
+        ),
+        Err(error) => (error_envelope(command, &error, &[]), false),
     };
-    with_id(&id, &envelope)
+    (with_id(&id, &envelope), ok)
 }
 
 pub fn batch_command(args: &ParsedArgs) -> Result<Response, CliError> {
@@ -118,24 +142,20 @@ pub fn batch_command(args: &ParsedArgs) -> Result<Response, CliError> {
     }
     let source = read_input(args.require_input()?)?;
     let mut output = String::new();
-    let mut requests = 0usize;
-    let mut failed = 0usize;
     for (index, line) in source.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        requests += 1;
-        let response = run_line(trimmed, index + 1);
-        if response.contains("\"ok\":false") {
-            failed += 1;
-        }
+        let (response, _ok) = run_line(trimmed, index + 1);
         output.push_str(&response);
         output.push('\n');
     }
-    let data = json!({ "requests": requests, "failed": failed });
+    // data 置空（审计 39 Nice 14）：main 对 batch 直接输出逐行流、不套 envelope，
+    // 汇总字段此前写了没有任何消费方；失败与否由每行 envelope 的 `ok` 表达，
+    // `run_line` 返回的 bool 供需要汇总的调用方使用，不再做字符串匹配（Nice 15）。
     Ok(Response {
-        data,
+        data: Value::Null,
         warnings: Vec::new(),
         text: output,
     })

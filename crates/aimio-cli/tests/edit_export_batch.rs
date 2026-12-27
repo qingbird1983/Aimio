@@ -109,6 +109,23 @@ fn ops_arg(ops: &Value) -> String {
     serde_json::to_string(ops).expect("serialize ops")
 }
 
+/// 首个未勾选 task item 的块 id（任务项是 `list` 顶层块的 `list_item` 子块）。
+fn first_task_item_id(path: &Path) -> u64 {
+    let value = run_ok(&["document", "--input", path.to_str().unwrap()], None);
+    for block in value["data"]["blocks"].as_array().expect("blocks") {
+        for child in block["children"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+        {
+            if child["kind"] == "list_item" {
+                return child["id"].as_u64().expect("id");
+            }
+        }
+    }
+    panic!("no task list item in the document");
+}
+
 #[test]
 fn edit_applies_sequence_of_format_block_and_query_ops() {
     let path = temp_file(
@@ -627,4 +644,102 @@ fn capabilities_schema_and_help_cover_new_commands() {
     assert!(help.contains("--ops"));
     assert!(help.contains("--to"));
     assert!(help.contains("--in-place"));
+}
+
+/// 审计 39 Should 4（+ Should 2 残留观察）：零改动 `--in-place` 不重写原文件
+/// （mtime 不动），正常完成后目录里不残留任何原子写临时文件。
+#[test]
+fn edit_in_place_skips_rewrite_when_content_is_unchanged() {
+    let dir = temp_dir();
+    let path = dir.join("doc.md");
+    fs::write(&path, b"# T\n\nalpha beta\n").expect("seed");
+    let before = fs::metadata(&path).unwrap().modified().unwrap();
+
+    let value = run_ok(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            "[]",
+            "--in-place",
+        ],
+        None,
+    );
+    assert_eq!(value["data"]["in_place"], true);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "# T\n\nalpha beta\n");
+    let after = fs::metadata(&path).unwrap().modified().unwrap();
+    assert_eq!(before, after, "a no-op edit must not rewrite the file");
+
+    let leftovers: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name.contains(".tmp-") || name.ends_with(".aimio-tmp")
+        })
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "no temp residue expected: {leftovers:?}"
+    );
+}
+
+/// 审计 39 Should 4：`--output` 派生文件不得指回源文件（与 export/settings 同一道闸）。
+#[test]
+fn edit_output_must_not_point_at_source() {
+    let path = temp_file("edit-alias.md", b"# T\n");
+    let output = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--output",
+            path.to_str().unwrap(),
+            "--ops",
+            "[]",
+        ],
+        None,
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "rewriting the source via --output must fail"
+    );
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "# T\n",
+        "the source file must stay untouched"
+    );
+}
+
+/// 审计 39 Nice 17：`set_callout_head` 的 `kind` 省略 = 清除 callout 头；
+/// 后端 `toggle_task` 接入 op 集（目标块是 list 的 task item 子块）。
+#[test]
+fn edit_clears_callout_and_toggles_task_via_ops() {
+    let path = temp_file(
+        "edit-clear-callout.md",
+        b"> [!WARNING] Head\n> body\n\n- [ ] todo\n",
+    );
+    let blocks = top_blocks(&path);
+    assert_eq!(blocks.len(), 2);
+    let quote = blocks[0].0;
+    let task = first_task_item_id(&path);
+    let ops = ops_arg(&json!([
+        {"op": "set_callout_head", "block": quote},
+        {"op": "toggle_task", "block": task}
+    ]));
+    let value = run_ok(
+        &["edit", "--input", path.to_str().unwrap(), "--ops", &ops],
+        None,
+    );
+    let markdown = value["data"]["markdown"].as_str().expect("markdown");
+    assert!(
+        markdown.contains("> body") && !markdown.contains("[!WARNING]"),
+        "the callout head must be cleared: {markdown}"
+    );
+    assert!(
+        markdown.contains("- [x] todo"),
+        "toggle_task must check the item: {markdown}"
+    );
 }

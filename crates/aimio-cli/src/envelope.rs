@@ -1,12 +1,11 @@
 //! 统一响应 envelope、输出格式与原子写盘。
 
-use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::Value;
 
-use crate::error::{CliError, ErrorCode, io_error};
+use crate::error::{CliError, io_error};
 
 pub const ENVELOPE_SCHEMA: &str = "aimio.core/v1";
 pub const SCHEMA_VERSION: u32 = 1;
@@ -73,55 +72,15 @@ pub fn write_stdout(text: &str) -> Result<(), CliError> {
         .map_err(|error| io_error("write stdout", &error))
 }
 
-/// 显式写盘的原子替换（同目录临时文件 + rename）；`edit --in-place` 等命令共用。
+/// 显式写盘的原子替换；`edit --in-place` 等命令共用。
+///
+/// 实现统一转发 `aimio_config::write_atomic`（审计 39 Should 2）：临时名带
+/// `.aimio-tmp` 后缀可被启动清扫识别、rename 前 fsync 落盘、父目录自动创建——
+/// 不保留 CLI 私有的弱化副本（写原文的共同路径必须与 GUI 同一强度）。
 pub fn write_atomic_text(path: &Path, text: &str) -> Result<(), CliError> {
     atomic_write(path, text.as_bytes())
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
-    let parent = path
-        .parent()
-        .filter(|value| !value.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let name = path
-        .file_name()
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "output".to_owned());
-    let pid = std::process::id();
-    let mut temp: Option<(PathBuf, std::fs::File)> = None;
-    for attempt in 0..1000u32 {
-        let candidate = parent.join(format!(".{name}.tmp-{pid}-{attempt}"));
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => {
-                temp = Some((candidate, file));
-                break;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(io_error("create temporary output file", &error)),
-        }
-    }
-    let Some((temp_path, mut file)) = temp else {
-        return Err(CliError::new(
-            ErrorCode::IoError,
-            "could not create a unique temporary output file",
-        ));
-    };
-    let write_result = file
-        .write_all(bytes)
-        .and_then(|()| file.flush())
-        .map_err(|error| io_error("write temporary output file", &error));
-    drop(file);
-    if let Err(error) = write_result {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(error);
-    }
-    if let Err(error) = std::fs::rename(&temp_path, path) {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(io_error("replace output file", &error));
-    }
-    Ok(())
+    aimio_config::write_atomic(path, bytes).map_err(|error| io_error("write output file", &error))
 }

@@ -210,6 +210,27 @@ fn selection_for_block(doc: &RichDoc, block: BlockId) -> DocSelection {
     DocSelection::caret(start)
 }
 
+/// 块级 op 的选区锚点：选区校验只认顶层块（`DocPos.block` 是顶层 id），
+/// 目标是子块时锚定到包含它的宿主顶层块。
+fn selection_anchor_for(
+    doc: &RichDoc,
+    block: BlockId,
+    index: usize,
+    op: &str,
+) -> Result<BlockId, CliError> {
+    if doc.top_index(block).is_some() {
+        return Ok(block);
+    }
+    fn contains(top: &Block, id: BlockId) -> bool {
+        top.id == id || top.children.iter().any(|child| contains(child, id))
+    }
+    doc.blocks
+        .iter()
+        .find(|top| contains(top, block))
+        .map(|top| top.id)
+        .ok_or_else(|| invalid_op(index, op, format!("unknown block id {block}"), "block"))
+}
+
 fn parse_format_mark(raw: &str, index: usize, op: &str) -> Result<FormatMark, CliError> {
     match raw {
         "bold" => Ok(FormatMark::Bold),
@@ -297,7 +318,9 @@ pub(super) fn apply_op(state: &mut State, index: usize, raw: &Value) -> Result<b
         .as_object()
         .ok_or_else(|| invalid_op(index, "?", "each op must be a JSON object", "op"))?;
     let op = required_str(obj, "op", index, "?")?;
-    let before = state.doc.semantic_hash();
+    // before 用上一个 op 缓存的哈希（审计 39 Nice 16）：全文档 semantic_hash 每个
+    // op 只算一次（在后端 finish_plan 里），不再 before/after 各来一次全量遍历。
+    let before = state.last_hash.unwrap_or_else(|| state.doc.semantic_hash());
     let mut outputs = Map::new();
     let plan = match op {
         "block_markdown" => {
@@ -460,23 +483,34 @@ pub(super) fn apply_op(state: &mut State, index: usize, raw: &Value) -> Result<b
         "set_callout_head" => {
             check_keys(obj, &["op", "block", "kind", "title"], index, op)?;
             let block = required_block(obj, index, op)?;
-            let kind_raw = required_str(obj, "kind", index, op)?;
-            let kind = CalloutKind::parse(kind_raw).ok_or_else(|| {
-                invalid_op(
-                    index,
-                    op,
-                    format!("unknown callout kind `{kind_raw}` (expected note|tip|important|warning|caution)"),
-                    "kind",
-                )
-            })?;
             let title = optional_str(obj, "title", index, op)?;
+            // `kind` 省略 / null = 清除 callout 头（审计 39 Nice 17：批量修文档
+            // 不再绕道 paste；后端 `set_callout_head` 本就接受 `None`）。
+            let head = match optional_str(obj, "kind", index, op)? {
+                None => None,
+                Some(kind_raw) => {
+                    let kind = CalloutKind::parse(kind_raw).ok_or_else(|| {
+                        invalid_op(
+                            index,
+                            op,
+                            format!("unknown callout kind `{kind_raw}` (expected note|tip|important|warning|caution)"),
+                            "kind",
+                        )
+                    })?;
+                    Some((kind, title))
+                }
+            };
             let selection = selection_for_block(&state.doc, block);
-            Some(set_callout_head(
-                &state.doc,
-                block,
-                Some((kind, title)),
-                &selection,
-            ))
+            Some(set_callout_head(&state.doc, block, head, &selection))
+        }
+        "toggle_task" => {
+            check_keys(obj, &["op", "block"], index, op)?;
+            let block = required_block(obj, index, op)?;
+            // 后端 `toggle_task` 一直有、op 集此前无入口（审计 39 Nice 17）；
+            // 目标块全树查找（task item 是 list 的子块），选区锚定宿主顶层块。
+            let anchor = selection_anchor_for(&state.doc, block, index, op)?;
+            let selection = selection_for_block(&state.doc, anchor);
+            Some(toggle_task(&state.doc, block, &selection))
         }
         "table_edit" => {
             check_keys(
@@ -500,13 +534,14 @@ pub(super) fn apply_op(state: &mut State, index: usize, raw: &Value) -> Result<b
                 parse_table_action(action_raw, index, op)?
             };
             let selection = selection_for_block(&state.doc, block);
+            // 行/列越 usize 时诚实报错,不再用 usize::MAX 静默兜底(审计 39 未编号
+            // 项:那是 32 位平台的失真路径,64 位永不触发——两种形状都不该存在)。
+            let row = usize::try_from(row)
+                .map_err(|_| invalid_op(index, op, "field `row` is out of range", "row"))?;
+            let col = usize::try_from(col)
+                .map_err(|_| invalid_op(index, op, "field `col` is out of range", "col"))?;
             Some(edit_table(
-                &state.doc,
-                block,
-                usize::try_from(row).unwrap_or(usize::MAX),
-                usize::try_from(col).unwrap_or(usize::MAX),
-                table_edit,
-                &selection,
+                &state.doc, block, row, col, table_edit, &selection,
             ))
         }
         other => {
@@ -532,8 +567,10 @@ pub(super) fn apply_op(state: &mut State, index: usize, raw: &Value) -> Result<b
             return Ok(changed);
         }
     };
+    let after_hash = plan.doc_hash;
     state.doc = plan.doc_after;
-    let changed = state.doc.semantic_hash() != before;
+    let changed = after_hash != before;
+    state.last_hash = Some(after_hash);
     state.changed |= changed;
     state.results.push(json!({
         "index": index,

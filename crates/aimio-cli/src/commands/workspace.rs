@@ -296,6 +296,20 @@ fn row_text(kind: &RowKind) -> String {
 fn rows_action(input: &str) -> Result<Response, CliError> {
     let spec = parse_rows_spec(input)?;
     let formats_empty = matches!(&spec.formats, Some(formats) if formats.is_empty());
+    // 不存在的工作区路径仍按 GUI 口径渲染空行（失效工作区显示灰行），但通过
+    // warnings 让脚本可见（审计 39 未编号项：此前完全静默,与 scan 的 NOT_FOUND
+    // 可发现性不对齐）。
+    let warnings: Vec<String> = spec
+        .workspaces
+        .iter()
+        .filter(|root| !root.exists())
+        .map(|root| {
+            format!(
+                "workspace `{}` does not exist; its rows render empty",
+                root.display()
+            )
+        })
+        .collect();
     let scanned: Vec<(PathBuf, ScanOutcome)> = spec
         .workspaces
         .iter()
@@ -350,7 +364,9 @@ fn rows_action(input: &str) -> Result<Response, CliError> {
             }))
             .collect::<Vec<_>>()
     });
-    Ok(Response::json(data).plain(text.join("\n")))
+    let mut response = Response::json(data).plain(text.join("\n"));
+    response.warnings = warnings;
+    Ok(response)
 }
 
 fn path_action(args: &ParsedArgs, input: &str) -> Result<Response, CliError> {
@@ -471,6 +487,13 @@ fn next_path_action(args: &ParsedArgs, input: &str) -> Result<Response, CliError
     let base = args
         .value("--base")
         .ok_or_else(|| CliError::invalid_argument("missing required option --base <base>"))?;
+    // 计划路径不得越出目录：`--base` 必须是单个路径组件（`../`、分隔符、保留名
+    // 直接拒绝；`valid_component` 此前已存在但此处未接线，审计 39 未编号项）。
+    if !valid_component(base) {
+        return Err(CliError::invalid_argument(format!(
+            "--base must be a single path component (got `{base}`)"
+        )));
+    }
     let ext = args
         .value("--ext")
         .map(|raw| raw.trim_start_matches('.'))

@@ -52,7 +52,8 @@ pub struct EditPlan {
     pub doc_after: RichDoc,
     /// `doc_after` 的语义哈希：apply 用它 O(1) 判定「文档是否变化」，
     /// 免去每次按键全文档深比较（审计 27·11；哈希相同才回退深比较兜冲突）。
-    pub(crate) doc_hash: u64,
+    /// CLI op 循环同样直接消费它做 changed 判定（审计 39 Nice 16），不再自算。
+    pub doc_hash: u64,
 }
 
 /// 编辑拒绝原因（事务失败时文档保持不变）。

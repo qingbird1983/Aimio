@@ -795,6 +795,36 @@ fn settings_shows_redacted_config_and_never_writes_it() {
     assert_error(&bad_action, 2, "INVALID_ARGUMENT");
 }
 
+/// 审计 39 Should 3：代理地址支持认证 userinfo（`scheme://user:pass@host:port`），
+/// show 是「脱敏」命令——凭据段必须打码，无 userinfo 的地址原样保留。
+#[test]
+fn settings_show_redacts_proxy_userinfo_credentials() {
+    let config = temp_file(
+        "config-proxy-userinfo.json",
+        br#"{"version":7,"theme":"dark","proxy":{"enabled":true,"mode":"manual","address":"socks5://alice:s3cret-pw@proxy.local:1080"},"providers":[],"workspaces":[],"shortcuts":{}}"#,
+    );
+    let show = run_ok(&["settings", "--input", config.to_str().unwrap()], None);
+    let rendered = serde_json::to_string(&show).unwrap();
+    assert!(
+        !rendered.contains("alice:s3cret-pw"),
+        "proxy credentials must not leak: {rendered}"
+    );
+    assert_eq!(
+        show["data"]["config"]["proxy"]["address"],
+        "socks5://<redacted>@proxy.local:1080"
+    );
+
+    let plain = temp_file(
+        "config-proxy-plain.json",
+        br#"{"version":7,"theme":"dark","proxy":{"enabled":true,"mode":"manual","address":"http://127.0.0.1:7890"},"providers":[],"workspaces":[],"shortcuts":{}}"#,
+    );
+    let show_plain = run_ok(&["settings", "--input", plain.to_str().unwrap()], None);
+    assert_eq!(
+        show_plain["data"]["config"]["proxy"]["address"], "http://127.0.0.1:7890",
+        "an address without userinfo stays untouched"
+    );
+}
+
 #[test]
 fn capabilities_schema_help_and_registry_guard_cover_domain_commands() {
     let capabilities = run_ok(&["capabilities"], None);

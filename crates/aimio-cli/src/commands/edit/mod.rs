@@ -3,15 +3,15 @@
 use std::path::Path;
 
 use aimio_markdown::document::{
-    BlockId, BlockMove, BlockTarget, CalloutKind, ConvertOptions, DocPos, DocSelection, EditKind,
-    FormatMark, PlacePath, RichDoc, TableEdit, apply_link, block_markdown, delete_block,
+    Block, BlockId, BlockMove, BlockTarget, CalloutKind, ConvertOptions, DocPos, DocSelection,
+    EditKind, FormatMark, PlacePath, RichDoc, TableEdit, apply_link, block_markdown, delete_block,
     delete_selection, edit_table, export_markdown, import, insert_text, move_block, paste,
     replace_all, set_block_kind_with, set_callout_head, set_code_language, set_link,
-    set_source_block, toggle_format,
+    set_source_block, toggle_format, toggle_task,
 };
 use serde_json::{Map, Value, json};
 
-use super::{Response, map_edit_error, read_input};
+use super::{Response, ensure_output_not_source, map_edit_error, read_input};
 use crate::args::ParsedArgs;
 use crate::envelope::write_atomic_text;
 use crate::error::{CliError, ErrorCode};
@@ -19,6 +19,8 @@ use crate::error::{CliError, ErrorCode};
 struct State {
     doc: RichDoc,
     changed: bool,
+    /// 上一个 op 之后的语义哈希（审计 39 Nice 16）：`before` 不再逐 op 重算全文档。
+    last_hash: Option<u64>,
     results: Vec<Value>,
 }
 
@@ -77,12 +79,16 @@ pub fn edit_command(args: &ParsedArgs) -> Result<Response, CliError> {
             ));
         }
     }
+    // --output 派生新文件、绝不指回源（与 export/translate/settings 同一道闸；
+    // 审计 39 Should 4：`edit --input f.md --output f.md` 此前可绕过全部校验）。
+    ensure_output_not_source(input, args.output.as_deref(), "edited document")?;
     let source = read_input(input)?;
     let doc = import(&source).map_err(super::map_parse_error)?;
     let ops = load_ops(args, input)?;
     let mut state = State {
         doc,
         changed: false,
+        last_hash: None,
         results: Vec::new(),
     };
     for (index, raw) in ops.iter().enumerate() {
@@ -94,12 +100,15 @@ pub fn edit_command(args: &ParsedArgs) -> Result<Response, CliError> {
             format!("export after edit failed: {error}"),
         )
     })?;
-    if in_place {
-        let mut written = markdown.clone();
-        // 写回原文件时保留原文件末尾换行写法（导出结果本身不含末尾换行）。
-        if source.ends_with('\n') && !written.ends_with('\n') {
-            written.push_str(state.doc.eol.as_str());
-        }
+    // 写盘文本按原输入的末尾换行写法补全（导出结果本身不含末尾换行）；
+    // in_place 与 --output 共用同一份，两条路径产物一致（审计 39 Should 4）。
+    let mut written = markdown.clone();
+    if source.ends_with('\n') && !written.ends_with('\n') {
+        written.push_str(state.doc.eol.as_str());
+    }
+    if in_place && written != source {
+        // 内容与原文逐字节一致时不重写（审计 39 Should 4）：零改动不动原文件，
+        // 保住 mtime 与「原文仅由保存写回」的边界。
         write_atomic_text(Path::new(input), &written)?;
     }
     let data = json!({
@@ -111,5 +120,5 @@ pub fn edit_command(args: &ParsedArgs) -> Result<Response, CliError> {
         "semantic_hash": format!("{:016x}", state.doc.semantic_hash()),
         "in_place": in_place
     });
-    Ok(Response::json(data).plain(markdown))
+    Ok(Response::json(data).plain(written))
 }
