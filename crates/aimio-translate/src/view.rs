@@ -167,6 +167,10 @@ pub fn normalized_path_text(path: &Path) -> String {
 }
 
 /// 写法归一比较：走共享归一口径；非 Windows 下补 ASCII 折叠保持既有跨平台语义。
+///
+/// ASCII 折叠在大小写敏感的文件系统上会把仅大小写不同的两个路径判为同一
+/// （export 多拒一次）——方向安全（不会把不同文件当同一文件误写），产品仅发
+/// Windows（FS 大小写不敏感），不收敛；留档（审计 39 未编号项）。
 pub fn same_spelling(a: &Path, b: &Path) -> bool {
     let (a, b) = (normalized_path_text(a), normalized_path_text(b));
     a == b || a.eq_ignore_ascii_case(&b)

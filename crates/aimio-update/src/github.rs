@@ -103,8 +103,11 @@ pub fn parse_release_list(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
         match parse_release(entry) {
             Ok(info) => {
                 if version::parse(&info.version).is_none() {
+                    // tag 无法解析出版本号（如 `release-1.0`）：tag_name 明明存在，
+                    // 报「缺字段」会误导排障——按「没有可定位的安装资产」上报
+                    // （审计 39 Should 10）。
                     if first_error.is_none() {
-                        first_error = Some(UpdateError::MissingField("tag_name"));
+                        first_error = Some(UpdateError::NoInstallerAsset);
                     }
                     continue;
                 }
@@ -412,6 +415,31 @@ mod tests {
         assert!(matches!(
             parse_release_list(&serde_json::json!({ "message": "not a list" })),
             Err(UpdateError::MissingField("release list"))
+        ));
+    }
+
+    /// 审计 39 Should 10：tag 无法解析出版本号的发布（如 `release-1.0`，此前该
+    /// 分支零测试且误报 `missing field: tag_name`）被跳过；纯怪异列表报
+    /// 「无安装资产」而不是误导性的缺字段。
+    #[test]
+    fn release_list_skips_unparseable_tags_and_reports_no_installer_asset() {
+        let mut weird = release_fixture();
+        weird["tag_name"] = serde_json::json!("release-1.0");
+        weird["name"] = serde_json::json!("Aimio release-1.0");
+        weird["assets"][0] = serde_json::json!({
+            "name": "aimio-release-1.0-setup.exe",
+            "browser_download_url": "https://github.com/qingbird1983/Aimio/releases/download/release-1.0/aimio-release-1.0-setup.exe",
+            "size": 1024
+        });
+        // 混有正常发布：怪异条目被跳过，取正常发布。
+        let list = serde_json::json!([weird, release_with("v0.1.0", true, false)]);
+        assert_eq!(parse_release_list(&list).unwrap().tag, "v0.1.0");
+
+        // 只有怪异 tag：按「无安装资产」上报，不再说 tag_name 缺失。
+        let only_weird = serde_json::json!([weird]);
+        assert!(matches!(
+            parse_release_list(&only_weird),
+            Err(UpdateError::NoInstallerAsset)
         ));
     }
 

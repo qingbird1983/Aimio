@@ -200,11 +200,14 @@ fn longest_root(
 /// 路径所属的工作区根：最长前缀匹配（嵌套工作区时取最深的那个）。
 pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
     // 两侧都规范化:配置里可能是相对路径("."),调用方的路径可能已是绝对路径。
+    // 排序 key 用剥 `\\?\` 前缀后的长度（审计 39 Should 8）：canonicalize 虚增
+    // 4 字符,与 canonicalize 失败回退原文的根同场竞争时会翻转最深层根;三个
+    // 根匹配入口必须同一口径。
     longest_root(
         path,
         workspaces,
         |path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
-        |root| root.as_os_str().len(),
+        |root| plain(root).as_os_str().len(),
     )
 }
 
@@ -398,5 +401,101 @@ mod tests {
             !normalize_config_paths(&mut config),
             "normalization must be idempotent"
         );
+    }
+
+    /// 审计 39 Should 8：canonicalize 带 `\\?\` 前缀虚增 4 字符,与 canonicalize
+    /// 失败回退原文的离线根同场竞争时,浅的在线根曾靠虚增长度翻转判胜。修复后
+    /// 在线/离线根与归一入口判给同一（最深）根。
+    #[cfg(windows)]
+    #[test]
+    fn root_matching_uses_the_same_length_key_online_and_offline() {
+        let dir = std::env::temp_dir().join(format!("aimio-root-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // 在线浅根 = dir（canonicalize 成功,带 `\\?\` 前缀）;离线深根 = dir\xy
+        // （不存在,canonicalize 失败回退原文,字符串可作前缀）;文档在离线深根下
+        // （文件也不存在,匹配是纯字符串前缀比较）。
+        let offline_root = dir.join("xy");
+        let ghost_doc = offline_root.join("a.md");
+        let roots = vec![dir.clone(), offline_root.clone()];
+        assert_eq!(
+            workspace_root_for(&ghost_doc, &roots),
+            Some(offline_root.clone()),
+            "the deeper offline root must win over the prefix-inflated online root"
+        );
+        assert_eq!(
+            workspace_root_for_normalized(&ghost_doc, &roots),
+            Some(offline_root.clone()),
+            "the normalized entry must agree"
+        );
+
+        // 全在线嵌套根:三个入口都判最深根（各自按契约返回拼写:
+        // for 是 canonical 形式,original/normalized 返回原始元素）。
+        let outer = dir.join("outer");
+        let inner = outer.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        let online_doc = inner.join("b.md");
+        std::fs::write(&online_doc, "x").unwrap();
+        let nested = vec![outer.clone(), inner.clone()];
+        assert_eq!(
+            workspace_root_for(&online_doc, &nested)
+                .as_deref()
+                .map(plain),
+            Some(inner.clone()),
+        );
+        assert_eq!(
+            workspace_root_for_original(&online_doc, &nested),
+            Some(inner.clone())
+        );
+        assert_eq!(
+            workspace_root_for_normalized(&online_doc, &nested),
+            Some(inner.clone())
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 审计 39 Should 9：8.3 短名修复的核心函数此前零测试——「canonicalize 失败
+    /// continue」「返回 workspaces 原始元素」「不可解析路径返回 None」三个关键
+    /// 行为各自回归时必须有红灯。用「正斜杠+小写盘符」拼写充当别名（与短名同属
+    /// canonicalize 成功但拼写不同的形态,无需依赖卷的 8.3 开关）。
+    #[cfg(windows)]
+    #[test]
+    fn workspace_root_for_original_returns_the_original_spelling_and_skips_offline_roots() {
+        let dir = std::env::temp_dir().join(format!("aimio-root-orig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let ws = dir.join("ws");
+        let doc = ws.join("a.md");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(&doc, "x").unwrap();
+
+        let alias: PathBuf = format!(
+            "c:/{}",
+            ws.strip_prefix(r"C:\")
+                .unwrap_or(ws.as_path())
+                .to_string_lossy()
+                .replace('\\', "/")
+        )
+        .into();
+        let roots = vec![
+            alias.clone(),
+            dir.join("does-not-exist"), // 不可达根 canonicalize 失败 → 跳过,不 panic
+        ];
+        assert_eq!(
+            workspace_root_for_original(&doc, &roots),
+            Some(alias),
+            "the original spelling from the workspaces list is returned, not the canonical form"
+        );
+        assert_eq!(
+            workspace_root_for_original(&doc, &[dir.join("other")]),
+            None,
+            "no matching root returns None"
+        );
+        assert_eq!(
+            workspace_root_for_original(&dir.join("ghost.md"), &[ws]),
+            None,
+            "an unresolvable document path returns None"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

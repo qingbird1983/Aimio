@@ -448,7 +448,7 @@ mod tests {
             if spec.default.is_empty() {
                 continue;
             }
-            let parsed = cpui_shortcut_key(spec.default);
+            let parsed = normalized_shortcut_shape(spec.default);
             assert!(
                 seen.insert(parsed),
                 "duplicate default shortcut in {}",
@@ -466,9 +466,11 @@ mod tests {
         }
     }
 
-    /// 仅校验键位文本形状：`mod-` 或修饰键组合 + 末段（不引入 cpui 依赖）。
-    fn cpui_shortcut_key(stroke: &str) -> String {
-        stroke.to_ascii_lowercase()
+    /// 键位冲突守卫的键形状：小写化 + `mod-` 归一为 `ctrl-`（cpui 在 Windows 上
+    /// 两者同义，审计 39 Nice 19：仅小写比较此前判不出 `mod-s`/`ctrl-s` 同键）。
+    /// 不引入 cpui 依赖，只做形状级归一。
+    fn normalized_shortcut_shape(stroke: &str) -> String {
+        stroke.to_ascii_lowercase().replace("mod-", "ctrl-")
     }
 
     #[test]

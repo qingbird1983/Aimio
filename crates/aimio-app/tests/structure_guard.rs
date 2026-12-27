@@ -183,10 +183,11 @@ fn old_image_layout_and_duplicate_html_parsing_stay_deleted() {
     let semantic_html =
         fs::read_to_string(crate_root().join("../aimio-markdown/src/semantic/html/mod.rs"))
             .expect("read semantic/html/mod.rs");
+    // HtmlCache 已随审计 39 Nice 20 删除（零接线、注释失实）；单一实现守卫改锁
+    // `blocks_of` 本体。
     assert!(
-        semantic_html.contains("pub struct HtmlCache")
-            && semantic_html.contains("pub fn html_blocks"),
-        "semantic::html owns the single HTML parse/cache implementation"
+        semantic_html.contains("blocks_of"),
+        "semantic::html owns the single HTML parse implementation"
     );
 }
 
