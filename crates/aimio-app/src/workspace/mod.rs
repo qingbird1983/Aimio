@@ -23,5 +23,5 @@ pub(crate) use aimio_workspace::same_path as path_eq;
 pub(crate) use aimio_workspace::{
     Entry, Kind, ScanOutcome, TrailCacheEntry, absolute, document_trail, native,
     normalize_config_paths, path_starts_with, plain, relative_under, root_label, same_path, scan,
-    workspace_root_for_normalized,
+    workspace_root_for_normalized, workspace_root_for_original,
 };

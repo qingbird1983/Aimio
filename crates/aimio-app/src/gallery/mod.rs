@@ -81,30 +81,44 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
     // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
     let dir = crate::workspace::plain(&dir);
     app.gallery_stack.clear();
-    match crate::workspace::workspace_root_for_normalized(&dir, &app.workspaces) {
-        Some(root) => {
-            let root = crate::workspace::plain(&root);
-            app.gallery_stack.push(root.clone());
-            if let Some(relative) = crate::workspace::relative_under(&dir, &root) {
-                let mut current = root;
-                for component in relative.components() {
-                    if let std::path::Component::Normal(part) = component {
-                        current.push(part);
-                        app.gallery_stack.push(current.clone());
-                    }
+    let normalized = crate::workspace::workspace_root_for_normalized(&dir, &app.workspaces);
+    let matched_root = normalized
+        .clone()
+        .or_else(|| crate::workspace::workspace_root_for_original(&dir, &app.workspaces));
+    if let Some(root) = &matched_root {
+        let root = crate::workspace::plain(root);
+        app.gallery_stack.push(root.clone());
+        // 路径别名（Windows 8.3 短名等）无 IO 前缀匹配失败：改用 canonicalize 后的
+        // 路径算相对层级，但栈里仍保留工作区原始写法，后续无 IO 匹配才一致。
+        let relative = if normalized.is_some() {
+            crate::workspace::relative_under(&dir, &root)
+        } else {
+            dir.canonicalize()
+                .ok()
+                .zip(root.canonicalize().ok())
+                .and_then(|(dir, root)| crate::workspace::relative_under(&dir, &root))
+        };
+        if let Some(relative) = relative {
+            let mut current = root;
+            for component in relative.components() {
+                if let std::path::Component::Normal(part) = component {
+                    current.push(part);
+                    app.gallery_stack.push(current.clone());
                 }
             }
         }
-        None => app.gallery_stack.push(dir.clone()),
+    } else {
+        app.gallery_stack.push(dir.clone());
     }
     app.enter_library_content();
     app.main_view = MainView::Gallery;
     app.gallery_scroll_reset = true;
     // 进入工作区（或其下目录）即记入最近使用的工作区（Phase-17；落盘随 remember_access 防抖）。
-    if let Some(root) = crate::workspace::workspace_root_for_normalized(&dir, &app.workspaces) {
-        aimio_workspace::remember_workspace(&mut app.config, &root);
+    if let Some(root) = &matched_root {
+        aimio_workspace::remember_workspace(&mut app.config, root);
     }
-    remember_access(app, &dir);
+    let top = app.gallery_stack.last().cloned().unwrap_or(dir);
+    remember_access(app, &top);
     crate::gallery::transition::start(app);
 }
 

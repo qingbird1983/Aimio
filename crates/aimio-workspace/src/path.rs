@@ -208,6 +208,27 @@ pub fn workspace_root_for(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf
     )
 }
 
+/// 路径别名（Windows 8.3 短名、symlink、映射盘）场景下的工作区根匹配：
+/// 先 canonicalize 两侧再比较，但返回 `workspaces` 里的**原始元素**，保持后续
+/// 无 IO 前缀匹配（目录缓存/宫格栈）用同一种写法。仅在导航兜底时调用一次。
+pub fn workspace_root_for_original(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
+    let path = plain(&path.canonicalize().ok()?);
+    let mut best: Option<(usize, PathBuf)> = None;
+    for root in workspaces {
+        let Ok(resolved) = root.canonicalize() else {
+            continue;
+        };
+        let resolved = plain(&resolved);
+        if strip_path_prefix(&path, &resolved).is_some() {
+            let len = resolved.as_os_str().len();
+            if best.as_ref().is_none_or(|(best_len, _)| len > *best_len) {
+                best = Some((len, root.clone()));
+            }
+        }
+    }
+    best.map(|(_, root)| root)
+}
+
 /// `path` 是否等于 `root` 或位于其目录子树内（按规范组件与目录边界判断，不做 IO）。
 pub fn path_starts_with(path: &Path, root: &Path) -> bool {
     strip_path_prefix(path, root).is_some()

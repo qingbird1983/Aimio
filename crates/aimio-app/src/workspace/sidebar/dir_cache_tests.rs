@@ -1,6 +1,6 @@
 use super::{
     DirLoadInflight, ensure_dir_loaded, ensure_expanded_loaded, ensure_sidebar_dir_loaded,
-    poll_dir_load, refresh_dir_loaded, workspace_root_for_plain,
+    poll_dir_load, refresh_dir_loaded,
 };
 use crate::app::App;
 use crate::workspace::sidebar::{TreeChange, apply_tree_change};
@@ -381,11 +381,11 @@ fn poll_dir_load_applies_delivered_results_and_clears_finished_jobs() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// Windows 8.3 短路径工作区：添加入口统一成长名，否则文档/宫格长名路径与
-/// 短名工作区在无 IO 前缀匹配下失配，目录永不加载（CI 临时目录常见）。
+/// Windows 8.3 短路径工作区：文档面包屑经 canonicalize 给出长名目录，宫格打开时
+/// 必须解析回工作区原始短名（后续无 IO 前缀匹配与目录缓存才一致）。
 #[cfg(windows)]
 #[test]
-fn add_workspace_normalizes_short_path_to_long_form() {
+fn gallery_open_resolves_long_path_alias_to_workspace_root() {
     let base = std::env::temp_dir().join(format!(
         "aimio-short-workspace-{}-{}",
         std::process::id(),
@@ -394,7 +394,7 @@ fn add_workspace_normalizes_short_path_to_long_form() {
             .expect("time")
             .as_nanos()
     ));
-    std::fs::create_dir_all(&base).unwrap();
+    std::fs::create_dir_all(base.join("sub")).unwrap();
     std::fs::write(base.join("a.md"), "# a").unwrap();
     let long = crate::workspace::plain(&std::fs::canonicalize(&base).unwrap());
     // 路径无空格（系统临时目录）；不加内层引号避免 cmd /C 的引号转义歧义。
@@ -426,16 +426,23 @@ fn add_workspace_normalizes_short_path_to_long_form() {
         None,
         None,
     );
-    crate::workspace::sidebar::add_workspace(&mut app, short);
+    app.workspaces = vec![short.clone()];
 
-    assert_eq!(app.workspaces, vec![long.clone()]);
+    // 根目录回退（文档面包屑点工作区根）
+    crate::gallery::open(&mut app, long.clone());
+    assert_eq!(app.gallery_stack, vec![short.clone()]);
     assert!(
-        workspace_root_for_plain(&app, &long).is_some(),
-        "long document path must match the registered workspace root"
+        ensure_dir_loaded(&mut app, &short),
+        "directory must load through the original workspace root"
     );
+    assert!(app.dir_cache.contains_key(&short));
+
+    // 深层目录：栈保留原始短名工作区根 + 相对层级
+    crate::gallery::open(&mut app, long.join("sub"));
+    assert_eq!(app.gallery_stack, vec![short.clone(), short.join("sub")]);
     assert!(
-        ensure_dir_loaded(&mut app, &long),
-        "gallery directory must load through the long path"
+        ensure_dir_loaded(&mut app, &short.join("sub")),
+        "nested directory must load through the original workspace root"
     );
     let _ = std::fs::remove_dir_all(&base);
 }
