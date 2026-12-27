@@ -70,6 +70,45 @@ impl Offscreen {
         !app.units_ready || app.load_rx.is_some() || app.parse_rx.is_some()
     }
 
+    /// 测试钩子：宫格与目录加载状态摘要（排查异步加载类测试失败）。
+    #[doc(hidden)]
+    pub fn gallery_debug_state(&self) -> String {
+        let app = &self.0;
+        let pending: Vec<String> = app
+            .dir_load
+            .as_ref()
+            .map(|inflight| {
+                inflight
+                    .pending
+                    .keys()
+                    .map(|dir| dir.display().to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let current = crate::gallery::data::current_dir(app);
+        let root_for_current = current
+            .as_deref()
+            .and_then(|dir| crate::workspace::sidebar::workspace_root_for_plain(app, dir));
+        format!(
+            "view={:?} library_roots={} stack={:?} current={:?} root_for_current={:?} \
+             dir_cache={:?} pending={:?} loading={} gallery_cards={} scan_epoch={} \
+             formats={} workspaces={:?} transition={}",
+            app.main_view,
+            app.library_roots,
+            app.gallery_stack,
+            current,
+            root_for_current,
+            app.dir_cache.keys().collect::<Vec<_>>(),
+            pending,
+            crate::gallery::data::dir_loading(app),
+            app.gallery_cards.is_some(),
+            app.scan_epoch,
+            app.config.display.library.formats.len(),
+            app.workspaces,
+            app.transition.running.is_some(),
+        )
+    }
+
     /// 测试钩子：宫格/列表滚动偏移（审计 28·6 回归断言用）。
     #[doc(hidden)]
     pub fn gallery_scroll(&self) -> f32 {

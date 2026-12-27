@@ -1776,7 +1776,7 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
     while harness.find(Role::Button, "a").is_none() {
         assert!(
             std::time::Instant::now() < deadline,
-            "gallery entry a renders; buttons={:?} links={:?} root_labels={:?}",
+            "gallery entry a renders; buttons={:?} links={:?} root_labels={:?} state={}",
             harness
                 .all(Role::Button)
                 .iter()
@@ -1796,6 +1796,7 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
                     (r.x, r.y, r.w, r.h)
                 })
                 .collect::<Vec<_>>(),
+            harness.app.gallery_debug_state(),
         );
         // 推进虚拟时钟：即使 settle 提前退出留下转场，也能走完收尾并放行实时宫格。
         harness.advance(std::time::Duration::from_millis(16));
