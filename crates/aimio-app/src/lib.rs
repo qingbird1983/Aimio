@@ -63,6 +63,13 @@ impl Offscreen {
         self.0.local_images.has_jobs()
     }
 
+    /// 测试钩子：文档后台读盘 / 解析是否仍在途。
+    #[doc(hidden)]
+    pub fn document_pending(&self) -> bool {
+        let app = &self.0;
+        !app.units_ready || app.load_rx.is_some() || app.parse_rx.is_some()
+    }
+
     /// 测试钩子：宫格/列表滚动偏移（审计 28·6 回归断言用）。
     #[doc(hidden)]
     pub fn gallery_scroll(&self) -> f32 {

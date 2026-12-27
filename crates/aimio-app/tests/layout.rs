@@ -8,6 +8,8 @@ use std::sync::Mutex;
 
 use cpui_test::{Harness, Role, Setup};
 
+mod common;
+
 /// 转场快照走进程级 static，多个 harness 不能并行跑转场测试。
 static TRANSITION_LOCK: Mutex<()> = Mutex::new(());
 
@@ -544,7 +546,7 @@ fn full_width_keeps_the_body_inside_the_document_area() {
         Setup::new().size(1200, 800),
         aimio_app::offscreen("preview+full", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, 5000);
     let body = harness.get(Role::Label, "Body text here.").rect();
     // 侧栏 280 + 左右 24 留白 + 正文页边 20:文字左缘约 324,不能跑出主区。
     assert!(body.x >= 300., "full width body starts at {}", body.x);
@@ -1770,7 +1772,9 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
         "gallery live content stays hidden during the incoming snapshot transition"
     );
     harness.settle();
-    harness.get(Role::Button, "a");
+    common::wait_until(&mut harness, 5000, "gallery entry a renders", |h| {
+        h.find(Role::Button, "a").is_some()
+    });
     let _ = fs::remove_dir_all(&root);
 }
 

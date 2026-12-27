@@ -11,7 +11,8 @@ mod common;
 
 /// 本地/data 图片改为后台解码（Q-211）：等待在途解码回填后再断言图像/占位。
 fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    common::wait_idle(harness, 10_000);
+    let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         harness.frame();
         if !harness.app.local_images_pending() {

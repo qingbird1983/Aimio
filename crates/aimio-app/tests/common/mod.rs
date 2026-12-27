@@ -69,7 +69,27 @@ pub fn open(
     // Harness 不经过 `Options::keymap`：补装默认全局快捷键，让应用级动作测试与真实窗口一致。
     harness.ctx.set_keymap(aimio_app::default_keymap());
     harness.settle();
+    wait_idle(&mut harness, 10_000);
     harness
+}
+
+/// 真实等待后台读盘 / 解析完成（不只看虚拟时间的 `settle`——
+/// CI 慢机并行跑测试时后台线程未必在 `settle` 的虚拟帧内完成）。
+pub fn wait_idle(harness: &mut Harness<aimio_app::Offscreen>, millis: u64) {
+    let deadline = Instant::now() + Duration::from_millis(millis);
+    loop {
+        harness.frame();
+        if !harness.app.document_pending() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "后台加载超时: {:?} 后仍有在途任务",
+            Duration::from_millis(millis)
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    harness.settle();
 }
 
 /// 取当前语言文案（测试里免写死中文）。
