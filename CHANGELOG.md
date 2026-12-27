@@ -49,7 +49,8 @@
   - 源码页：文字/行号在行高内垂直居中；光标与排版测量改用字体真实 `metrics.cell`（不再按物理像素取整），消除光标压字漂移。
   - 侧栏展开/收起图标外框 18×14 → 16×14；资料库根目录宫格/列表显示菜单隐藏「文件夹优先」「仅此文件夹」及二级面板（进入工作区恢复）。
   - 自验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、全量 `cargo test --workspace --locked --offline --no-fail-fast`（1259 passed / 0 failed / 1 ignored，`target\test-out-q220.txt`）、`check-size`（2 项既有提醒）、`check-secrets`（380 文件）通过；新增根视图菜单、品牌下拉、列表悬停游走、光标字号核心测试。方案：[q-220-ui-interaction-polish.md](docs/design/plans/q-220-ui-interaction-polish.md)；roadmap §1.1/§4 同步。
-- **Q-222 修复审计 39 全部 20 条编号发现与未编号小项（2026-12-28 实现完成，待所有者验收）**：
+- **Q-222 修复审计 39 全部 20 条编号发现与未编号小项（2026-12-28 验收通过，安装版已重建）**：
+  - 验收与安装版：2026-12-28 所有者验收通过；`cargo build --release -p aimio --locked --offline`（4m00s）→ `ISCC.exe installer\aimio.iss`（5.078s）→ `dist\aimio-0.1.0-setup.exe` 8,437,220 B（`target\release\aimio.exe` 22,321,664 B，0.1.0 未升）；Q-222 封存。
   - 数据安全（Must 1）：应用内更新「安装」的脏检查从主窗口扩展到全部文档子窗口（`any_unsaved`：任一 `doc_windows.sessions` 有未保存编辑即拒绝安装并提示）——cpui `Ui::quit()` 是硬退（`event_loop.exit()`）不走关窗确认，原守卫只查主窗口会静默丢子窗口未保存编辑；补多窗口 dirty 守卫测试。
   - 更新下载：接通「取消下载」按钮（`CancelToken` 存入 `UpdateUi`，下载中可取消并回落可用版本；迟到的旧 Cancelled 不打断新一轮下载）；下载完成的大小改在后台线程取好随结果带回，收割帧不再做 `fs::metadata` IO；删除零写入点的 `UpdateSettings::skip_version` 字段（旧配置里的该键按未知字段忽略、写盘自然消失）与 9 个零引用文案 key（更新对话框 7 + downloaded-ready/no-notes），`settings-update-cancel-download` 从死 key 转活。
   - CLI 写盘与脱敏（Should 2/3/4）：`envelope::atomic_write` 删自造实现改转发 `aimio_config::write_atomic`（临时名 `.aimio-tmp` 可被启动清扫识别、rename 前 fsync、父目录自动创建，写原文共同路径与 GUI 同强度）；`settings show` 的 `redact` 补代理 userinfo 打码（`socks5://user:pass@host` → `socks5://<redacted>@host`，无 userinfo 原样）；`edit --in-place` 零改动不重写原文（内容逐字节一致时不动 mtime）、`--output` 接入 `ensure_output_not_source`（不得指回源文件）、in-place 与 `--output` 共用同一份按源末尾换行补全的写盘文本。

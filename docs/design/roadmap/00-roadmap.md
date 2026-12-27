@@ -28,16 +28,13 @@
 
 **进行中**
 
-| 范围 | 状态 / 一句话结论 |
-|---|---|
-| Q-222 修复审计 39 全部 20 条编号发现（安装 quit 丢子窗口未保存编辑、CLI 写盘原子性/proxy 脱敏/in-place 零改动重写与 --output 旁路、bridge 转发失败误报与消费闸门+端到端测试、路径根匹配三胞胎 key 口径、update tag 分支测试与文案、死代码/死 key 清理与每帧/每 op 性能小项；含未编号小项） | 实现完成待所有者验收（门禁五连全绿，1310 passed，0.1.0 未升）；[调研 39](../research/39-ponytail-audit-2026-12-27.md) |
+- 无；下一项按 §3.1 backlog 顺序取（长函数清理、测试债务等）。
 
-- Backlog 下一项按 §3.1 顺序取（长函数清理、测试债务等）。
-
-**已完成 / 已验收 · 近期（2026-12-21 ~ 27）**
+**已完成 / 已验收 · 近期（2026-12-21 ~ 28）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-222 修复审计 39 全部发现（Must 1 安装 quit 丢子窗口未保存编辑守卫、CLI 写盘原子性/proxy 脱敏/in-place 旁路、bridge 转发失败误报与消费闸门+端到端测试、路径根匹配 key 口径、update tag 分支测试与文案、Nice 批量与未编号小项） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.0 未升）；[调研 39](../research/39-ponytail-audit-2026-12-27.md) |
 | Q-205-B CLI 主功能命令化（`aimio-core` 的 `edit` / `export` / `batch` 按注册表 `cli` 字段落地，默认只读、显式写盘、自描述同步） | ✅ 2026-12-27 所有者验收通过；CLI 不随 GUI 安装包分发；[方案](../plans/phase-25-action-registry.md) §7 |
 | Q-206 T2 域命令（`workspace`/`translate`/`settings`）与 T3 GUI-bridge（`aimio.exe --bridge` 白名单转发、动作矩阵/CLI 命令表自动守卫） | ✅ 2026-12-27 所有者验收通过，安装版已重建（0.1.0 未升）；[方案](../plans/phase-25-action-registry.md) §8 |
 | Q-205-A 动作注册表统一（`aimio-actions` 唯一真源、动作 id 连字符与旧配置兼容、补齐导出/块动作可录制项、T3 GUI-only 登记表） | ✅ 2026-12-27 所有者验收通过（按所有者要求暂不重建安装版）；[方案](../plans/phase-25-action-registry.md) |
