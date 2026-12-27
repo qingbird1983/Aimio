@@ -188,9 +188,9 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         let find = &app.find;
         // 光标平滑（Q-204-I）：平滑值在 `Ui` 上推进，绘制闭包只消费结果；
         // 失焦时对齐到当前锚点，重新聚焦/换文档不会从旧位置飞入。
-        let caret = state.layout.as_ref().map(|layout| {
-            let measure = |s: &str| ui.font_system().measure(face, s);
-            let (x, y) = paint::caret_target(layout, editor, state.cursor.caret, &view, &measure);
+        // 目标位移用帧首已量测的 `caret_point`（审计 39 Nice 18）：
+        // cpui 量测只缓存单条，同参数重算等于每帧多一次完整 shape。
+        let caret = caret_point.map(|(x, y)| {
             if was_focused {
                 let spring = crate::ui::motion::caret_spring();
                 (

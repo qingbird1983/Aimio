@@ -51,10 +51,12 @@ pub(crate) struct UpdateUi {
     state: UpdateState,
     /// 最近一次发现的可用版本：取消下载 / 下载失败后回落。
     last_release: Option<ReleaseInfo>,
+    /// 当前下载的取消令牌（审计 39 Nice 12：UI「取消下载」按钮置位）。
+    cancel: Option<aimio_update::CancelToken>,
     progress: Arc<AtomicU64>,
     check_manual: bool,
     check_rx: Option<Receiver<Result<ReleaseInfo, UpdateError>>>,
-    download_rx: Option<Receiver<Result<PathBuf, UpdateError>>>,
+    download_rx: Option<Receiver<Result<(PathBuf, u64), UpdateError>>>,
     install_rx: Option<Receiver<Result<(), UpdateError>>>,
     startup_checked: bool,
     startup_at: Option<f64>,
@@ -65,6 +67,7 @@ impl Default for UpdateUi {
         Self {
             state: UpdateState::Idle,
             last_release: None,
+            cancel: None,
             progress: Arc::new(AtomicU64::new(0)),
             check_manual: false,
             check_rx: None,
@@ -176,6 +179,14 @@ fn render_updates(app: &mut App, ui: &mut Ui<'_>) {
                     ui.spacer();
                     let fraction = (*total > 0).then_some(*received as f64 / *total as f64);
                     ui.progress(fraction).w(160.);
+                    if ui
+                        .button(t!("settings-update-cancel-download"))
+                        .outline()
+                        .clicked()
+                        && let Some(cancel) = app.update_ui.cancel.as_ref()
+                    {
+                        cancel.cancel();
+                    }
                 }
                 UpdateState::Downloaded { path, size } => {
                     let text =
@@ -248,15 +259,19 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     }
     if let Some(rx) = app.update_ui.download_rx.take() {
         match rx.try_recv() {
-            Ok(Ok(path)) => {
-                let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+            Ok(Ok((path, size))) => {
+                // size 由后台线程取好随结果带回（审计 39 Nice 13）：收割帧只消费，不做 IO。
                 app.update_ui.state = UpdateState::Downloaded { path, size };
             }
             Ok(Err(UpdateError::Cancelled)) => {
-                app.update_ui.state = match app.update_ui.last_release.clone() {
-                    Some(release) => UpdateState::Available(release),
-                    None => UpdateState::Idle,
-                };
+                // 只在仍处于下载态时回落：用户取消后立刻重新下载时，
+                // 迟到的旧 Cancelled 不能打断新一轮下载。
+                if matches!(app.update_ui.state, UpdateState::Downloading { .. }) {
+                    app.update_ui.state = match app.update_ui.last_release.clone() {
+                        Some(release) => UpdateState::Available(release),
+                        None => UpdateState::Idle,
+                    };
+                }
             }
             Ok(Err(error)) => {
                 let reason = error.to_string();
@@ -318,12 +333,7 @@ fn start_check(app: &mut App, ui: &mut Ui<'_>, manual: bool) {
 
 /// 检查结果 → 状态机；`manual` 时才用 toast 反馈（启动检查静默）。
 fn apply_check_result(app: &mut App, result: Result<ReleaseInfo, UpdateError>, manual: bool) {
-    let (state, toast) = check_outcome(
-        result,
-        app.config.updates.skip_version.as_deref(),
-        aimio_update::current_version(),
-        manual,
-    );
+    let (state, toast) = check_outcome(result, aimio_update::current_version(), manual);
     if let Some(toast) = toast {
         app.message = Some(toast);
     }
@@ -334,17 +344,14 @@ fn apply_check_result(app: &mut App, result: Result<ReleaseInfo, UpdateError>, m
     app.update_ui.state = state;
 }
 
-/// 纯状态判定（可单测）：是否新版本且未被跳过 → `Available`，否则 `UpToDate`/`Failed`。
+/// 纯状态判定（可单测）：是否新版本 → `Available`，否则 `UpToDate`/`Failed`。
 fn check_outcome(
     result: Result<ReleaseInfo, UpdateError>,
-    skip_version: Option<&str>,
     current: &str,
     manual: bool,
 ) -> (UpdateState, Option<String>) {
     match result {
-        Ok(release)
-            if release.is_newer_than(current) && skip_version != Some(release.version.as_str()) =>
-        {
+        Ok(release) if release.is_newer_than(current) => {
             let toast = manual.then(|| {
                 t!(
                     "settings-update-available",
@@ -378,22 +385,39 @@ fn start_download(app: &mut App, ui: &mut Ui<'_>, release: ReleaseInfo) {
     app.update_ui.download_rx = Some(rx);
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     let progress = app.update_ui.progress.clone();
+    let cancel = aimio_update::CancelToken::new();
+    app.update_ui.cancel = Some(cancel.clone());
     let waker = ui.waker();
     thread::spawn(move || {
         let dest = aimio_update::default_download_dir();
-        let cancel = aimio_update::CancelToken::new();
         let result =
             aimio_update::download(&asset, &dest, proxy.as_deref(), &cancel, |(received, _)| {
                 progress.store(received, Ordering::Relaxed);
             });
+        // 文件大小在后台线程取好随结果带回（审计 39 Nice 13）：收割帧只消费，不做 IO。
+        let result = result.map(|path| {
+            let size = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+            (path, size)
+        });
         let _ = tx.send(result);
         waker.wake();
     });
 }
 
-/// 启动静默安装器；有未保存改动先拒绝（安装会退出应用）。
+/// 任一窗口（主窗或文档子窗）有未保存编辑：安装前必须拒绝——cpui 的 quit
+/// 是硬退（`event_loop.exit()`），不走关窗确认，子窗口改动会直接丢失（审计 39 Must 1）。
+fn any_unsaved(app: &App) -> bool {
+    app.dirty
+        || app
+            .doc_windows
+            .sessions
+            .values()
+            .any(|session| session.dirty)
+}
+
+/// 启动静默安装器；任一窗口有未保存改动先拒绝（安装会硬退整个进程）。
 fn start_install(app: &mut App, ui: &mut Ui<'_>, path: PathBuf) {
-    if app.dirty {
+    if any_unsaved(app) {
         app.message = Some(t!("settings-update-dirty-doc").to_string());
         return;
     }
@@ -448,33 +472,70 @@ mod tests {
     }
 
     #[test]
-    fn newer_unskipped_release_is_offered() {
-        let (state, toast) = check_outcome(Ok(release("0.2.0")), None, "0.1.0", false);
+    fn newer_release_is_offered() {
+        let (state, toast) = check_outcome(Ok(release("0.2.0")), "0.1.0", false);
         assert!(matches!(state, UpdateState::Available(ref r) if r.version == "0.2.0"));
         assert!(toast.is_none(), "startup check stays silent");
 
-        let (state, toast) = check_outcome(Ok(release("0.2.0")), None, "0.1.0", true);
+        let (state, toast) = check_outcome(Ok(release("0.2.0")), "0.1.0", true);
         assert!(matches!(state, UpdateState::Available(_)));
         assert!(toast.is_some(), "manual check reports the new version");
     }
 
     #[test]
-    fn same_or_skipped_release_is_up_to_date() {
-        let (state, _) = check_outcome(Ok(release("0.1.0")), None, "0.1.0", false);
-        assert!(matches!(state, UpdateState::UpToDate));
-        let (state, _) = check_outcome(Ok(release("0.2.0")), Some("0.2.0"), "0.1.0", false);
+    fn same_release_is_up_to_date() {
+        let (state, _) = check_outcome(Ok(release("0.1.0")), "0.1.0", false);
         assert!(matches!(state, UpdateState::UpToDate));
     }
 
     #[test]
     fn failure_is_reported_only_on_manual_check() {
-        let (state, toast) = check_outcome(Err(UpdateError::HttpStatus(403)), None, "0.1.0", false);
+        let (state, toast) = check_outcome(Err(UpdateError::HttpStatus(403)), "0.1.0", false);
         assert!(matches!(state, UpdateState::Failed(ref reason) if reason.contains("403")));
         assert!(toast.is_none());
 
-        let (state, toast) = check_outcome(Err(UpdateError::HttpStatus(403)), None, "0.1.0", true);
+        let (state, toast) = check_outcome(Err(UpdateError::HttpStatus(403)), "0.1.0", true);
         assert!(matches!(state, UpdateState::Failed(_)));
         assert!(toast.is_some());
+    }
+
+    /// 审计 39 Must 1：安装 quit 是硬退，主窗干净但任一文档子窗脏也必须拒绝。
+    #[test]
+    fn install_guard_blocks_when_any_window_is_dirty() {
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        assert!(!any_unsaved(&app), "a clean app may install");
+
+        app.dirty = true;
+        assert!(any_unsaved(&app), "a dirty main window must block install");
+        app.dirty = false;
+
+        let window = cpui::Window::named(("doc", 7));
+        let child = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.doc_windows.sessions.insert(window, Box::new(child));
+        assert!(!any_unsaved(&app), "a clean child window does not block");
+        app.doc_windows
+            .sessions
+            .get_mut(&window)
+            .expect("child inserted above")
+            .dirty = true;
+        assert!(
+            any_unsaved(&app),
+            "a dirty document child window must block install"
+        );
     }
 
     #[test]

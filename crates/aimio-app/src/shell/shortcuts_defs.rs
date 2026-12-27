@@ -19,7 +19,7 @@ cpui::actions! {
         Bold = "bold",
         /// 斜体选区(Ctrl+I;编辑器)。
         Italic = "italic",
-        /// 删除线选区(Ctrl+Shift+X;编辑器)。
+        /// 删除线选区(Ctrl+Shift+D;编辑器;注册表 `mod-shift-d` 是唯一真源)。
         Strikethrough = "strikethrough",
         /// 高亮选区(Ctrl+Shift+H;编辑器)。
         Highlight = "highlight",

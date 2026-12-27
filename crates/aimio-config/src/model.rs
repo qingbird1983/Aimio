@@ -464,16 +464,11 @@ impl Config {
 pub struct UpdateSettings {
     /// 启动时自动检查更新；debug 构建不自动查，设置页可手动检查。
     pub auto_check: bool,
-    /// 用户选择「跳过此版本」的版本号（如 `"0.2.0"`）；该版本不再提示。
-    pub skip_version: Option<String>,
 }
 
 impl Default for UpdateSettings {
     fn default() -> Self {
-        Self {
-            auto_check: true,
-            skip_version: None,
-        }
+        Self { auto_check: true }
     }
 }
 
