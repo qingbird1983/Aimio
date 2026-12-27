@@ -25,7 +25,7 @@
 ## 实现要点
 
 - 悬停气泡：移除侧栏/文件树、列表行、目录条目、面包屑（宫格与文档顶栏）、设置页说明/状态/路径/模型/供应商/快捷键与自研下拉触发器/选项的 `tooltip`；保留图标按钮与链接悬停气泡、查找条 `+` 提示。移除 `truncated_text_keeps_full_tooltip` 守卫并同步组件/布局规范。
-- 编辑器光标：富文本 `caret_anchor` 按字号取字高并在行行盒内居中；源码光标取字高、文字/行号按 `ViewMetrics.text_dy` 居中；两处光标游走用 `motion::caret_spring()`（临界阻尼、频率 45）；光标目标变化或重新聚焦时重置闪烁相位，游走期间保持可见。
+- 编辑器光标：富文本 `caret_anchor` 用核心 `query::caret_font_size` 取落点文字字号（标题/正文/代码各自字号，空行回退正文字号）乘 1.25 取字高并在行盒内居中；高度也走 `richtext-caret-h` 弹簧随游走过渡。源码光标取字高、文字/行号按 `ViewMetrics.text_dy` 居中；两处光标游走用 `motion::caret_spring()`（临界阻尼、频率 45）；光标目标变化或重新聚焦时重置闪烁相位，游走期间保持可见。
 - 菜单高亮：`MenuPanelWidget` 高亮块高 28、上下各留 1、左对齐内容列（`PANEL_PAD`）；`menu_system` `lit_y` 以面板顶部为原点（不再多减 4px 内边距）。
 - 游走覆盖：「启动时打开」下拉改标准菜单项（自动获共享游走高亮与键盘导航）；品牌 logo 下拉用共享高亮块（25ms 级弹簧追踪上一帧悬停行）；列表行悬停与目录面板当前项改共享高亮块（内容坐标、`pointer_events_none`、始终声明节点避免同帧布局 pass）。
 - 源码页测量：`ViewMetrics.cell` 改用字体真实 `metrics.cell`（不再按物理像素取整），消除逐字累计漂移导致的光标压字。
@@ -34,6 +34,6 @@
 
 ## 自验（2026-12-27）
 
-- 新增/更新测试：`roots_display_menu_hides_folder_scope_items`、`provider_dropdown_selects_option_with_glide_highlight`、`list_row_hover_highlight_glides_between_rows`；`layout::settings_startup_select_lists_home_and_library` 改按标准 `MenuItem` 查找；`ui::buttons` 侧栏开关测试改 2× 缩放断言 16×14 宽高比；移除失效的列表时间列 tooltip 单测。
-- `cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量 `cargo test --workspace --locked --offline --no-fail-fast` 1258 passed / 0 failed / 1 ignored（`target\test-out-q220.txt`）；`check-size` 通过（既有 2 项提醒）；`check-secrets` 通过（380 文件）。
+- 新增/更新测试：`roots_display_menu_hides_folder_scope_items`、`provider_dropdown_selects_option_with_glide_highlight`、`list_row_hover_highlight_glides_between_rows`、`aimio-markdown::m3_editing_flow::caret_font_size_follows_the_text_at_the_caret`；`layout::settings_startup_select_lists_home_and_library` 改按标准 `MenuItem` 查找；`ui::buttons` 侧栏开关测试改 2× 缩放断言 16×14 宽高比；移除失效的列表时间列 tooltip 单测。
+- `cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量 `cargo test --workspace --locked --offline --no-fail-fast` 1259 passed / 0 failed / 1 ignored（`target\test-out-q220.txt`）；`check-size` 通过（既有 2 项提醒）；`check-secrets` 通过（380 文件）。
 - 实机目测与安装版重建待所有者验收。

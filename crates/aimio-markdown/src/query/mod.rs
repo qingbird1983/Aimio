@@ -125,6 +125,40 @@ pub fn caret_rect(doc: &LaidDoc, engine: &dyn TextEngine, pos: &DocPos) -> Optio
     Some(Rect::new(x, top + line.top, 2.0, line.line_h))
 }
 
+/// 光标落点处的文字字号（取落点所在行内 span 的 `font.size`，供覆盖层按标题/正文/代码等
+/// 不同字号调整光标竖条高度；空行回退该行/块相关 span，没有 span 时返回 None）。
+pub fn caret_font_size(doc: &LaidDoc, pos: &DocPos) -> Option<f32> {
+    let (index, offset) = locate(doc, pos)?;
+    let block = doc.blocks.get(index)?;
+    let line = block
+        .lines
+        .iter()
+        .find(|line| offset <= line.range.end)
+        .or_else(|| block.lines.last())?;
+    let clamped = offset.clamp(line.range.start, line.range.end);
+    let probe = if clamped < line.range.end {
+        clamped
+    } else if clamped > line.range.start {
+        clamped - 1
+    } else {
+        clamped
+    };
+    let covering = block
+        .spans
+        .iter()
+        .rev()
+        .find(|span| span.range.start <= probe && probe < span.range.end);
+    covering
+        .or_else(|| {
+            block
+                .spans
+                .iter()
+                .find(|span| span.range.start < line.range.end && span.range.end > line.range.start)
+        })
+        .or_else(|| block.spans.last())
+        .map(|span| span.font.size)
+}
+
 /// 选区 → 内容坐标中的矩形列表（按行；可跨块）。
 pub fn selection_rects(
     doc: &LaidDoc,

@@ -96,27 +96,33 @@ pub(crate) fn paint_selection(
 }
 
 /// 光标逻辑锚点（位置与高度）：视图层先用它推进平滑光标，再把平滑后的位置交给绘制。
-/// 光标竖条取字高（不超过行高）并在行盒内垂直居中，不随行高拉长。
+/// 光标竖条取落点文字的字高（按标题/正文/代码等实际字号，不超过行高）并在行盒内垂直居中。
 pub(crate) fn caret_anchor(
     laid: &crate::md_base::LaidDoc,
     engine: &CpuiText<'_>,
     selection: &DocSelection,
     line_h: f32,
-    font_size: f32,
+    fallback_size: f32,
 ) -> Option<CoreRect> {
-    let caret_h = (font_size * 1.25).clamp(1.0, line_h.max(1.0));
+    let fallback_h = (fallback_size * 1.25).clamp(1.0, line_h.max(1.0));
     if laid.blocks.is_empty() {
-        return Some(CoreRect::new(0.0, (line_h - caret_h) / 2.0, 2.0, caret_h));
+        return Some(CoreRect::new(
+            0.0,
+            (line_h - fallback_h) / 2.0,
+            2.0,
+            fallback_h,
+        ));
     }
     let mut rect = query::caret_rect(laid, engine, &selection.caret)?;
-    let height = caret_h.min(rect.height.max(1.0));
+    let font_size = query::caret_font_size(laid, &selection.caret).unwrap_or(fallback_size);
+    let height = (font_size * 1.25).clamp(1.0, rect.height.max(1.0));
     rect.y += (rect.height - height) / 2.0;
     rect.height = height;
     Some(rect)
 }
 
 /// 在基座场景绘制之后叠加 IME 预编辑下划线（预编辑文本已由基座排版占位）与光标矩形。
-/// `anchor` 是逻辑光标矩形（IME 定位保持即时），`shown` 是平滑后的绘制位置。
+/// `anchor` 是逻辑光标矩形（IME 定位保持即时），`shown` 是平滑后的绘制位置与高度。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_caret(
     p: &mut Painter<'_>,
@@ -127,7 +133,7 @@ pub(crate) fn paint_caret(
     caret_visible: bool,
     ink: Color,
     anchor: CoreRect,
-    shown: (f32, f32),
+    shown: (f32, f32, f32),
 ) {
     if let Some(preedit) = preedit {
         let muted = style.colors.caption;
@@ -139,6 +145,6 @@ pub(crate) fn paint_caret(
     let height = anchor.height.max(1.0);
     p.ime_caret(Rect::new(anchor.x, anchor.y, 2.0, height));
     if caret_visible {
-        p.rect(Rect::new(shown.0, shown.1, 2.0, height), ink);
+        p.rect(Rect::new(shown.0, shown.1, 2.0, shown.2.max(1.0)), ink);
     }
 }

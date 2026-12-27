@@ -53,6 +53,35 @@ fn empty_paragraph_keeps_caret_hit_and_editing_anchor() {
 }
 
 #[test]
+fn caret_font_size_follows_the_text_at_the_caret() {
+    let doc = import("# 标题\n\n正文段落\n").expect("import");
+    assert!(doc.blocks.len() >= 2, "heading and body blocks");
+    let laid = lay(&doc, true, &UiState::default());
+    let heading = DocPos {
+        block: doc.blocks[0].id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    let body = DocPos {
+        block: doc.blocks[1].id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
+    let heading_size = query::caret_font_size(&laid, &heading).expect("heading font size");
+    let body_size = query::caret_font_size(&laid, &body).expect("body font size");
+    assert!(
+        heading_size > body_size,
+        "caret font size follows heading ({heading_size}) vs body ({body_size})"
+    );
+    let heading_rect = query::caret_rect(&laid, &MockText, &heading).expect("heading caret");
+    let body_rect = query::caret_rect(&laid, &MockText, &body).expect("body caret");
+    assert!(
+        heading_rect.height > body_rect.height,
+        "heading line box is taller than body"
+    );
+}
+
+#[test]
 fn code_block_fast_path_lays_lines_items_and_leaves() {
     let doc = import("```rust\nfn a() {}\nfn b() {}\n```\n").unwrap();
     let laid = lay(&doc, true, &UiState::default());

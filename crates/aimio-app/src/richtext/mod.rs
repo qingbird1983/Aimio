@@ -398,19 +398,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     // 光标平滑（Q-204-I）：键在闭包外推进，画布内只消费平滑后的位置；
                     // 失焦每帧对齐到当前锚点，重新聚焦时不会从旧位置飞入。
                     let caret = caret_base.map(|anchor| {
-                        let (x, y) = if focused {
+                        let (x, y, h) = if focused {
                             let spring = crate::ui::motion::caret_spring();
                             (
                                 ui.spring_with("richtext-caret-x", anchor.x, spring),
                                 ui.spring_with("richtext-caret-y", anchor.y, spring),
+                                ui.spring_with("richtext-caret-h", anchor.height, spring),
                             )
                         } else {
                             (
                                 ui.snap_spring("richtext-caret-x", anchor.x),
                                 ui.snap_spring("richtext-caret-y", anchor.y),
+                                ui.snap_spring("richtext-caret-h", anchor.height),
                             )
                         };
-                        (anchor, (x, y))
+                        (anchor, (x, y, h))
                     });
                     ui.canvas(canvas_w, total_h)
                         .ime()
