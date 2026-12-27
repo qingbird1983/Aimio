@@ -61,6 +61,20 @@ impl RichEditorState {
         *self = Self::default();
     }
 
+    /// 离开文档正文页：释放编辑会话工作集与覆盖层状态，但保留唯一活文档 `RichDoc`
+    /// （预览页直接消费它，返回时按当前视口懒重排回填；Q-211 设计「保留解析后的文档模型」）。
+    /// 在途编辑会话导入随之作废；返回解锁编辑页按 `synced_text` 失配重导入。
+    pub(crate) fn release_document_page(&mut self) {
+        let editor = self.editor.take();
+        let live_prefix = self.live_prefix;
+        *self = Self::default();
+        if let Some(mut editor) = editor {
+            editor.release_editing_session();
+            self.editor = Some(editor);
+            self.live_prefix = live_prefix;
+        }
+    }
+
     /// 重新导入/切换文档后清掉输入态（光标闪烁/拖选/预编辑/滚动跟随）。
     pub(crate) fn focus_reset(&mut self) {
         self.focused = false;

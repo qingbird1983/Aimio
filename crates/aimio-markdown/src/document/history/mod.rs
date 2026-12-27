@@ -14,6 +14,7 @@ use crate::document::model::*;
 use crate::document::table::TableEdit;
 
 mod phase11;
+mod session;
 use phase11::prev_char_boundary;
 
 pub const MAX_HISTORY_STEPS: usize = 100;

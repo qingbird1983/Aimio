@@ -34,15 +34,15 @@ fn in_gallery(app: &App) -> bool {
 /// 每帧抽头（`App::ui` 帧首、缩略预取之后）。
 pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     let now = ui.elapsed();
-    // 离开文档正文页（去宫格/主页/设置）：释放编辑会话与源码行布局等页面工作集
-    // （文档模型保留，返回文档页可立即显示；Q-211 最小内存）。
+    // 离开文档正文页（去宫格/主页/设置）：释放编辑会话、源码行布局与排版等页面工作集，
+    // 但保留唯一活文档 `RichDoc`（文档模型与文本保留，返回预览直接懒重排回填；Q-211）。
     let in_document = app.active_surface() == ActiveSurface::LibraryContent
         && app.main_view == MainView::Document;
     if in_document {
         app.gallery_memory.in_document = true;
     } else if app.gallery_memory.in_document {
         app.gallery_memory.in_document = false;
-        app.rich_editor.clear();
+        app.rich_editor.release_document_page();
         app.source_editor.layout = None;
         app.source_editor.highlights.reset();
         app.local_images.clear();
@@ -214,6 +214,60 @@ mod tests {
             "document model stays loaded for an instant return"
         );
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn reopening_same_document_from_gallery_still_renders_preview() {
+        let root = temp_root("same-doc-reopen");
+        let sub = root.join("sub");
+        std::fs::create_dir_all(&sub).expect("mkdir");
+        let doc = sub.join("one.md");
+        std::fs::write(&doc, "# One\n\nbody text\n").expect("write");
+        let mut harness = Harness::with(
+            Setup::new()
+                .size(1000, 700)
+                .fonts(crate::preview::fonts::document_fonts()),
+            crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
+        );
+        harness.settle();
+
+        // 从宫格打开当前目录下的一篇文档。
+        crate::gallery::open(&mut harness.app, sub.clone());
+        harness.frame();
+        crate::gallery::activate_item(&mut harness.app, false, doc.clone());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            harness.frame();
+            if harness.app.units_ready
+                && harness.app.rich_editor.editor.is_some()
+                && harness.app.base_reading.last_layout().is_some()
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "document did not load");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+
+        // 点面包屑回到目录（离开文档页触发工作集回收）。
+        crate::gallery::open(&mut harness.app, sub.clone());
+        harness.frame();
+        assert!(
+            harness.app.rich_editor.editor.is_some(),
+            "leaving the document page keeps the live document model for preview"
+        );
+
+        // 再点同一文档（open_document 同路径短路）：预览必须正常排版，不能是骨架白屏。
+        crate::gallery::activate_item(&mut harness.app, false, doc.clone());
+        harness.frame();
+        assert!(matches!(
+            harness.app.document,
+            crate::workspace::document::Document::Loaded { .. }
+        ));
+        assert!(
+            harness.app.base_reading.last_layout().is_some(),
+            "reopened same document must render in the preview"
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
