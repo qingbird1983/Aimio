@@ -3,7 +3,7 @@
 - 日期：2026-12-16（所有者实机验收全部通过，A1~A8 passed）
 - 本阶段目标（一句话）：把 Markdown 预览从「初步可用」升级到 ArcMD 纸面排版的「美观好用」，补齐
   backlog 中全部渲染/交互待办与阅读字号/行距/列宽偏好，并扩展 SVG / Mermaid / LaTeX 渲染子集。
-- 合同：[phase-6-markdown-polish.md](../plans/phase-6-markdown-polish.md)
+- 合同：[phase-6-markdown-polish.md](../../plans/phase-6-markdown-polish.md)
 
 ## 完成了什么
 

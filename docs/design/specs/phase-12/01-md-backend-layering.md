@@ -2,9 +2,9 @@
 
 - 状态：已定稿（2026-12-21 所有者 M0 评审通过，分层/分类轴/批次定稿）；M1/M2a/M2b/M2c/M3/M4a/M4b/M4c-1/M4c-2/M4d 已落地（2026-12-21，见 §10/§11；阶段报告 [m4c-report](m4c-report.md) / [m4d-report](m4d-report.md)）
 - 日期：2026-12-21
-- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
-  [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
-  [ADR-0014](../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·
+- 关联：[ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑总原则） ·
+  [ADR-0014](../../adr/ADR-0014-unified-markdown-base.md)（部分被取代） ·
   [Phase-12 设计稿](00-unified-markdown-base.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
   [app 可独立后端清单](03-app-backend-extraction-inventory.md) ·
   [Phase-12 合同](../../plans/phase-12-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) ·
@@ -251,7 +251,7 @@ trait MediaProvider { // 本地/data/远程缓存读取、解码、SVG/GIF 适�
 4. **性能与降级**：`md_base`/核心 200KB 稳态与 1MB 基准不劣于 Phase-11/当前基线；窗口化、块缓存、
    离屏估算只保留核心一套；图片加载/主题/宽度变化按块失效，不整篇抖动。
 5. **文档闭环**：每次新增覆盖更新 02 矩阵（所属分组、层、状态、测试）；架构/模块地图、ADR INDEX、
-   CHANGELOG、CONTEXT 同步；按 [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) 与
+   CHANGELOG、CONTEXT 同步；按 [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md) 与
    [03 清单](03-app-backend-extraction-inventory.md)，`aimio-app` 不保留与 UI 无关的纯逻辑（解析/状态机/
    算法/fs·网络·缓存·调度/校验/文档几何/命中/业务数据），全部经后端公开入口调用；混合文件先拆接缝；
    W5 完成后同步 `docs/architecture/02-app-modules.md`、根 `AGENTS.md` 仓库地图与 `.agents/CONTEXT.md`。

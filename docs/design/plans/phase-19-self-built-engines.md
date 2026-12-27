@@ -82,12 +82,12 @@
 
 - [ ] **A1 依赖与来源保持**：`markdown-rs` 及 `gif`/`roxmltree`/`fluent-*`/`sha2`/`trash`/`unicode-segmentation`
   等现状依赖保留并登记在 `standards/02` 附录 A；逻辑 crate 仍零 `cpui`/`aimio-app`；未引入未经准入依赖。
-  【一票否决】
+  （一票否决）
 - [ ] **A2 适配代码与许可保留**：现有 plinth 旧快照适配文件头/`licenses/plinth`/NOTICE 完整；无当前
-  GPL-3.0-or-later 上游/Winc 源码复制或翻译；新增自研文件可独立声明且不夹带 GPL 内容。【一票否决】
+  GPL-3.0-or-later 上游/Winc 源码复制或翻译；新增自研文件可独立声明且不夹带 GPL 内容。（一票否决）
 - [ ] **A3 Mermaid 改进**：覆盖矩阵内新增/既有语法（flowchart 子图/样式、sequence 帧/激活、class/state
   复合/ER/饼图）解析与布局全绿；布局不变量与错误/限制/无 panic/语料通过；`shot` 亮/暗/窄宽样例交付，
-  **所有者走查达 L2**。【一票否决】
+  **所有者走查达 L2**。（一票否决）
 - [ ] **A4 公式/高亮改进**：现有测试等价通过；新增语法/几何/错误/性能/语料用例通过；阅读/编辑目测无
   回归（有意改进列清单）；高亮新增语言/嵌套/无 panic 用例通过。
 - [ ] **A5 CLI/Agent 铺垫扩展**：新增命令符合设计 02 envelope/schema/错误码/确定性/只读安全边界；

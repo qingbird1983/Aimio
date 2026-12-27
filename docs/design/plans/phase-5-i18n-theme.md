@@ -78,7 +78,7 @@
 - [ ] **A7 迁移兼容**：旧配置（light/dark、zh-CN/en-US）读入不丢失其它字段；未知语言回退 auto。
 - [ ] **A8 回归**：`cargo test --workspace --locked`、fmt、clippy、check-size、check-secrets
       全绿；Phase-4 滚动/目录/译文排版无回归。
-- [ ] **A9 实机目测【一票否决】**：语言/主题/缩放切换由所有者实机确认。
+- [ ] **A9 实机目测（一票否决）**：语言/主题/缩放切换由所有者实机确认。
 
 ## 7. 依赖与风险
 

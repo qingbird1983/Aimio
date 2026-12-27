@@ -128,7 +128,7 @@
   在定界符转换命中后把 `pending_marks` 设为转换前有效样式（后续键入退出新格式；嵌套保留外层）；
   新增 `try_skip_closer`（闭字符 type-over，仅移光标、不改文档不占撤销步），触发字符门控补 `)` `]`；
   核心 `tests/phase20_input_assist.rs` 新增 2 条、app `tests_phase20_m1.rs` 新增 1 条。
-- Q-200 基础编辑与编辑会话闭环（2026-12-24，详见 [Q-200 方案](../plans/q-200-editing-flow-closed-loop.md)）：
+- Q-200 基础编辑与编辑会话闭环（2026-12-24，详见 [Q-200 方案](../../plans/q-200-editing-flow-closed-loop.md)）：
   编辑态允许保留行尾空白（L1 `normalize_group(..., editing)` 不去段落首尾空白节点；L3 `wrap_styled`/
   `inline::layout`/`layout_code_line` 的 `keep_trailing`）使光标随每个空格前进；`SmartRollback` 退格还原
   字面原文、空配对整对删除、Tab 跳出配对；`flush_rich_to_reading` 立即把编辑投影到阅读 + 解析线程
@@ -252,7 +252,7 @@
   open 2253ms、scroll p95 48.76ms PASS；宫格 p95 1.2ms；10 张标准页自检图 PASS。
 - 已知边界：手柄覆盖层在大文档 heavy 模式（1MB）下使滚动 p95 从约 34ms 升至约 48ms（阈值 50ms）；
   已通过固定按钮 widget id（不随滚动块变化）+ 菜单仅打开/激活时调用避免 cpui 帧内重建
-  （记 [P-059](../../../.agents/pitfalls/P-059-stable-overlay-widget-id-for-large-doc-scroll.md)），
+  （记 [P-059](../../../../.agents/pitfalls/P-059-stable-overlay-widget-id-for-large-doc-scroll.md)），
   M4 拖拽指示线复用同口径。所有者 2026-12-24 实机验收通过（悬停保持修复后复验「可以点击到了」），
   并已重建安装版 `dist\aimio-md-0.1.0-setup.exe`（8,093,595 B，2026-12-24 12:27，0.1.0 未升）。
 

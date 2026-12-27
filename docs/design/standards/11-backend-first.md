@@ -7,7 +7,7 @@
   [app 可独立后端清单](../specs/phase-12/03-app-backend-extraction-inventory.md) ·
   [standards/01](01-repo-structure.md)（目录/分层） · [standards/02](02-coding.md)（公共 API/依赖） ·
   [standards/06](06-documentation.md)（文档先行） · [standards/08](08-ai-collaboration.md)（工作流程） ·
-  [CHANGELOG](../../../../CHANGELOG.md)
+  [CHANGELOG](../../../CHANGELOG.md)
 - 何时读：**任何新功能、新能力、新交互、修复/改造涉及新增状态或逻辑之前**；设计稿/任务单编写、代码评审、验收与结构守卫检查时。
 
 ## 1. 硬约束（先分类，再动手）

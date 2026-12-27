@@ -2,7 +2,7 @@
 
 - 状态:定稿(2026-12-12 所有者确认;定稿即约束实现,范围变更须修订本文件并经所有者确认)
 - 日期:2026-12-12
-- 关联:[00-roadmap.md](00-roadmap.md) §1.1 · [research/03 UI 差距审计](../research/03-ui-gap-audit-2026-12-12.md) · [research/04 离屏渲染](../research/04-offscreen-render.md) · [visual-baseline](../ui/visual-baseline.md) · [pages.md](../ui/pages.md) · ADR-0001 · [ADR-0002](../adr/ADR-0002-offscreen-via-cpui-test.md) · [standards/10](../standards/10-ui-delivery.md)
+- 关联:[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 · [research/03 UI 差距审计](../research/03-ui-gap-audit-2026-12-12.md) · [research/04 离屏渲染](../research/04-offscreen-render.md) · [visual-baseline](../ui/visual-baseline.md) · [pages.md](../ui/pages.md) · ADR-0001 · [ADR-0002](../adr/ADR-0002-offscreen-via-cpui-test.md) · [standards/10](../standards/10-ui-delivery.md)
 - 何时读:Phase-1 全程;每个工作单元开工前重读对应节与 research/03 对应小节
 
 ## 1. 目标
@@ -18,7 +18,7 @@ UI 层从验收失败的 L0 整体重做到 **L2(精修)**:窗口壳、组件层
 
 | # | 工作单元 | 内容(依据) | 完成判据 |
 |---|---|---|---|
-| W1 | P0 硬 bug | ① 单标题栏:核实 cpui `integrated_title_bar` 正确启用方式,消除双标题栏;② 多行文本高度测量:消除预览段落文字重叠(research/03 §2.1、§2.3) | 两处复现场景消失【一票否决】 |
+| W1 | P0 硬 bug | ① 单标题栏:核实 cpui `integrated_title_bar` 正确启用方式,消除双标题栏;② 多行文本高度测量:消除预览段落文字重叠(research/03 §2.1、§2.3) | 两处复现场景消失（一票否决） |
 | W1b | 离屏自检工具 | `crates/aimio-app/examples/shot.rs`:cpui-test Harness 无窗口渲染任意页面 → PNG(`--page/--size/--theme/--out`);cpui-test 入 aimio-app dev-dependencies;工作流升级为「AI 自检截图对照基准 → 修 → 所有者目测」([research/04](../research/04-offscreen-render.md) §4A / ADR-0002) | shot 出图可用;后续每页交付循环以它为前置 |
 | W2 | 组件层先行 | design token:cpui theme 映射 visual-baseline 色板,间距 / 圆角 / 字号 / 字重 token 化;基础组件:分组卡片 Card(圆角边框组+组内行分隔线)、SettingRow、Chip、Kbd、Segmented 样式、导航胶囊、按钮三级、开关 / 滑杆统一、对话框容器(阴影 / 圆角 / 按钮层级)、图标出口 cpui-icons(research/03 §3.2) | 后续页面全部由组件拼装;token 无裸值 |
 | W3 | 窗口壳 + 顶栏 | 自绘标题栏唯一;顶栏按钮分组(左=布局分段+翻译组,右=图标按钮组);居中面包屑;窗口标题非全路径(research/03 §2.1) | 对照截图所有者目测 |
@@ -78,13 +78,13 @@ UI 层从验收失败的 L0 整体重做到 **L2(精修)**:窗口壳、组件层
 
 ## 6. 验收场景(逐条可执行;结果记入 report.md)
 
-> 标注【一票否决】的场景未通过时不得打 `phase-1.end` tag。
+> 标注（一票否决）的场景未通过时不得打 `phase-1.end` tag。
 
-- [x] A1【一票否决】门禁:`cargo fmt --check` / `clippy -D warnings` / `cargo check --all-targets` /
+- [x] A1（一票否决）门禁:`cargo fmt --check` / `clippy -D warnings` / `cargo check --all-targets` /
       `cargo test --locked` / `bash scripts/check-size` / `bash scripts/check-secrets` 全绿。
-- [x] A2【一票否决】启动应用:系统标题栏不出现、自绘标题栏唯一、窗口控制仅一排;窗口标题非全路径。
-- [x] A3【一票否决】打开含长段落的样本文档(`cargo xtask samples`):预览多行段落行距正常、无文字重叠。
-- [x] A4【一票否决】pages.md 全部页面逐一与 briefs/111 对应截图并排对照,所有者逐页确认达到
+- [x] A2（一票否决）启动应用:系统标题栏不出现、自绘标题栏唯一、窗口控制仅一排;窗口标题非全路径。
+- [x] A3（一票否决）打开含长段落的样本文档(`cargo xtask samples`):预览多行段落行距正常、无文字重叠。
+- [x] A4（一票否决）pages.md 全部页面逐一与 briefs/111 对应截图并排对照,所有者逐页确认达到
       本合同 §3 声明的目标等级;pages.md 等级列全部更新。**交目测前每页先过 W1b shot AI 自检**
       (对照基准自查修整,截图留 briefs/)。
 - [x] A5 组件纪律:aimio-app 内颜色 / 字号 / 间距 / 圆角引用 token、无裸值;抽查 3 个页面确认由 W2 组件拼装。
@@ -97,7 +97,7 @@ UI 层从验收失败的 L0 整体重做到 **L2(精修)**:窗口壳、组件层
       缓存命中即显),缓存未热时回退文本微缩卡;文件夹卡 / 「N 项」形态齐;面包屑下钻可用。
 - [x] A9 设置:七分区与原版一致;并发为 chip 组;provider 三件可用(服务卡片行 / 添加服务对话框 / 编辑双栏对话框)。
 - [x] A10 编辑器:mono 字体统一;行号评估结论已登记(research/02 或 backlog)。
-- [x] A11【一票否决】回归:`--mock-translator` 端到端(打开 → 翻译 → 中断 → 缓存 → 导出 .zh.md)
+- [x] A11（一票否决）回归:`--mock-translator` 端到端(打开 → 翻译 → 中断 → 缓存 → 导出 .zh.md)
       与文件全流程(打开 / 编辑 / Ctrl+S / 关窗确认)零回归——UI 重做不得破坏已验收的逻辑链路。
 
 ## 7. 依赖与风险
@@ -108,5 +108,5 @@ UI 层从验收失败的 L0 整体重做到 **L2(精修)**:窗口壳、组件层
   不静默带过。
 - 快照渲染开销(每文档一次布局 + shaping + 光栅化):限 worker 1~2 个、只渲染首屏 viewport、
   哈希命中跳过;若实测开销不可接受,回退文本微缩卡并如实登记(ADR-0002 后果)。
-- 工作量:整层重做;组件层先行 + 逐页交付循环控制返工(风险簿见 [roadmap §5](00-roadmap.md))。
+- 工作量:整层重做;组件层先行 + 逐页交付循环控制返工(风险簿见 [roadmap §5](../roadmap/00-roadmap.md))。
 - cpui 0.x API 迭代(path 依赖):接触面收在 aimio-app 一层;升级窗口化、独立提交。

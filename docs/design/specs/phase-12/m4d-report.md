@@ -1,7 +1,7 @@
 # Phase-12 M4d 阶段报告：编辑显示层统一基座（删除编辑专用排版层）
 
 - 状态：已完成、所有者验收通过（2026-12-21）
-- 关联：[ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) · [01 分层设计 §11](01-md-backend-layering.md) · [roadmap](../roadmap/00-roadmap.md)
+- 关联：[ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md) · [01 分层设计 §11](01-md-backend-layering.md) · [roadmap](../../roadmap/00-roadmap.md)
 
 ## 1. 范围与结果
 

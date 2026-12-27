@@ -56,8 +56,8 @@
 
 ## 文档更新清单
 
-- [Phase-4 合同](../plans/phase-4-reading-layout-scroll.md)
-- [滚动外壳设计](../specs/phase-4/00-scroll-layout.md)
-- [跳转/目录/同步设计](../specs/phase-4/01-jump-outline-sync.md)
-- [译文排版设计](../specs/phase-4/02-translate-view-layout.md)
+- [Phase-4 合同](../../plans/phase-4-reading-layout-scroll.md)
+- [滚动外壳设计](00-scroll-layout.md)
+- [跳转/目录/同步设计](01-jump-outline-sync.md)
+- [译文排版设计](02-translate-view-layout.md)
 - 本报告；roadmap 看板、CONTEXT、CHANGELOG 同步。

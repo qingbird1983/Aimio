@@ -93,4 +93,4 @@
   `open_context_menu_at`、`DropdownMenu::width`、行内 run 样式、滑杆无障碍名、按钮覆写、`IFileDialog` 等）；
   直接切 crates.io 0.4.0 编译失败（22 个错误）。
 - 已在分支 `test/cpui-0.4-upgrade` 按本文把 0.4.0 + 本地补丁固化为 `third_party/cpui/` 快照并跑门禁/离屏视觉自检；
-  长期切 crates.io 的目标不变，前置条件为本仓补丁回流上游（见 [research/21](research/21-cpui-0.4-upgrade-evaluation.md)）。
+  长期切 crates.io 的目标不变，前置条件为本仓补丁回流上游（见 [research/21](../research/21-cpui-0.4-upgrade-evaluation.md)）。

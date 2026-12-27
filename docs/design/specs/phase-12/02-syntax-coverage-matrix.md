@@ -2,7 +2,7 @@
 
 - 状态：活台账（2026-12-21 M0 评审通过定稿；M1 语义归一/等价矩阵、M2a L2 样式、M2b L3 排版核心、M2c L4 场景/查询出口与覆盖层切换、M3 图片/徽标/HTML 混排与媒体请求收口、M4a 核心编辑显示态、M4b 编辑页切换核心 `edit`、M4c-1 显示 Markdown 标记开关、M4c-2 旧预览清理与守卫固化已落地，见 §7；阶段报告 [m4c-report](m4c-report.md)）
 - 日期：2026-12-21
-- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) · [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑） · [后端分层设计](01-md-backend-layering.md) · [app 可独立后端清单](03-app-backend-extraction-inventory.md) · [Phase-12 设计稿](00-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
+- 关联：[ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) · [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md)（UI 零纯逻辑） · [后端分层设计](01-md-backend-layering.md) · [app 可独立后端清单](03-app-backend-extraction-inventory.md) · [Phase-12 设计稿](00-unified-markdown-base.md) · [roadmap](../../roadmap/00-roadmap.md) · [CHANGELOG](../../../../CHANGELOG.md)
 - 何时读：**新增/修复任何 Markdown、HTML、图片、链接、表格、代码、公式等显示前**——先在下表定位所属域与分组，在该分组的归一/渲染/排版/出口层实现并补等价测试；找不到分组先加台账行再实现。
 - 维护规则：本表是语法覆盖的唯一台账（按域 → 分组 → 语义节点 → 属性/策略 → 状态/证据）。每次实现/修复只能让一个分组从「待迁/未支持/缺口」变为「已覆盖」，并同步来源代码分组与测试证据；禁止在表中无记录的旁路分支。
 

@@ -26,7 +26,7 @@
 | 悬停弹簧动效（物理积分） | ✅ | 6 弹簧 |
 | +/⋯ 悬停按钮 | ✅ | reveal 动画 |
 | 进出转场动效（重构） | ✅ | 快照合成，替代旧 §7 方案 |
-| 卡内缩略内容（同管线矢量微缩） | ✅ | 与正文同渲染管线的等比缩放矢量缩略（无位图），缩略专用缩放/缓存/渲染独立在 `gallery/thumb/`；见 [Phase-7 方案](../plans/phase-7-gallery-vector-thumbnails.md) / [Phase-7.1 运行时](phase-7.1-thumb-runtime.md) |
+| 卡内缩略内容（同管线矢量微缩） | ✅ | 与正文同渲染管线的等比缩放矢量缩略（无位图），缩略专用缩放/缓存/渲染独立在 `gallery/thumb/`；见 [Phase-7 方案](../plans/phase-7-gallery-vector-thumbnails.md) / [Phase-7.1 运行时](../plans/phase-7.1-thumb-runtime.md) |
 | 拖拽 / 张口（drag mouth）/ 骨架屏 | ❌ 不做 | 原版未提供对应功能基线；backlog 另记 |
 
 ## 1. 网格布局

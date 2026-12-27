@@ -105,7 +105,7 @@
 
 布局细节：
 
-- **flowchart**（Q-151 正文见方案 [q-151-mermaid-flow-routing](../plans/q-151-mermaid-flow-routing.md)）：
+- **flowchart**（Q-151 正文见方案 [q-151-mermaid-flow-routing](../../plans/q-151-mermaid-flow-routing.md)）：
   节点标签按最大宽 140px 折行（字宽用 `FontSystem::measure`，行高 = `size * 1.4`）；节点框尺寸按
   标签 + padding（形状按圆/菱形等略加宽）。层（rank）：DFS 标回边后按 DAG 最长路径 + 反向收紧；
   跨多级正向边在中间层插虚节点（带标签者插 label dummy），barycenter 交替扫描定层序，通道层间距

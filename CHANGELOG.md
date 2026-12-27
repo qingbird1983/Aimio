@@ -380,7 +380,7 @@
   - 滚动到中部/底部后点选区工具栏或右键菜单命令跳回文首：根因是 `ui.focus(&canvas)` 对超大
     画布按首端对齐触发 reveal，且右键菜单 `close_menu` 在同帧回焦先于下一帧 `refocus`。
     工具栏/菜单关闭帧记录 `scroll_to` 并在下一趟布局恢复，`scroll_caret_into_view` 真正滚动
-    时清除恢复值让位给 follow；核心记录 [P-058](../../.agents/pitfalls/P-058-cpui-focus-scrolls-tall-editor-to-top.md)，
+    时清除恢复值让位给 follow；核心记录 [P-058](.agents/pitfalls/P-058-cpui-focus-scrolls-tall-editor-to-top.md)，
     回归 `tests_regressions::toolbar_click_keeps_scroll_offset_when_document_scrolled`（工具栏加粗 +
     右键复制，断言滚动偏移不变）。
   - 预览/编辑 Mermaid 从下进入视口正常、上边缘接触即整块消失：`scene::build` 的 `Item::Mermaid`

@@ -92,10 +92,10 @@
 
 - [ ] **A1 依赖边界**：`cargo tree -p aimio-markdown`、`cargo tree -p aimio-cli` 及全部逻辑 crate 不含
   `cpui`/`cpui-*`/`aimio-app`；manifest/源码守卫测试通过；逻辑 crate 公开类型无 cpui 类型。
-  `Cargo.lock` 未新增第三方包。【一票否决】
+  `Cargo.lock` 未新增第三方包。（一票否决）
 - [ ] **A2 引擎清零**：`crates/aimio-app/src/preview/{math,mermaid,md_image,footnote.rs}` 不再存在；
   app 源码无 TeX/Mermaid/SVG/GIF 解析、图片解码编排、远程缓存策略、脚注索引实现；`structure_guard` 固化。
-  【一票否决】
+  （一票否决）
 - [ ] **A3 无 UI 管线**：`cargo test -p aimio-markdown` 与 `headless_pipeline` 在不构建
   `aimio-app`/cpui 下全绿，覆盖公式、各类 Mermaid、本地图片/SVG/GIF、data URL、远程桩、脚注、表格、
   编辑态源块与 `query` 光标/选区。
@@ -110,10 +110,10 @@
   `schema`/`parse`/`document`/`outline`/`links`/`footnotes`/`layout`/`scene`/`validate`/`version`/`help`）；
   输出合法 JSON envelope、schema 版本、错误码/退出码符合设计 02；`capabilities`/`schema` 可机器发现；
   同输入确定性输出；正常/无效输入/超限/空输入/损坏输入不 panic；设计 02 契约与安全边界落文档。
-  【一票否决】
+  （一票否决）
 - [ ] **A9 现状依赖与适配代码保留**：`markdown-rs` 及 `gif`/`roxmltree`/`fluent-*`/`sha2`/`trash` 等
   依赖未删未换；现有 plinth 2026-12-15 Apache-2.0 快照适配代码保留且 `licenses/plinth`/文件头/
-  `THIRD-PARTY-NOTICES.md` 完整；未混入当前 GPL-3.0-or-later 上游代码。【一票否决】
+  `THIRD-PARTY-NOTICES.md` 完整；未混入当前 GPL-3.0-or-later 上游代码。（一票否决）
 - [ ] **A10 文档与门禁**：README/架构/仓库地图/roadmap/CHANGELOG/`report.md` 同步；
   `bash scripts/check-size`、`bash scripts/check-secrets` 通过；安装版重建并经所有者验收。
 

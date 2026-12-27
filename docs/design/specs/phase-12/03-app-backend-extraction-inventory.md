@@ -2,11 +2,11 @@
 
 - 状态：已定稿（2026-12-21 M0 评审通过；静态依赖扫描 + 逐文件职责归类）；P0 `aimio-markdown` 骨架 + `parse`/`document`/L1 `semantic`/L2 `render`/L3 `typeset`/L4 `scene`/`query`/M3 图片媒体收口 + M4a 核心编辑显示态 + M4b 编辑页切换核心 `edit` + M4c-1 显示 Markdown 标记开关 + M4c-2 旧预览清理与守卫固化已落地（见 [01 §10/§11](01-md-backend-layering.md) 与 [M4c 阶段报告](m4c-report.md)），P1 `aimio-workspace` 已落地并验收（Phase-14，公开入口见 [crate README](../../../../crates/aimio-workspace/README.md) 与 [Phase-14 设计稿](../phase-14/00-workspace-backend.md)），P2~P4 已落地并验收（Phase-15：`aimio-editor`、`aimio-translate` 扩展、`aimio-gallery`、`aimio-platform`，公开入口见各 crate README 与 [Phase-15 设计稿](../phase-15/00-backend-remaining.md)）
 - 日期：2026-12-21
-- 关联：[ADR-0015](../adr/ADR-0015-independent-markdown-core.md) ·
-  [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) ·
-  [standards/11 后端优先](../standards/11-backend-first.md)（执行规范） ·
+- 关联：[ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) ·
+  [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md) ·
+  [standards/11 后端优先](../../standards/11-backend-first.md)（执行规范） ·
   [后端分层设计](01-md-backend-layering.md) · [语法覆盖矩阵](02-syntax-coverage-matrix.md) ·
-  [research/09 旧版后端职责排查](../research/09-app-backend-layering.md) ·
+  [research/09 旧版后端职责排查](../../research/09-app-backend-layering.md) ·
   [architecture/02-app-modules](../../../architecture/02-app-modules.md) · [roadmap](../../roadmap/00-roadmap.md)
 - 何时读：规划 crate/后端域拆分、把 app 内逻辑下沉、定义后端入口/端口、移动文件或新增域能力前。
 - 说明：行数取自 2026-12-21 `crates/aimio-app/src/`（含测试，四舍五入）；「零 cpui/App」是静态扫描事实，
@@ -142,6 +142,6 @@
 - 判据：是否出现 `cpui::`/`use cpui`/`Ui<`、是否引用 `App`/`app.`、是否依赖 `crate::preview` 模式渲染，
   再逐个人工核读接口与职责；仅凭「零 cpui」不判为后端（如 `gallery/layout.rs` 纯几何属 UI 动效布局，
   `workspace/sidebar/model.rs` 属纯数据视图模型，按 ADR-0016 归入 `aimio-workspace` 入口）。
-- 相对 [research/09](../research/09-app-backend-layering.md)（2026-12-14，54 文件/12,437 行）的更新：
+- 相对 [research/09](../../research/09-app-backend-layering.md)（2026-12-14，54 文件/12,437 行）的更新：
   app 已扩至约 8.4 万行，Markdown/preview/richtext/md_base 占主体；旧结论「除 510 行外多为编排/视图
   模型留 app」被 ADR-0016 取代——混合文件要拆接缝，纯逻辑全部下沉后端并暴露入口。
