@@ -1,8 +1,9 @@
 //! 应用内更新通道（Q-062，ADR-0012）：GitHub Releases 查询、语义版本比较、
 //! 安装包下载与校验、静默启动升级。
 //!
-//! 通道协议（ADR-0012 定稿）：
-//! - 更新源唯一为 `GET /releases/latest`（匿名、带 UA、自动排除 draft/prerelease）；
+//! 通道协议（ADR-0012 定稿；Q-221 起支持测试版渠道）：
+//! - 更新源唯一为 `GET /releases?per_page=10`（匿名、带 UA；跳过 draft，含 prerelease，
+//!   取最高版本——`/releases/latest` 会排除 prerelease 使测试版渠道不可用）；
 //! - 安装资产按命名约定 `aimio-{version}-setup.exe` 定位，下载后按 assets 的
 //!   `digest`（sha256）校验，不一致即删；
 //! - 升级 = 用户确认后 spawn Inno 静默安装并退出应用（`/RESTARTAPPLICATIONS`
@@ -21,6 +22,7 @@ pub mod version;
 pub use download::{CancelToken, Progress, default_download_dir, download, verify_file_sha256};
 pub use github::{
     InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, image_agent, parse_release,
+    parse_release_list,
 };
 pub use install::run_installer;
 pub use proxy::{
@@ -53,7 +55,7 @@ pub enum UpdateError {
     Json(serde_json::Error),
     /// 响应缺必要字段（tag_name / browser_download_url）。
     MissingField(&'static str),
-    /// `/latest` 的 assets 里没有符合命名约定的安装包。
+    /// 发布列表里没有符合命名约定的安装包。
     NoInstallerAsset,
     /// 体积超出 [`github::MAX_INSTALLER_BYTES`] 上限。
     TooLarge,
@@ -75,7 +77,7 @@ impl std::fmt::Display for UpdateError {
             Self::Json(error) => write!(f, "update json error: {error}"),
             Self::MissingField(field) => write!(f, "release response missing field: {field}"),
             Self::NoInstallerAsset => {
-                write!(f, "latest release has no aimio-*-setup.exe asset")
+                write!(f, "no release has an aimio-*-setup.exe asset")
             }
             Self::TooLarge => write!(f, "installer exceeds size limit"),
             Self::DigestMismatch { expected, actual } => {

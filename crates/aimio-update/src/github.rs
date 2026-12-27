@@ -1,6 +1,6 @@
 //! GitHub Releases 更新清单查询（Q-062，ADR-0012）。
 //!
-//! 只读公开 `/latest`（自动排除 draft 与 prerelease），匿名 GET、带 UA，
+//! 只读公开发布列表（含 prerelease，跳过 draft），匿名 GET、带 UA，
 //! 不携带任何用户数据。安装资产按命名约定 `aimio-{version}-setup.exe` 定位。
 
 use std::io::Read as _;
@@ -12,8 +12,11 @@ use crate::UpdateError;
 use crate::version;
 
 /// 更新清单地址（`{owner}/{repo}` 固定为本仓库）。
+///
+/// 用发布列表接口而非 `/releases/latest`：后者排除 prerelease，测试版渠道
+/// 会 404 或永远发现不了新的测试版；列表按发布时间倒序并返回全部发布。
 pub const RELEASES_API_URL: &str =
-    "https://api.github.com/repos/qingbird1983/Aimio/releases/latest";
+    "https://api.github.com/repos/qingbird1983/Aimio/releases?per_page=10";
 
 /// 安装包资产命名约定（installer/aimio.iss 的 OutputBaseFilename）。
 pub const INSTALLER_ASSET_SUFFIX: &str = "-setup.exe";
@@ -70,7 +73,7 @@ pub fn fetch_latest(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
     if !status.is_success() {
         return Err(UpdateError::HttpStatus(status.as_u16()));
     }
-    const MAX_RELEASE_BODY_BYTES: usize = 512 * 1024;
+    const MAX_RELEASE_BODY_BYTES: usize = 2 * 1024 * 1024;
     let mut body = String::new();
     response
         .into_body()
@@ -82,10 +85,50 @@ pub fn fetch_latest(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
         return Err(UpdateError::Http("release metadata too large".into()));
     }
     let raw: Value = serde_json::from_str(&body).map_err(UpdateError::Json)?;
-    parse_release(&raw)
+    parse_release_list(&raw)
 }
 
-/// 从 `/latest` 响应解析发布信息（单测用 fixture 不联网）。
+/// 从发布列表响应（`GET /releases`）解析最新可用发布：跳过 draft 与无法
+/// 定位安装包的条目，取版本号最高的一个（含 prerelease）。
+pub fn parse_release_list(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
+    let entries = raw
+        .as_array()
+        .ok_or(UpdateError::MissingField("release list"))?;
+    let mut best: Option<ReleaseInfo> = None;
+    let mut first_error: Option<UpdateError> = None;
+    for entry in entries {
+        if entry.get("draft").and_then(Value::as_bool).unwrap_or(false) {
+            continue;
+        }
+        match parse_release(entry) {
+            Ok(info) => {
+                if version::parse(&info.version).is_none() {
+                    if first_error.is_none() {
+                        first_error = Some(UpdateError::MissingField("tag_name"));
+                    }
+                    continue;
+                }
+                let newer = best
+                    .as_ref()
+                    .is_none_or(|current| version::is_newer(&info.tag, &current.version));
+                if newer {
+                    best = Some(info);
+                }
+            }
+            Err(error) => {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+    }
+    match best {
+        Some(info) => Ok(info),
+        None => Err(first_error.unwrap_or(UpdateError::NoInstallerAsset)),
+    }
+}
+
+/// 从单个发布对象解析发布信息（单测用 fixture 不联网）。
 pub fn parse_release(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
     let tag = raw
         .get("tag_name")
@@ -305,6 +348,70 @@ mod tests {
         assert!(matches!(
             parse_release(&serde_json::json!({})),
             Err(UpdateError::MissingField("tag_name"))
+        ));
+    }
+
+    fn release_with(tag: &str, prerelease: bool, draft: bool) -> Value {
+        let version = tag.strip_prefix('v').unwrap_or(tag);
+        let mut raw = release_fixture();
+        raw["tag_name"] = serde_json::json!(tag);
+        raw["name"] = serde_json::json!(format!("Aimio {tag}"));
+        raw["prerelease"] = serde_json::json!(prerelease);
+        raw["draft"] = serde_json::json!(draft);
+        raw["assets"][0]["name"] = serde_json::json!(format!("aimio-{version}-setup.exe"));
+        raw["assets"][0]["browser_download_url"] = serde_json::json!(format!(
+            "https://github.com/qingbird1983/Aimio/releases/download/{tag}/aimio-{version}-setup.exe"
+        ));
+        raw
+    }
+
+    /// 测试版渠道（唯一发布是 prerelease）也能被发现；`/releases/latest` 会 404。
+    #[test]
+    fn release_list_accepts_prerelease_only_channel() {
+        let list = serde_json::json!([
+            release_with("v0.2.0-rc.1", true, false),
+            release_with("v0.1.0", true, false),
+        ]);
+        let info = parse_release_list(&list).unwrap();
+        assert_eq!(info.tag, "v0.2.0-rc.1");
+        assert!(info.is_newer_than("0.1.0"));
+    }
+
+    #[test]
+    fn release_list_skips_drafts_and_broken_entries_and_picks_highest_version() {
+        let mut no_asset = release_with("v0.8.0", false, false);
+        no_asset["assets"] = serde_json::json!([
+            { "name": "notes.md", "browser_download_url": "https://example.com/notes.md", "size": 1 }
+        ]);
+        let list = serde_json::json!([
+            release_with("v9.0.0", false, true),
+            no_asset,
+            release_with("v0.2.0", false, false),
+            release_with("v0.1.0", true, false),
+        ]);
+        assert_eq!(parse_release_list(&list).unwrap().tag, "v0.2.0");
+
+        let reordered = serde_json::json!([
+            release_with("v0.1.0", true, false),
+            release_with("v0.3.0-beta.1", true, false),
+            release_with("v0.2.0", false, false),
+        ]);
+        assert_eq!(parse_release_list(&reordered).unwrap().tag, "v0.3.0-beta.1");
+    }
+
+    #[test]
+    fn release_list_without_usable_release_reports_error() {
+        assert!(matches!(
+            parse_release_list(&serde_json::json!([])),
+            Err(UpdateError::NoInstallerAsset)
+        ));
+        assert!(matches!(
+            parse_release_list(&serde_json::json!([release_with("v0.1.0", true, true)])),
+            Err(UpdateError::NoInstallerAsset)
+        ));
+        assert!(matches!(
+            parse_release_list(&serde_json::json!({ "message": "not a list" })),
+            Err(UpdateError::MissingField("release list"))
         ));
     }
 
