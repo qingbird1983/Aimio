@@ -1,38 +1,27 @@
 # 会话交接接口
 
-- 更新：2026-12-27 · 会话主题：**Q-205-A/B 与 Q-206 全部验收通过 + 安装版重建** · 分支 `main`
-- 下一轮首项：按 §3.1 backlog 顺序取下一项（长函数清理、测试债务等）；无待验收项。
+- 更新：2026-12-28 · 会话主题：**39 号全仓健康审计落盘（Must 1 / Should 9 / Nice 10，未修复）** · 分支 `main`
+- 下一轮首项：从 [research/39](../docs/design/research/39-ponytail-audit-2026-12-27.md) 建修复 Q 行（Must 1「安装更新 quit 丢子窗口未保存编辑」优先，修法一行级；Should 2/3/4 为 CLI 写盘与脱敏边界）。无待验收项。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 0.1.0（不改）；仓库 `qingbird1983/Aimio`（public）；`v0.1.0` 测试版（prerelease）已发布。
-- **Q-205-A 动作注册表统一（2026-12-27 所有者验收通过）**：提交 `1731496`；`crates/aimio-actions` 真源（36 动作）、app 菜单/快捷键/提示同源、旧配置下划线键归一、四个可录制动作、T3 GUI-only 登记表。
-- **Q-205-B CLI 主功能命令化（2026-12-27 所有者验收通过）**：提交 `7b8e2b9`；`aimio-core` 新增 `edit`（15 种 JSON ops，显式 `--in-place` 保留末尾换行）、`export`（markdown/text/html，禁止覆盖原文件；后端 `document/export_text.rs`）、`batch`（JSONL 每行 envelope，坏行隔离）；`commands/schema.rs` 拆为 `schema/{mod,input,output}.rs`；`COMMAND_DOCS` 15 命令。CLI 不随 GUI 安装包分发（`installer/aimio.iss` 只含 `aimio.exe` / LICENSE / THIRD-PARTY-NOTICES.md）；安装版已随同批 Q-206 验收重建。
-- **Q-206 T2 域命令与 T3 GUI-bridge（2026-12-27 所有者验收通过）**：提交 `9f61279`；
-  1. `aimio-core workspace --input <dir|spec|-> [--action scan|rows|path|link|save-as|validate-name|next-path|targets]`（`commands/workspace.rs`）：复用 `aimio-workspace` 公开扫描/侧栏行/路径/链接/文件计划入口；全部只读。`scan` 目录缺失 `NOT_FOUND`、非目录/坏规格 `INVALID_INPUT`。
-  2. `aimio-core translate --input <md|-> [--action plan|render|export] [--cache <path>] [--view both|translation|source]`（`commands/translate.rs`）：复用 `aimio-translate` 公开切块/计划/渲染/导出入口；`export` 收口译文派生文件（`derived_path` + 显式 `--output` 原子写且禁止指向原文件，纯译文文件配 `--format text`）；无网络、不调用 provider、不读凭据。
-  3. `aimio-core settings [--input <config.json>] [--action show|validate|path]`（`commands/settings.rs`）：`aimio-config::Config::load_read_only`（同迁移/归一规则但绝不写回旧版本配置，`Config::load` 行为不变）；`show` 将 `providers[].api_key` 非空值替换为 `<redacted>` 并标 `api_key_set`；`validate` 不输出配置值；`path` 不读文件；显式缺失 `NOT_FOUND`、坏 JSON/版本不符 `INVALID_INPUT`、`--input -` 拒绝；`--output` 禁止指向输入配置（`commands::ensure_output_not_source` 共用）。
-  4. T3 GUI-bridge：`aimio-actions::GUI_BRIDGE_ACTIONS`（`toggle-sidebar` / `settings` / `quick-open` / `layout-source` / `layout-split` / `layout-preview`，⊆ `GuiOnly`）+ `is_gui_bridge`；`aimio-platform` 新增 bridge 消息前缀 `\u{1}bridge:<id>`、`Incoming.bridge`、`send_bridge_to_running`；`aimio.exe --bridge <action-id>`（已有实例经 IPC 转发，无实例启动并排队；无效 id 报错退出 2）；app `pending_bridge` + `apply_pending_bridge`（每帧消费，落点路由主窗口/存活子窗口）；`save`/`save-as`/`open-file`/`add-folder`/`new-document` 保持纯 GUI-only 不桥接。
-  5. 自描述与文档：`COMMAND_DOCS` 18 命令、三命令 schema、`features` 增 `workspace-scan-rows-path` / `translate-units-cache-export` / `settings-config-validate`、`security.writes`、`HELP_TEXT`、各 README、动作标准 §5/§6/§7（§5.2 加 GUI-bridge 列）、Phase-25 方案 §8、roadmap、CHANGELOG。
-  6. 守卫/测试：`crates/aimio-cli/tests/domains.rs` 5 条；`aimio-actions` 文档矩阵守卫 + bridge 白名单守卫；`aimio-platform` bridge 分类/发送测试；`aimio-app` `single_instance` bridge 分派/路由测试；`aimio-config/tests/load_read_only.rs`；`tests/cli.rs` 命令清单/计数 18。
-- **安装版（2026-12-27 Q-206 验收后重建）**：`cargo build --release -p aimio --locked --offline`（4m07s，`target\release\aimio.exe` 22,321,152 B，23:32:58）→ `ISCC.exe installer\aimio.iss`（4.281s）→ `dist\aimio-0.1.0-setup.exe`（8,435,525 B，23:33:08）；版本 0.1.0 未升；构建前无运行中的 aimio.exe。
-- **桌面 dev 启动 bat**（本机桌面，不入库）：已改指向 `target\debug\aimio.exe`。
-- **治理校验清理（提交 `e2baa2a`）**：用户级 `govern.py verify` 修 bug；`verify` 全部通过。
+- 前情（均已验收封存）：Q-219（审计 38 全部 10 条修复；复核 8 闭环、发现 7 部分修复、发现 10 骨架合并但 key 口径残留→39 号发现 8）、Q-220（交互视觉打磨，含 tooltip 收口=明文决策）、Q-221（正名 Aimio + 关于页应用内更新接线——**Q-098「UI 未接线」已过时，更新链路已完整接通**——+ CI release + v0.1.0 发布）、Q-205-A（`aimio-actions` 36 动作注册表）、Q-205-B（CLI `edit`/`export`/`batch`）、Q-206（CLI `workspace`/`translate`/`settings` + GUI-bridge）。安装版 8,435,525 B（0.1.0 未升）。
+- **39 号审计（本轮落盘，未改代码）**：`docs/design/research/39-ponytail-audit-2026-12-27.md`（约 145 行；基线 `48df7f8..1336e4f` 26 提交 +7718/-1615 全量 diff + 38 号 Not-checked 区补漏；6 路并行子代理深审 + 全部发现逐条亲自交叉核实）。**尚未建修复 Q 行、未修复、未验收**。研究账本已到 39，下一份 40。
+- 39 号发现概要：**Must 1** 应用内更新「安装」quit 硬退绕过关窗拦截、丢文档子窗口未保存编辑（`settings_update.rs:395-408` + cpui `runner.rs:227`）。**Should 9**：CLI 自造 atomic_write 三缺（无 fsync/临时名不被清扫/无父目录，写原文共同路径）、`settings show` 泄露 proxy userinfo、`edit --in-place` 零改动重写+`--output` 旁路、bridge 转发失败误报成功+意外拉前台、bridge 消费绕过弹层/拖拽阻断、bridge 消费端零端到端测试、工作区根匹配三胞胎 key 口径、`workspace_root_for_original` 零测试、update tag 不可解析分支零测试+文案误导。**Nice 10**（skip_version 半接线/下载无取消/帧内 metadata/batch 死 summary/contains 判定/每 op 3 次哈希/callout 不能清+toggle_task 无入口/源码每帧双量测/键位守卫形状级/HtmlCache 未接线）+ 未编号小项约 10 处。Lean 约 -80 行 / -0 deps。
+- 已核实为**有意决策勿改**：tooltip 收口（Q-220 CHANGELOG 明文+验收；时间列完整时间暂无查看途径是已知代价）、prerelease 单渠道、旧 `%APPDATA%\Aimio-MD` 不迁移、v7→v7 归一不落盘（三处兜底）、sweep 只清当前资产名（测试断言 only）。
 
-## 自验（2026-12-27，Q-206）
+## 自验（2026-12-27/28，39 号审计）
 
-- `cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0。
-- `cargo test -p aimio-cli` 20 passed；`-p aimio-actions` 6 passed；`-p aimio-platform` 5 passed；`aimio-config --test load_read_only` 1 passed。
-- 全量 `cargo test --workspace --locked --offline --no-fail-fast -- --test-threads=1`：**114 targets / 1295 passed / 0 failed / 1 ignored**（`tmp/q206-test.log`）。
-- `scripts/check-size --quiet` 通过（2 项既有提醒：briefs 82>30、tmp >20）；`scripts/check-secrets --quiet` 通过；`govern.py verify` 全部通过。
-- **未做**：真实 GUI 中手测 `aimio.exe --bridge` 交互（只覆盖 IPC 分类/发送、app 路由与分派映射单测）；安装版未实机重装验证。
+- 只读审计未改产品代码；落盘文件：research/39 报告 + `docs/design/README.md` 账本行。
+- 门禁五连（HEAD `1336e4f` 实测）：全量 `cargo test --workspace --offline -- --test-threads=1` **1295 passed / 0 failed / 1 ignored**（114 targets，`tmp/q39-test.log`）；`fmt --check` exit 0；`clippy -D warnings` exit 0；`check-size` 通过（briefs 82>30、tmp 311>20 既有提醒）；`check-secrets` 通过（384 文件）。
+- **未做**：修复轮（本轮零代码改动）；`govern.py verify` 未跑。
 
 ## 风险 / 待留意
 
-- `Config::load` 对旧版本配置会迁移并写回原文件（app 启动用）；`settings` 必须走 `Config::load_read_only`（测试已锁旧版本不被改写）。
-- `settings show` 脱敏靠序列化后替换 `providers[].api_key`；新增敏感字段时需同步 `redact`。
-- GUI-bridge 为单向转发（无 ACK/返回码）；白名单仅窗口瞬态六动作，写盘/系统对话框/文档会话动作不桥接；bridge 在快捷键录制或 lightbox 打开期间延迟到之后帧消费。
-- `translate` 不联网、不调用 provider（联网翻译/探测未纳入 Q-206）；`export` 的译文派生纯文件需配 `--format text`（默认 JSON envelope）。
-- `workspace rows` 规格字段全可选但有默认；坏规格报 `INVALID_INPUT`。
+- **cpui `Ui::quit()` 是硬退**（`runner.rs:227` `requests.quit → event_loop.exit()`，不走 `close_requested` 逐窗询问——那条路径仅 macOS `Event::Quit` 用）。任何「退出前想拦截脏数据」的需求必须自己查 dirty，不能依赖关窗拦截；审计者曾据此误判一次（已修正），后续改动 quit 相关逻辑先核这条。
+- CLI 是新交付面：`envelope::atomic_write` 是 CLI 全部写盘共同路径且弱于 `aimio_config::write_atomic`（39 号 Should 2）；`settings show` 脱敏当前只覆盖 `api_key`，新增敏感字段需同步 `redact`（既有提醒仍有效，proxy userinfo 是已坐实缺口）。
+- bridge 为单向转发无 ACK；`boot.rs` 的 if/else-if 转发链失败时落到 focus/notify（39 号 Should 5）；bridge 消费端无端到端测试（Should 7）——改 bridge 前先补测试。
+- `Config::load` 旧版本配置迁移写回行为不变；`settings` 必须走 `load_read_only`（测试已锁）。
 - 用户级 `govern.py` 有本地修改（verify 链接检查修正），重装/同步技能时需保留。
-- 保留前轮遗留：应用内更新包含 prerelease；CI test 串行约 10~16 分钟；工作区路径别名仅在 `gallery::open` 兜底；旧 `%APPDATA%\Aimio-MD` 不迁移。
+- 保留前轮遗留：CI test 串行约 10~16 分钟；工作区路径别名仅在 `gallery::open` 兜底；check-size 常驻提醒 briefs(82>30) 与 tmp(>20)。
