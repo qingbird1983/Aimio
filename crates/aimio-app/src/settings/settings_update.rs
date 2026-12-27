@@ -174,7 +174,7 @@ fn render_updates(app: &mut App, ui: &mut Ui<'_>) {
                     .to_string();
                     ui.text(text).text_size(small).text_color(muted).truncate();
                     ui.spacer();
-                    let fraction = (*total > 0).then(|| *received as f64 / *total as f64);
+                    let fraction = (*total > 0).then_some(*received as f64 / *total as f64);
                     ui.progress(fraction).w(160.);
                 }
                 UpdateState::Downloaded { path, size } => {
