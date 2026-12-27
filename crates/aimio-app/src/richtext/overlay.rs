@@ -96,16 +96,23 @@ pub(crate) fn paint_selection(
 }
 
 /// 光标逻辑锚点（位置与高度）：视图层先用它推进平滑光标，再把平滑后的位置交给绘制。
+/// 光标竖条取字高（不超过行高）并在行盒内垂直居中，不随行高拉长。
 pub(crate) fn caret_anchor(
     laid: &crate::md_base::LaidDoc,
     engine: &CpuiText<'_>,
     selection: &DocSelection,
     line_h: f32,
+    font_size: f32,
 ) -> Option<CoreRect> {
+    let caret_h = (font_size * 1.25).clamp(1.0, line_h.max(1.0));
     if laid.blocks.is_empty() {
-        return Some(CoreRect::new(0.0, 0.0, 2.0, line_h));
+        return Some(CoreRect::new(0.0, (line_h - caret_h) / 2.0, 2.0, caret_h));
     }
-    query::caret_rect(laid, engine, &selection.caret)
+    let mut rect = query::caret_rect(laid, engine, &selection.caret)?;
+    let height = caret_h.min(rect.height.max(1.0));
+    rect.y += (rect.height - height) / 2.0;
+    rect.height = height;
+    Some(rect)
 }
 
 /// 在基座场景绘制之后叠加 IME 预编辑下划线（预编辑文本已由基座排版占位）与光标矩形。

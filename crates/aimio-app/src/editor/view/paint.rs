@@ -44,7 +44,7 @@ pub(crate) fn caret_target(
     let (offset_x, row) = layout.caret_x(text, caret, view.cell, measure);
     (
         view.text_left + offset_x,
-        PAD_TOP + row as f32 * view.line_h,
+        PAD_TOP + row as f32 * view.line_h + view.caret_dy,
     )
 }
 
@@ -76,6 +76,7 @@ pub(crate) fn paint_editor(
     for row in visible {
         let line = &layout.lines[row];
         let y = PAD_TOP + row as f32 * view.line_h;
+        let text_y = y + view.text_dy;
         if line.logical == current_logical {
             p.rect(Rect::new(0.0, y, canvas_w, view.line_h), current_line_bg);
         }
@@ -108,7 +109,7 @@ pub(crate) fn paint_editor(
             tokens,
             &colors.syntax,
             view,
-            y,
+            text_y,
             colors.text,
         );
         if line.first {
@@ -121,7 +122,7 @@ pub(crate) fn paint_editor(
             } else {
                 colors.code_line_number
             };
-            p.text(view.face, (x, y), number, color);
+            p.text(view.face, (x, text_y), number, color);
         }
     }
     paint_caret(
@@ -227,16 +228,17 @@ fn paint_caret(
     let preedit = ime.preedit();
     let mut ime_x = cx;
     if !preedit.is_empty() {
-        p.text(view.face, (cx, cy), preedit, preedit_color);
+        let text_y = cy - view.caret_dy + view.text_dy;
+        p.text(view.face, (cx, text_y), preedit, preedit_color);
         let w = width_of(p, view.face, view.cell, preedit);
-        let underline_y = cy + view.line_h - 1.5;
+        let underline_y = text_y + view.caret_h - 1.5;
         p.line((cx, underline_y), (cx + w, underline_y), 1.0, preedit_color);
         caret_x = cx + w;
         caret_y = cy;
         ime_x = cx + w;
     }
     if view.caret_visible {
-        p.rect(Rect::new(caret_x, caret_y, 2.0, view.line_h), caret_color);
+        p.rect(Rect::new(caret_x, caret_y, 2.0, view.caret_h), caret_color);
     }
-    p.ime_caret(Rect::new(ime_x, cy, 2.0, view.line_h));
+    p.ime_caret(Rect::new(ime_x, cy, 2.0, view.caret_h));
 }

@@ -92,6 +92,43 @@ fn clicking_a_workspace_card_opens_its_gallery() {
 }
 
 #[test]
+fn roots_display_menu_hides_folder_scope_items() {
+    let (root, mut harness) = open_gallery("display-menu-scope");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    let display = aimio_i18n::tr("workspace-gallery-display");
+    let folders_first = aimio_i18n::tr("workspace-gallery-folders-first");
+    let this_folder = aimio_i18n::tr("workspace-gallery-this-folder");
+    enter_roots(&mut harness);
+    harness.click(Role::Button, display);
+    harness.settle();
+    assert!(
+        harness.find(Role::MenuItem, folders_first).is_none(),
+        "the roots view has no folder-first sorting"
+    );
+    assert!(
+        harness.find(Role::MenuItem, this_folder).is_none(),
+        "the roots view has no per-folder sorting"
+    );
+    harness.key(cpui::Key::Escape);
+    harness.settle();
+
+    // 进入工作区后两项恢复。
+    harness.click(Role::Button, &root_name);
+    harness.settle();
+    harness.click(Role::Button, display);
+    harness.settle();
+    assert!(
+        harness.find(Role::MenuItem, folders_first).is_some(),
+        "workspace gallery keeps folder-first sorting"
+    );
+    assert!(
+        harness.find(Role::MenuItem, this_folder).is_some(),
+        "workspace gallery keeps per-folder sorting"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn list_roots_view_navigates_and_breadcrumb_returns_to_roots() {
     let (root, mut harness) = open_gallery("list-back");
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();

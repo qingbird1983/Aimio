@@ -111,11 +111,42 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let end = (first + visible + 2).min(rows.len());
         let config = &app.config;
         let menus = &mut app.menu;
+        let theme = ui.theme();
+        let hover_bg = nav_fill(&theme, 1.0);
+        let radius = theme.radius_sm;
         let (_, scroll_area) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
             ui.column()
                 .w(width)
                 .h((rows.len() as f32 * ROW_HEIGHT).max(1.))
                 .children(|ui| {
+                    // 悬停高亮块在内容坐标系里跨行游走（上一帧悬停行定位，行在前、文字之上）。
+                    let previous = if reset_scroll {
+                        None
+                    } else {
+                        ui.local("gallery-list-hover", || None::<usize>)
+                    };
+                    let w = (width - ROW_PAD * 2.).max(1.);
+                    let h = (ROW_HEIGHT - 3.).max(1.);
+                    let y = previous
+                        .map(|index| {
+                            ui.spring("gallery-list-hover-y", index as f32 * ROW_HEIGHT + 1.)
+                        })
+                        .unwrap_or(0.);
+                    // 始终声明节点（仅内容随上一帧悬停行变化），避免同帧增删节点触发布局 pass。
+                    ui.column()
+                        .absolute()
+                        .left(ROW_PAD)
+                        .top(y)
+                        .w(w)
+                        .h(h)
+                        .children(|ui| {
+                            ui.canvas(w, h).pointer_events_none().paint(move |p| {
+                                if previous.is_some() {
+                                    p.rounded(Rect::new(0., 0., w, h), radius, hover_bg);
+                                }
+                            });
+                        });
+                    let mut hovered_now: Option<usize> = None;
                     for (index, row) in rows.iter().enumerate().take(end).skip(start) {
                         let outcome = row_view(
                             ui,
@@ -131,6 +162,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             at_roots,
                             &mut actions,
                         );
+                        if outcome.hovered {
+                            hovered_now = Some(index);
+                        }
                         if outcome.open.is_some() {
                             open = outcome.open;
                         }
@@ -138,6 +172,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             pressed = outcome.press;
                         }
                     }
+                    ui.local_mut(
+                        "gallery-list-hover",
+                        || None::<usize>,
+                        |slot| {
+                            *slot = hovered_now;
+                        },
+                    );
                 });
         });
         if reset_scroll {
@@ -313,10 +354,11 @@ fn header_cell(
     response
 }
 
-/// 一行的交互结果：点击打开/进入与按下转场锚点。
+/// 一行的交互结果：点击打开/进入、按下转场锚点与是否悬停。
 struct RowOutcome {
     open: Option<(bool, PathBuf)>,
     press: Option<(f32, f32)>,
+    hovered: bool,
 }
 
 /// 一行：命中层 canvas（aria ListItem）+ 被动内容层；点击打开/进入、右键与「⋯」菜单
@@ -337,10 +379,9 @@ fn row_view(
     actions: &mut Vec<MenuAction>,
 ) -> RowOutcome {
     let theme = ui.theme();
-    let hover_bg = nav_fill(&theme, 1.0);
     let radius = theme.radius_sm;
     let border = theme.border.alpha(0.6);
-    // 每行每帧只算一次时间文本：渲染的时间列与全文 tooltip 共用。
+    // 每行每帧只算一次时间文本，渲染的时间列共用。
     let times = time_texts(row, cols, current_year, locale);
     let mut more_clicked = false;
     let mut more_rect = Rect::new(0., 0., 0., 0.);
@@ -361,15 +402,7 @@ fn row_view(
                 .rounded(radius)
                 .paint(move |p| {
                     let (w, h) = p.size();
-                    if p.response().hovered() {
-                        // 悬停高亮左右缩进与内容对齐；上边与分隔线各留 1px 不粘连。
-                        p.rounded(
-                            Rect::new(ROW_PAD, 1., (w - ROW_PAD * 2.).max(1.), (h - 3.).max(1.)),
-                            radius,
-                            hover_bg,
-                        );
-                    }
-                    // 行分隔线：左右缩进与内容对齐，两头不到头。
+                    // 行分隔线：左右缩进与内容对齐，两头不到头（悬停高亮由共享块绘制）。
                     p.rounded(
                         Rect::new(ROW_PAD, h - 1., (w - ROW_PAD * 2.).max(1.), 1.),
                         0.,
@@ -393,21 +426,6 @@ fn row_view(
                 });
             hit
         });
-    // 整行命中层只挂一个响应 tooltip：指针在时间列上时换成该列的完整时间，
-    // 其余区域仍是行名（覆盖层行的兄弟文本不能自己挂 tooltip，见 Q-204-D）。
-    let tip = ui
-        .pointer()
-        .and_then(|(px, py)| {
-            let r = hit.rect();
-            if px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h {
-                time_tip(cols, px - r.x, &times).map(str::to_owned)
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(|| row.name.clone());
-    ui.tooltip(&hit, tip);
-
     let target = if workspace_root {
         MenuTarget::Workspace(row.path.clone())
     } else if row.dir {
@@ -440,7 +458,12 @@ fn row_view(
     } else {
         None
     };
-    RowOutcome { open, press }
+    let hovered = hit.hovered();
+    RowOutcome {
+        open,
+        press,
+        hovered,
+    }
 }
 
 /// 被动图标（不抢行命中层的点击）。
@@ -521,7 +544,7 @@ pub(super) fn time_cell(ui: &mut Ui<'_>, text: &str, theme: &Theme) {
         });
 }
 
-/// 时间列的完整文本（时间列显示与全文 tooltip 共用）。
+/// 时间列的显示文本。
 fn time_label(secs: Option<u64>, current_year: u16, locale: aimio_i18n::Locale) -> String {
     format_time(local_time(secs), current_year, locale)
 }
@@ -541,12 +564,4 @@ pub(super) fn time_texts(
         texts.push(time_label(row.accessed, current_year, locale));
     }
     texts
-}
-
-/// 行内相对 x 落在哪个时间列（0 起）；标题列、「⋯」列与列间空隙返回 None。
-pub(super) fn time_tip<'a>(cols: &Columns, rel_x: f32, times: &'a [String]) -> Option<&'a str> {
-    times.iter().enumerate().find_map(|(index, text)| {
-        let start = CONTENT_LEFT + cols.title_w + index as f32 * TIME_COL;
-        (rel_x >= start && rel_x < start + TIME_COL).then_some(text.as_str())
-    })
 }

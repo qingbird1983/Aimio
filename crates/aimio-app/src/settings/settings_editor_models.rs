@@ -213,15 +213,11 @@ pub(crate) fn added(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
                                 expand = Some(id.clone());
                             }
                             ui.column().w_fill().gap(1.).children(|ui| {
-                                ui.text(name.clone())
-                                    .text_size(size)
-                                    .truncate()
-                                    .tooltip(name.clone());
-                                ui.text(summary.clone())
+                                ui.text(name.clone()).text_size(size).truncate();
+                                ui.text(summary)
                                     .text_size(small)
                                     .text_color(muted)
-                                    .truncate()
-                                    .tooltip(summary);
+                                    .truncate();
                             });
                             if ui
                                 .switch(&mut enabled, "")

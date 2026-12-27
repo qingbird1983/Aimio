@@ -50,7 +50,7 @@
 | 边框 | 常态 1px `border`；悬停 `border_strong`；聚焦 1px `accent`（输入框/框类） |
 | 焦点环 | **全局 1px `accent` 蓝色发丝线**，圆角跟随控件；键盘焦点可见；指针焦点不显示（输入框聚焦边框常显）；禁止 3px 粗环/自定义环宽 |
 | 滚动安全边距 | 按 [layout-standards](layout-standards.md) §2：最小 18 / 推荐 22–24；面板内滚动条距边框 6 |
-| 截断 | 可截断文本保留完整信息通道：纯展示文本 `.truncate()` 后必须链式挂全文 `.tooltip(完整文本)`（既有结果提示可在其后覆盖）；交互覆盖层行（透明画布承接点击 + 兄弟文本）的全文 tooltip 挂真实命中响应 `ui.tooltip(&hit/&response, 完整文本)`，文本只截断——挂文本会被 cpui 登记为指针装饰、点击文本区失效。`tests/structure_guard.rs::truncated_text_keeps_full_tooltip` 守卫，覆盖层行文件见其 `OVERLAY_OWNERS`（Q-204-D） |
+| 截断 / 悬停气泡 | 文本截断只做视觉截断，不挂悬停气泡（侧栏/文件树/列表页/面包屑/大纲/设置说明/下拉选项一律不加）；悬停气泡只用于图标按钮与特殊说明（链接悬停气泡、查找条提示等）。Q-220 起移除 `truncated_text_keeps_full_tooltip` 守卫 |
 | 图标 | 尺寸/颜色/按钮盒按 [icon-system](icon-system.md)；不照抄第三方图标尺寸 |
 | 下拉框 | 原生 `ui.select` 与自研图标/品牌下拉（`settings` 全部下拉）统一：**同页同组下拉统一宽**（`uniform_select_width` 按该页全部选项文本测量：原生按 cpui `ui.select` 框架、自研带图标另加图标/对勾空间，取最大需求且不低于 `SELECT_MIN_WIDTH` 160；不跨页硬套固定值，长模型名时原生模型下拉与自研模型商/免费源下拉一起加长）；高 `control_height`、内边距/间距同原生 Medium（12/8）、`surface` 底圆角 `theme.radius`；键盘焦点 1px accent 发丝环、展开态 1px accent 边框、悬停 `border_strong`；三角 10×6 / 1.5 笔画 `muted_foreground`、当前项对勾 10×8 / 1.5 笔画 `accent`（实现 `ui::components::{select_trigger, select_chevron, select_check, uniform_select_width}`） |
 
@@ -66,7 +66,7 @@
 | 关闭/回焦 | 弹层/对话框：Esc + 外点（模态按遮罩）→ 关闭并回焦触发控件/编辑器；提交失败保持打开并提示 |
 | 遮蔽/遮罩 | 模态/弹层外点遮罩统一 `theme.scrim` 或透明遮罩，禁止穿透到下层控件；不得占正文流推内容 |
 | 动效 | 走主题 motion / `reduce_motion` 直显；不新增过渡时长/曲线裸值 |
-| 提示与名称 | 图标按钮/自绘控件提供 `aria_label` + tooltip；设置行控件至少具备可读名称；不重复冗长提示 |
+| 提示与名称 | 图标按钮/自绘控件提供 `aria_label` + tooltip；悬停气泡只挂图标按钮与特殊说明，纯文本/截断文本/下拉选项/设置说明不加；设置行控件至少具备可读名称；不重复冗长提示 |
 
 ## 4. 统一状态标准（每组件四态 + 交互态齐备）
 
@@ -150,7 +150,7 @@
 - `tests/structure_guard.rs::ui_font_weights_are_uniform`：禁止界面 `font_medium()` / `font_bold()`（品牌首字块例外）。
 - `tests/structure_guard.rs::manual_motion_timings_are_forbidden`：禁止页面/业务模块手写 `Motion::new` / `ui.animate_with`（唯一白名单 `ui/motion/mod.rs` 出口自身；动效一律经 `ui::motion` 预设）。
 - `tests/structure_guard.rs::ui_colors_come_from_tokens`：禁止页面/控件手写 `Color::hex` / `Color::rgb` / `Color::rgba`（白名单 `ui/tokens.rs`、`ui/provider_logo.rs`、`preview/document_theme.rs`、`preview/diagram_theme.rs`、`gallery/card/*`；测试文件跳过）。
-- `tests/structure_guard.rs::truncated_text_keeps_full_tooltip`：纯展示文本挂 `.truncate()` 的语句必须同时挂 `.tooltip(...)`；交互覆盖层行文件在守卫 `OVERLAY_OWNERS` 显式豁免该句规则，其全文 tooltip 改挂真实命中响应 `ui.tooltip(&hit/&response, …)`（Q-204-D）；宫格列表时间列按指针所在列切换全文（修改/创建/访问），标题列与 `⋯` 列回退行名（Q-204-F）。
+- `tests/structure_guard.rs::truncated_text_keeps_full_tooltip` 已于 Q-220 移除（截断文本不再强制挂 tooltip；悬停气泡只保留图标按钮与特殊说明）。
 - `tests/structure_guard.rs::focusable_controls_have_aria_labels`：自绘控件挂 `.focusable()` 的语句必须同句带 `.aria_label(`（Q-204-F）；三处跨语句绑定白名单 `ui/buttons.rs`、`richtext/selection_toolbar.rs`、`ui/menu_row.rs` 带原因写在守卫里。
 - `tests/input_focus_style.rs`：输入框发丝线边框 + 原生按钮/原生开关/自定义导航行键盘焦点均为 **1px accent** 环（像素断言；原生开关为 Q-204-K 新增）。
 - `tests/structure_guard.rs::settings_native_controls_have_accessible_names`：`src/settings` 下 `ui.switch(` / `ui.select(` 语句链必须同句带 `.aria_label(`（空文本原生控件不能只剩左侧标签；测试文件与注释行跳过；Q-204-K）。

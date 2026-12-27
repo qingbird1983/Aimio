@@ -119,10 +119,10 @@ impl<'c, T> Widget for MenuPanelWidget<'c, '_, T> {
                     let y = ui.spring(("menu-lit", lit_key), target);
                     ui.row()
                         .absolute()
-                        .left(0.0)
-                        .top(y)
+                        .left(PANEL_PAD)
+                        .top(y + 1.0)
                         .w(inner_w)
-                        .h(ROW_HEIGHT)
+                        .h(ROW_HEIGHT - 2.0)
                         .rounded(theme.radius_sm)
                         .bg(nav_fill(&theme, 1.0));
                 }

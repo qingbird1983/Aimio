@@ -499,10 +499,7 @@ fn render_library(app: &mut App, ui: &mut Ui<'_>) {
                 .gap(12.)
                 .px(crate::ui::tokens::SETTINGS_ROW_PAD_X)
                 .children_with_response(|ui| {
-                    ui.text(path.clone())
-                        .text_size(size)
-                        .truncate()
-                        .tooltip(path.clone());
+                    ui.text(path).text_size(size).truncate();
                     ui.spacer();
                     if ui
                         .button(t!("settings-remove-folder"))

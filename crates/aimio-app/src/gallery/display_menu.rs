@@ -7,7 +7,7 @@ use aimio_config::{GallerySort, GallerySortField, GallerySortOrder, GalleryView}
 use aimio_i18n::t;
 use cpui::{IconName, Ui};
 
-use crate::app::App;
+use crate::app::{ActiveSurface, App};
 use crate::ui::menu_system::{self, Item};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,9 +22,11 @@ enum Choice {
 
 /// 顶栏显示按钮：图标随当前视图（宫格 `Modules` / 列表 `List`），点开合并菜单。
 pub(crate) fn button(app: &mut App, ui: &mut Ui<'_>) {
-    // 资料库根视图(无目录栈)与工作区宫格同一套显示菜单:dir = None 时排序读写
-    // 全局设置,且无「仅此文件夹」子菜单(没有目录语义);其余完全一致(Q-187)。
-    let dir = app.gallery_stack.last().cloned();
+    // 资料库根视图(无目录栈)与工作区宫格同一套显示菜单:根视图返回 None,
+    // 排序读写全局设置，且不显示「文件夹优先」「仅此文件夹」及子菜单(Q-187/Q-220)。
+    let dir = (app.active_surface() != ActiveSurface::LibraryRoots)
+        .then(|| app.gallery_stack.last().cloned())
+        .flatten();
     let view = app.config.gallery.view;
     let (sort, overridden) = match &dir {
         Some(dir) => app.config.gallery.sort_for(dir),
@@ -81,11 +83,11 @@ pub(crate) fn button(app: &mut App, ui: &mut Ui<'_>) {
                 .checked(sort.order == GallerySortOrder::Desc),
             Choice::Order(GallerySortOrder::Desc),
         );
-        m.item(
-            Item::new(t!("workspace-gallery-folders-first")).checked(sort.folders_first),
-            Choice::ToggleFoldersFirst,
-        );
         if dir.is_some() {
+            m.item(
+                Item::new(t!("workspace-gallery-folders-first")).checked(sort.folders_first),
+                Choice::ToggleFoldersFirst,
+            );
             m.separator();
             m.submenu(t!("workspace-gallery-this-folder"), |m| {
                 m.item(

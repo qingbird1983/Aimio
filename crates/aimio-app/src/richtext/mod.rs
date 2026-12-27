@@ -329,7 +329,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let selection_color = ui.theme().selection;
     let ink = ui.theme().foreground;
     let elapsed = ui.elapsed().as_millis();
-    let caret_visible = elapsed % 1000 < 500;
     let label = aimio_i18n::t!("richtext-editor-label");
     // 无障碍值走缓存（审计 27·13）：每帧只 clone Arc（原子计数），不再每帧
     // 分配 + memcpy 最多 256KB 文本；缓存随 synced_text 变化重建。
@@ -345,6 +344,35 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let engine = crate::md_base::CpuiText(&fonts);
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
+    let caret_base = selection.as_ref().and_then(|selection| {
+        overlay::caret_anchor(
+            &laid,
+            &engine,
+            selection,
+            style.typo.body.line_height,
+            style.typo.body.size,
+        )
+    });
+    // 光标位移/重新聚焦时重置闪烁相位：游走期间保持可见（避免时有时无）。
+    let target_key = caret_base.map(|anchor| {
+        (
+            anchor.x.to_bits(),
+            anchor.y.to_bits(),
+            anchor.width.to_bits(),
+            anchor.height.to_bits(),
+        )
+    });
+    let blink_start: u128 = ui.local_mut(
+        "richtext-caret-blink",
+        || (target_key, elapsed),
+        |slot: &mut (Option<(u32, u32, u32, u32)>, u128)| {
+            if !focused || slot.0 != target_key {
+                *slot = (target_key, elapsed);
+            }
+            slot.1
+        },
+    );
+    let caret_visible = elapsed.saturating_sub(blink_start) % 1000 < 500;
 
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         ui.column().w_fill().items_center().children(|ui| {
@@ -369,27 +397,20 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                     );
                     // 光标平滑（Q-204-I）：键在闭包外推进，画布内只消费平滑后的位置；
                     // 失焦每帧对齐到当前锚点，重新聚焦时不会从旧位置飞入。
-                    let caret = selection.as_ref().and_then(|selection| {
-                        overlay::caret_anchor(
-                            &laid,
-                            &engine,
-                            selection,
-                            style.typo.body.line_height,
-                        )
-                        .map(|anchor| {
-                            let (x, y) = if focused {
-                                (
-                                    ui.spring("richtext-caret-x", anchor.x),
-                                    ui.spring("richtext-caret-y", anchor.y),
-                                )
-                            } else {
-                                (
-                                    ui.snap_spring("richtext-caret-x", anchor.x),
-                                    ui.snap_spring("richtext-caret-y", anchor.y),
-                                )
-                            };
-                            (anchor, (x, y))
-                        })
+                    let caret = caret_base.map(|anchor| {
+                        let (x, y) = if focused {
+                            let spring = crate::ui::motion::caret_spring();
+                            (
+                                ui.spring_with("richtext-caret-x", anchor.x, spring),
+                                ui.spring_with("richtext-caret-y", anchor.y, spring),
+                            )
+                        } else {
+                            (
+                                ui.snap_spring("richtext-caret-x", anchor.x),
+                                ui.snap_spring("richtext-caret-y", anchor.y),
+                            )
+                        };
+                        (anchor, (x, y))
                     });
                     ui.canvas(canvas_w, total_h)
                         .ime()
@@ -516,9 +537,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     input::scroll_caret_into_view(app, ui, &scroll_resp, &laid, &fonts, page_top);
     find::scroll_to_match(app, ui, &scroll_resp, &laid, &fonts, page_top);
     if app.rich_editor.focused {
-        ui.request_repaint_after(std::time::Duration::from_millis(
-            (500 - elapsed % 500) as u64,
-        ));
+        let since = ui.elapsed().as_millis().saturating_sub(blink_start);
+        ui.request_repaint_after(std::time::Duration::from_millis((500 - since % 500) as u64));
     }
 }
 

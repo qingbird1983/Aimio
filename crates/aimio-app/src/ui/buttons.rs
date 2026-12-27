@@ -282,14 +282,14 @@ fn paint_more(p: &mut Painter<'_>, w: f32, h: f32, icon_size: f32, ink: Color) {
     }
 }
 
-/// 侧栏开关图标：上下压扁的圆角矩形框（宽 18 / 高 14，24 网格）+ 框内左侧竖线 + 方向三角，
+/// 侧栏开关图标：上下压扁的圆角矩形框（宽 16 / 高 14，24 网格）+ 框内左侧竖线 + 方向三角，
 /// 两态共用圆心；外框宽高不等与其它窗口/面板图标比例一致。
 fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2.0, h / 2.0);
     let u = nav_icon_slot(p.theme()) / 24.0;
     let at = |x: f32, y: f32| (cx + (x - 12.0) * u, cy + (y - 12.0) * u);
-    let (half_w, half_h) = (9.0 * u, 7.0 * u);
+    let (half_w, half_h) = (8.0 * u, 7.0 * u);
     let radius = 2.0 * u;
     let (l, t, r, b) = (cx - half_w, cy - half_h, cx + half_w, cy + half_h);
     let mut outline = cpui::Path::new();
@@ -417,7 +417,8 @@ mod tests {
             }
         }
         let ink_box = |collapsed: bool| -> (f32, f32, f32, f32) {
-            let mut harness = Harness::with(Setup::new().size(60, 60), Toggle(collapsed));
+            let mut harness =
+                Harness::with(Setup::new().size(60, 60).scale(2.0), Toggle(collapsed));
             harness.settle();
             let snapshot = harness.snapshot();
             let bg = snapshot.pixels[0] & 0x00ff_ffff;
@@ -447,11 +448,11 @@ mod tests {
         let center = |b: (f32, f32, f32, f32)| ((b.0 + b.1) / 2., (b.2 + b.3) / 2.);
         let (open, closed) = (center(open), center(closed));
         assert!(
-            (open.0 - closed.0).abs() <= 1.5,
+            (open.0 - closed.0).abs() <= 3.0,
             "x center {open:?} vs {closed:?}"
         );
         assert!(
-            (open.1 - closed.1).abs() <= 1.5,
+            (open.1 - closed.1).abs() <= 3.0,
             "y center {open:?} vs {closed:?}"
         );
     }

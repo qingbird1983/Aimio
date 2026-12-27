@@ -24,6 +24,11 @@ pub(crate) struct ViewMetrics {
     pub(crate) face: Font,
     pub(crate) cell: f32,
     pub(crate) line_h: f32,
+    /// 行盒内文字顶部偏移（让字高在行高内垂直居中）。
+    pub(crate) text_dy: f32,
+    /// 行盒内光标顶部偏移。
+    pub(crate) caret_dy: f32,
+    pub(crate) caret_h: f32,
     pub(crate) gutter_w: f32,
     pub(crate) text_left: f32,
     pub(crate) offset: f32,
@@ -75,9 +80,13 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
     let font_size = theme.font_size;
     let face = Font::mono(font_size);
     let metrics = ui.font_system().metrics(face);
-    let cell = metrics.on_pixel_grid(ui.scale_factor()).cell.max(1.0);
-    let glyph_line = (metrics.ascent + metrics.descent).ceil();
+    // 与 `p.text` 的真实字形步进同口径（取整到物理像素会逐字累计漂移，光标压字）。
+    let cell = metrics.cell.max(1.0);
+    let glyph = metrics.ascent + metrics.descent;
+    let glyph_line = glyph.ceil();
     let line_h = (font_size * 1.5).max(glyph_line).round();
+    let text_dy = (line_h - glyph) / 2.0;
+    let caret_dy = (line_h - glyph_line) / 2.0;
 
     app.source_editor.readonly = app.running;
     let prev = app.editor_response;
@@ -127,16 +136,44 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         .map(|layout| layout.content_height().max(view_h))
         .unwrap_or(line_h);
     let elapsed = ui.elapsed().as_millis();
-    let view = ViewMetrics {
+    let was_focused = app.editor_was_focused;
+    let mut view = ViewMetrics {
         face,
         cell,
         line_h,
+        text_dy,
+        caret_dy,
+        caret_h: glyph_line,
         gutter_w,
         text_left,
         offset: scroll_offset,
         view_h,
-        caret_visible: elapsed % 1000 < 500,
+        caret_visible: true,
     };
+    // 光标目标位移/重新聚焦时光标保持可见半周期再开始闪烁（避免游走时时有时无）。
+    let caret_point = app.source_editor.layout.as_ref().map(|layout| {
+        let measure = |s: &str| ui.font_system().measure(face, s);
+        paint::caret_target(
+            layout,
+            &app.editor,
+            app.source_editor.cursor.caret,
+            &view,
+            &measure,
+        )
+    });
+    let target_key =
+        caret_point.map(|(x, y)| (app.source_editor.cursor.caret, x.to_bits(), y.to_bits()));
+    let blink_start: u128 = ui.local_mut(
+        "source-caret-blink",
+        || (target_key, elapsed),
+        |slot: &mut (Option<(usize, u32, u32)>, u128)| {
+            if !was_focused || slot.0 != target_key {
+                *slot = (target_key, elapsed);
+            }
+            slot.1
+        },
+    );
+    view.caret_visible = elapsed.saturating_sub(blink_start) % 1000 < 500;
 
     // 换文档后的第一帧把滚动位置归零（对上一帧的滚动容器 response 发请求）。
     if app.source_editor.scroll_top
@@ -145,9 +182,6 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         ui.set_scroll_offset(&resp, 0.0);
         app.source_editor.scroll_top = false;
     }
-    // 源码编辑器的 `focused` 每帧开头清零、输入处理后才写回；绘制此刻只能看
-    // 上一帧的聚焦记录，否则平滑分支永远走不到（只会 snap）。
-    let was_focused = app.editor_was_focused;
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
         let editor = &app.editor;
         let state = &app.source_editor;
@@ -158,9 +192,10 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
             let measure = |s: &str| ui.font_system().measure(face, s);
             let (x, y) = paint::caret_target(layout, editor, state.cursor.caret, &view, &measure);
             if was_focused {
+                let spring = crate::ui::motion::caret_spring();
                 (
-                    ui.spring("source-caret-x", x),
-                    ui.spring("source-caret-y", y),
+                    ui.spring_with("source-caret-x", x, spring),
+                    ui.spring_with("source-caret-y", y, spring),
                 )
             } else {
                 (
@@ -191,7 +226,8 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
     }
     // 光标闪烁半周期重绘：handle_input 已把 focused 更新为本帧真实聚焦态。
     if app.source_editor.focused {
-        ui.request_repaint_after(Duration::from_millis((500 - elapsed % 500) as u64));
+        let since = elapsed.saturating_sub(blink_start);
+        ui.request_repaint_after(Duration::from_millis((500 - since % 500) as u64));
     }
     input::scroll_caret_into_view(app, ui, &scroll_resp, &view);
     context_menu(app, ui, &canvas);

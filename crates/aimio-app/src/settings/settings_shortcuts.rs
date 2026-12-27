@@ -75,7 +75,7 @@ fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::De
         .px(SETTINGS_ROW_PAD_X)
         .py(SETTINGS_ROW_PAD_Y)
         .children(|ui| {
-            ui.text(label).w_fill().truncate().tooltip(label);
+            ui.text(label).w_fill().truncate();
             if custom
                 && crate::ui::components::icon_button(ui, IconName::Trash, reset_label).clicked()
             {

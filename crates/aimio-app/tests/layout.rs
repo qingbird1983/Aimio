@@ -2116,7 +2116,7 @@ fn settings_startup_select_lists_home_and_library() {
     harness.click_at((trigger.x + 12., trigger.y + trigger.h / 2.));
     harness.settle();
     let option = harness
-        .all(Role::Label)
+        .all(Role::MenuItem)
         .into_iter()
         .filter(|element| {
             element.name() == Some("资料库") && element.rect().y > trigger.y + trigger.h

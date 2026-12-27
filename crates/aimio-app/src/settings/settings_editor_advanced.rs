@@ -38,11 +38,10 @@ pub(crate) fn fields(app: &App, ui: &mut Ui<'_>, edit: &mut ProviderEdit) {
             });
             ui.column().w_fill().gap(4.).children(|ui| {
                 control(ui);
-                ui.text(hint.clone())
+                ui.text(hint)
                     .text_size(small)
                     .text_color(if bad { danger } else { muted })
-                    .truncate()
-                    .tooltip(hint.clone());
+                    .truncate();
             });
         });
     };

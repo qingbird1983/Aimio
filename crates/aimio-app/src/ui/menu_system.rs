@@ -453,7 +453,7 @@ fn render_open<'c, T>(
     let main_lit = if closing {
         None
     } else {
-        let origin = panel_resp.rect().y + PANEL_PAD;
+        let origin = panel_resp.rect().y;
         let active = state
             .active
             .or_else(|| (just_opened && !state.rows.is_empty()).then_some(0));
@@ -536,7 +536,7 @@ fn render_open<'c, T>(
         };
         let sub_resp = ui.add(sub_widget).aria_role(Role::Menu).response();
         if !closing {
-            let origin = sub_resp.rect().y + PANEL_PAD;
+            let origin = sub_resp.rect().y;
             let sub_lit = sub_state
                 .active
                 .and_then(|index| sub_state.rows.get(index))

@@ -29,6 +29,11 @@ use std::hash::Hash;
 
 use cpui::{Motion, Ui};
 
+/// 编辑器光标游走弹簧：比默认频率更快收敛（临界阻尼不回弹，指哪打哪）。
+pub(crate) fn caret_spring() -> cpui::Spring {
+    cpui::Spring::critically_damped().frequency(45.0)
+}
+
 /// 展开 / 收起相对主题 motion 的倍数,与 cpui 内建折叠和对话框一致(≈0.2s)。
 const REVEAL: f32 = 5. / 3.;
 /// 展开到该比例后内容才显形(参照 Winc 的 `REVEAL_FROM`)。

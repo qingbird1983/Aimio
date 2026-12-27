@@ -165,10 +165,7 @@ pub(crate) fn render_link_hint(app: &App, ui: &mut Ui<'_>, scene: &Scene, canvas
                 .shadow(16, 4, shadow),
         )
         .children(|ui| {
-            ui.text(link.url.as_str())
-                .text_size(font_size)
-                .truncate()
-                .tooltip(link.url.as_str());
+            ui.text(link.url.as_str()).text_size(font_size).truncate();
             ui.text(hint.as_str())
                 .text_size((font_size - 2.0).max(11.0))
                 .text_color(muted);

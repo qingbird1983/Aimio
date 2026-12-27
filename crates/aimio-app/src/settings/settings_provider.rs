@@ -142,15 +142,11 @@ fn row(
             // 名称 + 摘要:整块可点,进编辑对话框(原版 identity 块)。
             let identity_label = title.clone();
             let (identity, _) = ui.column().w_fill().gap(2.).children_with_response(|ui| {
-                ui.text(title.clone())
-                    .text_size(size)
-                    .truncate()
-                    .tooltip(title.clone());
-                ui.text(summary.clone())
+                ui.text(title.as_str()).text_size(size).truncate();
+                ui.text(summary)
                     .text_size(small)
                     .text_color(muted)
-                    .truncate()
-                    .tooltip(summary.clone());
+                    .truncate();
                 ui.column()
                     .absolute()
                     .left(0.)
@@ -417,15 +413,11 @@ fn render_add_dialog(app: &mut App, ui: &mut Ui<'_>) {
                                                         ui, name, base_url, None, 22.,
                                                     );
                                                     ui.column().w_fill().gap(2.).children(|ui| {
-                                                        ui.text(name)
-                                                            .text_size(size)
-                                                            .truncate()
-                                                            .tooltip(name);
+                                                        ui.text(name).text_size(size).truncate();
                                                         ui.text(display_url.clone())
                                                             .text_size(small)
                                                             .text_color(muted)
-                                                            .truncate()
-                                                            .tooltip(display_url.clone());
+                                                            .truncate();
                                                     });
                                                 },
                                             );
@@ -521,11 +513,7 @@ fn catalog_card(app: &mut App, ui: &mut Ui<'_>) {
             .gap(SPACE_3)
             .px(SETTINGS_ROW_PAD_X)
             .children(|ui| {
-                ui.text(line.clone())
-                    .text_size(small)
-                    .text_color(muted)
-                    .truncate()
-                    .tooltip(line);
+                ui.text(line).text_size(small).text_color(muted).truncate();
                 ui.spacer();
                 if ui
                     .button(update)

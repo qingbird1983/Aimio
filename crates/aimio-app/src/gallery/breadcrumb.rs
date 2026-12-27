@@ -43,7 +43,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
         let roots_hovered = crate::ui::components::hover_shown(ui, roots_key);
         let roots_color = if roots_hovered { ink } else { muted };
         let roots_label = t!("sidebar-section-library").to_string();
-        let roots_tip = roots_label.clone();
         let roots = ui
             .row()
             .children_with_response(|ui| {
@@ -69,7 +68,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                     .0
             })
             .0;
-        ui.tooltip(&roots, roots_tip);
         crate::ui::components::hover_commit(ui, roots_key, roots.hovered());
         if roots.pressed() {
             let root = app.gallery_stack.first().cloned();
@@ -135,8 +133,7 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 ui.text(label.clone())
                     .text_size(size)
                     .text_color(ink)
-                    .truncate()
-                    .tooltip(label);
+                    .truncate();
             } else {
                 // 与文档面包屑同款：无背景，悬停字体颜色加重（muted → ink），字号一致。
                 let dir = app.gallery_stack[index].clone();
@@ -144,7 +141,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                 let hovered = crate::ui::components::hover_shown(ui, &key);
                 let color = if hovered { ink } else { muted };
                 let label_text = label.clone();
-                let back_tip = label_text.clone();
                 let back = ui
                     .row()
                     .children_with_response(|ui| {
@@ -167,7 +163,6 @@ pub(crate) fn breadcrumb(app: &mut App, ui: &mut Ui<'_>) {
                             .0
                     })
                     .0;
-                ui.tooltip(&back, back_tip);
                 crate::ui::components::hover_commit(ui, &key, back.hovered());
                 // 转场意图:按住面包屑登记返回(帧首先捕获子目录画面;§7.1)。
                 // 锚点 = 目标目录中离开第一级的文件夹卡(plinth Exit 口径);

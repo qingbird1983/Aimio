@@ -342,3 +342,66 @@ fn menu_close_is_immediate_when_motion_is_disabled() {
     assert!(harness.app.menus.open.is_none());
     assert!(harness.find(TestRole::MenuItem, "Open").is_none());
 }
+
+/// 品牌 logo 下拉（翻译页免费源/模型商同实现）：自定义行带游走高亮且仍可点选。
+struct ProviderApp {
+    menus: MenuSystem,
+    current: Option<String>,
+    chosen: Option<String>,
+}
+
+impl App for ProviderApp {
+    fn ui(&mut self, ui: &mut Ui<'_>) {
+        self.menus.begin_frame();
+        let choices = [
+            crate::ui::provider_select::Choice {
+                value: "a".to_owned(),
+                label: "Alpha".to_owned(),
+                logo_name: "openai".to_owned(),
+                logo_url: String::new(),
+                logo_hint: None,
+            },
+            crate::ui::provider_select::Choice {
+                value: "b".to_owned(),
+                label: "Beta".to_owned(),
+                logo_name: "deepseek".to_owned(),
+                logo_url: String::new(),
+                logo_hint: None,
+            },
+        ];
+        if let Some(value) = crate::ui::provider_select::select(
+            ui,
+            &mut self.menus,
+            "provider-probe",
+            180.,
+            self.current.as_deref(),
+            &choices,
+            "",
+        ) {
+            self.chosen = Some(value);
+        }
+        self.menus.end_frame();
+    }
+}
+
+#[test]
+fn provider_dropdown_selects_option_with_glide_highlight() {
+    use std::time::Duration;
+    let mut harness = Harness::with(
+        Setup::new().motion(true).size(420, 320),
+        ProviderApp {
+            menus: MenuSystem::default(),
+            current: Some("a".to_owned()),
+            chosen: None,
+        },
+    );
+    harness.settle();
+    harness.click(TestRole::Button, "Alpha");
+    harness.settle();
+    let beta = harness.get(TestRole::ListBoxOption, "Beta").rect();
+    harness.move_to((beta.x + beta.w / 2., beta.y + beta.h / 2.));
+    harness.advance(Duration::from_millis(16));
+    harness.click(TestRole::ListBoxOption, "Beta");
+    harness.settle();
+    assert_eq!(harness.app.chosen.as_deref(), Some("b"));
+}

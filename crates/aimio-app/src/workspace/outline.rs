@@ -267,20 +267,41 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
             )
         })
         .collect();
+    let active_index = rows.iter().position(|(_, _, active)| *active);
+    let step = row_h + OUTLINE_ROW_GAP;
+    let active_y = active_index.map(|index| ui.spring("outline-active-block", index as f32 * step));
     let scroll = ui
         .scroll()
         .w_fill()
         .h_fill()
         .children_with_response(|ui| {
-            ui.column()
-                .w_fill()
-                .px(OUTLINE_PAD_X)
-                .gap(OUTLINE_ROW_GAP)
-                .children(|ui| {
+            ui.column().w_fill().px(OUTLINE_PAD_X).children(|ui| {
+                let inner_w = ui.available_width();
+                ui.column().w_fill().gap(OUTLINE_ROW_GAP).children(|ui| {
+                    // 当前项高亮块在相邻条目间游走（滚动跟随/点击切换均平滑过渡）。
+                    // 始终声明节点，仅内容随当前项变化，避免同帧增删节点触发布局 pass。
+                    ui.column()
+                        .absolute()
+                        .left(0.)
+                        .top(active_y.unwrap_or(0.))
+                        .w(inner_w)
+                        .h(row_h)
+                        .children(|ui| {
+                            ui.canvas(inner_w, row_h)
+                                .pointer_events_none()
+                                .paint(move |p| {
+                                    if active_y.is_some() {
+                                        p.rounded(
+                                            Rect::new(0., 0., inner_w, row_h),
+                                            crate::ui::tokens::RADIUS_ROW,
+                                            active_bg,
+                                        );
+                                    }
+                                });
+                        });
                     for (index, text, active) in rows {
                         let color = if active { ink } else { muted };
                         let label = text.clone();
-                        let tip = label.clone();
                         // 整行视觉走官方容器，透明画布覆盖整行承载点击/焦点/读屏语义。
                         let (hit, _) = ui
                             .row()
@@ -289,7 +310,6 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                             .items_center()
                             .px(OUTLINE_ROW_PAD_X)
                             .rounded(crate::ui::tokens::RADIUS_ROW)
-                            .when(active, |this| this.bg(active_bg))
                             .children_with_response(|ui| {
                                 ui.text(text).text_size(size).text_color(color).truncate();
                                 // 透明覆盖层：整行可点击/聚焦/读屏，视觉仍由外层容器与文本承担。
@@ -310,13 +330,13 @@ fn panel(app: &mut App, ui: &mut Ui<'_>) {
                                     })
                                     .0
                             });
-                        ui.tooltip(&hit, tip);
                         if crate::ui::components::activated(ui, &hit) {
                             app.outline_target = Some(index);
                             app.outline_active = Some(index);
                         }
                     }
                 });
+            });
         })
         .1;
     advance_follow(app, ui, &scroll, reveal, row_h);

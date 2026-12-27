@@ -102,6 +102,74 @@ fn list_view_clicks_enter_folders_return_via_breadcrumb_and_open_documents() {
 }
 
 #[test]
+fn list_row_hover_highlight_glides_between_rows() {
+    use std::time::Duration;
+    let fixture = gallery_fixture("list-hover-glide");
+    let mut harness = Harness::with(
+        cpui_test::Setup::new()
+            .motion(true)
+            .size(1200, 800)
+            .theme(aimio_app::theme(false)),
+        aimio_app::offscreen(
+            "gallery",
+            Some(fixture.root.clone()),
+            Some(fixture.root.clone()),
+            false,
+        ),
+    );
+    harness.settle();
+    harness.click(Role::Button, common::label("workspace-gallery-display"));
+    harness.settle();
+    harness.click(Role::MenuItem, common::label("workspace-gallery-view-list"));
+    harness.settle();
+    let sub = harness.get(Role::ListItem, "sub").rect();
+    let a = harness.get(Role::ListItem, "a").rect();
+    let pixel = |snapshot: &cpui::Snapshot, at: (f32, f32)| -> u32 {
+        let x = at.0.floor() as usize;
+        let y = at.1.floor() as usize;
+        snapshot.pixels[y * snapshot.width as usize + x] & 0x00ff_ffff
+    };
+    let inside = |row: cpui::Rect| (row.x + 26., row.y + 7.);
+    let bg_spot = (sub.x + 10., sub.y + 7.);
+
+    harness.move_to((sub.x + sub.w / 2., sub.y + sub.h / 2.));
+    harness.settle();
+    let settled = harness.snapshot();
+    let bg = pixel(settled, bg_spot);
+    assert_ne!(
+        pixel(settled, inside(sub)),
+        bg,
+        "hovered row shows the shared highlight block"
+    );
+
+    harness.move_to((a.x + a.w / 2., a.y + a.h / 2.));
+    harness.advance(Duration::from_millis(16));
+    let mid = harness.snapshot();
+    assert_ne!(
+        pixel(mid, inside(sub)),
+        bg,
+        "old row still carries the highlight while the block starts moving"
+    );
+    assert_eq!(
+        pixel(mid, inside(a)),
+        bg,
+        "the highlight block has not landed on the new row yet"
+    );
+    harness.advance(Duration::from_millis(900));
+    let end = harness.snapshot();
+    assert_eq!(
+        pixel(end, inside(sub)),
+        bg,
+        "old row is clear once the glide has settled"
+    );
+    assert_ne!(
+        pixel(end, inside(a)),
+        bg,
+        "the highlight block rests on the newly hovered row"
+    );
+}
+
+#[test]
 fn header_click_sorts_and_folders_first_applies_to_both_views() {
     let fixture = gallery_fixture("list-sort");
     let mut harness = open_list(&fixture);

@@ -122,7 +122,6 @@ pub(crate) fn select_trigger(
     aria_label: String,
     content: impl FnOnce(&mut Ui<'_>),
 ) -> cpui::Response {
-    let tip = aria_label.clone();
     let last_id: Option<cpui::Id> = ui.local(("select-trigger", key), || None);
     let open = last_id.is_some_and(|id| menus.is_open(id));
     let theme = ui.theme();
@@ -167,7 +166,6 @@ pub(crate) fn select_trigger(
         || None::<cpui::Id>,
         |slot| *slot = Some(trigger.id()),
     );
-    ui.tooltip(&trigger, tip);
     trigger
 }
 
@@ -181,8 +179,7 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     current: T,
     options: &[(T, &str, cpui::IconName)],
 ) -> Option<T> {
-    let theme = ui.theme();
-    let (size, hover) = (theme.font_size, crate::ui::tokens::row_fills(&theme).0);
+    let size = ui.theme().font_size;
     let selected = options.iter().find(|(value, _, _)| *value == current);
     let trigger_label = selected
         .map(|(_, label, _)| (*label).to_owned())
@@ -196,54 +193,16 @@ pub(crate) fn icon_select<T: Copy + PartialEq>(
     });
     crate::ui::menu_system::dropdown(ui, menus, &trigger, cpui::Align::Start, |m| {
         m.width(width);
-        m.custom(move |ui| {
-            for (value, label, icon) in options {
-                let is_current = *value == current;
-                let ink = if is_current {
-                    theme.foreground
-                } else {
-                    theme.muted_foreground
-                };
-                let (response, _) = ui
-                    .row()
-                    .w_fill()
-                    .min_h(30.)
-                    .px(8.)
-                    .gap(8.)
-                    .items_center()
-                    .rounded(theme.radius_sm)
-                    .hover(|style| style.bg(hover))
-                    .children_with_response(|ui| {
-                        icons::icon(ui, *icon, crate::ui::tokens::ICON_MD, ink);
-                        ui.text(*label).text_size(size).truncate();
-                        ui.spacer();
-                        if is_current {
-                            select_check(ui);
-                        }
-                        ui.column()
-                            .absolute()
-                            .left(0.)
-                            .top(0.)
-                            .w_fill()
-                            .h_fill()
-                            .children_with_response(|ui| {
-                                ui.canvas(Sizing::FILL, Sizing::FILL)
-                                    .rounded(theme.radius_sm)
-                                    .focusable()
-                                    .keys(&[cpui::Key::Enter, cpui::Key::Space])
-                                    .aria_role(cpui::accesskit::Role::ListBoxOption)
-                                    .aria_label(*label)
-                                    .paint(|_| {})
-                            })
-                            .0
-                    });
-                ui.tooltip(&response, *label);
-                if crate::ui::components::activated(ui, &response) {
-                    return Some(*value);
-                }
+        for (value, label, icon) in options {
+            let is_current = *value == current;
+            let mut item = crate::ui::menu_system::Item::new(*label)
+                .icon(*icon)
+                .checked(is_current);
+            if is_current {
+                item = item.icon_lit();
             }
-            None
-        })
+            m.item(item, *value);
+        }
     })
 }
 
@@ -382,11 +341,7 @@ pub(crate) fn setting_row(
             ui.column().w_fill().gap(3.).children(|ui| {
                 ui.text(label).text_size(size);
                 if !description.is_empty() {
-                    ui.text(&description)
-                        .muted()
-                        .text_size(small)
-                        .truncate()
-                        .tooltip(&description);
+                    ui.text(&description).muted().text_size(small).truncate();
                 }
             });
             control(ui);

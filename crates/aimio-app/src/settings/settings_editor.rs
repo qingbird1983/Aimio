@@ -321,15 +321,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     32.,
                                 );
                                 ui.column().w_fill().gap(1.).children(|ui| {
-                                    ui.text(heading.clone())
-                                        .text_size(title_size)
-                                        .truncate()
-                                        .tooltip(heading.clone());
-                                    ui.text(heading_url.clone())
+                                    ui.text(heading).text_size(title_size).truncate();
+                                    ui.text(heading_url)
                                         .text_size(small)
                                         .text_color(muted)
-                                        .truncate()
-                                        .tooltip(heading_url.clone());
+                                        .truncate();
                                 });
                             });
 
@@ -359,8 +355,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 ui.text(t!("settings-api-key-plain-hint"))
                                     .text_size(small)
                                     .text_color(muted)
-                                    .truncate()
-                                    .tooltip(t!("settings-api-key-plain-hint"));
+                                    .truncate();
                             });
 
                             // 高级设置:折叠名称 / 地址 / 环境变量名 / 协议。
