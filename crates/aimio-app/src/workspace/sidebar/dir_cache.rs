@@ -186,8 +186,13 @@ pub(crate) struct DirLoadInflight {
     pub(crate) pending: std::collections::HashMap<PathBuf, crate::bg_pool::JobHandle>,
 }
 
-/// 收割后台目录读盘结果并回填（任何目录；不阻塞）。
-fn harvest_dir_load(app: &mut App) {
+/// 每帧收割后台目录读盘结果：结果一到就回填，不等下一次 `ensure_dir_loaded`
+/// 被调用（文档页/转场期间也照常落地，避免结果滞留通道）。
+pub(crate) fn poll_dir_load(app: &mut App) {
+    harvest_dir_load(app);
+}
+
+fn drain_dir_load(app: &mut App) {
     loop {
         let next = app.dir_load.as_ref().map(|inflight| inflight.rx.try_recv());
         match next {
@@ -202,8 +207,14 @@ fn harvest_dir_load(app: &mut App) {
             }
         }
     }
+}
+
+/// 收割后台目录读盘结果并回填（任何目录；不阻塞）。
+fn harvest_dir_load(app: &mut App) {
     // 线程 panic/异常结束（句柄已完成但未送结果）：清掉 pending 让后续调用可重试；
     // 否则 `ensure_dir_loaded` 见 pending 命中永不重读，该目录永久假空。
+    // 必须先清理再收割：句柄完成意味着结果（若未 panic）已入队，若先 try_recv
+    // 再按 is_finished 清 pending，恰在两步之间送达的结果会随通道一起被丢弃。
     let finished: Vec<PathBuf> = app
         .dir_load
         .as_ref()
@@ -223,6 +234,7 @@ fn harvest_dir_load(app: &mut App) {
             inflight.pending.remove(&dir);
         }
     }
+    drain_dir_load(app);
     if app
         .dir_load
         .as_ref()

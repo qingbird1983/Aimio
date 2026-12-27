@@ -116,7 +116,7 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
 mod dir_cache;
 pub(crate) use dir_cache::{
     DirLoadInflight, ensure_dir_loaded, ensure_expanded_loaded, forget_dir_cache_under, node_root,
-    refresh_dir_loaded, workspace_root_for_plain,
+    poll_dir_load, refresh_dir_loaded, workspace_root_for_plain,
 };
 
 pub(crate) mod tree_change;

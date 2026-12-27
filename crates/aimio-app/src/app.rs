@@ -475,6 +475,8 @@ impl App {
 
         // 侧栏扫描结果落地(每帧收割一次后台扫描)。
         crate::workspace::sidebar::poll_scan(self);
+        // 后台目录读盘结果一到就回填（文档页/转场期间也照常落地）。
+        crate::workspace::sidebar::poll_dir_load(self);
         // 宫格缩略图按当前目录按需加载（Q-158；审计 20·5 校验已移后台线程）。
         crate::gallery::rebuild::poll_rebuild(self, ui);
         // 目录访问记录的防抖落盘（审计 28·4）。

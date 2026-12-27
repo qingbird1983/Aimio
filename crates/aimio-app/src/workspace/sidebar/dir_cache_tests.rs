@@ -1,6 +1,6 @@
 use super::{
     DirLoadInflight, ensure_dir_loaded, ensure_expanded_loaded, ensure_sidebar_dir_loaded,
-    refresh_dir_loaded,
+    poll_dir_load, refresh_dir_loaded,
 };
 use crate::app::App;
 use crate::workspace::sidebar::{TreeChange, apply_tree_change};
@@ -327,5 +327,56 @@ fn finished_dir_thread_without_result_allows_retry() {
         "dead pending entry must be dropped and the directory retried"
     );
     assert!(app.dir_cache.contains_key(&sub));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// 帧间收割：后台目录结果送达后无需再次调用 `ensure_dir_loaded` 也回填，
+/// 且清掉已完成 pending 时同帧已送达的结果不能随通道一起被丢弃。
+#[test]
+fn poll_dir_load_applies_delivered_results_and_clears_finished_jobs() {
+    let base = std::env::temp_dir().join(format!(
+        "aimio-poll-dir-load-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("a.md"), "# a").unwrap();
+    let mut app = App::new(
+        None,
+        true,
+        aimio_config::Config::default(),
+        None,
+        None,
+        None,
+    );
+    app.workspaces = vec![base.clone()];
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let handle = crate::bg_pool::submit(move || {
+        let _ = done_tx.send(());
+    });
+    done_rx.recv().unwrap();
+    while !handle.is_finished() {
+        std::thread::yield_now();
+    }
+    let listing = aimio_workspace::load_dir_listing(None, &base, &base);
+    tx.send((base.clone(), base.clone(), listing)).unwrap();
+    let mut pending = std::collections::HashMap::new();
+    pending.insert(base.join("ghost"), handle);
+    app.dir_load = Some(DirLoadInflight { tx, rx, pending });
+
+    poll_dir_load(&mut app);
+
+    assert!(
+        app.dir_cache.contains_key(&base),
+        "delivered listing must be applied on the frame poll"
+    );
+    assert!(
+        app.dir_load.is_none(),
+        "idle channel is released after harvesting all results"
+    );
     let _ = std::fs::remove_dir_all(&base);
 }
