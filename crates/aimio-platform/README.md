@@ -9,9 +9,10 @@
 |---|---|
 | `acquire()` / `Launch` / `Guard` | 单实例互斥（`CreateMutexW`，`ERROR_ALREADY_EXISTS` 判定第二实例）；`Guard` 退出时自动关闭句柄，获取失败时应用照常运行 |
 | `send_to_running(message)` / `send_focus_to_running()` | 第二实例把文件/文件夹路径（或「已运行，恢复窗口」请求）写入命名管道（管道未就绪时重试；空连接/坏消息不终止监听线程） |
-| `start_incoming()` | 第一实例启动后台监听线程，收路径/聚焦请求并经注入的唤醒端口通知 UI |
+| `send_bridge_to_running(action)` | GUI-bridge 动作 id 转发（`\u{1}bridge:<id>` 前缀，空串/控制字符拒绝；Q-206 单向转发，白名单由 App 校验） |
+| `start_incoming()` | 第一实例启动后台监听线程，收路径/聚焦/bridge 请求并经注入的唤醒端口通知 UI |
 | `set_waker(waker)` / `waker_registered()` | 注入/查询唤醒回调（App 用 `AppControl::waker()` 适配；仅首次生效，避免本 crate 依赖 cpui） |
-| `take_incoming()` | 非阻塞取走待处理请求（`Incoming { paths, focus }`） |
+| `take_incoming()` | 非阻塞取走待处理请求（`Incoming { paths, focus, bridge }`） |
 
 非 Windows 平台提供同签名桩（`acquire` 直接返回 `First`，转发为空操作）。
 

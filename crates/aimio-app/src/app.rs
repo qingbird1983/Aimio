@@ -177,6 +177,8 @@ pub(crate) struct App {
     pub(crate) outline_target: Option<usize>,
     /// 相对 `.md#anchor` 打开的新文档解析落地后要跳的锚点（slug）。
     pub(crate) pending_anchor: Option<String>,
+    /// 经 IPC 收到的 GUI-bridge 动作队列（Q-206；每帧由 `apply_pending_bridge` 消费）。
+    pub(crate) pending_bridge: Vec<String>,
     /// 本帧标题块的(顶层块索引, 屏幕 y),由预览渲染写入。
     pub(crate) outline_tops: Vec<(usize, f32)>,
     pub(crate) units_ready: bool,
@@ -535,6 +537,7 @@ impl App {
         // 录制中不消费动作键:否则录制 Ctrl+S 会先存盘。
         if self.shortcut_capture.is_none() && !self.lightbox.is_open() {
             crate::shell::shortcuts::handle_actions(self, ui);
+            crate::single_instance::apply_pending_bridge(self, ui);
         }
         crate::shell::shortcuts::handle_capture(self, ui);
         self.menu.end_frame();

@@ -28,11 +28,24 @@ pub(crate) const WINDOW_MIN_HEIGHT: f64 = 480.;
 /// 窗口系统或渲染器初始化失败时返回 [`cpui::Error`]。
 pub fn run() -> Result<(), cpui::Error> {
     let args = parse_args();
-    // 单实例：第二个实例把路径转交给已运行实例（文件关联双击/右键打开），成功即退出。
+    if let Some(action) = args.bridge.as_deref()
+        && !aimio_actions::is_gui_bridge(action)
+    {
+        eprintln!(
+            "unknown GUI-bridge action `{action}` (available: {})",
+            aimio_actions::GUI_BRIDGE_ACTIONS.join(", ")
+        );
+        std::process::exit(2);
+    }
+    // 单实例：第二个实例把路径/桥接动作转交给已运行实例（文件关联双击/右键打开），成功即退出。
     let _instance = match crate::single_instance::acquire() {
         crate::single_instance::Launch::First(guard) => guard,
         crate::single_instance::Launch::AlreadyRunning => {
-            if let Some(path) = &args.path {
+            if let Some(action) = args.bridge.as_deref() {
+                if crate::single_instance::send_bridge_to_running(action) {
+                    return Ok(());
+                }
+            } else if let Some(path) = &args.path {
                 let path = crate::workspace::absolute(&crate::workspace::native(path));
                 if path.exists() && crate::single_instance::send_to_running(&path.to_string_lossy())
                 {
@@ -79,7 +92,7 @@ pub fn run() -> Result<(), cpui::Error> {
         Ok(icon) => options.icon(icon),
         Err(_) => options,
     };
-    let app = App::new(
+    let mut app = App::new(
         args.path,
         args.mock_translator,
         config,
@@ -87,6 +100,9 @@ pub fn run() -> Result<(), cpui::Error> {
         config_error,
         provider,
     );
+    if let Some(action) = args.bridge {
+        app.pending_bridge.push(action);
+    }
     cpui::run(options, app)
 }
 
@@ -95,17 +111,33 @@ struct Args {
     path: Option<PathBuf>,
     /// 用假 provider 演示翻译闭环(无 API key 时端到端验证用)。
     mock_translator: bool,
+    /// GUI-bridge 动作 id（经 `aimio-platform` IPC 转发给已运行实例；Q-206）。
+    bridge: Option<String>,
 }
 
 fn parse_args() -> Args {
     let mut path = None;
     let mut mock_translator = false;
-    for arg in std::env::args_os().skip(1) {
+    let mut bridge = None;
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
         if arg == std::ffi::OsStr::new("--mock-translator") {
             mock_translator = true;
+        } else if arg == std::ffi::OsStr::new("--bridge") {
+            let Some(value) = args.next() else {
+                eprintln!("--bridge requires an action id");
+                std::process::exit(2);
+            };
+            bridge = Some(value.to_string_lossy().into_owned());
+        } else if let Some(value) = arg.to_str().and_then(|text| text.strip_prefix("--bridge=")) {
+            bridge = Some(value.to_owned());
         } else if arg == std::ffi::OsStr::new("--help") || arg == std::ffi::OsStr::new("-h") {
-            println!("用法: aimio [文档.md 或 文件夹] [--mock-translator]");
+            println!("用法: aimio [文档.md 或 文件夹] [--mock-translator] [--bridge <动作id>]");
             println!("  不带参数时按配置里的「启动时打开」恢复上次状态。");
+            println!(
+                "  --bridge 经单实例 IPC 触发已运行窗口的界面动作：{}",
+                aimio_actions::GUI_BRIDGE_ACTIONS.join(", ")
+            );
             std::process::exit(0);
         } else if path.is_none() {
             path = Some(PathBuf::from(arg));
@@ -114,6 +146,7 @@ fn parse_args() -> Args {
     Args {
         path,
         mock_translator,
+        bridge,
     }
 }
 

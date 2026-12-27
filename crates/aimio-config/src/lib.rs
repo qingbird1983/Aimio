@@ -435,6 +435,16 @@ impl Config {
     ///
     /// v1–v6 在这里迁移成 v7；其他版本拒绝。
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        Self::load_inner(path, true)
+    }
+
+    /// 只读校验（Q-206 `settings` CLI 等）：同 [`Config::load`] 的版本迁移与归一规则，
+    /// 但绝不把迁移结果写回原文件。
+    pub fn load_read_only(path: &Path) -> Result<Self, ConfigError> {
+        Self::load_inner(path, false)
+    }
+
+    fn load_inner(path: &Path, persist_migration: bool) -> Result<Self, ConfigError> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -480,9 +490,11 @@ impl Config {
         // 手改配置 / 停用模型后，翻译的模型引用可能失效：读入时回退到第一个启用模型。
         config.ensure_translation_model();
         if version < FORMAT_VERSION {
-            // 迁移后立即落盘为当前版本：下次启动不必再走一遍。写失败不阻塞本次会话。
             config.version = FORMAT_VERSION;
-            let _ = config.save(path);
+            if persist_migration {
+                // 迁移后立即落盘为当前版本：下次启动不必再走一遍。写失败不阻塞本次会话。
+                let _ = config.save(path);
+            }
         }
         Ok(config)
     }

@@ -5,7 +5,9 @@
 
 use crate::app::App;
 
-pub(crate) use aimio_platform::{Launch, acquire, send_focus_to_running, send_to_running};
+pub(crate) use aimio_platform::{
+    Launch, acquire, send_bridge_to_running, send_focus_to_running, send_to_running,
+};
 
 #[cfg(windows)]
 pub(crate) fn message_box(text: &str, warning: bool) {
@@ -72,16 +74,90 @@ pub(crate) fn poll_incoming(app: &mut App, control: &mut cpui::AppControl<'_>) {
         aimio_platform::set_waker(Box::new(move || waker.wake()));
     }
     let incoming = aimio_platform::take_incoming();
-    if incoming.paths.is_empty() && !incoming.focus {
+    if incoming.paths.is_empty() && incoming.bridge.is_empty() && !incoming.focus {
         return;
     }
     let Some(route) = incoming_route(app, control.windows()) else {
         return;
     };
     deliver_incoming(app, route, incoming.paths);
-    // 路径转发与无路径重新启动（双击桌面图标）都恢复置前实际落点窗口：
+    deliver_bridge(app, route, incoming.bridge);
+    // 路径转发、GUI-bridge 与无路径重新启动（双击桌面图标）都恢复置前实际落点窗口：
     // 主窗口关闭后落到存活文档子窗口，不能对失效的 MAIN 调 focus_window（审计 36 Nice）。
     control.focus_window(route);
+}
+
+/// 把 GUI-bridge 动作投递到落点会话的待执行队列（白名单之外的 id 丢弃）。
+fn deliver_bridge(app: &mut App, route: cpui::Window, actions: Vec<String>) {
+    if actions.is_empty() {
+        return;
+    }
+    let target = if route == cpui::Window::MAIN {
+        &mut *app
+    } else {
+        let Some(child) = app.doc_windows.session(route) else {
+            return;
+        };
+        child
+    };
+    for action in actions {
+        if aimio_actions::is_gui_bridge(&action) && !target.pending_bridge.contains(&action) {
+            target.pending_bridge.push(action);
+        }
+    }
+}
+
+/// 消费待执行的 GUI-bridge 动作（每帧在快捷键动作之后、录制/lightbox 之外调用）。
+pub(crate) fn apply_pending_bridge(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    if app.pending_bridge.is_empty() {
+        return;
+    }
+    for action in std::mem::take(&mut app.pending_bridge) {
+        apply_bridge_action(app, ui, &action);
+    }
+}
+
+fn apply_bridge_action(app: &mut App, ui: &mut cpui::Ui<'_>, action: &str) {
+    match bridge_action(action) {
+        Some(BridgeAction::ToggleSidebar) => app.sidebar_open = !app.sidebar_open,
+        Some(BridgeAction::Settings) => {
+            crate::gallery::snapshot::toggle_settings_with_transition(app, ui);
+        }
+        Some(BridgeAction::QuickOpen) => {
+            if app.quick_open_open {
+                crate::shell::quick_open::close(app, ui);
+            } else {
+                crate::shell::quick_open::open(app, ui);
+            }
+        }
+        Some(BridgeAction::LayoutSource) => app.set_layout(crate::app::Layout::Source),
+        Some(BridgeAction::LayoutSplit) => app.set_layout(crate::app::Layout::Split),
+        Some(BridgeAction::LayoutPreview) => app.set_layout(crate::app::Layout::Preview),
+        None => {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BridgeAction {
+    ToggleSidebar,
+    Settings,
+    QuickOpen,
+    LayoutSource,
+    LayoutSplit,
+    LayoutPreview,
+}
+
+/// 注册表白名单 -> app 分派（测试锁定与 `GUI_BRIDGE_ACTIONS` 一致）。
+fn bridge_action(id: &str) -> Option<BridgeAction> {
+    match id {
+        "toggle-sidebar" => Some(BridgeAction::ToggleSidebar),
+        "settings" => Some(BridgeAction::Settings),
+        "quick-open" => Some(BridgeAction::QuickOpen),
+        "layout-source" => Some(BridgeAction::LayoutSource),
+        "layout-split" => Some(BridgeAction::LayoutSplit),
+        "layout-preview" => Some(BridgeAction::LayoutPreview),
+        _ => None,
+    }
 }
 
 /// 外部打开/聚焦事件的落点：主窗口存活优先落根会话；主窗口关闭后选存活文档子窗口。
@@ -182,11 +258,37 @@ mod tests {
         );
         assert_eq!(
             app.doc_windows
-                .session_ref(child_window)
+                .session(child_window)
                 .and_then(|child| child.document_path.as_deref()),
             Some(target.as_path()),
             "the visible child session opens the forwarded document"
         );
+        deliver_bridge(
+            &mut app,
+            child_window,
+            vec!["toggle-sidebar".to_owned(), "save".to_owned()],
+        );
+        assert!(app.pending_bridge.is_empty(), "root session untouched");
+        assert_eq!(
+            app.doc_windows
+                .session(child_window)
+                .map(|child| child.pending_bridge.clone())
+                .unwrap_or_default(),
+            vec!["toggle-sidebar".to_owned()],
+            "only whitelisted bridge actions reach the routed session"
+        );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bridge_dispatch_covers_the_registry_whitelist() {
+        for id in aimio_actions::GUI_BRIDGE_ACTIONS {
+            assert!(
+                bridge_action(id).is_some(),
+                "app bridge dispatch missing registry action {id}"
+            );
+        }
+        assert!(bridge_action("save").is_none());
+        assert!(bridge_action("edit").is_none());
     }
 }

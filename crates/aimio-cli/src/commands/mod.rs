@@ -7,6 +7,9 @@ mod edit;
 mod export;
 pub mod render;
 pub mod schema;
+mod settings;
+mod translate;
+mod workspace;
 
 use std::fs::File;
 use std::io::Read;
@@ -53,6 +56,63 @@ pub fn known_command(name: &str) -> bool {
     schema::COMMAND_DOCS.iter().any(|doc| doc.name == name)
 }
 
+/// 两个路径是否指向同一文件（能规范化时比较规范化结果，否则比较原写法）。
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    let norm = |path: &Path| {
+        std::fs::canonicalize(path).ok().or_else(|| {
+            let parent = path.parent().filter(|value| !value.as_os_str().is_empty());
+            let name = path.file_name()?;
+            Some(
+                std::fs::canonicalize(parent.unwrap_or_else(|| Path::new(".")))
+                    .ok()?
+                    .join(name),
+            )
+        })
+    };
+    match (norm(a), norm(b)) {
+        (Some(left), Some(right)) => left == right,
+        _ => a == b,
+    }
+}
+
+/// 命令的 `--action <name>`（缺省取默认值；未知值报参数错误并列出允许值）。
+pub fn parse_action<'a>(
+    args: &'a ParsedArgs,
+    default: &'a str,
+    allowed: &[&str],
+) -> Result<&'a str, CliError> {
+    let action = args.value("--action").unwrap_or(default);
+    if allowed.contains(&action) {
+        Ok(action)
+    } else {
+        Err(CliError::invalid_argument(format!(
+            "unknown --action `{action}` for `{}` (expected {})",
+            args.command,
+            allowed.join("|")
+        )))
+    }
+}
+
+/// 派生输出不得指回源文件（`export`/`translate --action export`/`settings` 共用）。
+pub fn ensure_output_not_source(
+    input: &str,
+    output: Option<&str>,
+    what: &str,
+) -> Result<(), CliError> {
+    let Some(output) = output else {
+        return Ok(());
+    };
+    if input == "-" || output == "-" {
+        return Ok(());
+    }
+    if same_path(Path::new(input), Path::new(output)) {
+        return Err(CliError::invalid_argument(format!(
+            "--output must not point to the source {what}; output derives a new file and never rewrites the source"
+        )));
+    }
+    Ok(())
+}
+
 const CAPABILITIES_OPTS: &[OptSpec] = &[];
 const SCHEMA_OPTS: &[OptSpec] = &[crate::args::value_opt("--command")];
 const PARSE_OPTS: &[OptSpec] = &[
@@ -67,6 +127,21 @@ const EDIT_OPTS: &[OptSpec] = &[
 ];
 const EXPORT_OPTS: &[OptSpec] = &[crate::args::value_opt("--to")];
 const BATCH_OPTS: &[OptSpec] = &[];
+const WORKSPACE_OPTS: &[OptSpec] = &[
+    crate::args::value_opt("--action"),
+    crate::args::value_opt("--root"),
+    crate::args::value_opt("--compare"),
+    crate::args::value_opt("--link"),
+    crate::args::value_opt("--name"),
+    crate::args::value_opt("--base"),
+    crate::args::value_opt("--ext"),
+];
+const TRANSLATE_OPTS: &[OptSpec] = &[
+    crate::args::value_opt("--action"),
+    crate::args::value_opt("--cache"),
+    crate::args::value_opt("--view"),
+];
+const SETTINGS_OPTS: &[OptSpec] = &[crate::args::value_opt("--action")];
 const QUERY_OPTS: &[OptSpec] = &[];
 const LAYOUT_OPTS: &[OptSpec] = &[
     crate::args::value_opt("--width"),
@@ -98,6 +173,9 @@ pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response),
         "edit" => (EDIT_OPTS, false),
         "export" => (EXPORT_OPTS, false),
         "batch" => (BATCH_OPTS, false),
+        "workspace" => (WORKSPACE_OPTS, false),
+        "translate" => (TRANSLATE_OPTS, false),
+        "settings" => (SETTINGS_OPTS, false),
         "outline" | "links" | "footnotes" => (QUERY_OPTS, false),
         "layout" => (LAYOUT_OPTS, false),
         "scene" => (SCENE_OPTS, false),
@@ -119,6 +197,9 @@ pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response),
         "edit" => edit::edit_command(&args)?,
         "export" => export::export_command(&args)?,
         "batch" => batch::batch_command(&args)?,
+        "workspace" => workspace::workspace_command(&args)?,
+        "translate" => translate::translate_command(&args)?,
+        "settings" => settings::settings_command(&args)?,
         "outline" => ast::outline_command(&args)?,
         "links" => ast::links_command(&args)?,
         "footnotes" => ast::footnotes_command(&args)?,

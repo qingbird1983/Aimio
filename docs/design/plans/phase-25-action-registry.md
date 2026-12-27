@@ -3,7 +3,7 @@
 - 状态：实现完成、待所有者验收（2026-12-27；方案经两轮 grilling 所有者确认）
 - 日期：2026-12-27
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.1/§4 · [动作标准](../ui/action-standards.md) · [组件标准](../ui/component-standards.md) · [standards/11 后端优先](../standards/11-backend-first.md) · [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) · [Phase-18 设计 02](../specs/phase-18/02-core-cli-and-agent-groundwork.md)
-- 何时读：接手 Q-205-A（动作注册表统一）的实现、验收，或下一轮 Q-205-B（CLI `edit`/`export`/`batch`）落地前查真源与口径时
+- 何时读：接手 Q-205-A（动作注册表统一）、Q-205-B（CLI `edit`/`export`/`batch`）或 Q-206（T2 域命令与 GUI-bridge）的实现、验收，或查真源与口径时
 
 ## 1. 目标
 
@@ -110,3 +110,74 @@
 | 块级 op 用块内首个可编辑叶构造选区 | 风险 | 用 `RichDoc::editable_leaves()` 取首叶；集成测试覆盖段落/标题/引用/代码/表格/公式 |
 | `batch` 内请求若带 `output`/`in-place` 会写盘 | 风险 | 与单命令等价、显式参数才写盘；错误逐行隔离 |
 | 引用引用链接（`LinkTarget::Ref`）HTML 导出 | 待定 | 输出 `#ref-<identifier>` 锚点；完整引用定义解析留待后续需要时扩展 |
+
+## 8. Q-206 追加方案：T2 域命令（`workspace` / `translate` / `settings`）与 T3 GUI-bridge
+
+- 状态：实现完成、待所有者验收（2026-12-27；按 Phase-25 §4 后续拆分与 [动作标准](../ui/action-standards.md) §3/§5 落地；并入本方案文档）。
+
+### 8.1 目标与范围
+
+把动作标准 §3 的 T2 域命令落到 `aimio-core`，把 `translate` 动作分类挂到已实现的 `translate` 命令，补 T3 GUI-only 的最小 IPC GUI-bridge 与机械守卫：
+
+- `workspace --input <dir|spec|-> [--action scan|rows|path|link|save-as|validate-name|next-path|targets]`：复用 `aimio-workspace` 公开扫描/侧栏行/路径/链接/文件计划入口；全部只读（不创建/改名/移动/删除文件）。
+- `translate --input <md|-> [--action plan|render|export] [--cache <path>] [--view both|translation|source]`：复用 `aimio-translate` 公开切块/计划/渲染/导出入口；`export` 产出译文派生内容/文件（显式 `--output` 原子写且禁止指向原文件）；**不联网、不调用 provider、不读环境凭据**。
+- `settings [--input <config.json>] [--action show|validate|path]`：复用 `aimio-config` 公开路径与 `Config::load` 校验/迁移口径；`show` 输出脱敏配置（`providers[].api_key` 非空替换为 `<redacted>` 并标 `api_key_set: true`），`validate` 不输出配置值，`path` 输出默认配置路径；**不改配置、不写敏感值**。`--input -` 不支持（避免绕过后端版本迁移）。
+- **T3 GUI-bridge（最小单向转发）**：`aimio-actions::GUI_BRIDGE_ACTIONS` 白名单（`toggle-sidebar` / `settings` / `quick-open` / `layout-source` / `layout-split` / `layout-preview`）；`aimio-platform` IPC 增加 bridge 消息分类（`\u{1}bridge:<action-id>`）、`Incoming.bridge` 与 `send_bridge_to_running`；`aimio.exe --bridge <action-id>` 在已有实例运行时经管道转发（无实例时启动并排入待执行）；app 每帧消费待执行 bridge 动作。`save` / `save-as` / `open-file` / `add-folder` / `new-document` 涉及系统对话框、写盘或文档会话，保持纯 GUI-only 不桥接。
+- **自动检查守卫**：`aimio-cli` 测试断言注册表每个 `CliSurface::Core(cmd)` 命令都在 `schema::COMMAND_DOCS`（含 `aimio-core capabilities` 实测）；`aimio-actions` 测试解析 [动作标准](../ui/action-standards.md) §5.1/§5.2 矩阵并断言动作 id 集合与 CLI 分类列和注册表一致；`aimio-app` 测试断言 bridge 白名单 ⊆ `GuiOnly` 且 app 分派覆盖白名单；`aimio-platform` bridge 消息分类/管道测试。
+- 自描述与文档：`COMMAND_DOCS` 18 命令、三命令 input/output schema、`capabilities.features`（`workspace-scan-rows-path` / `translate-units-cache-export` / `settings-config-validate`）、`security.writes`、`HELP_TEXT`、`crates/aimio-cli/README.md`、动作标准 §5/§6/§7、roadmap、CHANGELOG 同步。
+- 不做：联网翻译/provider 调用/连通性与模型目录探测（T3 GUI /provider 配置显式命令另行设计）；配置写入与敏感值修改；文件写动作（新建/复制/重命名/移动/删除，归 app 或后续显式命令）；GUI-bridge 双向响应/ACK（单向转发，失败仅命令行侧提示）；`convert`/`assemble`（按需未立项）。
+
+### 8.2 CLI 契约
+
+**`workspace`**（选项：`--action`、`--root`、`--compare`、`--link`、`--name`、`--base`、`--ext`）
+
+| action | input | 行为 / 输出要点 |
+|---|---|---|
+| `scan`（默认） | 工作区目录 | `aimio_workspace::scan`；输出 `root/label/truncated/counts{entries,files,directories}/entries` 树；目录不存在 `NOT_FOUND`，非目录 `INVALID_INPUT` |
+| `rows` | 目录（单工作区）或 JSON 规格文件/`-` | 规格 `{workspaces[], expanded[], library_expanded=true, library_share=1.0, formats?}`；`formats` 缺省不过滤、`[]` 触发 `LibraryFormatEmpty`、含 `md` 时用 `filter_outcome` 剪枝；输出 `rows[{depth,scale,guides,key,kind}]` 与每工作区 `truncated/entry_count` |
+| `path` | 字面路径（不要求存在） | 输出 `native/absolute/plain/exists`；`--root <dir>` 加 `root/relative`；`--compare <path>` 加 `same/same_resolved` |
+| `link` | 当前文档路径 | `--link <raw>` 必填；输出 `resolve`（`anchor/document/unsupported`）与 `open`（`url/anchor/document/local-file/ignored`） |
+| `save-as` | 目标路径 | `plan_save_as` 检查；输出 `{valid, target|null, conflict:"target-exists"|null}`（冲突是检查结果，退出 0） |
+| `validate-name` | （不需要） | `--name <name>` 必填；输出 `{name, valid}`（`valid_component` 结果，退出 0） |
+| `next-path` | 目录（必须存在） | `--base <base>` 必填、`--ext <ext>` 可选；输出 `path`（`next_path` 结果，不写盘） |
+| `targets` | 工作区目录 | 输出 `markdown_targets` 与 `move_targets`（`markdown_targets` / `move_targets` 只读计划） |
+
+**`translate`**（选项：`--action`、`--cache`、`--view`）
+
+- 读 Markdown 后 `Document::parse`（`map_parse_error`）+ `split_units`；`--cache <path>` 用 `TranslationCache::load`（文件缺失=空缓存；坏 JSON/版本不符 `INVALID_INPUT`）。
+- `plan`（默认）：`units[{index,kind,translatable,key,start,end,source}]` + `plan{hits,missing}`。
+- `render`：`--view both|translation|source`（默认 `both`），`render_view` 输出 `content`。
+- `export`：`export_translation` 输出 `content` 与 `derived_path`（`export_path`，输入为 `-` 时 null）；`--output` 禁止指向输入原文件（`same_path` 校验），写派生文件需显式 `--output`（配合 `--format text` 得到纯译文文件；默认 JSON envelope）。`--format text` 输出渲染/导出内容。
+
+**`settings`**（选项：`--action`）
+
+- `--input <config.json>`：显式不存在报 `NOT_FOUND`；缺省用 `aimio_config::default_path()`，默认路径不存在时 `exists:false` 并以 `Config::default()` 校验；`--input -` 报 `INVALID_ARGUMENT`。
+- `path`：输出 `{path}`（`default_path` 或给定 input），不读文件。
+- `validate`：`Config::load`；输出 `{valid:true, source, exists, version, providers, workspaces, shortcuts}`；坏文件/版本不符 `INVALID_INPUT`（错误细节不含配置值）；不输出配置内容。
+- `show`：输出 `{source, exists, valid:true, config}`，`config.providers[].api_key` 非空时替换为 `"<redacted>"` 并补 `api_key_set:true`。
+- `--output` 禁止指向输入配置文件（同源保护）。
+
+**GUI-bridge**：
+
+- `aimio-platform`：`Incoming.bridge: Vec<String>`；消息前缀 `\u{1}bridge:`；`send_bridge_to_running(action)`；非 Windows 桩同签名。
+- `aimio-actions`：`pub const GUI_BRIDGE_ACTIONS: &[&str]`、`pub fn is_gui_bridge(id) -> bool`。
+- `aimio-app`：`boot.rs` 识别 `--bridge <action-id>`（无效 id 打印错误并退出 2，不启动窗口）；`AlreadyRunning` 时发送，成功退出；`First` 时启动后把有效动作排入 `App.pending_bridge`；`single_instance::poll_incoming` 把 bridge 动作投递到落点会话（主窗口或存活子窗口），`apply_pending_bridge(app, ui)` 在 `ui_inner` 中每帧消费并分派（`toggle-sidebar` 翻转侧栏、`settings` 走设置页转场切换、`quick-open` 开/关快速打开、`layout-*` 调 `set_layout`）。
+
+### 8.3 验收
+
+- [x] C1 `workspace`：`scan`（含嵌套/过滤非 md、目录校验）、`rows`（单目录与 JSON 规格/展开/过滤）、`path`（root/compare）、`link`（锚点/文档/URL/本地文件）、`save-as`（补 `.md` 与冲突）、`validate-name`、`next-path`、`targets` 输出稳定；未知 action/缺 option 报 `INVALID_ARGUMENT`（`domains.rs` 通过）。
+- [x] C2 `translate`：`plan`（无缓存全 missing；配缓存命中 hits）、`render` 三视图、`export` 派生内容与 `derived_path`；`--output` 原子写派生文件且拒绝原文件；坏缓存 `INVALID_INPUT`（`domains.rs` 通过）。
+- [x] C3 `settings`：`show` 脱敏（stdout 不含 api_key 明文、含 `<redacted>`/`api_key_set`）；`validate` 不输出配置值；坏配置 `INVALID_INPUT`、显式缺失 `NOT_FOUND`、`--input -` 拒绝；`path` 不读文件；`--output` 拒绝指向输入配置（`domains.rs` + `load_read_only.rs` 通过）。
+- [x] C4 GUI-bridge：白名单 6 动作在注册表且为 `GuiOnly`（`aimio-actions` 测试）；platform 分类/发送测试；app `bridge_kind` 覆盖白名单与路由测试；`--bridge` 参数说明含在 `--help`。
+- [x] C5 守卫与自描述：`aimio-cli` 测试「注册表 Core 命令 ⊆ `COMMAND_DOCS`」通过；`aimio-actions` 文档矩阵守卫通过；`capabilities` 18 命令与 3 新 features、`schema --command` 覆盖三命令、`help` 含新选项。
+- [x] C6 门禁：`cargo test -p aimio-cli -p aimio-actions -p aimio-platform`、全量 fmt/clippy/test（串行）/check-size/check-secrets/`govern.py verify` 通过。
+
+### 8.4 风险
+
+| 项 | 类型 | 应对 |
+|---|---|---|
+| `settings show` 误输出密钥 | 安全 | 只改序列化 JSON 的 `providers[].api_key`，不调用 `effective_api_key()`/不读环境；测试断言明文不出现在 stdout |
+| `translate` 误触网络/凭据 | 安全 | 只调用切块/缓存/渲染/导出纯入口，不引入 provider 调用；`capabilities.security.network` 保持 false |
+| GUI-bridge 被用于破坏性动作 | 安全 | 白名单只含窗口瞬态动作，写盘/对话框/文档会话动作不桥接；`--bridge` 非白名单直接拒绝；守卫锁白名单 ⊆ GuiOnly |
+| 文档矩阵与注册表漂移 | 风险 | `aimio-actions` 测试解析 `action-standards.md` §5.1/§5.2 比对 id 与 CLI 列；新增动作改表即成测试失败 |
+| `workspace rows` 规格较灵活 | 风险 | 字段全部可选且有默认；测试覆盖目录与 JSON 两种输入；schema 明确结构 |

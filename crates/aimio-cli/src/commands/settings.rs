@@ -1,0 +1,127 @@
+//! `settings`：配置读取 / 校验 / 路径（Q-206；只读脱敏、不改配置、不打印密钥）。
+//!
+//! 校验与版本迁移口径全部走 `aimio-config::Config::load`；`show` 只改序列化结果里
+//! 的 `providers[].api_key`，不调用 `effective_api_key`、不读环境变量。
+
+use std::path::{Path, PathBuf};
+
+use aimio_config::{Config, ConfigError, default_path};
+use serde_json::{Value, json};
+
+use super::{Response, ensure_output_not_source, parse_action};
+use crate::args::ParsedArgs;
+use crate::error::{CliError, ErrorCode, io_error};
+
+fn map_config_error(error: ConfigError) -> CliError {
+    match error {
+        ConfigError::Io(error) => io_error("read config file", &error),
+        ConfigError::Json(error) => CliError::new(
+            ErrorCode::InvalidInput,
+            format!("config is not valid JSON: {error}"),
+        )
+        .with_details(json!({
+            "line": error.line(),
+            "column": error.column()
+        })),
+        ConfigError::Version { found, expected } => CliError::new(
+            ErrorCode::InvalidInput,
+            format!("unsupported config version {found} (expected {expected})"),
+        )
+        .with_details(json!({ "found": found, "expected": expected })),
+        ConfigError::VersionNotANumber => {
+            CliError::new(ErrorCode::InvalidInput, "config version is not a number")
+        }
+    }
+}
+
+fn resolve_config_input(args: &ParsedArgs) -> Result<(PathBuf, bool), CliError> {
+    match args.input.as_deref() {
+        Some("-") => Err(CliError::invalid_argument(
+            "settings accepts a config file path; stdin is not supported",
+        )),
+        Some(path) => Ok((PathBuf::from(path), true)),
+        None => default_path()
+            .map(|path| (path, false))
+            .ok_or_else(|| CliError::new(ErrorCode::Internal, "config directory is unavailable")),
+    }
+}
+
+fn redact(config: &Config) -> Result<Value, CliError> {
+    let mut value = serde_json::to_value(config)
+        .map_err(|error| CliError::internal(format!("serialize config failed: {error}")))?;
+    if let Some(providers) = value.get_mut("providers").and_then(Value::as_array_mut) {
+        for provider in providers {
+            let Some(map) = provider.as_object_mut() else {
+                continue;
+            };
+            let key = map
+                .get("api_key")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            let has_key = !key.is_empty();
+            map.insert("api_key_set".to_owned(), json!(has_key));
+            map.insert(
+                "api_key".to_owned(),
+                json!(if has_key { "<redacted>" } else { "" }),
+            );
+        }
+    }
+    Ok(value)
+}
+
+pub fn settings_command(args: &ParsedArgs) -> Result<Response, CliError> {
+    let action = parse_action(args, "show", &["show", "validate", "path"])?;
+    let (path, explicit) = resolve_config_input(args)?;
+    let source = path.to_string_lossy().into_owned();
+    ensure_output_not_source(&source, args.output.as_deref(), "config file")?;
+    if action == "path" {
+        let exists = Path::new(&path).exists();
+        return Ok(
+            Response::json(json!({ "action": "path", "path": source, "exists": exists }))
+                .plain(source),
+        );
+    }
+    let exists = path.exists();
+    let config = if exists {
+        Config::load_read_only(&path).map_err(map_config_error)?
+    } else if explicit {
+        return Err(io_error(
+            "open config file",
+            &std::io::Error::new(std::io::ErrorKind::NotFound, format!("{source} not found")),
+        ));
+    } else {
+        Config::default()
+    };
+    match action {
+        "validate" => Ok(Response::json(json!({
+            "action": "validate",
+            "source": source,
+            "exists": exists,
+            "valid": true,
+            "format_version": aimio_config::FORMAT_VERSION,
+            "version": config.version,
+            "providers": config.providers.len(),
+            "workspaces": config.workspaces.len(),
+            "shortcuts": config.shortcuts.len()
+        }))
+        .plain("valid".to_owned())),
+        "show" => {
+            let redacted = redact(&config)?;
+            let text = serde_json::to_string_pretty(&redacted)
+                .map_err(|error| CliError::internal(format!("serialize config failed: {error}")))?;
+            Ok(Response::json(json!({
+                "action": "show",
+                "source": source,
+                "exists": exists,
+                "valid": true,
+                "redacted": true,
+                "config": redacted
+            }))
+            .plain(text))
+        }
+        "path" => unreachable!("handled before loading config"),
+        _ => unreachable!("validated --action"),
+    }
+}

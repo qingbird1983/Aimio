@@ -11,5 +11,11 @@ name = "aimio-core"
 path = "src/main.rs"
 
 [dependencies]
+aimio-config.workspace = true
 aimio-markdown.workspace = true
+aimio-translate.workspace = true
+aimio-workspace.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+aimio-actions.workspace = true

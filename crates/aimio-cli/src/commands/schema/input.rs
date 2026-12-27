@@ -90,6 +90,51 @@ pub(super) fn input_schema(name: &str) -> Value {
             },
             "additionalProperties": false
         }),
+        "workspace" => json!({
+            "type": "object",
+            "properties": {
+                "input": {
+                    "type": "string",
+                    "description": "Directory for scan/next-path/targets; JSON spec file or '-' for rows; literal path for path; current document for link; target path for save-as"
+                },
+                "action": {
+                    "enum": ["scan", "rows", "path", "link", "save-as", "validate-name", "next-path", "targets"],
+                    "default": "scan"
+                },
+                "root": { "type": "string", "description": "Workspace root for --action path" },
+                "compare": { "type": "string", "description": "Second path to compare with --action path" },
+                "link": { "type": "string", "description": "Raw link target for --action link" },
+                "name": { "type": "string", "description": "Component name to validate with --action validate-name" },
+                "base": { "type": "string", "description": "Base file name for --action next-path" },
+                "ext": { "type": "string", "description": "Optional extension for --action next-path" },
+                "output": { "type": "string" },
+                "format": { "enum": ["json", "jsonl", "text"] }
+            },
+            "additionalProperties": false
+        }),
+        "translate" => json!({
+            "type": "object",
+            "required": ["input"],
+            "properties": {
+                "input": { "type": "string", "description": "Markdown file path or '-' for stdin" },
+                "action": { "enum": ["plan", "render", "export"], "default": "plan" },
+                "cache": { "type": "string", "description": "Translation cache JSON path (missing file = empty cache; never written)" },
+                "view": { "enum": ["both", "translation", "source"], "default": "both" },
+                "output": { "type": "string", "description": "Atomic output file; for export must not point to the source document" },
+                "format": { "enum": ["json", "jsonl", "text"] }
+            },
+            "additionalProperties": false
+        }),
+        "settings" => json!({
+            "type": "object",
+            "properties": {
+                "input": { "type": "string", "description": "Config file path; defaults to the Aimio config path (stdin '-' is not supported)" },
+                "action": { "enum": ["show", "validate", "path"], "default": "show" },
+                "output": { "type": "string", "description": "Output file; must not point to the config file" },
+                "format": { "enum": ["json", "jsonl", "text"] }
+            },
+            "additionalProperties": false
+        }),
         "outline" | "links" | "footnotes" => json!({
             "type": "object",
             "required": ["input"],

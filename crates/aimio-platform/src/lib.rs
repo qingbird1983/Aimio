@@ -77,6 +77,8 @@ mod windows {
     /// 无路径重新启动（双击桌面图标）：只请求已有实例把窗口恢复到前面。
     /// 控制字符开头，Windows 路径不可能以它开头。
     const FOCUS_MESSAGE: &str = "\u{1}focus";
+    /// GUI-bridge 消息前缀（Q-206）：`\u{1}bridge:<action-id>`；与路径同样用控制字符隔开。
+    const BRIDGE_PREFIX: &str = "\u{1}bridge:";
 
     /// 单实例互斥句柄：Drop 时关闭；获取失败时返回空句柄，应用照常运行（不拦用户）。
     pub struct Guard(Handle);
@@ -128,6 +130,7 @@ mod windows {
     enum IncomingMessage {
         Path(PathBuf),
         Focus,
+        Bridge(String),
     }
 
     /// 本实例启动以来收到的外部请求（非阻塞取出）。
@@ -136,6 +139,8 @@ mod windows {
         pub paths: Vec<PathBuf>,
         /// 第二个无路径实例启动（如双击桌面图标）请求把已有窗口恢复到前面。
         pub focus: bool,
+        /// GUI-bridge 动作 id（`aimio.exe --bridge <id>` 转发；白名单由 App 校验）。
+        pub bridge: Vec<String>,
     }
 
     static INCOMING: Mutex<Option<Receiver<IncomingMessage>>> = Mutex::new(None);
@@ -148,6 +153,8 @@ mod windows {
     fn classify(message: String) -> IncomingMessage {
         if message == FOCUS_MESSAGE {
             IncomingMessage::Focus
+        } else if let Some(action) = message.strip_prefix(BRIDGE_PREFIX) {
+            IncomingMessage::Bridge(action.to_owned())
         } else {
             IncomingMessage::Path(PathBuf::from(message))
         }
@@ -205,6 +212,10 @@ mod windows {
             match message {
                 IncomingMessage::Path(path) => incoming.paths.push(path),
                 IncomingMessage::Focus => incoming.focus = true,
+                IncomingMessage::Bridge(action) if !action.is_empty() => {
+                    incoming.bridge.push(action)
+                }
+                IncomingMessage::Bridge(_) => {}
             }
         }
         incoming
@@ -218,6 +229,14 @@ mod windows {
     /// 无路径第二实例请求已有实例恢复并置前窗口。
     pub fn send_focus_to_running() -> bool {
         send_message(IPC_PIPE, FOCUS_MESSAGE)
+    }
+
+    /// 把 GUI-bridge 动作 id 转发给第一个实例（单向；空串/控制字符拒绝）。
+    pub fn send_bridge_to_running(action: &str) -> bool {
+        if action.is_empty() || action.chars().any(char::is_control) {
+            return false;
+        }
+        send_message(IPC_PIPE, &format!("{BRIDGE_PREFIX}{action}"))
     }
 
     fn send_message(pipe: &str, message: &str) -> bool {
@@ -340,6 +359,12 @@ mod windows {
                 classify(r"C:\tmp\笔记.md".to_owned()),
                 IncomingMessage::Path(path) if path.as_path() == std::path::Path::new(r"C:\tmp\笔记.md")
             ));
+            assert!(matches!(
+                classify(format!("{BRIDGE_PREFIX}toggle-sidebar")),
+                IncomingMessage::Bridge(action) if action == "toggle-sidebar"
+            ));
+            assert!(!send_bridge_to_running(""));
+            assert!(!send_bridge_to_running("toggle-sidebar\n"));
         }
 
         #[test]
@@ -406,6 +431,14 @@ mod windows {
                 second,
                 "a later path still arrives"
             );
+
+            let bridge = format!("{BRIDGE_PREFIX}toggle-sidebar");
+            assert!(send_message(&pipe, &bridge), "bridge message sends");
+            assert_eq!(
+                rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+                bridge,
+                "bridge message arrives intact"
+            );
         }
     }
 }
@@ -418,6 +451,7 @@ mod windows {
     pub struct Incoming {
         pub paths: Vec<PathBuf>,
         pub focus: bool,
+        pub bridge: Vec<String>,
     }
 
     pub struct Guard;
@@ -450,9 +484,13 @@ mod windows {
     pub fn send_focus_to_running() -> bool {
         false
     }
+
+    pub fn send_bridge_to_running(_action: &str) -> bool {
+        false
+    }
 }
 
 pub use windows::{
-    Guard, Incoming, Launch, acquire, send_focus_to_running, send_to_running, set_waker,
-    start_incoming, take_incoming, waker_registered,
+    Guard, Incoming, Launch, acquire, send_bridge_to_running, send_focus_to_running,
+    send_to_running, set_waker, start_incoming, take_incoming, waker_registered,
 };

@@ -11,8 +11,9 @@
   `language`（`auto` / `zh-CN` / `en-US`，默认 `auto` 跟随系统）、
   `provider`（`base_url` / `model` / `api_key` / `disable_reasoning`）。字段全部带默认值，
   配置文件缺字段按默认值补齐。
-- **读写**（`Config::load` / `save`）：文件不存在视为默认配置（首次运行）；读到其他格式版本即拒绝；
-  `save` 会创建缺失的父目录，并始终写出当前格式版本。
+- **读写**（`Config::load` / `Config::load_read_only` / `save`）：文件不存在视为默认配置（首次运行）；读到其他格式版本即拒绝；
+  `save` 会创建缺失的父目录，并始终写出当前格式版本。`load` 读到旧版本会迁移并落盘；
+  `load_read_only` 走同一迁移/归一规则但绝不写回原文件（`aimio-core settings` 只读校验用）。
 - **最近历史**（Phase-17）：`recent` 存最近打开的文档（上限 50）、`recent_workspaces` 存最近使用的
   工作区（上限 20）；`remember_document` / `remember_workspace` 按同一路径归一规则去重置顶，
   `clear_recent` 同时清空两类（缺字段的旧配置按空列表补齐，不升格式版本）。

@@ -60,6 +60,32 @@ pub const COMMAND_DOCS: &[CommandDoc] = &[
         options: &[],
     },
     CommandDoc {
+        name: "workspace",
+        summary: "Read-only workspace scan, sidebar rows, path/link resolution and file action plans",
+        needs_input: true,
+        options: &[
+            "--action",
+            "--root",
+            "--compare",
+            "--link",
+            "--name",
+            "--base",
+            "--ext",
+        ],
+    },
+    CommandDoc {
+        name: "translate",
+        summary: "Inspect translation units, render views and export derived translation markdown (no network)",
+        needs_input: true,
+        options: &["--action", "--cache", "--view"],
+    },
+    CommandDoc {
+        name: "settings",
+        summary: "Read, validate and redact Aimio config without modifying it",
+        needs_input: false,
+        options: &["--action"],
+    },
+    CommandDoc {
         name: "outline",
         summary: "List document headings as outline items",
         needs_input: true,
@@ -139,6 +165,9 @@ Commands:
   edit             Apply JSON edit ops -> new document (--input, --ops <json|->, --in-place)
   export           Export derived format (--input, --to markdown|text|html)
   batch            JSONL requests (--input <jsonl|->; one response envelope per line)
+  workspace        Read-only workspace actions (--action scan|rows|path|link|save-as|validate-name|next-path|targets)
+  translate        Translation units/cache/render/export (--input, --action plan|render|export, --cache, --view)
+  settings         Config read/validate/path, redacted (--input <config.json>, --action show|validate|path)
   outline          Headings outline (--input)
   links            Links/images/references/definitions (--input)
   footnotes        Footnote definitions/references (--input)
@@ -218,7 +247,10 @@ pub fn capabilities_command(_args: &ParsedArgs) -> Result<Response, CliError> {
             "validate-roundtrip",
             "edit-ops",
             "export-markdown-text-html",
-            "batch-jsonl"
+            "batch-jsonl",
+            "workspace-scan-rows-path",
+            "translate-units-cache-export",
+            "settings-config-validate"
         ],
         "limits": {
             "max_input_bytes": MAX_INPUT_BYTES,
@@ -228,7 +260,7 @@ pub fn capabilities_command(_args: &ParsedArgs) -> Result<Response, CliError> {
             "network": false,
             "interactive": false,
             "default_read_only": true,
-            "writes": "explicit --output or edit --in-place only (temp file + rename; export --output must not equal --input)"
+            "writes": "explicit --output or edit --in-place only (temp file + rename; export/translate/settings --output must not equal the source document or config); config and workspace files are never modified"
         }
     });
     Ok(Response::json(data))

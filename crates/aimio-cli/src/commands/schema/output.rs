@@ -90,6 +90,81 @@ pub(super) fn output_schema(name: &str) -> Value {
             "type": "string",
             "description": "JSONL: one response envelope per request line, with `id` inserted as the first field"
         }),
+        "workspace" => json!({
+            "type": "object",
+            "required": ["action"],
+            "description": "Shape depends on --action: scan {root,label,truncated,counts,entries}; rows {workspaces,formats_empty,count,rows,scanned}; path {native,absolute,plain,exists,root?,relative?,compare?,same?,same_resolved?}; link {input,link,resolve,open}; save-as {input,valid,target,conflict}; validate-name {name,valid}; next-path {dir,base,ext,path}; targets {input,markdown_targets,move_targets}",
+            "properties": {
+                "action": {
+                    "enum": ["scan", "rows", "path", "link", "save-as", "validate-name", "next-path", "targets"]
+                },
+                "root": { "type": "string" },
+                "label": { "type": "string" },
+                "truncated": { "type": "boolean" },
+                "counts": { "type": "object" },
+                "entries": { "type": "array", "items": { "type": "object" } },
+                "rows": { "type": "array", "items": { "type": "object" } },
+                "scanned": { "type": "array", "items": { "type": "object" } },
+                "path": { "type": ["string", "null"] },
+                "resolve": { "type": "object" },
+                "open": { "type": "object" },
+                "valid": { "type": "boolean" },
+                "target": { "type": ["string", "null"] },
+                "conflict": { "type": ["string", "null"] },
+                "markdown_targets": { "type": "array", "items": { "type": "string" } },
+                "move_targets": { "type": "array", "items": { "type": "string" } }
+            }
+        }),
+        "translate" => json!({
+            "type": "object",
+            "required": ["action", "units_count", "translatable_count", "cache"],
+            "description": "plan adds units + plan{hits,missing}; render adds view + content; export adds content + derived_path",
+            "properties": {
+                "action": { "enum": ["plan", "render", "export"] },
+                "units_count": { "type": "integer" },
+                "translatable_count": { "type": "integer" },
+                "cache": { "type": ["string", "null"] },
+                "units": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["index", "kind", "translatable", "key", "start", "end", "source"],
+                        "properties": {
+                            "index": { "type": "integer" },
+                            "kind": { "enum": ["paragraph", "heading", "table", "verbatim"] },
+                            "translatable": { "type": "boolean" },
+                            "key": { "type": "string" },
+                            "start": { "type": "integer" },
+                            "end": { "type": "integer" },
+                            "source": { "type": "string" }
+                        }
+                    }
+                },
+                "plan": { "type": "object" },
+                "view": { "enum": ["both", "translation", "source"] },
+                "content": { "type": "string" },
+                "derived_path": { "type": ["string", "null"] }
+            }
+        }),
+        "settings" => json!({
+            "type": "object",
+            "required": ["action"],
+            "description": "path {path,exists}; validate {source,exists,valid,format_version,version,providers,workspaces,shortcuts}; show adds redacted + config with providers[].api_key replaced by '<redacted>'",
+            "properties": {
+                "action": { "enum": ["show", "validate", "path"] },
+                "path": { "type": "string" },
+                "source": { "type": "string" },
+                "exists": { "type": "boolean" },
+                "valid": { "type": "boolean" },
+                "redacted": { "type": "boolean" },
+                "config": { "type": "object" },
+                "format_version": { "type": "integer" },
+                "version": { "type": "integer" },
+                "providers": { "type": "integer" },
+                "workspaces": { "type": "integer" },
+                "shortcuts": { "type": "integer" }
+            }
+        }),
         "outline" => json!({
             "type": "object",
             "required": ["count", "items"],

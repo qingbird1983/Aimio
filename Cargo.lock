@@ -184,7 +184,11 @@ dependencies = [
 name = "aimio-cli"
 version = "0.1.0"
 dependencies = [
+ "aimio-actions",
+ "aimio-config",
  "aimio-markdown",
+ "aimio-translate",
+ "aimio-workspace",
  "serde_json",
 ]
 

@@ -112,6 +112,9 @@ fn capabilities_and_schema_are_machine_discoverable() {
         "edit",
         "export",
         "batch",
+        "workspace",
+        "translate",
+        "settings",
         "outline",
         "links",
         "footnotes",
@@ -148,7 +151,7 @@ fn capabilities_and_schema_are_machine_discoverable() {
     assert_envelope(&value, true, "schema");
     assert_eq!(
         value["data"]["commands"].as_object().unwrap().len(),
-        15,
+        18,
         "all commands should have schemas"
     );
 

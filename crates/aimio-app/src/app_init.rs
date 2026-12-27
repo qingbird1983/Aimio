@@ -152,6 +152,7 @@ impl App {
             outline_active: None,
             outline_target: None,
             pending_anchor: None,
+            pending_bridge: Vec::new(),
             outline_tops: Vec::new(),
             units_ready: true,
             units_generation: 0,

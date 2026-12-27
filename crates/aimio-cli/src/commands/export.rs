@@ -2,32 +2,12 @@
 //!
 //! 默认只输出到 stdout；`--output` 原子写派生文件，且禁止指向输入原文。
 
-use std::path::Path;
-
 use aimio_markdown::document::{export_html, export_markdown, export_plain_text, import};
 use serde_json::json;
 
-use super::{Response, map_parse_error, read_input};
+use super::{Response, ensure_output_not_source, map_parse_error, read_input};
 use crate::args::ParsedArgs;
 use crate::error::CliError;
-
-fn same_path(a: &Path, b: &Path) -> bool {
-    let norm = |path: &Path| {
-        std::fs::canonicalize(path).ok().or_else(|| {
-            let parent = path.parent().filter(|value| !value.as_os_str().is_empty());
-            let name = path.file_name()?;
-            Some(
-                std::fs::canonicalize(parent.unwrap_or_else(|| Path::new(".")))
-                    .ok()?
-                    .join(name),
-            )
-        })
-    };
-    match (norm(a), norm(b)) {
-        (Some(left), Some(right)) => left == right,
-        _ => a == b,
-    }
-}
 
 pub fn export_command(args: &ParsedArgs) -> Result<Response, CliError> {
     let input = args.require_input()?;
@@ -42,14 +22,7 @@ pub fn export_command(args: &ParsedArgs) -> Result<Response, CliError> {
             )));
         }
     };
-    if let Some(output) = args.output.as_deref()
-        && input != "-"
-        && same_path(Path::new(input), Path::new(output))
-    {
-        return Err(CliError::invalid_argument(
-            "--output must not point to the source document; export derives a new file and never rewrites the original",
-        ));
-    }
+    ensure_output_not_source(input, args.output.as_deref(), "document")?;
     let source = read_input(input)?;
     let doc = import(&source).map_err(map_parse_error)?;
     let content = match target {
