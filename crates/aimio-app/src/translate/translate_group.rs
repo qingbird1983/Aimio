@@ -86,6 +86,7 @@ mod tests {
             Setup::new().size(1300, 820),
             crate::boot::offscreen(page, Some(file), Some(root), false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = None;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !harness.app.units_ready {

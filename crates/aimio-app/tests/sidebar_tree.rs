@@ -161,7 +161,7 @@ fn tree_row_icons_and_labels_align_vertically() {
             ),
         );
         harness.ctx.set_keymap(aimio_app::default_keymap());
-        harness.settle();
+        common::wait_idle(&mut harness, common::WAIT_MS);
         let snapshot = harness.snapshot();
         for (name, slot_left) in [
             (common::label("sidebar-section-home"), 22.),

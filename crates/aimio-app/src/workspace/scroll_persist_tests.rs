@@ -55,6 +55,7 @@ fn opening_another_document_starts_at_top() {
         Setup::new().size(1000, 700).motion(true),
         crate::boot::offscreen("preview", Some(a), None, false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     wait_doc(&mut harness, "甲 段 0。");
     scroll_down(&mut harness, "甲");
     assert!(
@@ -87,6 +88,7 @@ fn collapsing_sidebar_keeps_reading_scroll() {
         Setup::new().size(1000, 700).motion(true),
         crate::boot::offscreen("preview", Some(doc), None, false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     wait_doc(&mut harness, "段落 段 0。");
     assert!(harness.app.sidebar_visible(1000.));
     scroll_down(&mut harness, "段落");

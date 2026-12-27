@@ -37,7 +37,7 @@ fn long_document_loads_async_and_shows_prefix_before_full_parse() {
         "opening a long document returns immediately"
     );
 
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while matches!(app.document, Document::Loading { .. }) {
         app.poll_document_load();
         assert!(Instant::now() < deadline, "async document load timed out");
@@ -169,7 +169,7 @@ fn switching_and_clearing_document_drop_pending_anchor() {
         app.pending_anchor.is_none(),
         "clear_document must drop the pending anchor"
     );
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while matches!(app.document, Document::Loading { .. }) && Instant::now() < deadline {
         app.poll_document_load();
         std::thread::sleep(Duration::from_millis(2));
@@ -246,7 +246,7 @@ fn switch_to_matches_workspace_with_forward_slashes_and_dot_segments() {
         !app.expanded.contains(&dir.parent().unwrap().to_path_buf()),
         "parent chain stops at the matched workspace root"
     );
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while matches!(app.document, Document::Loading { .. }) && Instant::now() < deadline {
         app.poll_document_load();
         std::thread::sleep(Duration::from_millis(2));

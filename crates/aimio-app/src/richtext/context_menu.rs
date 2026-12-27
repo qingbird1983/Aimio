@@ -56,7 +56,7 @@ fn code_block_at(app: &App, laid: &LaidDoc, x: f32, y: f32) -> Option<BlockId> {
 
 /// 打开时记录右键上下文（对象/只读代码块/剪贴板），避免菜单打开期间光标变化丢上下文。
 fn open_context(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, laid: &LaidDoc, scene: &Scene) {
-    app.rich_editor.menu_clipboard = ui.clipboard_text();
+    app.rich_editor.menu_clipboard = crate::ui::clipboard_text(ui);
     app.rich_editor.menu_expand = None;
     app.rich_editor.menu_code = None;
     app.rich_editor.menu_object = None;

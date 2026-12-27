@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use cpui_test::{Harness, Role, Setup};
 
@@ -13,9 +12,6 @@ use aimio_config::GalleryView;
 use super::*;
 use crate::app::{ActiveSurface, App, MainView};
 use crate::gallery::data::SnapshotState;
-
-/// 转场快照走进程级 static，本文件测试串行跑。
-static LOCK: Mutex<()> = Mutex::new(());
 
 fn fixture(tag: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!(
@@ -32,7 +28,7 @@ fn fixture(tag: &str) -> (PathBuf, PathBuf) {
 fn open(page: &str, doc: Option<PathBuf>, root: &Path, dark: bool) -> Harness<App> {
     let app = crate::boot::offscreen(page, doc, Some(root.to_path_buf()), dark);
     let mut harness = Harness::with(Setup::new().size(1200, 820).theme(crate::theme(dark)), app);
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness
 }
 
@@ -73,7 +69,6 @@ fn rgba_diff(a: &[u8], b: &[u8]) -> usize {
 
 #[test]
 fn settings_enter_and_return_use_page_transition_targets() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("home-transition");
     let mut h = open("fresh", None, &root, false);
 
@@ -116,7 +111,6 @@ fn settings_enter_and_return_use_page_transition_targets() {
 
 #[test]
 fn settings_from_document_degrades_to_live_fade_both_ways() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, doc) = fixture("doc-transition");
     let mut h = open("document", Some(doc), &root, false);
 
@@ -147,7 +141,6 @@ fn settings_from_document_degrades_to_live_fade_both_ways() {
 
 #[test]
 fn rapid_settings_reversal_replaces_the_in_flight_transition() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("rapid-reversal");
     let mut h = open("fresh", None, &root, false);
 
@@ -171,7 +164,6 @@ fn rapid_settings_reversal_replaces_the_in_flight_transition() {
 
 #[test]
 fn settings_nav_width_snapshot_follows_sidebar_and_stays_fixed_for_the_session() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("nav-width");
     let mut h = open("fresh", None, &root, false);
     h.app.sidebar_width = 420.;
@@ -213,7 +205,6 @@ fn settings_nav_width_snapshot_follows_sidebar_and_stays_fixed_for_the_session()
 
 #[test]
 fn settings_nav_hidden_when_sidebar_closed_keeps_back_entry() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("hidden-nav");
     let mut h = open("fresh", None, &root, false);
     h.app.sidebar_width = 420.;
@@ -233,7 +224,6 @@ fn settings_nav_hidden_when_sidebar_closed_keeps_back_entry() {
 
 #[test]
 fn settings_transition_respects_reduce_motion() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("reduce-motion");
     let mut h = open("fresh", None, &root, false);
     h.app.config.reduce_motion = true;
@@ -253,7 +243,6 @@ fn settings_transition_respects_reduce_motion() {
 
 #[test]
 fn settings_live_fade_has_no_white_flash_in_dark_theme() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, doc) = fixture("dark-fade");
     let mut h = open("document", Some(doc), &root, true);
     click(&mut h, Role::Link, settings_label());
@@ -275,7 +264,6 @@ fn settings_live_fade_has_no_white_flash_in_dark_theme() {
 
 #[test]
 fn snapshot_state_follows_current_surface_and_grid_or_list_view() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("snapshot-state");
     fs::create_dir_all(root.join("sub")).unwrap();
     let mut h = open("gallery", Some(root.clone()), &root, false);
@@ -289,7 +277,7 @@ fn snapshot_state_follows_current_surface_and_grid_or_list_view() {
     assert!(list.list && list.cards.is_empty() && !list.rows.is_empty());
 
     h.app.library_roots = true;
-    h.settle();
+    crate::boot_offscreen::wait_idle(&mut h, 30_000);
     assert_eq!(h.app.active_surface(), ActiveSurface::LibraryRoots);
     let roots_list = gallery_snapshot_state(&mut h, (920., 700.));
     assert!(
@@ -298,7 +286,7 @@ fn snapshot_state_follows_current_surface_and_grid_or_list_view() {
     );
 
     h.app.config.gallery.view = GalleryView::Grid;
-    h.settle();
+    crate::boot_offscreen::wait_idle(&mut h, 30_000);
     let roots_grid = gallery_snapshot_state(&mut h, (920., 700.));
     assert!(!roots_grid.list && !roots_grid.cards.is_empty() && roots_grid.rows.is_empty());
 
@@ -307,7 +295,6 @@ fn snapshot_state_follows_current_surface_and_grid_or_list_view() {
 
 #[test]
 fn grid_snapshot_carries_current_scroll_window() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("grid-scroll");
     for index in 0..30 {
         fs::write(root.join(format!("doc-{index:02}.md")), "# doc\n").unwrap();
@@ -335,7 +322,6 @@ fn grid_snapshot_carries_current_scroll_window() {
 
 #[test]
 fn list_page_snapshots_stay_list_for_workspace_and_roots() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     for roots in [false, true] {
         let tag = if roots {
             "list-roots"
@@ -395,11 +381,67 @@ fn list_page_snapshots_stay_list_for_workspace_and_roots() {
     }
 }
 
+/// Q-223：多个线程同时跑页面转场捕获不得串台（旧实现走进程级 SNAPSHOT 槽，
+/// 并发时会取到别的线程的页面或空槽 → 进入/返回快照对不上）。
+#[test]
+fn concurrent_page_snapshots_do_not_cross_talk() {
+    let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = (0..2)
+        .map(|worker| {
+            let start = std::sync::Arc::clone(&start);
+            std::thread::spawn(move || {
+                let tag = format!("concurrent-snapshot-{worker}");
+                let (root, _) = fixture(&tag);
+                fs::create_dir_all(root.join("sub")).unwrap();
+                fs::write(root.join("sub/one.md"), "# One\n").unwrap();
+                let mut h = open("gallery", Some(root.clone()), &root, false);
+                h.app.config.gallery.view = GalleryView::List;
+                h.settle();
+                start.wait();
+                for round in 0..12 {
+                    click(&mut h, Role::Link, settings_label());
+                    let old = h
+                        .app
+                        .transition
+                        .running
+                        .as_ref()
+                        .and_then(|t| t.old.as_ref())
+                        .expect("entering settings captures the list page")
+                        .rgba()
+                        .to_vec();
+                    h.settle();
+                    click(&mut h, Role::Link, settings_back_label());
+                    h.frame();
+                    let new = h
+                        .app
+                        .transition
+                        .running
+                        .as_ref()
+                        .and_then(|t| t.new.as_ref())
+                        .expect("returning to the list page captures a snapshot")
+                        .rgba()
+                        .to_vec();
+                    assert_eq!(old.len(), new.len());
+                    let diff = rgba_diff(&old, &new);
+                    assert!(
+                        diff < 4000,
+                        "worker {worker} round {round}: concurrent snapshot cross-talk, diff={diff} px"
+                    );
+                    h.settle();
+                }
+                let _ = fs::remove_dir_all(&root);
+            })
+        })
+        .collect();
+    for handle in handles {
+        handle.join().expect("snapshot worker panicked");
+    }
+}
+
 /// 主页快照的可用高度必须与实时同口径（主区高），否则弹性留白少算一个顶栏高度，
 /// 返回动效结束切到实时主页时内容整体「噔」一下下移。
 #[test]
 fn home_snapshot_height_matches_live_main_area() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("home-snapshot-height");
     let mut h = open("fresh", None, &root, false);
     let rail = if h.app.sidebar_visible(1200.) {
@@ -424,7 +466,6 @@ fn home_snapshot_height_matches_live_main_area() {
 /// 返回主页时转场快照画出的内容起始行，应与动效结束后的实时主页一致（不跳位）。
 #[test]
 fn returning_home_snapshot_keeps_live_content_position() {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, _) = fixture("home-return-position");
     let mut h = open("fresh", None, &root, false);
     let rail = if h.app.sidebar_visible(1200.) {

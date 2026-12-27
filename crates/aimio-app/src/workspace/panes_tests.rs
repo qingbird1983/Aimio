@@ -20,7 +20,7 @@ fn split_harness(tag: &str) -> (Harness<crate::app::App>, std::path::PathBuf) {
         Setup::new().size(1400, 800).motion(true),
         crate::boot::offscreen("document", Some(path), None, false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !harness.app.units_ready || harness.app.rich_editor.editor.is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未落地");
@@ -154,6 +154,7 @@ fn wheel_scroll_offsets_move_forward_smoothly() {
         Setup::new().size(1000, 700).motion(true),
         crate::boot::offscreen("preview", Some(path), None, false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while harness.find(Role::Label, "段落 0。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未落地");
@@ -215,7 +216,7 @@ fn long_table_scroll_keeps_visible_content_continuous() {
         Setup::new().size(1200, 800).motion(true),
         crate::boot::offscreen("preview", Some(path), None, false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !harness.app.units_ready {
         assert!(std::time::Instant::now() < deadline, "文档未落地");
@@ -306,7 +307,7 @@ fn long_document_scroll_stays_stable_at_bottom() {
         Setup::new().size(800, 600).motion(true),
         crate::boot::offscreen("preview", Some(path), None, false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !harness.app.units_ready {
         assert!(std::time::Instant::now() < deadline, "文档未落地");

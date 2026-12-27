@@ -31,7 +31,7 @@ fn open_gallery(tag: &str) -> (PathBuf, Harness<crate::app::App>) {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     (root, harness)
 }
 
@@ -188,7 +188,7 @@ fn sidebar_tree_selection_highlight_glides_between_rows() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.library_roots = true;
     harness.app.library_expanded = true;
     harness.app.expanded.insert(root.clone());

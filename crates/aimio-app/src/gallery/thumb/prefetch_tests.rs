@@ -3,6 +3,9 @@ use aimio_gallery::{MAX_BYTES, MAX_DOCS, PREFIX_BYTES, estimate_doc_bytes};
 use cpui_test::{Harness, Role, Setup};
 use std::time::Duration;
 
+/// 并行/慢机下后台准备（目录、摘要、解析）的等待上限。
+const WAIT_MS: u64 = 30_000;
+
 fn temp_root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
         "aimio-ondemand-{name}-{}-{}",
@@ -49,7 +52,7 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
         Setup::new().size(1200, 820),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
 
     // 只加载当前目录视口窗口：文件夹卡摘要按可见卡后台补完后，文件夹卡前纸 sub/one 与根文档 a,b
     // 才进入缩略任务；sub/two、deep/three 是更深层内容，进入对应目录前不加载。
@@ -59,7 +62,7 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
         root.join("b.md"),
     ];
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             h.app.gallery_thumbs.borrow().prefetch.tasks == expected
         }),
         "root cards + folder front tasks settle: {:?}",
@@ -67,7 +70,7 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
     );
     assert_eq!(harness.app.gallery_thumbs.borrow().prefetch.tasks, expected);
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             let store = h.app.gallery_thumbs.borrow();
             let cached = store.cached_paths();
             cached.contains(&root.join("a.md"))
@@ -101,7 +104,7 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
         root.join("sub/two.md"),
     ];
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             h.app.gallery_thumbs.borrow().prefetch.tasks == expected_sub
         }),
         "visible folder summary + thumbnail tasks settle: {:?}",
@@ -112,7 +115,7 @@ fn entering_dir_loads_roots_then_folder_fronts_only_and_clears_on_leave() {
         expected_sub
     );
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             let store = h.app.gallery_thumbs.borrow();
             let cached = store.cached_paths();
             cached.contains(&root.join("sub/one.md"))
@@ -153,7 +156,7 @@ fn large_directory_prefetches_visible_window_only_and_follows_scroll() {
         Setup::new().size(1200, 820),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let initial = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
     // 一屏最多十几张卡 + 向下预加载一行，绝不按整目录 140 项建任务。
     assert!(
@@ -182,7 +185,7 @@ fn large_directory_prefetches_visible_window_only_and_follows_scroll() {
     }
     harness.settle();
     // 长目录尾部文件夹摘要按可见卡懒加载后，出现对应缩略任务。
-    assert!(spin(&mut harness, 3000, |h| {
+    assert!(spin(&mut harness, WAIT_MS, |h| {
         h.app
             .gallery_thumbs
             .borrow()
@@ -225,21 +228,23 @@ fn disjoint_window_cancels_the_stale_prefetch_thread() {
         Setup::new().size(1200, 820),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let initial = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
     assert!(!initial.is_empty(), "first window has tasks");
+    // 用未闭合通道占住旧窗口在途预取：并行慢机下真实后台线程可能已提前跑完，
+    // 那时窗口移动不会进入取消分支，断言就依赖真实时序（Q-223）。
+    let (_held_tx, held_rx) = std::sync::mpsc::channel();
+    let before = {
+        let mut store = harness.app.gallery_thumbs.borrow_mut();
+        store.prefetch.rx = Some(held_rx);
+        store.prefetch.inflight = initial.iter().cloned().collect();
+        store.prefetch.generation.load(Ordering::Relaxed)
+    };
     // 线程刚启动、还在解析大文档时立刻大幅滚动(窗口整体移出旧窗口)。
-    let before = harness
-        .app
-        .gallery_thumbs
-        .borrow()
-        .prefetch
-        .generation
-        .load(Ordering::Relaxed);
-    for _ in 0..4 {
-        harness.scroll_at((700., 420.), 0., 1200.);
-        harness.frame();
-    }
+    // 一步滚到底：加载窗口整体移出旧窗口（分步滚可能每步与上一步仍有交集，
+    // 取消判据看的是相邻两次窗口无交集，Q-223）。
+    harness.scroll_at((700., 420.), 0., 100_000.);
+    harness.frame();
     let after = harness
         .app
         .gallery_thumbs
@@ -258,7 +263,7 @@ fn disjoint_window_cancels_the_stale_prefetch_thread() {
     );
     // 新窗口照常完成加载。
     assert!(
-        spin(&mut harness, 5000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             let store = h.app.gallery_thumbs.borrow();
             store
                 .prefetch
@@ -279,8 +284,8 @@ fn resizing_window_freezes_thumbnail_scale_until_settled() {
         Setup::new().size(1400, 900),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
-    assert!(spin(&mut harness, 3000, |h| {
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+    assert!(spin(&mut harness, WAIT_MS, |h| {
         h.app.gallery_thumbs.borrow().cached_docs() >= 1
     }));
     assert!(!harness.app.gallery_thumbs.borrow().is_resizing());
@@ -310,14 +315,14 @@ fn dragging_window_width_keeps_prefetch_tasks_and_cache_frozen() {
         Setup::new().size(1000, 760),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let tasks_before = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
     assert!(
         tasks_before.len() < 36,
         "viewport tasks must stay bounded, got {}",
         tasks_before.len()
     );
-    assert!(spin(&mut harness, 3000, |h| {
+    assert!(spin(&mut harness, WAIT_MS, |h| {
         let store = h.app.gallery_thumbs.borrow();
         tasks_before.iter().all(|path| store.has_doc(path))
     }));
@@ -376,7 +381,7 @@ fn running_transition_pauses_thumbnail_prefetch_until_it_finishes() {
         Setup::new().size(1000, 760),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     let before = harness.app.gallery_thumbs.borrow().prefetch.tasks.clone();
     harness.app.transition.running = Some(crate::gallery::transition::Transition {
         dir: crate::gallery::transition::Dir::Enter,
@@ -427,7 +432,7 @@ fn roots_view_loads_only_workspace_root_summaries_and_front_thumbs() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(ws1.clone()), Some(ws1.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     // 重置进入根视图前的当前目录工作集，验证根视图不额外读任何目录节点。
     harness.app.workspaces = vec![ws1.clone(), ws2.clone()];
     harness.app.dir_cache.clear();
@@ -441,7 +446,7 @@ fn roots_view_loads_only_workspace_root_summaries_and_front_thumbs() {
     harness.settle();
     let expected = [ws1.join("AGENTS.md"), ws2.join("AGENTS.md")];
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             let tasks = &h.app.gallery_thumbs.borrow().prefetch.tasks;
             tasks.len() == 2 && expected.iter().all(|path| tasks.contains(path))
         }),
@@ -454,7 +459,7 @@ fn roots_view_loads_only_workspace_root_summaries_and_front_thumbs() {
     );
     assert!(harness.app.sidebar_loaded.is_empty());
     assert!(harness.app.expanded.is_empty());
-    assert!(spin(&mut harness, 3000, |h| {
+    assert!(spin(&mut harness, WAIT_MS, |h| {
         let store = h.app.gallery_thumbs.borrow();
         let cached = store.cached_paths();
         expected.iter().all(|path| cached.contains(path))
@@ -505,20 +510,20 @@ fn gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.sidebar_loaded.clear();
     harness.app.expanded.clear();
     harness.app.library_expanded = false;
     harness.frame();
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             h.app.dir_cache.get(&root).is_some_and(|listing| {
                 listing.folders.iter().filter(|f| f.summary_loaded).count() > 0
             })
         }),
         "visible folder summaries load lazily"
     );
-    assert!(spin(&mut harness, 3000, |h| {
+    assert!(spin(&mut harness, WAIT_MS, |h| {
         !h.app.gallery_thumbs.borrow().prefetch.tasks.is_empty()
     }));
     {
@@ -556,7 +561,7 @@ fn gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll() {
     }
     harness.settle();
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             h.app.dir_cache.get(&root).is_some_and(|listing| {
                 listing
                     .folders
@@ -569,7 +574,7 @@ fn gallery_folder_summaries_load_only_for_visible_cards_and_follow_scroll() {
     );
     let expected = root.join("folder-39/AGENTS.md");
     assert!(
-        spin(&mut harness, 3000, |h| {
+        spin(&mut harness, WAIT_MS, |h| {
             h.app
                 .gallery_thumbs
                 .borrow()

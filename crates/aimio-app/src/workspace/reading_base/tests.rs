@@ -40,6 +40,7 @@ fn open_doc(
         setup,
         crate::boot::offscreen("preview", Some(path), None, false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config_file = None;
     wait_loaded(&mut harness);
     (harness, root)

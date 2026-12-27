@@ -263,6 +263,7 @@ mod tests {
             Setup::new().size(1300, 820),
             crate::boot::offscreen("preview", Some(file), Some(root.clone()), false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = None;
         harness.settle();
         harness.click(Role::Button, aimio_i18n::tr("menu-more"));
@@ -300,6 +301,7 @@ mod tests {
             Setup::new().size(1300, 820),
             crate::boot::offscreen("document", Some(file), Some(root.clone()), false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = None;
         harness.settle();
         let before = harness.app.config.body_width;

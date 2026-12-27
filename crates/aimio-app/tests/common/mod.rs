@@ -54,7 +54,10 @@ pub fn with_doc(tag: &str, markdown: &str) -> (Fixture, PathBuf) {
     Fixture::with_doc(tag, markdown)
 }
 
-/// 统一 Harness 入口：离屏页 + 尺寸/主题，创建后先 `settle`。
+/// 真实后台工作的等待上限（正常几百毫秒内完成；并行/慢机下只作兜底防挂死）。
+pub const WAIT_MS: u64 = 30_000;
+
+/// 统一 Harness 入口：离屏页 + 尺寸/主题，创建后等全部后台工作落地再 `settle`。
 pub fn open(
     page: &str,
     path: Option<PathBuf>,
@@ -68,24 +71,24 @@ pub fn open(
     let mut harness = Harness::with(setup, aimio_app::offscreen(page, path, workspace, dark));
     // Harness 不经过 `Options::keymap`：补装默认全局快捷键，让应用级动作测试与真实窗口一致。
     harness.ctx.set_keymap(aimio_app::default_keymap());
-    harness.settle();
-    wait_idle(&mut harness, 10_000);
+    wait_idle(&mut harness, WAIT_MS);
     harness
 }
 
-/// 真实等待后台读盘 / 解析完成（不只看虚拟时间的 `settle`——
-/// CI 慢机并行跑测试时后台线程未必在 `settle` 的虚拟帧内完成）。
+/// 真实等待全部后台工作（文档读盘/解析、宫格目录与根、文件夹摘要、本地图片解码）落地
+/// 再 `settle`——不只看虚拟时间的 `settle`（并行/慢机下后台线程未必在虚拟帧内完成）。
 pub fn wait_idle(harness: &mut Harness<aimio_app::Offscreen>, millis: u64) {
     let deadline = Instant::now() + Duration::from_millis(millis);
     loop {
         harness.frame();
-        if !harness.app.document_pending() {
+        if !harness.app.background_pending() && !harness.app.thumbnails_pending() {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "后台加载超时: {:?} 后仍有在途任务",
-            Duration::from_millis(millis)
+            "后台加载超时: {:?} 后仍有在途任务 ({})",
+            Duration::from_millis(millis),
+            harness.app.gallery_debug_state()
         );
         std::thread::sleep(Duration::from_millis(2));
     }

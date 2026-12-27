@@ -29,6 +29,7 @@ pub(super) fn open_document_with(
         Setup::new().motion(motion).size(1300, 820),
         crate::boot::offscreen("preview", Some(path), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config_file = None;
     harness.ctx.set_keymap(crate::default_keymap());
     let deadline = Instant::now() + Duration::from_secs(15);

@@ -196,7 +196,7 @@ fn find_and_replace_shortcuts_are_ignored_outside_editor_layouts() {
         false,
         (1300, 820),
     );
-    common::wait_until(&mut harness, 5000, "preview loaded", |h| {
+    common::wait_until(&mut harness, common::WAIT_MS, "preview loaded", |h| {
         h.all(Role::Label)
             .iter()
             .any(|label| label.name() == Some("Title"))
@@ -461,7 +461,7 @@ fn source_caret_glides_between_columns_and_snaps_without_motion() {
         aimio_app::offscreen("document", Some(doc), Some(fixture.root.clone()), false),
     );
     harness.ctx.set_keymap(aimio_app::default_keymap());
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let rect = harness.only(Role::MultilineTextInput).rect();
     harness.click_at((rect.x + 10.0, rect.y + 12.0)); // 行号区 → 光标在 0 列
     harness.settle();
@@ -509,7 +509,7 @@ fn source_caret_glides_between_columns_and_snaps_without_motion() {
         aimio_app::offscreen("document", Some(doc), Some(fixture.root.clone()), false),
     );
     reduced.ctx.set_keymap(aimio_app::default_keymap());
-    reduced.settle();
+    common::wait_idle(&mut reduced, common::WAIT_MS);
     let rect = reduced.only(Role::MultilineTextInput).rect();
     reduced.click_at((rect.x + 10.0, rect.y + 12.0));
     reduced.settle();

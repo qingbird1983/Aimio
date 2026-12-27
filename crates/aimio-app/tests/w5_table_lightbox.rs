@@ -12,6 +12,8 @@ const SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height
     <text x="190" y="132" font-size="28" text-anchor="middle" fill="#ffffff">W5</text>
 </svg>"##;
 
+mod common;
+
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-w5-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -23,7 +25,7 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
 
 /// 本地图片改为后台解码（Q-211）：等待解码回填后再做命中/几何断言。
 fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     loop {
         harness.frame();
         if !harness.app.local_images_pending() {
@@ -141,7 +143,7 @@ fn table_renders_rich_cells_alignment_header_and_wide_scroll() {
         Setup::new().size(1100, 800),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     let all_labels = labels(&harness);
     let text = |needle: &str| {
@@ -217,7 +219,7 @@ fn lightbox_opens_zooms_pans_and_closes() {
         Setup::new().size(ww as u32, wh as u32),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     // 点击第一张图片打开 lightbox。
@@ -329,7 +331,7 @@ fn lightbox_wheel_does_not_scroll_document_behind_it() {
         Setup::new().size(ww as u32, wh as u32),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     let target = images(&harness, "大图")[0];
     harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));

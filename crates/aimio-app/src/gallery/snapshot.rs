@@ -8,7 +8,6 @@
 //! 帧首(&mut App 独占)把状态克隆进全局槽,零字段的一次性 App 用与真实页同一条渲染管线
 //! 画进 Offscreen(drag_out 的 Chip 是同款机制)。
 
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use cpui::{Bitmap, Context, Offscreen, Ui};
@@ -241,11 +240,11 @@ pub(crate) fn capture(
     // 快照与实时宫格共享同一份常驻缩略状态（克隆 Rc，不 take、不清缓存）。
     let thumbs = std::rc::Rc::clone(&app.gallery_thumbs);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = Some(thumbs));
-    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = capture_state(app, (mw, mh), thumb, now);
+    SNAPSHOT.with(|slot| *slot.borrow_mut() = capture_state(app, (mw, mh), thumb, now));
     let mut snapshot_app = SnapshotApp;
     ctx.frame(&mut target, &mut snapshot_app);
     ctx.frame(&mut target, &mut snapshot_app);
-    *SNAPSHOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    SNAPSHOT.with(|slot| *slot.borrow_mut() = None);
     SNAPSHOT_THUMBS.with(|slot| *slot.borrow_mut() = None);
     let (width, height, rgba) = {
         let shot = target.snapshot();
@@ -292,14 +291,14 @@ pub(crate) fn schedule_release_if_retained(ui: &mut Ui<'_>) {
     }
 }
 
-/// 快照渲染的状态槽(帧首写入,离屏渲染帧内取走;不跨帧持有锁)。
-static SNAPSHOT: Mutex<Option<SnapshotView>> = Mutex::new(None);
-
 /// 复用的离屏 target：(宽, 高, 缩放, 渲染器, 最后使用时刻)。
 type SnapshotTarget = (f32, f32, f32, Offscreen, Instant);
 
-// 快照渲染期间共享的缩略状态（克隆 Rc；同 UI 线程，渲染结束即释放引用）。
+// 快照渲染期间的窄状态（克隆 Rc；同 UI 线程同步写读，捕获结束即清空）。
+// 不能放进程级 static：并行测试的多线程 Harness 会互相覆盖/取空快照槽（Q-223）。
 thread_local! {
+    static SNAPSHOT: std::cell::RefCell<Option<SnapshotView>> =
+        const { std::cell::RefCell::new(None) };
     static SNAPSHOT_THUMBS: std::cell::RefCell<
         Option<std::rc::Rc<std::cell::RefCell<crate::gallery::thumb::ThumbStore>>>,
     > = const { std::cell::RefCell::new(None) };
@@ -308,7 +307,7 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// 离屏渲染用的一次性 App:状态来自全局槽。
+/// 离屏渲染用的一次性 App:状态来自线程本地槽。
 struct SnapshotApp;
 
 impl cpui::App for SnapshotApp {
@@ -320,7 +319,7 @@ impl cpui::App for SnapshotApp {
             .h_fill()
             .bg(theme.background)
             .children(|ui| {
-                let state = SNAPSHOT.lock().ok().and_then(|slot| slot.clone());
+                let state = SNAPSHOT.with(|slot| slot.borrow().clone());
                 if let Some(state) = state {
                     match state {
                         SnapshotView::Home(state) => {

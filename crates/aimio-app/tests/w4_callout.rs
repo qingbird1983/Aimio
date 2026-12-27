@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use cpui::Rect;
 use cpui_test::{Harness, Role, Setup};
 
+mod common;
+
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-w4c-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -81,7 +83,7 @@ fn callouts_render_five_tones_titles_and_sub_blocks() {
         Setup::new().size(1100, 1200),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let labels: Vec<String> = harness
         .all(Role::Label)
         .into_iter()
@@ -137,7 +139,7 @@ fn html_align_propagates_across_top_level_markdown_blocks_until_close() {
         Setup::new().size(1100, 800),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let labels: Vec<(String, Rect)> = harness
         .all(Role::Label)
         .into_iter()
@@ -183,7 +185,7 @@ fn html_table_renders_with_header_fill_and_cells() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let labels: Vec<String> = harness
         .all(Role::Label)
         .into_iter()
@@ -210,7 +212,7 @@ fn inline_kbd_sub_and_sup_tags_style_runs_without_raw_markers() {
         Setup::new().size(1100, 700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let labels: Vec<String> = harness
         .all(Role::Label)
         .into_iter()

@@ -70,6 +70,18 @@ impl Offscreen {
         !app.units_ready || app.load_rx.is_some() || app.parse_rx.is_some()
     }
 
+    /// 测试钩子：全部真实后台工作（文档 / 宫格目录与根 / 文件夹摘要 / 本地图片解码）是否仍在途。
+    #[doc(hidden)]
+    pub fn background_pending(&self) -> bool {
+        self.0.background_pending()
+    }
+
+    /// 测试钩子：宫格缩略图预取是否仍在途（卡片画面稳定等待用）。
+    #[doc(hidden)]
+    pub fn thumbnails_pending(&self) -> bool {
+        self.0.thumbnails_pending()
+    }
+
     /// 测试钩子：宫格与目录加载状态摘要（排查异步加载类测试失败）。
     #[doc(hidden)]
     pub fn gallery_debug_state(&self) -> String {
@@ -198,6 +210,31 @@ impl Offscreen {
             crate::app::Layout::Source => "source",
             crate::app::Layout::Split => "split",
         }
+    }
+}
+
+impl crate::app::App {
+    /// 真实后台工作是否仍有在途（测试等待判据）：文档读盘/解析、宫格根与目录加载、
+    /// 文件夹摘要、本地图片解码；并行/慢机下测试据此等落地再断言。
+    pub(crate) fn background_pending(&self) -> bool {
+        !self.units_ready
+            || self.load_rx.is_some()
+            || self.parse_rx.is_some()
+            || crate::gallery::data::roots_loading(self)
+            || crate::gallery::data::dir_loading(self)
+            || self.roots_load.is_some()
+            || self
+                .dir_load
+                .as_ref()
+                .is_some_and(|inflight| inflight.pending.values().any(|job| !job.is_finished()))
+            || self.gallery_folder_summaries.is_pending()
+            || self.local_images.has_jobs()
+    }
+
+    /// 宫格缩略图预取是否仍在途（测试等待卡片画面稳定用；不并入 `background_pending`，
+    /// 避免改变依赖"预取未完成"状态的单测时序）。
+    pub(crate) fn thumbnails_pending(&self) -> bool {
+        self.gallery_thumbs.borrow().prefetch_in_flight()
     }
 }
 

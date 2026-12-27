@@ -1,6 +1,6 @@
 # 方案：Phase 26 质量债轮——测试并行恢复与长函数清理
 
-- 状态：定稿（2026-12-28 两轮 grilling 所有者确认，待实施）
+- 状态：Q-223 实现完成待所有者验收（2026-12-28）；Q-224 待开工
 - 日期：2026-12-28
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.1/§4 · [调研 33](../research/33-ponytail-audit-2026-12-24.md) · [standards/07 测试](../standards/07-testing.md) · [ci.yml](../../../.github/workflows/ci.yml)
 - 何时读：接手 Q-223（测试并行恢复）或 Q-224（长函数清理）的实现、验收，或查本轮口径时
@@ -49,9 +49,9 @@
 
 > 逐条可执行；验收结果如实记录（passed / failed / skipped / not run，不混用）。
 
-- [ ] A1 Q-223：基础工作流 `ci.yml` 与本地标准全量测试命令不再带 `--test-threads=1`，默认并行。
-- [ ] A2 Q-223：本地并行全量测试连续 3 次全绿（记录 passed / failed / ignored，无偶发失败）。
-- [ ] A3 Q-223：CI 并行全量测试流水线通过（若本轮不推送则以本地并行证据为准，CI 侧记 not run 并注明待下次 push 验证）。
+- [x] A1 Q-223：基础工作流 `ci.yml` 与本地标准全量测试命令不再带 `--test-threads=1`，默认并行。
+- [x] A2 Q-223：本地并行全量测试连续 3 次全绿（实际连续 10 轮 1312 passed / 0 failed / 1 ignored，无偶发失败；`tmp/q223-full-final-r1..10.log`）。
+- [ ] A3 Q-223：CI 并行全量测试流水线通过（本轮未 push，CI 侧记 not run，待所有者验收/推送后验证）。
 - [ ] A4 Q-224：开工重扫结果已回写勘误 roadmap §3.1 长函数数字与贴顶文件清单。
 - [ ] A5 Q-224：450+ 三个与 4 个贴顶文件已拆/外移，文件不再贴 600 闸；剩余 200+ 的处理结果与未清去向写入 roadmap / CHANGELOG。
 - [ ] A6 两项：fmt / clippy -D warnings / check-size / check-secrets 全绿；无新增依赖、无用户可见行为变化。

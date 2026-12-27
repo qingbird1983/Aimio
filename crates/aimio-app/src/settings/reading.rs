@@ -136,6 +136,7 @@ mod tests {
             Setup::new().size(1200, 900),
             crate::boot::offscreen("settings/appearance", None, None, false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = Some(config_file.clone());
         harness.settle();
 
@@ -236,6 +237,7 @@ mod tests {
                 Setup::new().size(1200, 900),
                 crate::boot::offscreen(page, Some(path.clone()), None, false),
             );
+            crate::boot_offscreen::wait_idle(&mut harness, 30_000);
             let deadline = Instant::now() + Duration::from_secs(5);
             while !harness.all(Role::Label).iter().any(|node| {
                 node.name().is_some_and(|name| {
@@ -316,6 +318,7 @@ mod tests {
             Setup::new().size(1200, 900),
             crate::boot::offscreen("settings/appearance", None, None, false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = Some(config_file.clone());
         harness.settle();
         assert!(!harness.app.config.show_markup, "default off");
@@ -342,6 +345,7 @@ mod tests {
             Setup::new().size(1200, 900),
             crate::boot::offscreen("settings/appearance", None, None, false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = Some(config_file.clone());
         harness.settle();
         assert!(harness.app.config.input_assist, "default on");

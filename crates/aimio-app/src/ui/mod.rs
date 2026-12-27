@@ -14,3 +14,11 @@ pub(crate) mod motion;
 pub(crate) mod provider_logo;
 pub(crate) mod provider_select;
 pub(crate) mod tokens;
+
+/// 读剪贴板文本（未命中本帧复制时会走系统剪贴板）。多线程并行读 Windows 剪贴板会触发
+/// 平台堆损坏（P-049），进程内用锁串行；只在菜单打开/粘贴等事件帧调用，开销可忽略。
+pub(crate) fn clipboard_text(ui: &cpui::Ui<'_>) -> Option<String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    ui.clipboard_text()
+}

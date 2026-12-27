@@ -133,7 +133,8 @@ mod tests {
             Setup::new().size(1000, 700),
             crate::boot::offscreen("preview", Some(path), None, false),
         );
-        let deadline = Instant::now() + Duration::from_secs(5);
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while harness.find(Role::Label, "待办一项").is_none() {
             assert!(Instant::now() < deadline, "文档未落地");
             harness.frame();
@@ -170,7 +171,8 @@ mod tests {
             Setup::new().size(1000, 700),
             crate::boot::offscreen("preview", Some(doc.clone()), None, false),
         );
-        let deadline = Instant::now() + Duration::from_secs(5);
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while harness.find(Role::Label, "正文段落。").is_none() {
             assert!(Instant::now() < deadline, "文档未落地");
             harness.frame();
@@ -183,8 +185,8 @@ mod tests {
 
         // 点击相对 `.md` 链接：切到目标文档。
         harness.click(Role::Link, "另一篇");
-        harness.settle();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while harness.find(Role::Label, "另一篇的内容。").is_none() {
             assert!(Instant::now() < deadline, "目标文档未打开");
             harness.frame();

@@ -30,6 +30,7 @@ fn open_gallery_list(tag: &str) -> (PathBuf, Harness<crate::app::App>) {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
     (root, harness)
@@ -150,6 +151,7 @@ fn sidebar_expanding_folder_reads_only_that_layer() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
     harness.app.library_expanded = true;

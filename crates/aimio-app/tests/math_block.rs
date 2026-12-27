@@ -36,7 +36,7 @@ fn block_formula_renders_canvas_and_failed_formula_falls_back_to_source() {
         Setup::new().size(1000, 600),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     let canvases = formula_canvases(&harness);
     assert_eq!(canvases.len(), 1, "only the valid formula becomes a canvas");
@@ -72,7 +72,7 @@ fn inline_math_keeps_line_height_and_draws_ink() {
         Setup::new().size(1000, 600),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     let canvas = harness
         .all(Role::Image)
@@ -104,7 +104,7 @@ fn failed_inline_formula_falls_back_to_raw_source_paragraph() {
         Setup::new().size(1000, 600),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     let canvas = harness
         .all(Role::Image)

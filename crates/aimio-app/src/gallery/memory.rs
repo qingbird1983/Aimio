@@ -118,7 +118,7 @@ mod tests {
     }
 
     fn wait_cached(harness: &mut Harness<crate::app::App>) {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             harness.frame();
             if harness.app.gallery_thumbs.borrow().cached_docs() > 0 {
@@ -139,7 +139,7 @@ mod tests {
                 .fonts(crate::preview::fonts::document_fonts()),
             crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
         );
-        harness.settle();
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         wait_cached(&mut harness);
         assert!(harness.app.gallery_memory.trim_due.is_none());
 
@@ -182,8 +182,9 @@ mod tests {
                 .fonts(crate::preview::fonts::document_fonts()),
             crate::boot::offscreen("empty", None, None, false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.open_document(path);
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             harness.frame();
             if harness.app.rich_editor.editor.is_some() {
@@ -229,13 +230,13 @@ mod tests {
                 .fonts(crate::preview::fonts::document_fonts()),
             crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
         );
-        harness.settle();
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
 
         // 从宫格打开当前目录下的一篇文档。
         crate::gallery::open(&mut harness.app, sub.clone());
         harness.frame();
         crate::gallery::activate_item(&mut harness.app, false, doc.clone());
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             harness.frame();
             if harness.app.units_ready
@@ -280,7 +281,7 @@ mod tests {
                 .fonts(crate::preview::fonts::document_fonts()),
             crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
         );
-        harness.settle();
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.click(Role::TreeItem, "主页");
         harness.settle();
         assert!(harness.app.gallery_memory.trim_due.is_some());

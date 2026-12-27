@@ -407,6 +407,11 @@ impl ThumbStore {
         self.reflow_budget = 0;
     }
 
+    /// 是否仍有在途缩略图预取（测试等待卡片画面稳定用）。
+    pub(crate) fn prefetch_in_flight(&self) -> bool {
+        self.prefetch.in_flight()
+    }
+
     #[cfg(test)]
     pub(crate) fn cached_docs(&self) -> usize {
         self.docs.len()

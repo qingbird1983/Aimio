@@ -262,6 +262,7 @@ fn open_narrow(tag: &str, markdown: &str, width: u32) -> (Harness<App>, PathBuf)
         Setup::new().size(width, 640),
         crate::boot::offscreen("preview", Some(path), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config_file = None;
     harness.ctx.set_keymap(crate::default_keymap());
     let deadline = Instant::now() + Duration::from_secs(15);

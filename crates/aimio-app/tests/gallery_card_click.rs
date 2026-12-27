@@ -18,7 +18,11 @@ fn gallery_with_ready_thumbs(tag: &str) -> (common::Fixture, Harness<aimio_app::
         (1440, 900),
     );
     // 缩略图由后台解析 + 淡入，等它真的画到卡片上再点。
-    common::wait_background(&mut harness, 1400);
+    common::wait_until(&mut harness, common::WAIT_MS, "thumbnail rendered", |h| {
+        h.all(Role::Label)
+            .into_iter()
+            .any(|label| label.name().is_some_and(|name| name.contains("足够长")))
+    });
     (fixture, harness)
 }
 
@@ -36,7 +40,7 @@ fn clicking_a_ready_thumbnail_card_opens_the_document() {
     let r = body.rect();
     harness.click_at((r.x + r.w * 0.5, r.y + r.h * 0.5));
     harness.settle();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Button, "doc").is_some() {
         assert!(
             std::time::Instant::now() < deadline,

@@ -80,7 +80,7 @@ zenDiagram\n\
         Setup::new().size(1100, 1400),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     let canvases = named(&harness, "mermaid:");
@@ -133,7 +133,7 @@ fn svg_and_gif_images_render_and_unsupported_svg_shows_placeholder() {
         Setup::new().size(1100, 900),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     let svg_canvas = named(&harness, "本地 SVG");
@@ -176,7 +176,7 @@ fn html_images_inline_paragraph_images_and_link_wrapped_markdown_images_render()
         Setup::new().size(1100, 900),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     let block = named(&harness, "块级图片");
@@ -225,7 +225,7 @@ fn outline_jump_aligns_sequence_heading_and_keeps_diagram_visible() {
         Setup::new().size(1404, 906),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     // 打开目录面板。
     harness.click_at((307.0, 74.0));
@@ -299,7 +299,7 @@ fn svg_image_canvas_is_clipped_to_rounded_corners() {
         Setup::new().size(1100, 700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     let canvas = named(&harness, "圆角 SVG");
     assert_eq!(canvas.len(), 1);
@@ -343,7 +343,7 @@ fn editor_vector_image_renders_in_rounded_overlay() {
         Setup::new().size(1100, 800),
         aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     let canvas = named(&harness, "编辑矢量");
     assert_eq!(canvas.len(), 1, "editor vector image canvas present");
@@ -403,7 +403,7 @@ fn html_table_cell_images_render_with_declared_widths() {
         Setup::new().size(1100, 800),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     let fixed = named(&harness, "表格图");
     assert_eq!(fixed.len(), 1, "table cell <img> renders as an image");
@@ -432,7 +432,7 @@ fn remote_image_shows_placeholder_and_does_not_crash() {
         Setup::new().size(1000, 600),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     // 失败后占位提示仍在，且不会逐帧重试/崩溃。
     let texts = labels(&harness);

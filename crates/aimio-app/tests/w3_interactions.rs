@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use cpui_test::{Harness, Role, Setup};
 
+mod common;
+
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-w3-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -23,7 +25,7 @@ fn hovering_table_copies_tsv_and_shows_success_feedback() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     let copy = aimio_i18n::t!("preview-table-copy");
     let copied = aimio_i18n::t!("preview-table-copied");

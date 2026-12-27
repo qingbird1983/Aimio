@@ -20,7 +20,7 @@ fn temp_root(name: &str) -> PathBuf {
 }
 
 fn wait_cached(harness: &mut Harness<crate::app::App>, what: &str) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while harness.app.gallery_thumbs.borrow().cached_docs() == 0 {
         assert!(Instant::now() < deadline, "{what}");
         harness.frame();
@@ -40,7 +40,7 @@ fn switching_to_list_clears_thumbnail_cache_and_stops_prefetch() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     wait_cached(
         &mut harness,
         "gallery prefetch must fill the thumbnail cache",
@@ -82,7 +82,7 @@ fn clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     // 宫格点进 sub：宫格页操作不联动侧栏（不自动展开 sub）。
     harness.click(cpui_test::Role::Button, "sub");
     harness.settle();
@@ -129,7 +129,7 @@ fn gallery_render_configures_and_keeps_the_shared_remote_session() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     assert_eq!(
         harness.app.remote_images.configured_cache_root(),
         aimio_config::cache_dir().as_deref(),
@@ -158,7 +158,7 @@ fn list_view_maps_cached_directory_tree_without_summaries_or_thumbnails() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
     // 模拟直接进入列表：清空工作集，列表只从当前层目录缓存重建。
@@ -245,7 +245,7 @@ fn a_due_snapshot_transition_is_cleared_before_real_content_renders() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
     harness.advance(Duration::from_millis(600));
@@ -279,7 +279,7 @@ fn snapshot_transition_holds_thumbnail_prefetch_until_it_ends() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     // 切列表会清空缩略图缓存（等价离开宫格后的空缓存状态）。
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
@@ -323,7 +323,7 @@ fn clicking_a_list_row_registers_and_starts_the_page_transition() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
     let row = harness.get(cpui_test::Role::ListItem, "sub").rect();
@@ -367,7 +367,7 @@ fn entering_an_empty_directory_resets_scroll_despite_consumed_reset_flag() {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
 

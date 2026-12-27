@@ -18,6 +18,13 @@ pub(crate) struct FolderSummaries {
     inflight: std::collections::HashMap<PathBuf, crate::bg_pool::JobHandle>,
 }
 
+impl FolderSummaries {
+    /// 是否仍有后台摘要在途（测试等待判据）。
+    pub(crate) fn is_pending(&self) -> bool {
+        self.inflight.values().any(|handle| !handle.is_finished())
+    }
+}
+
 fn prune_finished(inflight: &mut std::collections::HashMap<PathBuf, crate::bg_pool::JobHandle>) {
     inflight.retain(|_, handle| !handle.is_finished());
 }

@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use cpui_test::{Harness, Setup};
 
+mod common;
+
 #[test]
 fn sidebar_header_drags_and_double_clicks_the_window() {
     let root = std::env::temp_dir().join(format!("aimio-window-chrome-{}", std::process::id()));
@@ -16,7 +18,7 @@ fn sidebar_header_drags_and_double_clicks_the_window() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("preview", Some(doc), None, false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 侧栏宽 280，左上动作按钮占约 80px；x=220 落在侧栏顶栏空白区。
     let at = (220., 24.);

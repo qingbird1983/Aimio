@@ -279,6 +279,7 @@ mod tests {
             setup,
             crate::boot::offscreen("preview", Some(path.clone()), None, false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = None;
         let deadline = Instant::now() + Duration::from_secs(5);
         while !harness.app.units_ready {
@@ -394,6 +395,7 @@ mod tests {
             setup,
             crate::boot::offscreen("document", Some(path.clone()), None, false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.app.config_file = None;
         let deadline = Instant::now() + Duration::from_secs(5);
         while !harness.app.units_ready {

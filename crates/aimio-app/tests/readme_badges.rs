@@ -9,6 +9,8 @@ use std::path::PathBuf;
 
 use cpui_test::{Harness, Role, Setup};
 
+mod common;
+
 fn svg(width: u32, height: u32, fill: &str) -> String {
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><rect width="{width}" height="{height}" fill="{fill}"/></svg>"##
@@ -57,7 +59,7 @@ fn write_readme_fixture(tag: &str) -> (PathBuf, PathBuf) {
 
 /// 本地图片改为后台解码（Q-211）：等待解码回填后再断言真实图片尺寸/绘制。
 fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     loop {
         harness.frame();
         if !harness.app.local_images_pending() {
@@ -118,7 +120,7 @@ fn readme_top_logo_badge_rows_and_download_images_render_like_legacy() {
         Setup::new().size(1100, 1700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     // 顶部 logo：显式 width=400、无题注、位图实际绘制。

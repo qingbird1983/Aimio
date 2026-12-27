@@ -4,14 +4,10 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use cpui_test::{Harness, Role, Setup};
 
 mod common;
-
-/// 转场快照走进程级 static，多个 harness 不能并行跑转场测试。
-static TRANSITION_LOCK: Mutex<()> = Mutex::new(());
 
 /// 窗口控制按钮（最小化/最大化/还原/关闭）也是 Role::Button；统计应用顶栏按钮时排除。
 fn is_window_control(name: Option<&str>) -> bool {
@@ -47,7 +43,7 @@ fn gallery_cards_keep_ratio_columns_and_gap() {
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 宽屏 4 列(gallery-cards §1):有文件夹层列距 24;文件夹卡行高 ×1/0.94,
     // 文档卡行内底对齐;卡片宽高比 1.2。
@@ -108,11 +104,11 @@ fn document_card_enters_with_a_transition_and_renders_the_page() {
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let a = harness.get(Role::Button, "a").rect();
     harness.click_at((a.x + a.w / 2., a.y + a.h / 2.));
     // 转场 running 时主区仍渲染真实阅读页(render_active 只跳过宫格双位图)。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while !harness
         .all(Role::Label)
         .iter()
@@ -137,7 +133,7 @@ fn card_menu_stays_open_when_pointer_leaves_the_card() {
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 悬停文件夹卡后,用右键打开卡片菜单(与 ⋯ 共用 target:卡本体)。
     harness.hover(Role::Button, "sub");
@@ -171,7 +167,7 @@ fn card_more_button_opens_menu_from_its_center() {
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     harness.hover(Role::Button, "a");
     for _ in 0..40 {
@@ -193,7 +189,7 @@ fn add_service_picker_lists_presets_and_opens_editor() {
         Setup::new().size(1200, 800),
         aimio_app::offscreen("settings/model", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 模型页标题行的「添加服务」打开预设网格。
     harness.click(Role::Button, "添加服务");
@@ -224,7 +220,7 @@ fn provider_editor_blocks_save_without_key_and_closes_on_cancel() {
         Setup::new().size(1200, 900),
         aimio_app::offscreen("settings/model", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.click(Role::Button, "添加服务");
     harness.settle();
     harness.click(Role::Label, "智谱 GLM");
@@ -256,7 +252,7 @@ fn sidebar_row_menu_lists_all_actions() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 右键目录行:整组菜单一次展开。
     harness.secondary_click(Role::TreeItem, "sub");
@@ -280,7 +276,7 @@ fn file_prompts_close_on_cancel_and_scrim() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 菜单里不再有「在宫格中打开」:宫格从侧栏树与面包屑进入。
     harness.secondary_click(Role::TreeItem, "sub");
@@ -347,7 +343,7 @@ fn clicking_a_workspace_folds_the_other() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let bname = b.file_name().unwrap().to_string_lossy().into_owned();
     // 初始两个工作区都展开:各自的子项都在。
     harness.get(Role::TreeItem, "only-a.md");
@@ -378,7 +374,7 @@ fn dragging_the_sidebar_edge_resizes_the_rail() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 顶栏面包屑的工作区名随侧栏占位右移(侧栏里同名行 y 更大)。
     let name = root.file_name().unwrap().to_string_lossy().into_owned();
     let crumb_x = |rows: Vec<cpui_test::Element>| {
@@ -414,7 +410,7 @@ fn the_sidebar_grab_indicator_follows_hover_and_drag() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 线色:accent 蓝(#2563eb)与中性边界(#e4e4e7)的区分。
     let lit = |rgb: (u8, u8, u8)| {
         let (r, _, b) = rgb;
@@ -469,7 +465,7 @@ fn the_settings_row_in_the_rail_lights_up() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let row = harness.get(Role::Link, "设置").rect();
     // 链接盒是整行高亮；取左侧 8px 内边距内、图标外的点作底色。
     let at = (row.x + 4., row.y + row.h / 2.);
@@ -495,7 +491,7 @@ fn outline_trigger_keeps_its_place_between_docked_and_floating() {
             Setup::new().size(width, 820),
             aimio_app::offscreen("preview", Some(file.clone()), Some(root.clone()), false),
         );
-        harness.settle();
+        common::wait_idle(&mut harness, common::WAIT_MS);
         harness
             .all(Role::Button)
             .into_iter()
@@ -518,7 +514,7 @@ fn outline_trigger_keeps_its_place_between_docked_and_floating() {
         Setup::new().size(1600, 820),
         aimio_app::offscreen("preview", Some(file.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.click_at((docked.x + docked.w / 2., docked.y + docked.h / 2.));
     harness.settle();
     let close = harness
@@ -582,7 +578,7 @@ fn sidebar_folder_click_expands_and_opens_gallery() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 单击目录行:选中并进宫格,宫格出现 b 卡片,树展开该目录。
     harness.click(Role::TreeItem, "sub");
     harness.settle();
@@ -614,7 +610,7 @@ fn outline_panel_opens_and_lists_headings() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 预览页左上角的开目录按钮(图标无名,按位置点)。
     harness.click_at((310., 81.));
@@ -643,7 +639,7 @@ fn shortcut_page_records_a_new_stroke() {
         Setup::new().size(1200, 820),
         aimio_app::offscreen("settings/shortcuts", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 点键位按钮进入录制,下一键写入配置并回到普通态。
     harness.click(Role::Button, "Ctrl+N");
@@ -664,7 +660,7 @@ fn editor_context_menu_offers_selection_commands() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 分栏下编辑器的右击菜单:加粗 / 行内代码 / 链接(源码 editor context_menu)。
     harness.secondary_click_at((500., 300.));
     harness.settle();
@@ -685,7 +681,7 @@ fn more_menu_has_document_width_views_and_document_actions() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("document", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
     harness.click_at((1139., 23.));
     harness.settle();
@@ -736,7 +732,7 @@ fn empty_document_page_keeps_only_the_window_controls() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("document", None, None, false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 「更多」原来的位置:按钮不在,点下去也不会弹菜单。
     harness.click_at((1139., 23.));
     harness.settle();
@@ -769,7 +765,7 @@ fn translation_refills_translated_text() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("document+translate-run", Some(doc), None, false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Label, "第一段正文。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
         harness.frame();
@@ -847,7 +843,7 @@ fn preview_declares_blocks_around_the_scroll_offset() {
         aimio_app::offscreen("preview", Some(path), None, false),
     );
     // 解析在后台线程:等首屏文本出现(最多 2 秒,settle 不等真实时间)。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Label, "段落编号 0 的正文。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未在 2 秒内落地");
         harness.frame();
@@ -883,7 +879,7 @@ fn blank_margin_wheel_scrolls_the_preview() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("preview", Some(path), None, false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Label, "页边滚动 0。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
         harness.frame();
@@ -916,7 +912,7 @@ fn split_scroll_sync_follows_the_editor() {
         Setup::new().size(1400, 900),
         aimio_app::offscreen("document", Some(path), None, false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Label, "同步段落 0。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
         harness.frame();
@@ -955,7 +951,7 @@ fn translation_table_uses_the_reading_column() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("document+translation", Some(path), None, false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Label, "甲").is_none() {
         assert!(
             std::time::Instant::now() < deadline,
@@ -989,7 +985,7 @@ fn outline_items_are_left_aligned_with_side_padding() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while !harness
         .all(Role::Label)
         .iter()
@@ -1044,7 +1040,7 @@ fn long_outline_reveals_the_active_item() {
         Setup::new().size(1400, 800),
         aimio_app::offscreen("preview", Some(path), Some(root.clone()), false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while !harness
         .all(Role::Label)
         .iter()
@@ -1062,7 +1058,7 @@ fn long_outline_reveals_the_active_item() {
         harness.settle();
     }
     // 目录已按当前正文位置滚过：首项被推出面板视口，说明目录跟随生效。
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     loop {
         let entry = harness
             .all(Role::Label)
@@ -1100,7 +1096,7 @@ fn long_outline_follows_the_active_item_smoothly() {
         Setup::new().size(1400, 800).motion(true),
         aimio_app::offscreen("preview", Some(path), Some(root.clone()), false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while !harness
         .all(Role::Label)
         .iter()
@@ -1169,7 +1165,7 @@ fn preview_wheel_scroll_moves_monotonically() {
         Setup::new().size(1000, 700).motion(true),
         aimio_app::offscreen("preview", Some(path), None, false),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     while harness.find(Role::Label, "平滑段落 0。").is_none() {
         assert!(std::time::Instant::now() < deadline, "文档未在 5 秒内落地");
         harness.frame();
@@ -1210,7 +1206,7 @@ fn translation_page_switches_branches_and_links_to_models() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.get(Role::Label, "关闭思考模式");
     harness.get(Role::Button, "测试连接");
     harness.click(Role::RadioButton, "免费源");
@@ -1222,7 +1218,7 @@ fn translation_page_switches_branches_and_links_to_models() {
         Setup::new().size(1200, 800),
         aimio_app::offscreen("settings/translation", None, Some(root.clone()), false),
     );
-    empty.settle();
+    common::wait_idle(&mut empty, common::WAIT_MS);
     empty.click(Role::RadioButton, "大模型");
     empty.settle();
     empty.click(Role::Button, "去模型页");
@@ -1240,7 +1236,7 @@ fn gallery_resize_across_columns_reflows_and_returns() {
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let wide_a = harness.get(Role::Button, "a").rect();
     let wide_c = harness.get(Role::Button, "c").rect();
     assert_eq!(wide_a.y, wide_c.y, "1440 wide puts a and c in the same row");
@@ -1272,7 +1268,7 @@ fn gallery_layout_follows_resize_and_sidebar_drag_within_one_frame() {
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let before = harness.get(Role::Button, "a").rect().w;
     assert!(
         (before - 260.0).abs() <= 1.0,
@@ -1305,15 +1301,12 @@ fn gallery_layout_follows_resize_and_sidebar_drag_within_one_frame() {
 /// → 旧画面淡出覆盖**实时渲染的新目录页**(不再为新页捕获第二张位图)。
 #[test]
 fn gallery_enter_transition_keeps_incoming_grid_live() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("transition");
     let mut harness = Harness::with(
         Setup::new().size(900, 600),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let sub = harness.get(Role::Button, "sub").rect();
     let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
 
@@ -1391,7 +1384,7 @@ fn gallery_hover_opens_and_recovers() {
         Setup::new().size(900, 600),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let sub = harness.get(Role::Button, "sub").rect();
     let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
     let rect = cpui_render::Rect::new(sub.x, sub.y, sub.w, sub.h);
@@ -1542,7 +1535,7 @@ fn gallery_hover_survives_pointer_on_buttons() {
         Setup::new().size(900, 600),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let sub = harness.get(Role::Button, "sub").rect();
     let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
 
@@ -1568,9 +1561,6 @@ fn gallery_hover_survives_pointer_on_buttons() {
 /// 的静止画面几乎逐像素相同;位图若是空白/透明,卡区像素会整个消失)。
 #[test]
 fn gallery_transition_bitmap_shows_the_old_page() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     // 打开宫格诊断日志(写 %TEMP%\aimio-debug.log),测试后人工核对链路。
     // SAFETY: 单线程初始化前设置,进程内 OnceLock 之后只读。
     let root = workspace("transition-bitmap");
@@ -1578,7 +1568,7 @@ fn gallery_transition_bitmap_shows_the_old_page() {
         Setup::new().size(900, 600),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let sub = harness.get(Role::Button, "sub").rect();
     let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
 
@@ -1629,15 +1619,12 @@ fn gallery_transition_bitmap_shows_the_old_page() {
 /// 按下微动 → 松开)——armed 链路全程存活,松开起表而不是硬切。
 #[test]
 fn gallery_transition_survives_a_held_press() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("transition-held");
     let mut harness = Harness::with(
         Setup::new().size(900, 600),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let sub = harness.get(Role::Button, "sub").rect();
     let center = (sub.x + sub.w / 2., sub.y + sub.h / 2.);
 
@@ -1666,16 +1653,13 @@ fn gallery_transition_survives_a_held_press() {
 /// Q-146:侧栏切换主页/资料库概览 —— 旧页快照淡出覆盖实时新页,动画落定后新表面可见。
 #[test]
 fn sidebar_surface_switch_and_back_play_transitions() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("surface-switch");
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let mut harness = Harness::with(
         Setup::new().size(1200, 820),
         aimio_app::offscreen("fresh", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 用主页提示文字所在区域做像素探针(旧主页位图在转场首帧仍应覆盖在主区上)。
     let hint = harness.get(Role::Label, "Aimio").rect();
     let probe = cpui_render::Rect::new(hint.x - 4., hint.y - 4., hint.w + 8., hint.h + 8.);
@@ -1738,9 +1722,6 @@ fn sidebar_surface_switch_and_back_play_transitions() {
 /// Q-146:文档面包屑点目录回退 —— 旧文档不可快照,新宫格按 Exit 单向下场并落定。
 #[test]
 fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("doc-crumb-transition");
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let mut harness = Harness::with(
@@ -1752,7 +1733,7 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 点面包屑根目录段的无障碍覆盖层（Role::Link），命中区与真实点击一致。
     let crumb = harness
         .all(Role::Link)
@@ -1808,9 +1789,6 @@ fn document_breadcrumb_back_plays_incoming_transition_and_settles() {
 /// Q-146:从文档页点侧栏主页 —— 文档不捕获旧快照,主页以单向下场位图进场。
 #[test]
 fn sidebar_click_from_document_to_home_plays_incoming_transition() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("doc-home-transition");
     let mut harness = Harness::with(
         Setup::new().size(1200, 820),
@@ -1821,7 +1799,7 @@ fn sidebar_click_from_document_to_home_plays_incoming_transition() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let row = harness.get(Role::TreeItem, "主页").rect();
     let center = (row.x + row.w / 2., row.y + row.h / 2.);
     harness.press_at(center);
@@ -1842,9 +1820,6 @@ fn sidebar_click_from_document_to_home_plays_incoming_transition() {
 /// Q-146:侧栏点目录切宫格 —— 旧文档不可快照,宫格以单向下场位图进场并落定。
 #[test]
 fn sidebar_folder_click_plays_incoming_transition_and_settles() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("sidebar-folder-transition");
     let mut harness = Harness::with(
         Setup::new().size(1200, 820),
@@ -1855,7 +1830,7 @@ fn sidebar_folder_click_plays_incoming_transition_and_settles() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 文档为根下 a.md,根工作区已展开,sub 目录行可见。
     let row = harness.get(Role::TreeItem, "sub").rect();
     let center = (row.x + row.w / 2., row.y + row.h / 2.);
@@ -1877,15 +1852,12 @@ fn sidebar_folder_click_plays_incoming_transition_and_settles() {
 /// Q-146:宫格面包屑回退 —— 既有 Exit 转场保留(旧子目录位图淡出,新父目录实时渲染)。
 #[test]
 fn gallery_breadcrumb_back_plays_exit_transition() {
-    let _guard = TRANSITION_LOCK
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
     let root = workspace("gallery-crumb-transition");
     let mut harness = Harness::with(
         Setup::new().size(1440, 900),
         aimio_app::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 进 sub 子目录(Enter 转场 settles),取 b 卡区域作旧画面探针。
     harness.click(Role::Button, "sub");
     harness.settle();
@@ -1968,7 +1940,7 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 点侧栏「主页」分组行：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
     harness.click(Role::TreeItem, "主页");
@@ -2005,7 +1977,7 @@ fn home_page_empty_recent_state_is_shown() {
         Setup::new().size(1000, 700),
         aimio_app::offscreen("home", None, None, false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.get(Role::Label, "Aimio");
     harness.get(Role::Label, "还没有最近打开的文档或工作区");
 }
@@ -2024,7 +1996,7 @@ fn home_layout_matches_reference_column_and_row_grid() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.click(Role::TreeItem, "主页");
     harness.settle();
 
@@ -2094,7 +2066,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("fresh-library", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 启动时打开=资料库：右栏根视图（工作区卡片），主页不显示，树保持折叠。
     harness.get(Role::Button, &root_name);
@@ -2125,7 +2097,7 @@ fn settings_startup_select_lists_home_and_library() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("settings", None, None, false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 触发框显示当前值「主页」；与原生界面语言下拉同宽（统一 160）且右缘对齐。
     let trigger_box = harness.get(Role::Button, "主页").rect();
@@ -2179,7 +2151,7 @@ fn settings_translation_free_source_dropdown_matches_select_width() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("settings/translation", None, None, false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let free = harness.get(Role::Button, "Microsoft").rect();
     assert_eq!(
         free.w, 160.,
@@ -2204,7 +2176,7 @@ fn settings_translation_provider_and_model_selects_share_uniform_width() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let provider = harness.get(Role::Button, "本地 Ollama").rect();
     let model = harness.only(Role::ComboBox).rect();
     assert_eq!(
@@ -2232,7 +2204,7 @@ fn library_row_plus_opens_add_folder_dialog_without_toggling_the_row() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("fresh", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let row = harness.get(Role::TreeItem, "资料库").rect();
     let plus = (row.x + row.w - 34., row.y + row.h / 2.);
     let _output = harness.click_at(plus);
@@ -2257,7 +2229,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         Setup::new().size(1300, 820),
         aimio_app::offscreen("fresh", None, Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 新启动：右栏主页、侧栏只有一级分组；资料库与二级条目都不展开。
     harness.get(Role::Label, "Aimio");

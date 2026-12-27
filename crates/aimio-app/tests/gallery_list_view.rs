@@ -96,9 +96,12 @@ fn list_view_clicks_enter_folders_return_via_breadcrumb_and_open_documents() {
     // 列表点击文档：打开文档（离开列表页）。
     harness.click(Role::ListItem, "a");
     harness.settle();
-    common::wait_until(&mut harness, 2000, "document opened from list row", |h| {
-        h.find(Role::ListItem, "a").is_none()
-    });
+    common::wait_until(
+        &mut harness,
+        common::WAIT_MS,
+        "document opened from list row",
+        |h| h.find(Role::ListItem, "a").is_none(),
+    );
 }
 
 #[test]
@@ -117,7 +120,7 @@ fn list_row_hover_highlight_glides_between_rows() {
             false,
         ),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.click(Role::Button, common::label("workspace-gallery-display"));
     harness.settle();
     harness.click(Role::MenuItem, common::label("workspace-gallery-view-list"));
@@ -339,9 +342,12 @@ fn list_rows_stay_cached_and_recent_sort_refreshes_after_opening_a_document() {
     // （修复 28·2：缓存键不含 recent，不清则顺序纹丝不动）。
     harness.click(Role::ListItem, "c");
     harness.settle();
-    common::wait_until(&mut harness, 2000, "document opened from list row", |h| {
-        h.find(Role::ListItem, "c").is_none()
-    });
+    common::wait_until(
+        &mut harness,
+        common::WAIT_MS,
+        "document opened from list row",
+        |h| h.find(Role::ListItem, "c").is_none(),
+    );
     harness.click(Role::TreeItem, &root_name);
     harness.settle();
     assert_eq!(

@@ -114,6 +114,7 @@ mod tests {
             cpui_test::Setup::new().size(900, 700),
             crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
         );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
         harness.settle();
         harness.frame();
         assert!(

@@ -25,7 +25,7 @@ fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
         Setup::new().size(1200, 800),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    common::wait_until(&mut harness, 3000, "code preview renders", |h| {
+    common::wait_until(&mut harness, common::WAIT_MS, "code preview renders", |h| {
         h.find(Role::Label, "Rust").is_some()
     });
 
@@ -87,9 +87,12 @@ fn single_line_code_block_hides_line_numbers() {
         Setup::new().size(1200, 800),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    common::wait_until(&mut harness, 3000, "single-line code renders", |h| {
-        h.find(Role::Label, "JavaScript").is_some()
-    });
+    common::wait_until(
+        &mut harness,
+        common::WAIT_MS,
+        "single-line code renders",
+        |h| h.find(Role::Label, "JavaScript").is_some(),
+    );
 
     assert!(harness.find(Role::Label, "JavaScript").is_some());
     assert!(harness.find(Role::Label, "let x = 1;").is_some());
@@ -110,7 +113,7 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
         Setup::new().size(1200, 800),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    common::wait_until(&mut harness, 3000, "wrapped code renders", |h| {
+    common::wait_until(&mut harness, common::WAIT_MS, "wrapped code renders", |h| {
         h.find(Role::Label, &line_a).is_some() && h.find(Role::Label, &line_b).is_some()
     });
 
@@ -201,9 +204,12 @@ fn unknown_language_falls_back_to_plain_text_with_raw_label() {
         Setup::new().size(1100, 700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    common::wait_until(&mut harness, 3000, "unknown-language code renders", |h| {
-        h.find(Role::Label, "brainfuck").is_some()
-    });
+    common::wait_until(
+        &mut harness,
+        common::WAIT_MS,
+        "unknown-language code renders",
+        |h| h.find(Role::Label, "brainfuck").is_some(),
+    );
 
     assert!(harness.find(Role::Label, "brainfuck").is_some());
     assert!(harness.find(Role::Label, "+++[>+<-]").is_some());

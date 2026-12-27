@@ -265,3 +265,22 @@ pub(crate) fn offscreen(
     }
     app
 }
+
+/// 等全部真实后台工作（文档 / 宫格目录与根 / 文件夹摘要 / 本地图片）落地后再 settle；
+/// lib 单测共用（集成测试用 `tests/common::wait_idle`）。
+#[cfg(test)]
+pub(crate) fn wait_idle(harness: &mut cpui_test::Harness<App>, millis: u64) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(millis);
+    loop {
+        harness.frame();
+        if !harness.app.background_pending() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "后台工作超时: {millis}ms 仍有在途任务"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    harness.settle();
+}

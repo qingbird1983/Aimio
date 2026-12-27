@@ -253,7 +253,7 @@ fn settings_nav_highlight_glides_between_rows() {
         aimio_app::offscreen("settings", None, None, false),
     );
     settings.ctx.set_keymap(aimio_app::default_keymap());
-    settings.settle();
+    common::wait_idle(&mut settings, common::WAIT_MS);
     let general_name = common::label("settings-general");
     let appearance_name = common::label("settings-appearance");
     let general = settings.get(Role::Link, general_name).rect();

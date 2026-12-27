@@ -30,13 +30,13 @@ fn open_gallery(tag: &str) -> (PathBuf, Harness<crate::app::App>) {
             .fonts(crate::preview::fonts::document_fonts()),
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
-    harness.settle();
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     (root, harness)
 }
 
 fn enter_roots(harness: &mut Harness<crate::app::App>) {
     harness.app.library_roots = true;
-    harness.settle();
+    crate::boot_offscreen::wait_idle(harness, 30_000);
 }
 
 #[test]

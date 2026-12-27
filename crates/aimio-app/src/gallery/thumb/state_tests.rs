@@ -381,6 +381,7 @@ fn thumbnail_image_area_still_clicks_open_the_document() {
         setup,
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.settle();
     load_ready(&mut harness);
     let rect = harness.get(cpui_test::Role::Button, "doc").rect();
@@ -416,6 +417,7 @@ fn thumbnail_caps_the_first_huge_code_block() {
         setup,
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.settle();
     load_ready(&mut harness);
     let rect = harness.get(cpui_test::Role::Button, "doc").rect();
@@ -447,6 +449,7 @@ fn thumbnail_content_is_static_and_clicks_open_the_document() {
         setup,
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
+    crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.settle();
     load_ready(&mut harness);
     let rect = harness.get(cpui_test::Role::Button, "doc").rect();

@@ -6,9 +6,11 @@ use std::path::PathBuf;
 use cpui::Rect;
 use cpui_test::{Harness, Role, Setup};
 
+mod common;
+
 /// 本地图片改为后台解码（Q-211）：等待解码回填后再断言图片尺寸/文本。
 fn settle_local_images(harness: &mut Harness<aimio_app::Offscreen>) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
     loop {
         harness.frame();
         if !harness.app.local_images_pending() {
@@ -124,7 +126,7 @@ fn highlight_renders_background_and_footnotes_jump_both_ways() {
         Setup::new().size(1100, height as u32),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 高亮底色（亮色 #fff3a3）在首屏可见。
     assert!(
@@ -214,7 +216,7 @@ fn reference_links_and_images_render_with_visible_definitions() {
         Setup::new().size(1100, 700),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     let labels = self::labels(&harness);
@@ -276,7 +278,7 @@ fn html_align_headings_details_and_image_width_bounds_render() {
         Setup::new().size(1100, 900),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     let labels = self::labels(&harness);
@@ -346,7 +348,7 @@ fn footnote_definition_renders_paragraphs_and_lists_as_blocks() {
         Setup::new().size(1100, 900),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
 
     let labels = self::labels(&harness);
@@ -408,7 +410,7 @@ fn repeated_footnote_reference_backlinks_jump_to_each_occurrence() {
         Setup::new().size(1100, height as u32),
         aimio_app::offscreen("preview", Some(file), Some(root.clone()), false),
     );
-    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     let superscript = links(&harness)
         .into_iter()

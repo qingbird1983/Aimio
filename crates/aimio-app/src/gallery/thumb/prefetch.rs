@@ -63,6 +63,11 @@ pub(super) struct PrefetchState {
 }
 
 impl PrefetchState {
+    /// 是否有在途预取线程 / 结果通道（测试等待缩略图稳定用）。
+    pub(super) fn in_flight(&self) -> bool {
+        self.rx.is_some()
+    }
+
     /// 丢弃在途线程并清空任务记录（generation 递增让旧线程自行退出）。
     pub(super) fn cancel(&mut self) {
         self.generation.fetch_add(1, Ordering::Relaxed);

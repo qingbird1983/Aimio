@@ -91,7 +91,7 @@ impl App {
             EditorCommand::Paste => {
                 let raw = match pasted {
                     Some(text) => text.to_owned(),
-                    None => ui.clipboard_text().unwrap_or_default(),
+                    None => crate::ui::clipboard_text(ui).unwrap_or_default(),
                 };
                 self.paste_text(&raw)
             }
