@@ -145,8 +145,8 @@ pub(crate) fn move_block_shortcut(app: &mut App, dir: BlockMove) {
 pub(crate) fn consume_move_shortcut(app: &mut App, ui: &mut Ui<'_>) -> bool {
     let mut hit = false;
     for (id, dir) in [
-        ("block_move_up", BlockMove::Up),
-        ("block_move_down", BlockMove::Down),
+        ("block-move-up", BlockMove::Up),
+        ("block-move-down", BlockMove::Down),
     ] {
         let Some(shortcut) = crate::shell::shortcuts::hint(&app.config, id) else {
             continue;
@@ -210,4 +210,32 @@ pub(crate) fn run_copy_block_markdown(app: &mut App, ui: &mut Ui<'_>, block: Blo
     ui.copy_text(markdown);
     app.message = Some(t!("richtext-block-copied").to_string());
     true
+}
+
+/// 块级快捷键公共门控：仅富文本编辑页聚焦时生效，对光标所在顶层块执行。
+fn caret_block_for_shortcut(app: &App) -> Option<BlockId> {
+    if !app.is_editing_page() || !app.rich_editor.focused {
+        return None;
+    }
+    app.rich_editor.editor.as_ref().and_then(caret_top_block)
+}
+
+/// 删除当前顶层块快捷键（默认未绑定，用户录制后走全局动作；与块菜单共用命令）。
+pub(crate) fn delete_block_shortcut(app: &mut App) {
+    let Some(block) = caret_block_for_shortcut(app) else {
+        return;
+    };
+    if run_delete_block(app, block) {
+        app.rich_editor.refocus = true;
+    }
+}
+
+/// 复制当前顶层块 Markdown 快捷键（默认未绑定，用户录制后走全局动作）。
+pub(crate) fn copy_block_markdown_shortcut(app: &mut App, ui: &mut Ui<'_>) {
+    let Some(block) = caret_block_for_shortcut(app) else {
+        return;
+    };
+    if run_copy_block_markdown(app, ui, block) {
+        app.rich_editor.refocus = true;
+    }
 }

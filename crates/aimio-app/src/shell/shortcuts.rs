@@ -1,8 +1,7 @@
-//! 全局快捷键:动作表 DEFS 单一真源(原版 shortcuts.rs 口径);分组供设置页快捷键表。
+//! 全局快捷键：动作元数据真源在 `aimio_actions::ACTIONS`，分组供设置页快捷键表。
 //!
-//! 动作 id 即配置覆盖表的键(`config.shortcuts`);录制与恢复默认在设置 › 快捷键。
-//! 与原版动作表的差异:补 `find` / `replace`(cpui 文本域没有内置查找,查找条是本仓实现),
-//! 暂不注册「翻译选区」(依赖单段直调 provider,随选区翻译块补)。
+//! 动作 id 即配置覆盖表的键（`config.shortcuts`，小写连字符）；旧配置下划线键在读取时归一
+//! （见 `aimio_config::Config`）。录制与恢复默认在设置 › 快捷键。
 
 use aimio_i18n::t;
 use std::collections::BTreeMap;
@@ -12,11 +11,19 @@ use cpui::{Keymap, Ui};
 use crate::app::{ActiveSurface, App, Layout, MainView};
 use crate::workspace::document::Document;
 
-pub(crate) use super::shortcuts_defs::{Action, DEFS, Def, Group};
+use super::shortcuts_defs::{Action, action_for};
+pub(crate) use aimio_actions::{ActionSpec, Group};
 
-/// 动作默认键位表(设置页只读展示用;录制后以 `stroke` 为准)。
-pub(crate) fn defs() -> &'static [Def] {
-    DEFS
+/// 全部动作（设置页只读展示用；录制后以 `stroke` 为准）。
+pub(crate) fn defs() -> &'static [ActionSpec] {
+    aimio_actions::ACTIONS
+}
+
+/// 动作显示名：注册表 label key → 当前语言文案。
+pub(crate) fn label(id: &'static str) -> &'static str {
+    aimio_actions::action(id)
+        .map(|spec| aimio_i18n::tr(spec.label))
+        .unwrap_or(id)
 }
 
 /// 动作当前生效的 keystroke 文本:配置覆盖合法时优先,否则回退默认。
@@ -24,10 +31,13 @@ pub(crate) fn stroke<'a>(config: &'a aimio_config::Config, id: &str) -> Option<&
     bound(&config.shortcuts, id)
 }
 
-/// 覆盖表 + DEFS 默认值解析出的键位文本；空默认值表示未绑定。
+/// 覆盖表 + 注册表默认值解析出的键位文本；空默认值表示未绑定。
 fn bound<'a>(overrides: &'a BTreeMap<String, String>, id: &str) -> Option<&'a str> {
-    let def = DEFS.iter().find(|def| def.id == id)?;
-    let stroke = overrides.get(id).map(String::as_str).unwrap_or(def.default);
+    let spec = aimio_actions::action(id)?;
+    let stroke = overrides
+        .get(id)
+        .map(String::as_str)
+        .unwrap_or(spec.default);
     (!stroke.is_empty()).then_some(stroke)
 }
 
@@ -47,7 +57,7 @@ pub(crate) fn beautify(stroke: &str) -> String {
 
 /// 键位冲突检测(发现 20c):除 `id` 之外已有动作的**生效键位**等于 `stroke` 时返回那个动作 id。
 ///
-/// 生效键位 = 配置覆盖优先、否则 DEFS 默认(与 [`keymap`] 同一套解析)——即使新键位
+/// 生效键位 = 配置覆盖优先、否则注册表默认(与 [`keymap`] 同一套解析)——即使新键位
 /// 还没写进覆盖表,也会顶掉别的动作仍在用的默认键,所以必须按生效值比。
 /// 两边都按 `Shortcut` 解析后比较，`mod-s` 与 `ctrl-s` 这类同义写法视为同一键。
 fn conflicting_action(
@@ -56,11 +66,13 @@ fn conflicting_action(
     stroke: &str,
 ) -> Option<&'static str> {
     let wanted = cpui::Shortcut::parse(stroke)?;
-    DEFS.iter()
-        .find(|def| {
-            def.id != id && bound(overrides, def.id).and_then(cpui::Shortcut::parse) == Some(wanted)
+    aimio_actions::ACTIONS
+        .iter()
+        .find(|spec| {
+            spec.id != id
+                && bound(overrides, spec.id).and_then(cpui::Shortcut::parse) == Some(wanted)
         })
-        .map(|def| def.id)
+        .map(|spec| spec.id)
 }
 
 /// 菜单项右侧的快捷键(cpui 按平台格式化:Windows `Ctrl+Shift+S`)。
@@ -81,28 +93,29 @@ pub(crate) fn tooltip(
 }
 
 /// 构建键位表:默认键 + 配置覆盖(动作名 → keystroke 文本;覆盖项解析失败则忽略,
-/// 保持原版「坏键位不崩」口径)。
+/// 保持原版「坏键位不崩」口径)。旧配置下划线键在此再归一一次(容错直接传入的旧覆盖表)。
 pub(crate) fn keymap(shortcuts: &BTreeMap<String, String>) -> Keymap {
     let mut keymap = Keymap::new();
-    for def in DEFS {
-        if def.default.is_empty() {
+    for spec in aimio_actions::ACTIONS {
+        if spec.default.is_empty() {
             continue;
         }
-        keymap = keymap.bind(def.default, def.action);
+        if let Some(action) = action_for(spec.id) {
+            keymap = keymap.bind(spec.default, action);
+        }
     }
     if shortcuts.is_empty() {
         return keymap;
     }
-    // 覆盖表的键是设置页动作 id（下划线），cpui 覆盖语法按 `Action::name()`（连字符）。
     let text: String = shortcuts
         .iter()
         .map(|(id, key)| {
-            let action = DEFS
-                .iter()
-                .find(|def| def.id == id)
-                .map(|def| cpui::Action::name(def.action))
-                .unwrap_or(id.as_str());
-            format!("{action} = {key}\n")
+            let id = aimio_actions::canonical_id(id);
+            let name = action_for(&id)
+                .map(cpui::Action::name)
+                .unwrap_or(id.as_str())
+                .to_owned();
+            format!("{name} = {key}\n")
         })
         .collect();
     let (overridden, _problems) = keymap.with_overrides::<Action>(&text);
@@ -144,6 +157,12 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
             crate::shell::dialogs::FileAction::AddFolder,
             crate::shell::dialogs::FileRequest::Folder,
         );
+    }
+    if ui.action(Action::ExportTranslation) {
+        app.export();
+    }
+    if ui.action(Action::ExportTo) {
+        app.prompt_export_to(ui);
     }
     if ui.action(Action::ToggleSidebar) {
         app.sidebar_open = !app.sidebar_open;
@@ -273,6 +292,12 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     if ui.action(Action::BlockMoveDown) {
         app.rich_move_block(aimio_markdown::document::BlockMove::Down);
     }
+    if ui.action(Action::BlockCopyMarkdown) {
+        app.rich_copy_block_markdown(ui);
+    }
+    if ui.action(Action::BlockDelete) {
+        app.rich_delete_block();
+    }
 }
 
 /// 源码编辑器是否在屏幕上（查找/替换仅对编辑器有效；预览/宫格/主页无查找条）。
@@ -292,6 +317,7 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
     let Some(id) = app.shortcut_capture else {
         return;
     };
+    let id = aimio_actions::canonical_id(id);
     if ui.take_key(cpui::Key::Escape) {
         app.shortcut_capture = None;
         return;
@@ -306,17 +332,13 @@ pub(crate) fn handle_capture(app: &mut App, ui: &mut Ui<'_>) {
         return;
     };
     // 冲突即拒绝:配置与键位表都不动,退出录制态,toast 说明被谁占用。
-    if let Some(conflict) = conflicting_action(&app.config.shortcuts, id, &stroke) {
-        let label = DEFS
-            .iter()
-            .find(|def| def.id == conflict)
-            .map(|def| def.label)
-            .unwrap_or(conflict);
+    if let Some(conflict) = conflicting_action(&app.config.shortcuts, &id, &stroke) {
+        let label = crate::shell::shortcuts::label(conflict);
         app.message = Some(t!("settings-shortcut-conflict", action = label).to_string());
         app.shortcut_capture = None;
         return;
     }
-    app.config.shortcuts.insert(id.to_owned(), stroke);
+    app.config.shortcuts.insert(id, stroke);
     ui.set_keymap(keymap(&app.config.shortcuts));
     app.shortcut_capture = None;
     crate::settings::config_store::save_config(app);

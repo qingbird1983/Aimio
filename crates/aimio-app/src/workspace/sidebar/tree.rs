@@ -3,7 +3,6 @@
 //! 只自研行层：虚拟列表/滚动/右键菜单浮层/主题由 cpui 提供；每行是一个
 //! 带无障碍 TreeItem 名称的 canvas，点击与右键语义按行类型分派。
 
-use aimio_i18n::t;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
@@ -108,8 +107,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     };
     let config = &app.config;
     let menus = &mut app.menu;
-    let add_hint =
-        crate::shell::shortcuts::tooltip(config, "add_folder", t!("workspace-add-folder"));
+    let add_hint = crate::shell::shortcuts::tooltip(
+        config,
+        "add-folder",
+        crate::shell::shortcuts::label("add-folder"),
+    );
     let mut clicks: Vec<RowClick> = Vec::new();
     let mut actions: Vec<MenuAction> = Vec::new();
     let mut pressed_nav: Option<bool> = None;

@@ -162,12 +162,12 @@ pub(crate) fn render(
     );
     let paste_plain_label = t!("richtext-menu-paste-plain");
     let (bold, italic, strike, highlight, code, link) = (
-        t!("settings-editor-selection-bold"),
-        t!("settings-editor-selection-italic"),
-        t!("settings-editor-selection-strike"),
-        t!("settings-editor-selection-highlight"),
-        t!("settings-editor-selection-code"),
-        t!("settings-editor-selection-link"),
+        crate::shell::shortcuts::label("bold"),
+        crate::shell::shortcuts::label("italic"),
+        crate::shell::shortcuts::label("strikethrough"),
+        crate::shell::shortcuts::label("highlight"),
+        crate::shell::shortcuts::label("inline-code"),
+        crate::shell::shortcuts::label("link"),
     );
     let in_link = links::caret_in_link(app);
     let link_label = if in_link {
@@ -191,7 +191,7 @@ pub(crate) fn render(
     let italic_hint = crate::shell::menu::shortcut_text(&app.config, "italic");
     let strike_hint = crate::shell::menu::shortcut_text(&app.config, "strikethrough");
     let highlight_hint = crate::shell::menu::shortcut_text(&app.config, "highlight");
-    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
+    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline-code");
     let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
 
     let code_ctx = app.rich_editor.menu_code.and_then(|id| {

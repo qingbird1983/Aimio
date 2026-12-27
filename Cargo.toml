@@ -28,6 +28,8 @@ aimio-gallery = { path = "crates/aimio-gallery" }
 aimio-platform = { path = "crates/aimio-platform" }
 aimio-translate = { path = "crates/aimio-translate" }
 aimio-config = { path = "crates/aimio-config" }
+# 用户动作注册表（Phase-25 / Q-205-A；零依赖，app 与 cli 共用）。
+aimio-actions = { path = "crates/aimio-actions" }
 aimio-i18n = { path = "crates/aimio-i18n" }
 aimio-update = { path = "crates/aimio-update" }
 # UI 框架：cpui 0.4（CPU 渲染，immediate-mode）；上游 0.4.3 快照 + 1 组主题焦点环宽度补丁（ADR-0022），来源见 third_party/cpui/AIMIO-MD-SNAPSHOT.md（ADR-0007）。

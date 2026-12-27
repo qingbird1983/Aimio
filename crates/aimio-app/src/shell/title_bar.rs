@@ -245,8 +245,8 @@ fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
         .children(|ui| {
             let hint = crate::shell::shortcuts::tooltip(
                 &app.config,
-                "toggle_sidebar",
-                t!("workspace-toggle-sidebar"),
+                "toggle-sidebar",
+                crate::shell::shortcuts::label("toggle-sidebar"),
             );
             if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
                 app.sidebar_open = !sidebar;
@@ -325,8 +325,11 @@ fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(dir) = app.gallery_stack.last().cloned() else {
         return;
     };
-    let new_hint =
-        crate::shell::shortcuts::tooltip(&app.config, "new_document", t!("workspace-new-document"));
+    let new_hint = crate::shell::shortcuts::tooltip(
+        &app.config,
+        "new-document",
+        crate::shell::shortcuts::label("new-document"),
+    );
     if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint, true).clicked() {
         app.create_document(dir.clone());
     }

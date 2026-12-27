@@ -1,6 +1,6 @@
 //! 设置 › 快捷键(原版 `settings_shortcuts.rs`):分组列表 + 点击键位录制 + 恢复默认。
 //!
-//! 动作表在 `shortcuts.rs`(DEFS 单一真源);键位读写都走 `config.shortcuts`,
+//! 动作表在 `aimio-actions`(唯一真源,经 `shortcuts::defs()` 读取);键位读写都走 `config.shortcuts`,
 //! 录制后立刻重建键位表,菜单与设置页显示同一份配置。
 
 use aimio_i18n::t;
@@ -15,22 +15,23 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let query = app.shortcut_query.trim().to_lowercase();
     let mut shown = 0usize;
     for group in crate::shell::shortcuts::Group::ALL {
-        let defs: Vec<&'static crate::shell::shortcuts::Def> = crate::shell::shortcuts::defs()
-            .iter()
-            .filter(|def| {
-                def.group == group
-                    && (query.is_empty()
-                        || aimio_i18n::tr(def.label)
-                            .to_string()
-                            .to_lowercase()
-                            .contains(&query))
-            })
-            .collect();
+        let defs: Vec<&'static crate::shell::shortcuts::ActionSpec> =
+            crate::shell::shortcuts::defs()
+                .iter()
+                .filter(|def| {
+                    def.group == group
+                        && (query.is_empty()
+                            || aimio_i18n::tr(def.label)
+                                .to_string()
+                                .to_lowercase()
+                                .contains(&query))
+                })
+                .collect();
         if defs.is_empty() {
             continue;
         }
         shown += defs.len();
-        group_label(ui, aimio_i18n::tr(group.label()));
+        group_label(ui, aimio_i18n::tr(group.label_key()));
         card(ui, |ui| {
             for (index, def) in defs.iter().enumerate() {
                 if index > 0 {
@@ -56,7 +57,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 }
 
 /// 一行:动作名 + (自定义时)恢复默认 + 键位按钮(点击进入录制)。
-fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::Def) {
+fn row(app: &mut App, ui: &mut Ui<'_>, def: &'static crate::shell::shortcuts::ActionSpec) {
     let captured = app.shortcut_capture == Some(def.id);
     let custom = app.config.shortcuts.contains_key(def.id);
     let stroke =

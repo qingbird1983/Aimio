@@ -30,9 +30,9 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let align = crate::ui::components::menu_align(ui, &trigger);
     let (page_width, translation, side_by_side, open_file) = (
         t!("menu-page-width"),
-        t!("menu-translation-view"),
-        t!("menu-translation-side-by-side-short"),
-        t!("menu-open-file"),
+        crate::shell::shortcuts::label("translation-replace"),
+        crate::shell::shortcuts::label("translation-side-by-side"),
+        crate::shell::shortcuts::label("open-file"),
     );
     let width_labels = (
         t!("settings-width-narrow"),
@@ -40,9 +40,18 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         t!("settings-width-wide"),
         t!("settings-width-full"),
     );
-    let (save_label, save_as_label) = (t!("menu-save"), t!("menu-save-as"));
-    let (export_label, export_to_label) = (t!("menu-export-translation"), t!("menu-export-to"));
-    let (source_label, split_label) = (t!("menu-layout-source"), t!("menu-layout-split"));
+    let (save_label, save_as_label) = (
+        crate::shell::shortcuts::label("save"),
+        crate::shell::shortcuts::label("save-as"),
+    );
+    let (export_label, export_to_label) = (
+        crate::shell::shortcuts::label("export-translation"),
+        crate::shell::shortcuts::label("export-to"),
+    );
+    let (source_label, split_label) = (
+        crate::shell::shortcuts::label("layout-source"),
+        crate::shell::shortcuts::label("layout-split"),
+    );
     let layout = app.layout;
     let editing = app.is_editing_page();
     let page_label = if editing {
@@ -67,14 +76,14 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let dirty = app.dirty;
     let can_save_as = app.document_path.is_some();
     let can_export = can_save_as && app.units_ready;
-    let translation_hint = crate::shell::menu::shortcut_text(&app.config, "translation_replace");
-    let side_hint = crate::shell::menu::shortcut_text(&app.config, "translation_side_by_side");
-    let source_hint = crate::shell::menu::shortcut_text(&app.config, "layout_source");
-    let split_hint = crate::shell::menu::shortcut_text(&app.config, "layout_split");
-    let layout_hint = crate::shell::menu::shortcut_text(&app.config, "layout_preview");
-    let open_hint = crate::shell::menu::shortcut_text(&app.config, "open_file");
+    let translation_hint = crate::shell::menu::shortcut_text(&app.config, "translation-replace");
+    let side_hint = crate::shell::menu::shortcut_text(&app.config, "translation-side-by-side");
+    let source_hint = crate::shell::menu::shortcut_text(&app.config, "layout-source");
+    let split_hint = crate::shell::menu::shortcut_text(&app.config, "layout-split");
+    let layout_hint = crate::shell::menu::shortcut_text(&app.config, "layout-preview");
+    let open_hint = crate::shell::menu::shortcut_text(&app.config, "open-file");
     let save_hint = crate::shell::menu::shortcut_text(&app.config, "save");
-    let save_as_hint = crate::shell::menu::shortcut_text(&app.config, "save_as");
+    let save_as_hint = crate::shell::menu::shortcut_text(&app.config, "save-as");
     // 页宽四档:与设置 › 文档 › 正文宽度同一份配置。
     let mut width = app.config.body_width;
 

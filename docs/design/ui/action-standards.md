@@ -1,6 +1,6 @@
 # 动作、CLI 与快捷键统一标准（活文档）
 
-- 状态：生效（2026-12-24，Q-204；所有者定调）
+- 状态：生效（2026-12-24，Q-204；所有者定调；2026-12-27 Q-205-A 动作注册表落地）
 - 何时读：新增任何用户可执行动作、菜单项、工具栏按钮、快捷键、CLI 命令或 Agent 入口之前。
 - 关联：[component-standards](component-standards.md) · [editing-flow-checklist](editing-flow-checklist.md) ·
   [Phase-18 设计 02（CLI 与 Agent 铺垫）](../specs/phase-18/02-core-cli-and-agent-groundwork.md) ·
@@ -12,8 +12,10 @@
 是否可撤销 + 默认快捷键 + CLI 暴露方式），界面菜单/工具栏/快捷键/CLI 只引用同一个动作，不再各自实现、
 各自命名、各自硬编码快捷键。
 
-- **动作 ID 唯一**：小写连字符，与现有 `shortcuts_defs.rs::Action` 命名一致（如 `save` / `quick-open` /
-  `toggle-sidebar` / `block-move-up`）。
+- **动作 ID 唯一**：小写连字符，与 `shortcuts_defs.rs::Action` 及 `aimio-actions::ACTIONS` 一致（如 `save` /
+  `quick-open` / `toggle-sidebar` / `block-move-up`）。注册表真源在零依赖 crate `crates/aimio-actions`；
+  `aimio-app` 的 `Action` 枚举作 cpui keymap 类型句柄，由测试锁定与表一一对应。旧配置的下划线键
+  （`save_as`）在读取与写盘时归一为连字符（`Config::normalize_shortcut_ids`），升级不丢用户录制。
 - **后端优先**：能在无头后端完成的操作（解析/编辑/查询/保存前校验/导出/翻译等）必须有 `aimio-core` CLI
   入口；只能依赖窗口状态的操作（窗口控制、焦点面板、设置界面）列入 T3 GUI-bridge，必须提供 CLI 等价
   命令或明确登记为 GUI-only（带理由与计划，不得默默没有）。
@@ -31,7 +33,7 @@
 | `label` | i18n key；所有入口显示同一名称（菜单/快捷键页/按钮 tooltip 一致） |
 | `group` | 与设置 › 快捷键分组一致（App / Document / View / Translation；后续可增 Group 但需登记） |
 | `default` | 默认快捷键（cpui 语法如 `mod-shift-s`）；可空 = 未绑定，但必须在覆盖矩阵写明原因 |
-| `action` | 执行入口：后端命令名（CLI 同源）或现有 `App` 方法；CLI 命令表 `schema::COMMAND_DOCS` 为准 |
+| `action` | 执行入口：app 侧 `Action` 枚举 + `handle_actions` 分发（cpui keymap 句柄）；后端/CLI 入口由 `cli` 字段指向的命令承接，CLI 命令表 `schema::COMMAND_DOCS` 为准 |
 | `cli` | 对应 `aimio-core <command>`（T0/T1/T2 无头）或 `aimio-md` GUI-bridge（T3）；无则标 `GAP` 并记 backlog |
 | `gate` | 可用上下文（编辑态/阅读态/宫格/全局/设置页屏蔽）；不可用需禁用或提示，不静默失败 |
 
@@ -66,41 +68,101 @@
 - 菜单项/按钮提示显示键位：`shortcuts::hint` / `tooltip`；快捷键页可录制/恢复默认/清空；配置持久化在
   `Config.shortcuts`（按动作 id 存 stroke 文本），升级不丢。
 
-## 5. 现状覆盖矩阵（2026-12-24 基线；缺口进 Q-205）
+## 5. 现状覆盖矩阵（2026-12-27 基线：Q-205-A 动作注册表落地）
 
-### 5.1 主要动作 × 快捷键 × CLI
+真源：`crates/aimio-actions/src/lib.rs` 的 `ACTIONS`。本表逐动作填写默认键位、上下文 gate 与 CLI 分类；
+新增动作必须同步本表（守卫见 §6）。CLI 分类列写目标命令：`scene` 为 T0 已有入口，`edit` / `export` 为
+T1 目标（Q-205-B 落地），`translate` 为 T2 目标（Q-206 落地），`GUI-only` 为 T3 登记（理由见 §5.2）。
 
-| 动作域 | 动作 id / 示例 | 快捷键（现状） | CLI 现状（aimio-core） | 缺口 / 去向 |
-|---|---|---|---|---|
-| 文档打开/新建/保存 | `open-file` `new-document` `save` `save-as` | 有（mod-o/n/s/shift-s） | `document`（解析/往返检查），无读写文件主流程 | Q-205：`document`/`edit` 输出到 `--output`；GUI 打开/保存为 T3 bridge |
-| 编辑格式/链接（富编辑） | `bold` `italic` `strikethrough` `highlight` `inline-code` `link` | 有 | 无 `edit` 命令 | Q-205：`edit --ops` 覆盖 `apply_format`/`apply_link`/块转换/源码编辑（后端已具备事务） |
-| 块操作（上移/下移/删除/复制 Markdown） | `block-move-up` `block-move-down`（删除/复制仅菜单） | 上移/下移有 Alt+↑/↓；删除/复制无默认（菜单） | `document` 可输出块，无 move/delete 应用命令 | Q-205：`edit --ops` 覆盖 `block_ops`；快捷键补删除/复制（可空默认需登记） |
-| 块转换/标题 | `block-paragraph` `block-heading-1..6` 等 | 默认空（可录制） | 无 | Q-205：`edit` ops + 快捷键页录制；矩阵登记默认空原因 |
-| 侧栏/布局/设置/快速打开 | `toggle-sidebar` `layout-source/split/preview` `settings` `quick-open` | 有 | GUI-only（窗口/视图状态） | 登记 T3 GUI-only；不强行 CLI |
-| 查找/替换 | `find` `replace` | 有（编辑态） | `scene --query` 可查命中；无替换命令 | Q-205：`query`/`edit --ops replace`；GUI-only 面板导航登记 |
-| 翻译 | `translate` `translation-replace` `translation-side-by-side` `translate-selection` | 有 | 无 | Q-205/Q-206：`translate` 域命令（切块/缓存/导出派生文件） |
-| 导出译文/导出文档 | 仅菜单（导出译文/导出到…） | **无默认/未进 DEFS** | 无 | Q-205：进动作注册表 + `export` 命令；快捷键页可录制 |
-| 目录/大纲、Git/工作区扫描、设置项 | 部分仅界面交互 | 无 | 无 / 部分 `--workspace` 概念 | Q-206：`workspace` 域命令 + 动作注册表 |
-| 撤销/重做/选区/剪贴板 | 富编辑依赖 cpui/自研输入模型快捷键 | 硬编码在编辑器输入层（未进 DEFS） | `edit` 可做事务 | 登记编辑器内部键位例外；若需可录制再立项 |
-| 窗口控制/主题/宫格视图/拖拽 | GUI-only | 无/菜单 | GUI-only | 列 T3 GUI-bridge 登记表 |
+### 5.1 动作 × 默认键位 × CLI × 上下文
 
-**结论**：目前 v1 CLI 只覆盖核心后端读取/排版/场景/校验（T0）；编辑应用（T1）、翻译/导出/工作区（T2）与
-GUI 状态（T3）均缺命令入口。**Q-205 先做 `edit` + `export` + 动作注册表统一（菜单/快捷键/CLI 同 id），
-再补 T2/T3 命令。** 在完成前，新增主要功能必须同时登记本矩阵，不得只做界面入口。
+| 动作 id | 分组 | 默认键位 | gate | CLI 分类 | 说明（空默认理由 / 现状） |
+|---|---|---|---|---|---|
+| `save` | Document | `mod-s` | Global | GUI-only | 写回原文仅经界面保存；CLI 只经 `edit --output` 产出新文档 |
+| `save-as` | Document | `mod-shift-s` | Global | GUI-only | 系统保存对话框 |
+| `open-file` | Document | `mod-o` | Global | GUI-only | 系统文件对话框与文档会话 |
+| `add-folder` | Document | `mod-shift-o` | Global | GUI-only | 系统目录对话框与侧栏状态 |
+| `find` | Document | `mod-f` | Editor | `scene` | T0 已有 `scene --query` 查询命中；面板导航为 GUI |
+| `replace` | Document | `mod-h` | Editor | `edit` | T1 目标命令；当前界面可用 |
+| `bold` | Document | `mod-b` | Editor | `edit` | 富编辑/源码选区格式 |
+| `italic` | Document | `mod-i` | Editor | `edit` | 同上 |
+| `strikethrough` | Document | `mod-shift-d` | Editor | `edit` | 同上 |
+| `highlight` | Document | `mod-shift-h` | Editor | `edit` | 同上 |
+| `inline-code` | Document | `` mod-` `` | Editor | `edit` | 同上 |
+| `link` | Document | `mod-k` | Editor | `edit` | 同上 |
+| `block-paragraph` | Document | （空） | RichEditor | `edit` | 空默认：Windows 上 `mod-alt-0..6` 等于 Ctrl+Alt，与 AltGr 输入冲突；用户录制 |
+| `block-heading-1` | Document | （空） | RichEditor | `edit` | 同 `block-paragraph` |
+| `block-heading-2` | Document | （空） | RichEditor | `edit` | 同上 |
+| `block-heading-3` | Document | （空） | RichEditor | `edit` | 同上 |
+| `block-heading-4` | Document | （空） | RichEditor | `edit` | 同上 |
+| `block-heading-5` | Document | （空） | RichEditor | `edit` | 同上 |
+| `block-heading-6` | Document | （空） | RichEditor | `edit` | 同上 |
+| `block-move-up` | Document | `alt-up` | RichEditor | `edit` | 编辑页输入层消费；非编辑键录制走全局动作 |
+| `block-move-down` | Document | `alt-down` | RichEditor | `edit` | 同上 |
+| `block-copy-markdown` | Document | （空） | RichEditor | `edit` | 空默认：块菜单为主入口，避免误触；Q-205-A 补可录制 |
+| `block-delete` | Document | （空） | RichEditor | `edit` | 空默认：删除破坏性，避免误触；Q-205-A 补可录制 |
+| `export-translation` | Document | （空） | Document | `export` | 空默认：导出涉及覆盖确认/文件对话框；Q-205-A 补可录制 |
+| `export-to` | Document | （空） | Document | `export` | 空默认：导出到… 必须经系统保存对话框；Q-205-A 补可录制 |
+| `new-document` | App | `mod-n` | Global | GUI-only | 草稿/工作区兜底与编辑会话 |
+| `toggle-sidebar` | App | `mod-]` | Global | GUI-only | 侧栏可见状态是窗口瞬态 |
+| `settings` | App | `mod-,` | Global | GUI-only | 打开设置界面是窗口视图状态 |
+| `quick-open` | App | `mod-p` | Global | GUI-only | 快速打开弹层是窗口导航状态 |
+| `layout-source` | View | `mod-1` | Document | GUI-only | 页面布局是窗口瞬态 |
+| `layout-split` | View | `mod-2` | Document | GUI-only | 同 `layout-source` |
+| `layout-preview` | View | `mod-3` | Document | GUI-only | 同 `layout-source` |
+| `translate` | Translation | `mod-t` | Document | `translate` | T2 目标域命令（切块/缓存/导出派生文件） |
+| `translation-replace` | Translation | `mod-shift-1` | Document | `translate` | 同上 |
+| `translation-side-by-side` | Translation | `mod-shift-2` | Document | `translate` | 同上 |
+| `translate-selection` | Translation | `mod-shift-t` | Editor | `translate` | 同上；选区直调 provider 归翻译域 |
+
+### 5.2 T3 GUI-only 登记表
+
+以下动作只能依赖窗口状态，登记为 GUI-only（`CliSurface::GuiOnly`，理由与注册表一致）；如需自动化，后续经
+`aimio-platform` IPC 提供 GUI-bridge 命令（Q-206），不强行塞进无头 CLI：
+
+| 动作 id | 登记理由 |
+|---|---|
+| `save` | 写回原文仅经界面保存动作；CLI 只经 `edit --output` 产出新文档 |
+| `save-as` | 另存为经系统保存对话框 |
+| `open-file` | 打开文件经系统文件对话框与文档会话 |
+| `add-folder` | 添加工作区经系统目录对话框与侧栏状态 |
+| `new-document` | 新建文档经草稿 / 工作区兜底与编辑会话 |
+| `toggle-sidebar` | 侧栏可见状态是窗口瞬态 |
+| `settings` | 打开设置界面是窗口视图状态 |
+| `quick-open` | 快速打开弹层是窗口导航状态 |
+| `layout-source` | 页面布局是窗口瞬态 |
+| `layout-split` | 页面布局是窗口瞬态 |
+| `layout-preview` | 页面布局是窗口瞬态 |
+
+### 5.3 命令阶段与去向
+
+- **T0 已有（Phase-18 v1）**：`capabilities` / `schema` / `parse` / `document` / `outline` / `links` / `footnotes` /
+  `layout` / `scene` / `validate` / `version` / `help`（`find` 的查询能力由 `scene --query` 覆盖）。
+- **T1 主功能（Q-205-B 下一轮）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑等 ops，输出新文档或 diff）、
+  `export`（导出译文/导出到派生文件；不写原文）、`batch`（JSONL 请求列表）。
+- **T2 域命令（Q-206）**：`translate`（切块/缓存/导出派生文件）、`workspace`、`settings`。
+- **T3 GUI 专属**：见 §5.2 登记表，经 `aimio-platform` IPC GUI-bridge 或明确保持 GUI-only。
+- **结论**：Q-205-A 完成动作注册表真源与四个可录制项补齐；菜单/提示/快捷键页的标签和键位查询同源到
+  `aimio-actions`（守卫见 §6）。下一轮 Q-205-B 按 `cli` 字段实现 `edit` / `export` / `batch`。
 
 ## 6. 执行器与评审清单
 
-- 新动作 PR 必须同时改：`shortcuts_defs.rs`（若进快捷键）、动作执行入口、菜单/按钮（同一 label/提示）、
-  CLI `schema::COMMAND_DOCS`（若 T0~T2）或动作矩阵标记 T3/缺口、`Config.shortcuts` 可录制验证。
-- 守卫/测试：`shortcuts` 单测与设置页测试（键位录制/冲突/恢复默认）；`aimio-cli` envelope/schema/错误码测试；
-  新增命令必须过 `cargo test -p aimio-cli`。
-- 评审检查：是否已有动作被重复实现/硬编码快捷键/只做界面没 CLI 计划；是否遗漏快捷键页分组与提示。
+- 新动作 PR 必须同时改：`crates/aimio-actions/src/lib.rs` 的 `ACTIONS`、`shortcuts_defs.rs` 的 `Action` 枚举、
+  动作执行入口、菜单/按钮（同一 label/提示）、CLI `schema::COMMAND_DOCS`（若 T0~T2）或动作矩阵标记 T3/缺口、
+  `Config.shortcuts` 可录制验证。
+- 守卫/测试：`aimio-actions` 单测（id 唯一/连字符/默认无冲突/CLI 分类非空）；`shortcuts_defs::tests::action_enum_matches_the_registry_one_to_one`；
+  `structure_guard::action_ids_used_in_menus_and_shortcuts_exist_in_registry`；`aimio-config` 旧下划线键归一测试；
+  设置 › 快捷键页测试（`action_registry::settings_shortcuts_page_lists_export_and_block_actions`）；`shortcuts` 录制/冲突/恢复默认单测；
+  `aimio-cli` envelope/schema/错误码测试（新增命令必须过 `cargo test -p aimio-cli`）。
+- 评审检查：是否已有动作被重复实现/硬编码快捷键/只做界面没 CLI 计划；是否遗漏快捷键页分组与提示；
+  菜单动态文案（如编辑/预览锁、取消翻译）保留例外，不计入同源静态标签。
 
 ## 7. 待办（Q-205 / Q-206）
 
-- [ ] **Q-205-A**（本轮进行中，[方案](../plans/phase-25-action-registry.md)）：定义统一动作注册表（`aimio-actions` 零依赖 crate：
-      id/label/group/default/cli/gate），由 `shortcuts_defs.rs` + 菜单/按钮/快捷键页同源共用；唯一 id 统一连字符（旧配置下划线键归一兼容）；
-      补齐导出译文/导出到/删除块/复制 Markdown 可录制项（默认空）；`cli` 字段填 T1 目标或 T3 `GuiOnly(reason)` 并写 T3 登记表。
+- [x] **Q-205-A**（2026-12-27 实现完成，待所有者验收；[方案](../plans/phase-25-action-registry.md)）：统一动作注册表
+      （`aimio-actions` 零依赖 crate：id/label/group/default/cli/gate）与 app 菜单/快捷键页/键位查询同源；唯一 id 统一连字符
+      （旧配置下划线键读取归一、写回新键）；补齐导出译文/导出到/删除块/复制 Markdown 可录制项（默认空）；
+      `cli` 字段填 T1 目标或 T3 `GuiOnly(reason)` + T3 登记表（§5.2）。
 - [ ] **Q-205-B**（下一轮）：实现 `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` / `aimio-editor` / `aimio-translate`
       公开入口，不写原文件除显式 `--output`/`--in-place` 且原子写），按注册表 `cli` 字段落地；覆盖矩阵填满。
 - [ ] **Q-206**：`workspace` / `translate` / `settings` T2 命令与 T3 GUI-bridge 登记；自动检查“主要动作

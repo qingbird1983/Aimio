@@ -937,6 +937,131 @@ fn workspace_domain_logic_lives_in_aimio_workspace() {
     );
 }
 
+/// Q-205-A：菜单 / 快捷键页的键位查询与标签引用只能使用 `aimio-actions` 注册表里的动作 id。
+///
+/// 扫描 `shortcut_text` / `shortcuts::{hint,stroke,tooltip,label}` 调用中的字符串字面量
+/// （arg 位置按签名：查询取第 2 参，`label` 取第 1 参）与 `MenuEntry.shortcut` 字面量；
+/// 任何不存在的动作 id（含旧下划线写法）立即失败。跳过测试文件。
+#[test]
+fn action_ids_used_in_menus_and_shortcuts_exist_in_registry() {
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&file).expect("source");
+        let code = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for (needle, id_arg) in [
+            ("shortcut_text(", 1usize),
+            ("shortcuts::hint(", 1),
+            ("shortcuts::stroke(", 1),
+            ("shortcuts::tooltip(", 1),
+            ("shortcuts::label(", 0),
+        ] {
+            let mut rest = code.as_str();
+            while let Some(at) = rest.find(needle) {
+                let call = &rest[at + needle.len()..];
+                rest = call;
+                let Some(end) = matching_paren(call) else {
+                    continue;
+                };
+                let args = split_args(&call[..end]);
+                let Some(arg) = args.get(id_arg) else {
+                    continue;
+                };
+                let Some(quoted) = quoted_literal(arg) else {
+                    continue;
+                };
+                assert!(
+                    aimio_actions::action(&quoted).is_some(),
+                    "app src/{rel} uses unknown action id `{quoted}` in {needle}..."
+                );
+            }
+        }
+        let mut rest = code.as_str();
+        while let Some(at) = rest.find("shortcut: Some(\"") {
+            let tail = &rest[at + "shortcut: Some(\"".len()..];
+            let end = tail.find('"').expect("closing quote");
+            let id = &tail[..end];
+            assert!(
+                aimio_actions::action(id).is_some(),
+                "app src/{rel} uses unknown action id `{id}` in MenuEntry.shortcut"
+            );
+            rest = &tail[end..];
+        }
+    }
+}
+
+fn matching_paren(s: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut in_string = false;
+    for (index, ch) in s.char_indices() {
+        if ch == '"' {
+            in_string = !in_string;
+        }
+        if in_string {
+            continue;
+        }
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(index);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn split_args(s: &str) -> Vec<&str> {
+    let mut args = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    let mut in_string = false;
+    for (index, ch) in s.char_indices() {
+        if ch == '"' {
+            in_string = !in_string;
+        }
+        if in_string {
+            continue;
+        }
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                args.push(&s[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    args.push(&s[start..]);
+    args
+}
+
+fn quoted_literal(arg: &str) -> Option<String> {
+    let start = arg.find('"')?;
+    let rest = &arg[start + 1..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_owned())
+}
+
 /// Q-204-K（G-06）：设置页原生开关/下拉必须有无障碍名称（component-standards.md §3/§9）。
 ///
 /// 设置行的说明文字在左侧标签上，控件自身文本为空，所以每个 `ui.switch` / `ui.select`

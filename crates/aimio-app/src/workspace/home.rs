@@ -92,11 +92,11 @@ enum TrailingKind {
 fn shortcuts(app: &App) -> HomeShortcuts {
     use crate::shell::menu::shortcut_text;
     HomeShortcuts {
-        new_document: shortcut_text(&app.config, "new_document"),
-        open_file: shortcut_text(&app.config, "open_file"),
-        add_folder: shortcut_text(&app.config, "add_folder"),
+        new_document: shortcut_text(&app.config, "new-document"),
+        open_file: shortcut_text(&app.config, "open-file"),
+        add_folder: shortcut_text(&app.config, "add-folder"),
         settings: shortcut_text(&app.config, "settings"),
-        quick_open: shortcut_text(&app.config, "quick_open"),
+        quick_open: shortcut_text(&app.config, "quick-open"),
     }
 }
 

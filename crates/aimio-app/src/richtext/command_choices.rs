@@ -34,37 +34,37 @@ fn convert_spec(target: BlockTarget) -> (String, IconName, Option<&'static str>)
         BlockTarget::Paragraph => (
             t!("richtext-target-paragraph").to_string(),
             IconName::Text,
-            Some("block_paragraph"),
+            Some("block-paragraph"),
         ),
         BlockTarget::Heading(1) => (
             t!("richtext-target-heading-1").to_string(),
             IconName::Heading1,
-            Some("block_heading_1"),
+            Some("block-heading-1"),
         ),
         BlockTarget::Heading(2) => (
             t!("richtext-target-heading-2").to_string(),
             IconName::Heading2,
-            Some("block_heading_2"),
+            Some("block-heading-2"),
         ),
         BlockTarget::Heading(3) => (
             t!("richtext-target-heading-3").to_string(),
             IconName::Heading3,
-            Some("block_heading_3"),
+            Some("block-heading-3"),
         ),
         BlockTarget::Heading(4) => (
             t!("richtext-target-heading-4").to_string(),
             IconName::Heading3,
-            Some("block_heading_4"),
+            Some("block-heading-4"),
         ),
         BlockTarget::Heading(5) => (
             t!("richtext-target-heading-5").to_string(),
             IconName::Heading3,
-            Some("block_heading_5"),
+            Some("block-heading-5"),
         ),
         BlockTarget::Heading(6) => (
             t!("richtext-target-heading-6").to_string(),
             IconName::Heading3,
-            Some("block_heading_6"),
+            Some("block-heading-6"),
         ),
         BlockTarget::BulletList => (
             t!("richtext-target-bullet-list").to_string(),

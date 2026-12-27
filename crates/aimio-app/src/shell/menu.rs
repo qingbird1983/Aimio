@@ -116,7 +116,7 @@ pub(crate) fn menu_items(
                 IconName::Refresh,
             ));
             items.push(MenuEntry {
-                shortcut: Some("new_document"),
+                shortcut: Some("new-document"),
                 ..item(
                     MenuAction::NewDocument(root.clone()),
                     "workspace-new-document",
@@ -151,7 +151,7 @@ pub(crate) fn menu_items(
             // 子目录不提供「刷新」:rescan 是全工作区重扫,点了整棵树跳动;
             // 目录内容的变化(新建 / 删除)本来就会触发重扫,这个入口没有独立价值。
             items.push(MenuEntry {
-                shortcut: Some("new_document"),
+                shortcut: Some("new-document"),
                 ..item(
                     MenuAction::NewDocument(path.clone()),
                     "workspace-new-document",

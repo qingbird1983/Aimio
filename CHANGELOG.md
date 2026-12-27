@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Q-205-A 动作注册表统一（2026-12-27 实现完成，待所有者验收）**：
+  - 新 crate `aimio-actions`（零依赖、零 UI、零 IO）：`ACTIONS` 为动作唯一真源，字段含 `id`（小写连字符）/ `label`（i18n key）/ `group` / `default` / `cli`（`Core(命令名)` 或 `GuiOnly(理由)`）/ `gate`，附 `action` / `specs_in_group` / `canonical_id` 查询；单测覆盖 id 唯一与连字符、默认键位不冲突、分组覆盖、旧下划线 id 归一。
+  - app 同源：`shell/shortcuts_defs.rs` 保留 `cpui::actions!` 生成的 `Action` 枚举作 keymap 类型句柄（测试锁定与注册表一一对应），`DEFS`/`Def` 删除、快捷键页与键位查询直接消费 `ACTIONS`；更多菜单、块菜单、源码/富文本右键菜单、顶栏/侧栏/首页提示的键位查询与静态标签改为注册表取（`shortcuts::label` 统一取显示名）。
+  - 动作 id 统一连字符（配置覆盖键如 `save-as` / `block-move-up`）；`aimio-config` 新增 `Config::normalize_shortcut_ids` 在读取与写盘时把旧下划线键归一为连字符（新旧键并存新键优先，其余项保留），v0.1.0 用户录制升级不丢。
+  - 补齐四个可录制动作（默认空、Document 组、快捷键页可见可录制）：`export-translation`（导出译文）、`export-to`（导出到…）、`block-delete`（删除块）、`block-copy-markdown`（复制 Markdown）；`handle_actions` 接通导出与块级快捷键（块快捷键仅富文本编辑页聚焦时对光标顶层块生效，与块菜单共用 `run_delete_block` / `run_copy_block_markdown`）。
+  - CLI 分类预登记 + T3 GUI-only 登记表：`action-standards.md` §5 重写为逐动作覆盖矩阵（默认键位 / gate / CLI 分类）与 T3 GUI-only 登记表（11 个窗口态动作）；`edit` / `export` 为 Q-205-B 目标，`translate` 为 Q-206 目标，`scene`（find）为 T0 已有入口。
+  - 守卫/测试：`aimio-actions` 单测；`shortcuts_defs::tests::action_enum_matches_the_registry_one_to_one`；`shortcuts_tests` 新增四个新动作注册/可录制断言并统一连字符 id；`aimio-config` 旧下划线键加载/写回测试；`structure_guard::action_ids_used_in_menus_and_shortcuts_exist_in_registry` 锁定菜单/快捷键查询字面量必须是注册表 id；`tests/action_registry.rs` 断言设置 › 快捷键页显示四个新动作；`Cargo.lock` 仅新增 workspace 成员 `aimio-actions`，无新增第三方依赖。
+  - 方案：[phase-25-action-registry.md](docs/design/plans/phase-25-action-registry.md)；文档：动作标准 §1/§2/§5/§6/§7、`crates/aimio-actions/README.md`、根 `AGENTS.md` 仓库地图、架构总览同步。
+  - 自验（2026-12-27）：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；`cargo test --workspace --locked --offline --no-fail-fast -- --test-threads=1` 111 targets **1277 passed / 0 failed / 1 ignored**（`tmp/q205a-test2.log`）；`scripts/check-size --quiet` 通过（2 项既有提醒：briefs 82>30、tmp >20）；`scripts/check-secrets --quiet` 通过（383 文件）；`govern.py verify` 全部通过（残留/占位符/断链 0）。实机快捷键页与菜单目测未做（快捷键页四新动作由 offscreen 测试锁定，待所有者按 standards/10 走查）。
 - **Q-221 正名 Aimio、关于页应用内更新接线与 v0.1.0 测试版发布（2026-12-27）**：
   - 应用身份：exe 产物 `aimio.exe`（bin 名 `aimio`，`ProductName`/`FileDescription` = Aimio）；窗口标题与主页品牌 `Aimio`；配置/缓存目录 `%APPDATA%\Aimio`（XDG `aimio`）；env 前缀 `AIMIO_*`；单实例管道 `Aimio-single-instance`；`AppUserModelID` = Aimio；品牌资产 `assets/brand/aimio.{ico,png,svg}`。
   - 安装器：`installer/aimio.iss`（沿用原 Aimio 身份：AppId / `{autopf}\Aimio` / 显示名 Aimio / `.md` 关联 `Aimio.md`），产物 `dist/aimio-{版本}-setup.exe`，与更新通道资产约定一致。

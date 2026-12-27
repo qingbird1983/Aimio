@@ -156,9 +156,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "aimio-actions"
+version = "0.1.0"
+
+[[package]]
 name = "aimio-app"
 version = "0.1.0"
 dependencies = [
+ "aimio-actions",
  "aimio-config",
  "aimio-editor",
  "aimio-gallery",
@@ -187,6 +192,7 @@ dependencies = [
 name = "aimio-config"
 version = "0.1.0"
 dependencies = [
+ "aimio-actions",
  "aimio-i18n",
  "aimio-markdown",
  "serde",

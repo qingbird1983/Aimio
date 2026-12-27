@@ -247,9 +247,13 @@ pub(crate) fn render(
             )
         })
         .unwrap_or((false, false));
-    let up_hint = crate::shell::shortcuts::hint(&app.config, "block_move_up")
+    let up_hint = crate::shell::shortcuts::hint(&app.config, "block-move-up")
         .map(|shortcut| shortcut.to_string());
-    let down_hint = crate::shell::shortcuts::hint(&app.config, "block_move_down")
+    let down_hint = crate::shell::shortcuts::hint(&app.config, "block-move-down")
+        .map(|shortcut| shortcut.to_string());
+    let copy_hint = crate::shell::shortcuts::hint(&app.config, "block-copy-markdown")
+        .map(|shortcut| shortcut.to_string());
+    let delete_hint = crate::shell::shortcuts::hint(&app.config, "block-delete")
         .map(|shortcut| shortcut.to_string());
     let was_open = app.rich_editor.block_handle.was_open;
     // 菜单未打开且手柄未激活时跳过菜单系统（大文档滚动每帧不触发布局回退）。
@@ -262,14 +266,14 @@ pub(crate) fn render(
             Align::Start,
             |builder| {
                 builder.item(
-                    Item::new(t!("richtext-block-move-up"))
+                    Item::new(crate::shell::shortcuts::label("block-move-up"))
                         .icon(IconName::ArrowUp)
                         .shortcut_if(up_hint)
                         .disabled(!can_up),
                     BlockAction::Move(BlockMove::Up),
                 );
                 builder.item(
-                    Item::new(t!("richtext-block-move-down"))
+                    Item::new(crate::shell::shortcuts::label("block-move-down"))
                         .icon(IconName::ArrowDown)
                         .shortcut_if(down_hint)
                         .disabled(!can_down),
@@ -277,12 +281,15 @@ pub(crate) fn render(
                 );
                 builder.separator();
                 builder.item(
-                    Item::new(t!("richtext-block-copy-markdown")).icon(IconName::Copy),
+                    Item::new(crate::shell::shortcuts::label("block-copy-markdown"))
+                        .icon(IconName::Copy)
+                        .shortcut_if(copy_hint),
                     BlockAction::CopyMarkdown,
                 );
                 builder.item(
-                    Item::new(t!("richtext-block-delete"))
+                    Item::new(crate::shell::shortcuts::label("block-delete"))
                         .icon(IconName::Trash)
+                        .shortcut_if(delete_hint)
                         .danger(),
                     BlockAction::Delete,
                 );

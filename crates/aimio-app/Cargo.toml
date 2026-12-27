@@ -20,6 +20,7 @@ aimio-editor = { workspace = true }
 aimio-gallery = { workspace = true }
 aimio-platform = { workspace = true }
 aimio-config = { workspace = true }
+aimio-actions = { workspace = true }
 aimio-i18n = { workspace = true }
 aimio-update = { workspace = true }
 # Phase-3 W3：GIF 首帧（gif），W0 已准入并锁 Cargo.lock。

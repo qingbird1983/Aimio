@@ -475,6 +475,8 @@ impl Config {
             .clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX);
         config.reading_font_size = clamp_reading_font_size(config.reading_font_size);
         config.reading_line_height = clamp_reading_line_height(config.reading_line_height);
+        // 旧配置下划线动作键归一为连字符（Q-205-A；升级不丢用户录制）。
+        config.normalize_shortcut_ids();
         // 手改配置 / 停用模型后，翻译的模型引用可能失效：读入时回退到第一个启用模型。
         config.ensure_translation_model();
         if version < FORMAT_VERSION {
@@ -490,12 +492,29 @@ impl Config {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let current = Self {
+        let mut current = Self {
             version: FORMAT_VERSION,
             ..self.clone()
         };
+        // 写盘只写连字符动作键；旧下划线键在保存克隆上归一，内存配置保持不变（Q-205-A）。
+        current.normalize_shortcut_ids();
         write_atomic(path, serde_json::to_string_pretty(&current)?.as_bytes())?;
         Ok(())
+    }
+
+    /// 旧配置兼容（Q-205-A）：动作 id 下划线 → 连字符；新旧键并存时新键优先，其余项保留。
+    pub fn normalize_shortcut_ids(&mut self) {
+        let legacy: Vec<(String, String)> = self
+            .shortcuts
+            .iter()
+            .filter(|(id, _)| id.contains('_'))
+            .map(|(id, stroke)| (id.clone(), stroke.clone()))
+            .collect();
+        for (old, stroke) in legacy {
+            let new = aimio_actions::canonical_id(&old);
+            self.shortcuts.remove(&old);
+            self.shortcuts.entry(new).or_insert(stroke);
+        }
     }
 
     /// 侧栏底色的 alpha（`0.40..=1.0`）；关掉毛玻璃时恒为 1。

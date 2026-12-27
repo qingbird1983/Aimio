@@ -1,0 +1,9 @@
+[package]
+name = "aimio-actions"
+description = "User action registry: single source of ids, labels, groups, defaults, CLI surface and gates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -564,4 +564,14 @@ impl App {
     pub(crate) fn rich_move_block(&mut self, dir: aimio_markdown::document::BlockMove) {
         command::move_block_shortcut(self, dir);
     }
+
+    /// 复制当前顶层块 Markdown 快捷键入口（Q-205-A；默认未绑定）。
+    pub(crate) fn rich_copy_block_markdown(&mut self, ui: &mut Ui<'_>) {
+        command::copy_block_markdown_shortcut(self, ui);
+    }
+
+    /// 删除当前顶层块快捷键入口（Q-205-A；默认未绑定）。
+    pub(crate) fn rich_delete_block(&mut self) {
+        command::delete_block_shortcut(self);
+    }
 }

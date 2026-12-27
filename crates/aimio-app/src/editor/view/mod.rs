@@ -249,10 +249,10 @@ fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
         t!("settings-select-all"),
     );
     let (bold, code, link, translate) = (
-        t!("settings-editor-selection-bold"),
-        t!("settings-editor-selection-code"),
-        t!("settings-editor-selection-link"),
-        t!("settings-translate-selection"),
+        crate::shell::shortcuts::label("bold"),
+        crate::shell::shortcuts::label("inline-code"),
+        crate::shell::shortcuts::label("link"),
+        crate::shell::shortcuts::label("translate-selection"),
     );
     let undo_hint = Some(cpui::Shortcut::command('z').to_string());
     let redo_hint = Some(cpui::Shortcut::command('z').shift().to_string());
@@ -261,9 +261,9 @@ fn context_menu(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) {
     let paste_hint = Some(cpui::Shortcut::command('v').to_string());
     let select_hint = Some(cpui::Shortcut::command('a').to_string());
     let bold_hint = crate::shell::menu::shortcut_text(&app.config, "bold");
-    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline_code");
+    let code_hint = crate::shell::menu::shortcut_text(&app.config, "inline-code");
     let link_hint = crate::shell::menu::shortcut_text(&app.config, "link");
-    let translate_hint = crate::shell::menu::shortcut_text(&app.config, "translate_selection");
+    let translate_hint = crate::shell::menu::shortcut_text(&app.config, "translate-selection");
     let (can_undo, can_redo) = (
         EditorCommand::Undo.available(app),
         EditorCommand::Redo.available(app),

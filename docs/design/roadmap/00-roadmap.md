@@ -28,7 +28,7 @@
 
 **进行中**
 
-- **Q-205-A 动作注册表统一**：`aimio-actions` 唯一真源（id/标签/分组/默认键位/CLI 分类/门控）与 app 菜单、快捷键页、键位查询同源收口；补齐导出/块动作可录制项；T3 GUI-only 登记表 — 方案见 [phase-25-action-registry.md](../plans/phase-25-action-registry.md)
+- **Q-205-A 动作注册表统一**：实现完成、待所有者验收（2026-12-27）——`aimio-actions` 唯一真源（id/标签/分组/默认键位/CLI 分类/门控）与 app 菜单、快捷键页、键位查询同源；补齐导出/块动作可录制项；T3 GUI-only 登记表已落 — [方案](../plans/phase-25-action-registry.md)
 - 下一项按 §3.1 backlog 顺序取——Q-205-B CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务等
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 27）**

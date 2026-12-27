@@ -19,6 +19,7 @@ aimio (exe 薄壳,产物 aimio.exe)
                 │      排版/几何/绘制项/场景/显示标记) · scene/query (L4 场景/媒体请求/查询) · ports
                 ├─ aimio-translate   切分/哈希键/失效计划/缓存/provider/免费源/视图导出(网络)
                 ├─ aimio-config      配置 v6/读写/原子写/代理
+                ├─ aimio-actions     用户动作注册表(零依赖;菜单/快捷键页/CLI 共用)
                 ├─ aimio-i18n        界面文案(Fluent catalog + t!)，语言选择
                 ├─ aimio-update      GitHub Releases 更新 + 本机代理检测/连通测试(网络)
 xtask ── aimio-markdown / aimio-translate(纯逻辑,无 UI)

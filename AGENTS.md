@@ -50,6 +50,7 @@
 | `crates/aimio-gallery/`:文档库宫格后端(卡片模型/目录装配/文件夹前纸、缩略预算与任务规划、缩放规格;零 UI) | [crates/aimio-gallery/README.md](crates/aimio-gallery/README.md) |
 | `crates/aimio-platform/`:平台无头能力(单实例互斥/命名管道 IPC/路径转发,唤醒端口注入;零 UI) | [crates/aimio-platform/README.md](crates/aimio-platform/README.md) |
 | `crates/aimio-config/`:配置结构、路径与缓存目录(`%APPDATA%\Aimio`) | [crates/aimio-config/README.md](crates/aimio-config/README.md) |
+| `crates/aimio-actions/`:用户动作注册表(动作 id/标签/分组/默认键位/CLI 分类/门控;零依赖零 UI,app 与 CLI 共用) | [crates/aimio-actions/README.md](crates/aimio-actions/README.md) |
 | `crates/aimio-i18n/`:界面文案(Fluent catalog + `t!`，含语言选择) | [crates/aimio-i18n/README.md](crates/aimio-i18n/README.md) |
 | `crates/aimio-update/`:本机代理自动检测/连通测试 + 应用内更新(GitHub Releases) | [crates/aimio-update/README.md](crates/aimio-update/README.md) |
 | `xtask/`:样本文档生成与性能基准 | [xtask/README.md](xtask/README.md) |
