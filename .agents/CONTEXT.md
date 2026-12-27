@@ -1,7 +1,7 @@
 # 会话交接接口
 
 - 更新：2026-12-27 · 会话主题：**Q-221 正名 Aimio / 关于页应用内更新 / CI + v0.1.0 测试版发布** · 分支 `main`
-- 下一轮首项：按 roadmap §3.1 顺序取下一项——Q-205 动作注册表与 CLI 主功能命令化、Q-206 workspace/translate/settings CLI 与 GUI-bridge、长函数清理、测试债务。
+- 下一轮首项：**Q-205-A 动作注册表统一**（2026-12-27 两轮 grilling 定稿，方案见 [phase-25-action-registry.md](../docs/design/plans/phase-25-action-registry.md)）——新建 `aimio-actions` 真源 + app 同源收口 + 补齐导出/块动作可录制项 + T3 GUI-only 登记表；之后 Q-205-B（CLI `edit`/`export`/`batch`）、Q-206、长函数清理、测试债务。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 

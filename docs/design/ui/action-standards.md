@@ -98,8 +98,10 @@ GUI 状态（T3）均缺命令入口。**Q-205 先做 `edit` + `export` + 动作
 
 ## 7. 待办（Q-205 / Q-206）
 
-- [ ] **Q-205**：定义统一动作注册表（id/label/group/action/cli/gate）并由 `shortcuts_defs.rs` + 菜单/按钮/
-      CLI 共用；实现 `edit` / `batch` / `export` CLI 命令（复用 `aimio-markdown` / `aimio-editor` 公开入口，
-      不写原文件除显式 `--output`）；补齐导出/块删除复制等动作的快捷键可录制项；覆盖矩阵填满。
+- [ ] **Q-205-A**（本轮进行中，[方案](../plans/phase-25-action-registry.md)）：定义统一动作注册表（`aimio-actions` 零依赖 crate：
+      id/label/group/default/cli/gate），由 `shortcuts_defs.rs` + 菜单/按钮/快捷键页同源共用；唯一 id 统一连字符（旧配置下划线键归一兼容）；
+      补齐导出译文/导出到/删除块/复制 Markdown 可录制项（默认空）；`cli` 字段填 T1 目标或 T3 `GuiOnly(reason)` 并写 T3 登记表。
+- [ ] **Q-205-B**（下一轮）：实现 `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` / `aimio-editor` / `aimio-translate`
+      公开入口，不写原文件除显式 `--output`/`--in-place` 且原子写），按注册表 `cli` 字段落地；覆盖矩阵填满。
 - [ ] **Q-206**：`workspace` / `translate` / `settings` T2 命令与 T3 GUI-bridge 登记；自动检查“主要动作
       必须可 CLI 或登记 T3”的守卫/脚本。
