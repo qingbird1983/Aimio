@@ -1,6 +1,6 @@
 use super::{
     DirLoadInflight, ensure_dir_loaded, ensure_expanded_loaded, ensure_sidebar_dir_loaded,
-    poll_dir_load, refresh_dir_loaded,
+    poll_dir_load, refresh_dir_loaded, workspace_root_for_plain,
 };
 use crate::app::App;
 use crate::workspace::sidebar::{TreeChange, apply_tree_change};
@@ -377,6 +377,65 @@ fn poll_dir_load_applies_delivered_results_and_clears_finished_jobs() {
     assert!(
         app.dir_load.is_none(),
         "idle channel is released after harvesting all results"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Windows 8.3 短路径工作区：添加入口统一成长名，否则文档/宫格长名路径与
+/// 短名工作区在无 IO 前缀匹配下失配，目录永不加载（CI 临时目录常见）。
+#[cfg(windows)]
+#[test]
+fn add_workspace_normalizes_short_path_to_long_form() {
+    let base = std::env::temp_dir().join(format!(
+        "aimio-short-workspace-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("a.md"), "# a").unwrap();
+    let long = crate::workspace::plain(&std::fs::canonicalize(&base).unwrap());
+    // 路径无空格（系统临时目录）；不加内层引号避免 cmd /C 的引号转义歧义。
+    let short = std::process::Command::new("cmd")
+        .args([
+            "/C",
+            &format!("for %I in ({}) do @echo %~sI", base.display()),
+        ])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| std::path::PathBuf::from(String::from_utf8_lossy(&output.stdout).trim()))
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| base.clone());
+    // 环境没有短名差异（8.3 关闭或路径本身已短）时不构成回归场景。
+    if crate::workspace::plain(&crate::workspace::absolute(&crate::workspace::native(
+        &short,
+    ))) == long
+    {
+        let _ = std::fs::remove_dir_all(&base);
+        return;
+    }
+
+    let mut app = App::new(
+        None,
+        true,
+        aimio_config::Config::default(),
+        None,
+        None,
+        None,
+    );
+    crate::workspace::sidebar::add_workspace(&mut app, short);
+
+    assert_eq!(app.workspaces, vec![long.clone()]);
+    assert!(
+        workspace_root_for_plain(&app, &long).is_some(),
+        "long document path must match the registered workspace root"
+    );
+    assert!(
+        ensure_dir_loaded(&mut app, &long),
+        "gallery directory must load through the long path"
     );
     let _ = std::fs::remove_dir_all(&base);
 }

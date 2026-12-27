@@ -35,6 +35,12 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     if !root.is_dir() {
         return;
     }
+    // Windows 8.3 短路径（如 CI 临时目录 RUNNER~1）在文档/面包屑链路经 canonicalize
+    // 是长名；工作区存短名会让无 IO 前缀匹配（gallery::open / ensure_dir_loaded）失配，
+    // 目录永不加载。添加入口统一取长名（仅用户添加时一次 IO）。
+    let root = std::fs::canonicalize(&root)
+        .map(|resolved| workspace::plain(&resolved))
+        .unwrap_or(root);
     if !app.workspaces.contains(&root) {
         app.workspaces.push(root.clone());
         app.config.workspaces.push(root.display().to_string());
