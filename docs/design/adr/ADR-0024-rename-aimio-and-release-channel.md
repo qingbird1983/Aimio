@@ -25,10 +25,17 @@
    下载与 sha256 校验 / 静默启动升级复用 `aimio-update`；app 只做状态机与后台线程 + mpsc + Waker。
    release 构建、开启 `updates.auto_check`、非 mock 且存在配置文件时，启动延迟 2.5s 静默检查；
    手动操作走 toast 反馈；下载目录 `%TEMP%\Aimio-update`。
+   更新查询走 GitHub 发布列表接口 `GET /releases?per_page=10`（跳过 draft、含 prerelease、
+   按版本号取最高）；不以 `/releases/latest` 为源（后者排除 prerelease，测试版渠道不可发现）。
 3. **CI 与发布**：`.github/workflows/ci.yml` 改 `windows-latest`（全门禁五连：fmt / clippy /
-   check / test / check-size / check-secrets）；新增 `.github/workflows/release.yml` 在 push tag `v*`
-   时构建 release + Inno 安装包并创建 GitHub Release（v0.1.0 标记 prerelease 测试版）。
-   更新通道指向 `qingbird1983/Aimio` 的 GitHub Releases（资产命名与 `aimio-update` 约定一致）。
+   check / test / check-size / check-secrets；test 串行 `--test-threads=1`）；新增
+   `.github/workflows/release.yml` 在 push tag `v*` 时构建 release + Inno 安装包并创建 GitHub
+   Release（v0.1.0 标记 prerelease 测试版）。更新通道指向 `qingbird1983/Aimio` 的 GitHub Releases
+   （资产命名与 `aimio-update` 约定一致）。
+   发布实测（2026-12-27）：main CI run `52101149956` 全绿；tag `v0.1.0` 指向 `8ff4550`，Release
+   run `52102321788` 产出 <https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0>（标题
+   `Aimio v0.1.0 测试版`，`prerelease=true`），资产 `aimio-0.1.0-setup.exe` 8,414,377 B，
+   digest `sha256:5226d6947b23f8ca34e7d500c09a6f7567f90a7aea73310358a5a97447095480`。
 
 ## 后果
 
@@ -36,3 +43,6 @@
 - `%APPDATA%\Aimio` 与原 GPUI Aimio 的历史目录同名：若本机存在旧配置，新应用按既有配置加载/迁移逻辑处理。
 - tag 发布由 CI 自动产出安装包；GitHub Release 资产需保留 `digest`（sha256）供应用内更新校验。
 - 名称修正涉及测试断言、安装脚本、文档与发布命令（`ISCC.exe installer\aimio.iss`）。
+- 应用内更新把 prerelease 也视为可用新版本（当前为测试版渠道）；正式版发布后如需区分稳定/测试通道再另行设计。
+- CI test 串行运行（约 10~16 分钟）；恢复并行前需继续排查共享全局状态与异步加载类测试。
+- Windows 8.3 短路径（如 CI `RUNNER~1`）与 canonicalize 长路径的别名由 `gallery::open` 兜底解析回工作区原始路径；旧配置短名工作区与其它入口的别名统一尚未做。
