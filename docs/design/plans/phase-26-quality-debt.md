@@ -52,7 +52,7 @@
 
 - [x] A1 Q-223：基础工作流 `ci.yml` 与本地标准全量测试命令不再带 `--test-threads=1`，默认并行。
 - [x] A2 Q-223：本地并行全量测试连续 3 次全绿（实际连续 10 轮 1312 passed / 0 failed / 1 ignored，无偶发失败；`tmp/q223-full-final-r1..10.log`）。
-- [ ] A3 Q-223：CI 并行全量测试流水线通过（本轮未 push，CI 侧记 not run，待所有者验收/推送后验证）。
+- [x] A3 Q-223：CI 并行全量测试流水线通过（2026-12-28 v0.1.1 发布时 main CI run `52210815813` 全绿，首次验证默认并行 test；验收当时未 push 曾记 not run）。
 - [x] A4 Q-224：开工重扫结果已回写勘误 roadmap §3.1 长函数数字与贴顶文件清单。
 - [x] A5 Q-224：≥300 的 7 个函数（`lookup` 保留既有查表豁免）已处理、≥590 行贴顶文件 9 个已外移留余量；余量另拆 4 个、剩余 17 个 200~299 函数的去向已写入 roadmap §3.1 / CHANGELOG。
 - [x] A6 两项：fmt / clippy -D warnings / check-size / check-secrets 全绿；无新增依赖、无用户可见行为变化。
