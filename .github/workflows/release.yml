@@ -59,5 +59,12 @@ jobs:
             TITLE="Aimio ${GITHUB_REF_NAME} 测试版"
             PRERELEASE=(--prerelease)
           fi
+          # 版本发布日志:存在 .github/release-notes/{tag}.md 时用作 Release 说明
+          # (按新增项/修复项/优化项分节编写),否则回落 GitHub 自动生成。
+          NOTES=".github/release-notes/${GITHUB_REF_NAME}.md"
+          NOTES_ARGS=(--generate-notes)
+          if [ -f "$NOTES" ]; then
+            NOTES_ARGS=(--notes-file "$NOTES")
+          fi
           gh release create "$GITHUB_REF_NAME" "$ASSET" \
-            --title "$TITLE" --generate-notes "${PRERELEASE[@]}"
+            --title "$TITLE" "${NOTES_ARGS[@]}" "${PRERELEASE[@]}"
