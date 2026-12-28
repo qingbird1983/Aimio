@@ -123,13 +123,13 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
     assert!((slot.ring_rect.x - slot.chrome_rect.x).abs() < 0.01);
     assert!((slot.ring_rect.width - slot.chrome_rect.width).abs() < 0.01);
     assert!(
-        (slot.ring_rect.y - (slot.chrome_rect.y - 2.0)).abs() < 0.01,
+        (slot.ring_rect.y - (slot.chrome_rect.y - 2.0 * (16.0 / 15.0))).abs() < 0.01,
         "math ring expands 2z above content: ring_y={} chrome_y={}",
         slot.ring_rect.y,
         slot.chrome_rect.y
     );
     assert!(
-        (slot.ring_rect.height - (slot.chrome_rect.height + 4.0)).abs() < 0.01,
+        (slot.ring_rect.height - (slot.chrome_rect.height + 4.0 * (16.0 / 15.0))).abs() < 0.01,
         "math ring expands 2z above and below content: ring_h={} chrome_h={}",
         slot.ring_rect.height,
         slot.chrome_rect.height
@@ -293,7 +293,7 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
         })
         .expect("source card border");
     assert!(
-        (border.0.y - (math_bottom + 8.0)).abs() < 0.01,
+        (border.0.y - (math_bottom + 8.0 * (16.0 / 15.0))).abs() < 0.01,
         "source card sits 8px below media: card={} media_bottom={}",
         border.0.y,
         math_bottom
@@ -301,11 +301,11 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
     // 环底只比内容底多 2（上下外扩 2z），与源码卡顶（内容底 + 8）留 6 缝，两条边不重叠。
     let ring_bottom = block.media[0].ring_rect.y + block.media[0].ring_rect.height;
     assert!(
-        (ring_bottom - (math_bottom + 2.0)).abs() < 0.01,
+        (ring_bottom - (math_bottom + 2.0 * (16.0 / 15.0))).abs() < 0.01,
         "math ring bottom is 2px below content: ring_bottom={ring_bottom} media_bottom={math_bottom}"
     );
     assert!(
-        (border.0.y - ring_bottom - 6.0).abs() < 0.01,
+        (border.0.y - ring_bottom - 6.0 * (16.0 / 15.0)).abs() < 0.01,
         "ring bottom leaves 6px gap to source card border: border={} ring_bottom={ring_bottom}",
         border.0.y
     );
@@ -434,7 +434,7 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
             _ => None,
         })
         .expect("single-line card border");
-    assert!((border.y - (folded.blocks[0].height + 8.0)).abs() < 0.01);
+    assert!((border.y - (folded.blocks[0].height + 8.0 * (16.0 / 15.0))).abs() < 0.01);
     let line = block.lines.first().expect("source line");
     let copy = block
         .chrome

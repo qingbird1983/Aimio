@@ -108,7 +108,7 @@ pub(super) fn layout_list(
                 text: label,
             });
         } else if let Some(checked) = checked {
-            let z = typo.body.size / 16.0;
+            let z = typo.z();
             let size = 16.0 * z;
             let top = line_top + ((typo.body.line_height - size) / 2.0).max(0.0);
             let rect = Rect::new(marker_x, top, size, size);
@@ -161,7 +161,7 @@ pub(super) fn layout_list(
                     radius: dot / 2.0,
                 }),
                 1 => {
-                    let stroke = 1.0f32.max(typo.body.size / 16.0);
+                    let stroke = 1.0f32.max(typo.z());
                     out.items.push(Item::Ring {
                         center: (cx, cy),
                         radius: ((dot - stroke) / 2.0).max(0.0),

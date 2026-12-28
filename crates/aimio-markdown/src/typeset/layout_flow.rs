@@ -78,7 +78,7 @@ pub(super) fn layout_paragraph(
     env: BlockEnv,
 ) -> f32 {
     let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let gap = 6.0 * z;
     let atoms = flatten_inlines(&block.inlines);
     if atoms.is_empty() {
@@ -225,7 +225,7 @@ pub(super) fn layout_html_group(
         })
         .flatten();
     let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let gap = 6.0 * z;
     let image_gap = 8.0 * z;
     let mut y = 0.0;

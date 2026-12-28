@@ -522,6 +522,6 @@ fn mermaid_editing_keeps_source_toggle_in_card_header() {
         op,
         DrawOp::Rect(rect)
             if rect.border.is_some_and(|border| border.color == style.ui_accent)
-                && (rect.rect.height - open_block.height).abs() < 1.0
+                && (rect.rect.height - open_block.height).abs() < 1.5 // emit 取整+线宽偏移尾差 ≤1.5（审计 40·2 后 18z 变化使尾差跨过旧 1.0 容差）
     )));
 }

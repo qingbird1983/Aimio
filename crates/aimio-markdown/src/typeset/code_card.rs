@@ -188,7 +188,8 @@ fn push_language_chip(
     } else {
         label.to_owned()
     };
-    let z = spec.size / 14.0;
+    // 代码默认 13 为 1.0（审计 40·2：随 Phase-27 新代码规格重定标，恢复旧基准 14/14 的现状值）。
+    let z = spec.size / 13.0;
     let pill_font = Font::chrome(spec.header_size).weight(500);
     let text_w = ctx.engine.width(pill_font, &pill_label).ceil();
     let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);

@@ -5,6 +5,7 @@
 pub mod cache;
 pub mod decode;
 pub mod gif;
+pub mod orientation;
 pub mod remote;
 pub mod svg;
 pub mod viewer;

@@ -98,7 +98,7 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
         "editing image block keeps the reading alt caption"
     );
     assert!(
-        (border.0.y - (content_h + 8.0)).abs() < 0.01,
+        (border.0.y - (content_h + 8.0 * (16.0 / 15.0))).abs() < 0.01,
         "image source card sits 8px below block content (caption): card={} content={}",
         border.0.y,
         content_h

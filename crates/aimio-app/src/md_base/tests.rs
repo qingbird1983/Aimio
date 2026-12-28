@@ -584,7 +584,7 @@ fn standalone_br_paragraph_keeps_html_break_height() {
     let style = style();
     let laid = super::layout_doc(&doc, &style, &fonts, 400.0, options());
     assert!(
-        (laid.blocks[0].height - 4.0).abs() < 0.01,
+        (laid.blocks[0].height - 4.0 * (16.0 / 15.0)).abs() < 0.01, // z 尺度（审计 40·2：默认档恢复现状 4.0）
         "standalone <br> height matches HTML Break block: {}",
         laid.blocks[0].height
     );

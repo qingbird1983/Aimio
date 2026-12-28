@@ -13,7 +13,7 @@ use super::types::Item;
 
 /// 顶层块前/后间距（统一基座口径，供排版与估算共用）。
 pub(super) fn block_spacing(group: &LayoutGroup, index: usize, typo: &Typography) -> (f32, f32) {
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     if group.from_html {
         return (typo.block_gap, typo.block_gap);
     }
@@ -225,7 +225,7 @@ pub(super) fn layout_frontmatter_summary(
         return row_h;
     }
     let spec = &typo.code;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let pad_x = spec.fallback_pad_x;
     let pad_y = spec.fallback_pad_y;
     let gap = 2.0 * z;
@@ -315,7 +315,7 @@ pub(super) fn layout_callout(
     env: BlockEnv,
 ) -> f32 {
     let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let pad = 16.0 * z;
     let icon_col = 24.0 * z;
     let gap = 8.0 * z;

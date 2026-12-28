@@ -29,4 +29,22 @@ impl RenderStyle {
             ui_accent: ui_foreground,
         }
     }
+
+    /// 段落间距版（0–24，乘字号缩放）：CLI 无头渲染与 app 预览同一口径（审计 40·7）。
+    pub fn new_with_paragraph_spacing(
+        is_dark: bool,
+        font_size: u8,
+        line_height: f32,
+        paragraph_spacing: f32,
+        ui_foreground: Color,
+    ) -> Self {
+        Self {
+            colors: crate::render::colors::colors(is_dark),
+            typo: Typography::from_reading_with_spacing(font_size, line_height, paragraph_spacing),
+            strike: false,
+            still: false,
+            ui_foreground,
+            ui_accent: ui_foreground,
+        }
+    }
 }

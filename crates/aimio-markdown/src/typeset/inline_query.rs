@@ -3,6 +3,7 @@
 use super::text::TextEngineExt;
 use crate::document::{BlockId, DocPos};
 use crate::ports::TextEngine;
+use crate::render::reading::READING_FONT_SIZE_DEFAULT;
 use crate::scene::FontSpec as Font;
 
 use super::inline::{self, InlineLayout, InlineLine};
@@ -25,7 +26,7 @@ fn link_item(
         url,
         label,
         underline_y: baseline + (descent * 0.4).max(1.0) - rect.y,
-        thickness: (font.size / 14.0).max(1.0),
+        thickness: (font.size / f32::from(READING_FONT_SIZE_DEFAULT)).max(1.0),
         color,
     }
 }
@@ -169,7 +170,7 @@ pub(crate) fn items_into(
                 ));
             }
             if span.strike {
-                let thickness = (span.font.size / 14.0).max(1.0);
+                let thickness = (span.font.size / f32::from(READING_FONT_SIZE_DEFAULT)).max(1.0);
                 let sy = baseline_y + span.shift - span.x_height * 0.5 - thickness * 0.5;
                 out.push(Item::Fill {
                     rect: crate::scene::Rect::new(x + lead, sy, w, thickness),

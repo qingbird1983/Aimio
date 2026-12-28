@@ -26,7 +26,7 @@ const FORMULA_RING_PAD: f32 = 2.0;
 const CARD_GAP: f32 = 8.0;
 
 pub(super) fn z(ctx: &Ctx<'_>) -> f32 {
-    ctx.style.typo.body.size / 16.0
+    ctx.style.typo.z()
 }
 
 /// 图片外层链接（本地相对/绝对与网络链接一视同仁，非空即识别）。

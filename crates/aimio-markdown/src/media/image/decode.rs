@@ -216,7 +216,13 @@ pub fn decode_bytes_scaled_raw(
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         return codec
             .decode(bytes, RasterFormat::Jpeg)
-            .map(|image| DecodedImage::Bitmap(raster_from_image(image, limit)))
+            .map(|image| {
+                // 审计 40·4：cpui 的 JPEG 解码不应用 EXIF orientation（zune_jpeg 明文），
+                // 手机竖拍照片需在缩放前转正——`ScaleTo` 目标尺寸按转正后的宽高算。
+                let orientation = super::orientation::exif_orientation(bytes).unwrap_or(1);
+                let upright = super::orientation::apply_orientation(image, orientation);
+                DecodedImage::Bitmap(raster_from_image(upright, limit))
+            })
             .map_err(ImageError::Decode);
     }
     if bytes.starts_with(b"GIF8") {

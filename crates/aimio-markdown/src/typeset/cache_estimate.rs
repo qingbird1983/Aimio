@@ -12,7 +12,7 @@ pub(super) fn estimate_group(
     typo: &Typography,
     width: f32,
 ) -> f32 {
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     if group.from_html {
         if group
             .blocks
@@ -35,7 +35,7 @@ pub(super) fn estimate_group(
 }
 
 fn estimate_block(block: &LayoutBlock, index: usize, typo: &Typography, width: f32) -> f32 {
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let body = typo.body;
     match &block.family {
         LayoutFamily::Definition { raw } => {

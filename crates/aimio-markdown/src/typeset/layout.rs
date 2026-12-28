@@ -365,7 +365,7 @@ pub(super) fn layout_block_into(
 ) -> f32 {
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     if env.editing
         && let Some(height) =
             source_box::layout_editing_block(ctx, out, block, env, origin_x, origin_y, width)

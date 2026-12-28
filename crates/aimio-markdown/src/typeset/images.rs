@@ -58,7 +58,7 @@ fn resolve_image_node(ctx: &Ctx<'_>, image: &ImageNode, available: f32) -> Resol
         };
     }
     let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let display_z = if ctx.style.still { z } else { 1.0 };
     let available = available.max(1.0);
     let (limit, explicit) = match image.sizing {
@@ -174,7 +174,7 @@ pub(super) fn layout_image_block(
     });
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let resolved = resolve_image_node(ctx, image, width);
     push_request(out, resolved.request);
     if let Some(loaded) = resolved.loaded {

@@ -79,7 +79,7 @@ pub(super) fn layout_table(
     let typo = &ctx.style.typo;
     let spec = &typo.table;
     let colors = ctx.style.colors;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let columns = table
         .rows
         .iter()

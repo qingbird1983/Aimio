@@ -81,7 +81,8 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
                 .is_some_and(|fill| fill.a >= 1.0 - f32::EPSILON),
         "source button fill/hover fill are opaque so media behind cannot bleed through"
     );
-    assert!((block_button.rect.x - (700.0 - 24.0 - 4.0)).abs() < 0.01);
+    let z = 16.0 / 15.0; // 与 Typography::z 同基准（审计 40·2：装饰常量随字号等比）。
+    assert!((block_button.rect.x - (700.0 - 24.0 - 4.0 * z)).abs() < 0.01);
     assert!(block_button.rect.x + block_button.rect.width <= 700.0);
     assert!(block_button.rect.y >= 0.0 && block_button.rect.y < block.height);
     assert_eq!(block_button.payload, "");
@@ -131,7 +132,7 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
         })
         .expect("block source card");
     assert!(
-        (border.y - (block.height + 8.0)).abs() < 0.01,
+        (border.y - (block.height + 8.0 * (16.0 / 15.0))).abs() < 0.01,
         "card sits 8px below content: card={} content={}",
         border.y,
         block.height
@@ -429,7 +430,8 @@ fn arcmd_text_block_renders_by_default_and_expands_editable_raw_below() {
         .find(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
         .expect("block source button");
     assert!(!button.visible && button.text.is_empty());
-    assert!((button.rect.x - (700.0 - 24.0 - 4.0)).abs() < 0.01);
+    let z = 16.0 / 15.0;
+    assert!((button.rect.x - (700.0 - 24.0 - 4.0 * z)).abs() < 0.01);
 
     // 点击渲染文本不会自动落编辑光标/展开源码。
     let line = &block.lines[0];
@@ -464,7 +466,7 @@ fn arcmd_text_block_renders_by_default_and_expands_editable_raw_below() {
         })
         .expect("editable source card");
     assert!(
-        (border.y - (block.height + 8.0)).abs() < 0.01,
+        (border.y - (block.height + 8.0 * (16.0 / 15.0))).abs() < 0.01,
         "card sits 8px below rendered text: card={} content={}",
         border.y,
         block.height

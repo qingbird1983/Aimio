@@ -25,7 +25,7 @@ pub(super) fn layout_mermaid_card(
     editing: bool,
 ) -> f32 {
     let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let spec = &typo.code;
     let colors = ctx.style.colors;
     let ui = ctx.ui.of(out.id);
@@ -193,7 +193,7 @@ fn layout_mermaid_error(
     message: String,
 ) -> f32 {
     let typo = &ctx.style.typo;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let gap = 6.0 * z;
     let atoms = synthetic_text(&format!("⚠ {message}"));
     let laid = append_inline_at(

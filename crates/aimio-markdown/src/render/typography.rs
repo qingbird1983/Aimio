@@ -268,6 +268,13 @@ pub const TYPOGRAPHY: Typography = Typography {
 };
 
 impl Typography {
+    /// 装饰常量缩放基准（审计 40·2）：与 [`Self::from_reading_with_spacing`] 规格表同一
+    /// `z`（正文字号 / 标准字号 15，标准档 = 1.0）。typeset 层的局部装饰常量
+    /// （表格块距 / callout 内距 / 卡片内边距 / 描边等）必须经它缩放，禁止再写死除数。
+    pub fn z(&self) -> f32 {
+        self.body.size / f32::from(crate::render::reading::READING_FONT_SIZE_DEFAULT)
+    }
+
     /// Phase-6 W0 / Phase-27：由阅读偏好（字号 12–28 / 行高比 1.2–2.2）推导的排版规格，
     /// 段落间距取默认（8）。
     pub fn from_reading(font_size: u8, line_height: f32) -> Self {

@@ -1,5 +1,6 @@
 //! 脚注定义块排版：左侧编号/回链标记列 + 右侧正文与子块。
 
+use crate::render::reading::READING_FONT_SIZE_DEFAULT;
 use crate::scene::{FontSpec as Font, Rect};
 use crate::semantic::source::LayoutBlock;
 
@@ -21,7 +22,7 @@ pub(super) fn layout_footnote(
 ) -> f32 {
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
-    let z = typo.body.size / 16.0;
+    let z = typo.z();
     let info = ctx
         .meta
         .footnote_numbers
@@ -52,7 +53,7 @@ pub(super) fn layout_footnote(
                     label: text.clone(),
                     underline_y: baseline - origin_y
                         + (ctx.engine.font_metrics(font).descent * 0.4).max(1.0),
-                    thickness: (font.size / 14.0).max(1.0),
+                    thickness: (font.size / f32::from(READING_FONT_SIZE_DEFAULT)).max(1.0),
                     color: colors.link,
                 });
             }

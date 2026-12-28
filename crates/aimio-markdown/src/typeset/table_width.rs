@@ -46,11 +46,7 @@ pub(super) fn column_widths(
     style: &crate::typeset::style::RenderStyle,
 ) -> (Vec<f32>, bool) {
     let spec = &style.typo.table;
-    let z = if style.still {
-        style.typo.body.size / 16.0
-    } else {
-        1.0
-    };
+    let z = if style.still { style.typo.z() } else { 1.0 };
     let mut max_chars = vec![0usize; columns];
     let mut mins = vec![0.0f32; columns];
     let mut pcts: Vec<Option<f32>> = vec![None; columns];

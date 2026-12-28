@@ -97,3 +97,17 @@ fn scaled_scales_content_and_page_frame_uniformly() {
     assert_eq!(small.table.border, base.table.border);
     assert_eq!(small.code_weight, base.code_weight);
 }
+
+#[test]
+fn z_base_matches_reading_default_and_scales_with_body_size() {
+    // 审计 40·2：规格表 z 与 typeset 局部装饰 z 必须同一基准（标准字号 15）。
+    // 标准档与 TYPOGRAPHY 常量 z=1.0（装饰常量保持现状大小的口径锚点）。
+    assert!((TYPOGRAPHY.z() - 1.0).abs() < 0.0001);
+    let default = Typography::from_reading_with_spacing(15, 1.4, 8.0);
+    assert!((default.z() - 1.0).abs() < 0.0001);
+    // 档位等比：z 与正文字号线性同源，供装饰常量随字号整套缩放。
+    let big = Typography::from_reading_with_spacing(28, 1.4, 8.0);
+    assert!((big.z() - 28.0 / 15.0).abs() < 0.0001);
+    let small = Typography::from_reading_with_spacing(12, 1.4, 8.0);
+    assert!((small.z() - 12.0 / 15.0).abs() < 0.0001);
+}

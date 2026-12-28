@@ -4,6 +4,9 @@
 
 mod adapters;
 mod cache;
+#[cfg(test)]
+#[path = "exif_tests.rs"]
+mod exif_tests;
 pub(crate) mod local;
 mod paint;
 pub(crate) mod remote;
