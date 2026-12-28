@@ -28,12 +28,13 @@
 
 **进行中**
 
-- **Q-224 长函数清理**（[方案](../plans/phase-26-quality-debt.md)，实现完成待所有者验收，2026-12-28）：目标——按「一个函数一提」先清最长函数与贴门禁顶文件、余量分批；交付形态——行为等价拆分与外移；自验方式——行为不变 + 全量测试 + 门禁全绿。
+（无）
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 28）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-224 长函数清理（重扫勘误；6 个 ≥300 函数拆分、9 个贴顶文件外移、另拆 4 个余量；剩余 17 个 200~299 函数登记 §3.1 去向留后续 Q） | ✅ 2026-12-28 验收通过（无安装版；纯行为等价重构）；[方案](../plans/phase-26-quality-debt.md) |
 | Q-223 测试并行恢复（转场快照槽线程本地化、真实后台等待判据、系统剪贴板进程锁、CI 默认并行） | ✅ 2026-12-28 验收通过（无安装版；CI 并行待 push 验证）；[方案](../plans/phase-26-quality-debt.md) |
 | 宫格返回目录后重开同一文档预览白屏修复（离开文档页回收保留唯一活文档 `RichDoc`，只丢编辑会话） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.0 未升） |
 | Q-222 修复审计 39 全部发现（Must 1 安装 quit 丢子窗口未保存编辑守卫、CLI 写盘原子性/proxy 脱敏/in-place 旁路、bridge 转发失败误报与消费闸门+端到端测试、路径根匹配 key 口径、update tag 分支测试与文案、Nice 批量与未编号小项） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.0 未升）；[调研 39](../research/39-ponytail-audit-2026-12-27.md) |
@@ -148,7 +149,7 @@
 | 权限 | **两仓库类分组的权限与 Git 管理** | 未开始；Phase-8 仅预留权限扩展位，不预埋 Git 能力 |
 | 治理 | i18n 宏级 CI 消费检查（未消费 key 自动发现） | 未实现；先于远端 CI 评估静态检查方案 |
 | 路径 | **工作区根路径别名统一（Windows 8.3 短名 / 旧配置短名）** | `gallery::open` 已有 canonicalize 兜底（`workspace_root_for_original`）；`add_workspace`/启动配置仍保留输入写法，其它入口出现长短名失配时再统一规范 |
-| 代码卫生 | **Q-224 实现完成待验收**（§1）：2026-12-28 重扫勘误——非测试 fn≥200 行 27 个（≥300 行 7 个，最大 `tex/table.rs lookup` 488 保留既有查表豁免）、文件 ≥590 行 9 个（最高 600）；6 个 ≥300 函数已拆、9 个贴顶文件已外移（均明显低于 600）、余量另拆 4 个。**遗留去向**：剩余 17 个 200~299 函数（`quick_open::render` 290、`typeset/cache::layout` 287、`sidebar/tree::render` 283、`cli/schema/output_schema` 271、`menu_system_render::render_open` 268、`cli/edit::apply_op` 267、`boot_offscreen::offscreen` 251、`gallery::render` 242、`settings_editor::render` 237、`more_menu::render` 221、`gallery/card::card_view` 217、`richtext/render::render` 214、`app_init::new` 209、`tex/layout/accent::accent` 203、`cli/schema/input_schema` 203、`math_inline_source::collect_atom` 200、`diagram/sequence::layout_sequence` 200）留后续 Q 按「一个函数一提」分批清理，不阻塞本轮验收（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md) 与 [Phase-26 方案](../plans/phase-26-quality-debt.md)） |
+| 代码卫生 | **Q-224 已验收（2026-12-28）**：重扫勘误——非测试 fn≥200 行 27 个（≥300 行 7 个，最大 `tex/table.rs lookup` 488 保留既有查表豁免）、文件 ≥590 行 9 个（最高 600）；6 个 ≥300 函数已拆、9 个贴顶文件已外移（均明显低于 600）、余量另拆 4 个。**遗留去向**：剩余 17 个 200~299 函数（`quick_open::render` 290、`typeset/cache::layout` 287、`sidebar/tree::render` 283、`cli/schema/output_schema` 271、`menu_system_render::render_open` 268、`cli/edit::apply_op` 267、`boot_offscreen::offscreen` 251、`gallery::render` 242、`settings_editor::render` 237、`more_menu::render` 221、`gallery/card::card_view` 217、`richtext/render::render` 214、`app_init::new` 209、`tex/layout/accent::accent` 203、`cli/schema/input_schema` 203、`math_inline_source::collect_atom` 200、`diagram/sequence::layout_sequence` 200）留后续 Q 按「一个函数一提」分批清理（细节见[调研 33](../research/33-ponytail-audit-2026-12-24.md) 与 [Phase-26 方案](../plans/phase-26-quality-debt.md)） |
 | 编辑器 | **Q-204 统一标准后续项（余项，已全部验收闭环）**：菜单/下拉/三点/右键菜单面板高亮游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）；SideSheet 评估无使用场景不建 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；截断 tooltip 守卫 Q-204-D 已于 2026-12-27 验收（见 §1；[方案](../plans/phase-24-q204-truncation-tooltip-guard.md)）；余项 Q-204-F~K 已于 2026-12-27 全部验收（见 §1；安装版已重建、0.1.0 未升）：F 列表时间列截断全文与 aria 标签守卫（[方案](../plans/phase-24-q204-aria-time-tooltips.md)）、G 下拉弹层与菜单面板高亮游走（[方案](../plans/phase-24-q204-glide-highlight.md)）、H 设置页左导航与快速打开弹层选中块高亮游走（[方案](../plans/phase-24-q204-glide-navigation-rows.md)）、I 编辑器光标平滑游走（[方案](../plans/phase-24-q204-glide-editor-caret.md)）、J 侧栏文件树选中高亮游走（[方案](../plans/phase-24-q204-glide-sidebar-row.md)）、K 组件阶梯逐项评估与原生控件无障碍名称收口（[方案](../plans/phase-24-q204-component-ladder.md)）；SideSheet 评估无使用场景不建、G-03/G-04 尺寸/状态回归测试留测试债务；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态） |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
@@ -298,6 +299,7 @@
 | 2026-12-27 | **Q-220 验收通过并重建安装版**：所有者 2026-12-27 通知验收通过（含补齐所见即所得光标按落点字号自适应高度）；release 构建（3m46s）→ ISCC（4.16s）→ `dist\aimio-md-0.1.0-setup.exe` 8,384,761 B（0.1.0 未升）；Q-220 封存 | 所有者 2026-12-27 通知验收通过 | [方案](../plans/q-220-ui-interaction-polish.md) |
 | 2026-12-28 | **Phase-26 质量债轮定项**（两轮 grilling 按推荐确认）：拆两轮 **Q-223 测试并行恢复 → Q-224 长函数清理**；Q-223 验收 = 本地与 CI 全量测试默认并行（去 `--test-threads=1`）+ 连续多次并行全绿；Q-224 范围 = 冒头优先（最长函数与贴门禁顶文件）再余量按「一个函数一提」分批、收不完登记去向；两项不改用户可见行为、验收后不重建安装版 | 承接 CONTEXT 移交与 Phase-25 不做清单；并行恢复降低后续每轮全量验证固定成本，长函数清理消除门禁贴顶压力；拆两轮便于独立验收与控体量（[方案](../plans/phase-26-quality-debt.md)） | — |
 | 2026-12-28 | **Q-224 实现完成待验收**：重扫勘误 27 个 200+ 函数 / 7 个 300+ / 9 个 ≥590 文件；拆完 6 个 ≥300 函数（`lookup` 保留查表豁免）、外移 9 个贴顶文件、另拆 4 个余量函数；未清 17 个 200~299 登记 §3.1 去向 | 纯行为等价重构，不改 UI/CLI 行为、无新依赖；按方案不重建安装版（[方案](../plans/phase-26-quality-debt.md)） | — |
+| 2026-12-28 | **Q-224 验收通过**：所有者 2026-12-28 通知验收通过；封存（无安装版，0.1.0 未升）；Phase-26 质量债轮收口（Q-223/Q-224 均验收） | 所有者 2026-12-28 通知验收通过 | [方案](../plans/phase-26-quality-debt.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 
