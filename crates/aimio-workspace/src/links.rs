@@ -242,15 +242,18 @@ pub fn resolve_link(raw: &str, current_document: &Path) -> LinkTarget {
             .unwrap_or(LinkTarget::Unsupported);
     }
     let path_part = percent_decode(path_part);
-    if !is_markdown_link(&path_part) {
-        return LinkTarget::Unsupported;
-    }
     let base = current_document
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
     let target = base.join(&path_part);
     if !target.is_file() {
+        return LinkTarget::Unsupported;
+    }
+    // Phase-28 后应用内可打开的格式（Markdown 编辑 / 文本·代码·图片只读查看器）
+    // 都走应用内打开（Ctrl+点击 → 子窗口，与侧栏/宫格双击同口径）；其余
+    // （PDF / 压缩包等未开放格式）仍交系统默认程序（审计 40·11）。
+    if !is_markdown_link(&path_part) && crate::viewer::document_kind(&target).is_none() {
         return LinkTarget::Unsupported;
     }
     if same_file(&target, current_document) {
@@ -336,12 +339,36 @@ mod tests {
         assert_eq!(resolve_link("#", &doc), LinkTarget::Unsupported);
         assert_eq!(resolve_link("", &doc), LinkTarget::Unsupported);
         assert_eq!(resolve_link("missing.md", &doc), LinkTarget::Unsupported);
+        // other.txt 不存在 → Unsupported；存在时（下方新断言）走应用内打开。
         assert_eq!(resolve_link("sub/other.txt", &doc), LinkTarget::Unsupported);
         assert_eq!(resolve_link("doc.md", &doc), LinkTarget::Unsupported);
         assert_eq!(
             resolve_link("doc.md#hi", &doc),
             LinkTarget::Anchor("hi".into())
         );
+        // 审计 40·11：应用内已开放格式（文本/图片只读查看器）走应用内 Document，
+        // 未开放格式（pdf）仍走系统默认程序（LocalFile 由 open_target 兜底）。
+        let note = base.join("sub").join("other.txt");
+        std::fs::write(&note, "hello").unwrap();
+        let photo = base.join("photo.png");
+        std::fs::write(&photo, b"png").unwrap();
+        assert_eq!(
+            resolve_link("sub/other.txt", &doc),
+            LinkTarget::Document {
+                path: note.clone(),
+                anchor: None
+            }
+        );
+        assert_eq!(
+            resolve_link("photo.png", &doc),
+            LinkTarget::Document {
+                path: photo.clone(),
+                anchor: None
+            }
+        );
+        let unopened = base.join("paper.pdf");
+        std::fs::write(&unopened, b"pdf").unwrap();
+        assert_eq!(resolve_link("paper.pdf", &doc), LinkTarget::Unsupported);
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -448,33 +475,72 @@ mod tests {
             std::fs::write(docs.join(name), "x").unwrap();
         }
 
-        for safe in [
-            "sub/ok.pdf",
-            "sub/pic.PNG",
-            "notes.txt",
-            "data.json",
-            "diagram.svg",
+        // 未开放格式（pdf）与旧口径一致走系统默认程序；应用内已开放格式
+        // （png/txt/json/svg，审计 40·11）升级为应用内 Document。
+        for (safe, expected) in [
+            ("sub/ok.pdf", OpenTarget::LocalFile(docs.join("sub/ok.pdf"))),
+            (
+                "sub/pic.PNG",
+                OpenTarget::Document {
+                    path: docs.join("sub/pic.PNG"),
+                    anchor: None,
+                },
+            ),
+            (
+                "notes.txt",
+                OpenTarget::Document {
+                    path: docs.join("notes.txt"),
+                    anchor: None,
+                },
+            ),
+            (
+                "data.json",
+                OpenTarget::Document {
+                    path: docs.join("data.json"),
+                    anchor: None,
+                },
+            ),
+            (
+                "diagram.svg",
+                OpenTarget::Document {
+                    path: docs.join("diagram.svg"),
+                    anchor: None,
+                },
+            ),
         ] {
-            let expected = docs.join(safe);
             assert_eq!(
                 open_target(safe, Some(&doc)),
-                OpenTarget::LocalFile(expected),
+                expected,
                 "{safe} should stay openable inside the document directory"
             );
         }
-        let malicious = [
+        // 安全不变量（审计 40·11 修订）：恶意/可执行目标绝不进入 LocalFile（系统
+        // 默认程序）。应用内已开放格式的脚本（bat/cmd/ps1/js，Phase-28 代码类）
+        // 降险为只读查看器 Document——显示内容、从不执行；不在格式表的可执行类
+        // （exe/msi/lnk/scr/com/reg/vbs/hta）保持 Ignored。
+        for raw in ["run.bat", "run.cmd", "script.ps1", "x.js"] {
+            assert!(
+                matches!(open_target(raw, Some(&doc)), OpenTarget::Document { .. }),
+                "{raw} de-escalates to the in-app read-only viewer"
+            );
+        }
+        for raw in [
             "notes.exe",
-            "run.bat",
-            "run.cmd",
-            "script.ps1",
             "x.vbs",
-            "x.js",
             "shortcut.lnk",
             "inst.msi",
             "x.scr",
             "x.reg",
             "x.com",
             "x.hta",
+        ] {
+            assert_eq!(
+                open_target(raw, Some(&doc)),
+                OpenTarget::Ignored,
+                "{raw} must be rejected"
+            );
+        }
+        for raw in [
             "../outside/secret.pdf",
             r"..\outside\secret.pdf",
             "sub/../../outside/secret.pdf",
@@ -482,8 +548,7 @@ mod tests {
             r"\\server\share\run.pdf",
             "//server/share/run.pdf",
             "%43:%5Cdocs%5Csub%5Cok.pdf",
-        ];
-        for raw in malicious {
+        ] {
             assert_eq!(
                 open_target(raw, Some(&doc)),
                 OpenTarget::Ignored,

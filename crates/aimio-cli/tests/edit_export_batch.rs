@@ -743,3 +743,89 @@ fn edit_clears_callout_and_toggles_task_via_ops() {
         "toggle_task must check the item: {markdown}"
     );
 }
+
+/// 审计 40·5：零 op（state.changed=false）+ roundtrip 不保真原文（setext 标题会被
+/// 导出规范化为 ATX）时，--in-place 不得静默改写——「原文仅由真实生效的编辑写回」。
+#[test]
+fn edit_in_place_with_zero_ops_keeps_unfaithful_source_untouched() {
+    let path = temp_file("edit-inplace-noop.md", b"Title\n=====\n\nbody\n");
+    let output = run(
+        &[
+            "edit",
+            "--input",
+            path.to_str().unwrap(),
+            "--ops",
+            "[]",
+            "--in-place",
+        ],
+        None,
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let value = parse_json(&output);
+    assert_eq!(value["data"]["changed"], false);
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "Title\n=====\n\nbody\n",
+        "zero ops must not rewrite a roundtrip-unfaithful source"
+    );
+}
+
+/// 审计 40·7：`--paragraph-spacing` 进入排版（与 app 预览同一 from_reading_with_spacing），
+/// layout 输出回显参数且块间距按段距变化。
+#[test]
+fn layout_paragraph_spacing_changes_block_gap() {
+    let path = temp_file("layout-spacing.md", b"P1\n\nP2\n");
+    let input = path.to_str().unwrap();
+    let top2 = |extra: &[&str]| -> f32 {
+        let mut args = vec!["layout", "--input", input];
+        args.extend_from_slice(extra);
+        let value = run_ok(&args, None);
+        let blocks = value["data"]["blocks"].as_array().expect("blocks");
+        blocks[1]["top"].as_f64().expect("top") as f32
+    };
+    let default = top2(&[]);
+    let loose = top2(&["--paragraph-spacing", "20"]);
+    // 段距 8→20：第二块 top 前移 12（15 号标准档 z=1）。
+    assert!(
+        (default + 12.0 - loose).abs() < 0.01,
+        "gap {default} -> {loose}"
+    );
+    // 参数回显锁定。
+    let echo = run_ok(
+        &["layout", "--input", input, "--paragraph-spacing", "3"],
+        None,
+    );
+    assert_eq!(echo["data"]["paragraph_spacing"].as_f64(), Some(3.0));
+}
+
+/// 审计 40·8：`--summary` 在 JSONL 流末尾追加一行汇总 envelope；默认流保持纯逐行。
+#[test]
+fn batch_summary_appends_counts_line() {
+    let path = temp_file("batch-summary.md", b"# T\n\nbody\n");
+    let input = path.to_str().unwrap();
+    let input_json = format!("{input:?}");
+    let ok_line = format!(r#"{{"id":1,"command":"document","args":{{"input":{input_json}}}}}"#);
+    let bad_line = r#"{"id":2,"command":"edit","args":{"ops":"[]"}}"#;
+    let lines = format!("{ok_line}\n{bad_line}\n");
+    // 无 --summary：纯逐行流。
+    let plain = run(
+        &["batch", "--input", "-", "--format", "jsonl"],
+        Some(lines.as_bytes()),
+    );
+    assert_eq!(plain.status.code(), Some(0));
+    let plain_text = String::from_utf8(plain.stdout).unwrap();
+    assert_eq!(plain_text.lines().count(), 2, "no summary line by default");
+    // 带 --summary：第三行汇总。
+    let with = run(
+        &["batch", "--input", "-", "--format", "jsonl", "--summary"],
+        Some(lines.as_bytes()),
+    );
+    assert_eq!(with.status.code(), Some(0));
+    let text = String::from_utf8(with.stdout).unwrap();
+    let last = text.lines().last().expect("summary line");
+    let value: serde_json::Value = serde_json::from_str(last).expect("json");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["data"]["requests"], 2);
+    assert_eq!(value["data"]["ok"], 1);
+    assert_eq!(value["data"]["failed"], 1);
+}

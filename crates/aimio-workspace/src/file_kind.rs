@@ -59,6 +59,32 @@ pub fn file_kind(name: &str) -> FileKind {
 mod tests {
     use super::*;
 
+    /// 设计稿 Phase-28 D1 的漂移锁（审计 40·6）：`ContentFormat` 扩展名表的每一项
+    /// 必须被 `file_kind` 认识并落入对应大类——两表加扩展名时只改一处会被这里拦下。
+    #[test]
+    fn content_format_extensions_all_land_in_file_kind_categories() {
+        use aimio_config::ContentFormat;
+        for format in ContentFormat::AVAILABLE {
+            for ext in format.extensions() {
+                let kind = file_kind(&format!("file.{ext}"));
+                let ok = match format {
+                    ContentFormat::Md => kind == FileKind::Markdown,
+                    ContentFormat::Txt => kind == FileKind::Text,
+                    ContentFormat::Image => kind == FileKind::Image,
+                    ContentFormat::Code => matches!(
+                        kind,
+                        FileKind::Code
+                            | FileKind::Shell
+                            | FileKind::Config
+                            | FileKind::Json
+                            | FileKind::Data
+                    ),
+                };
+                assert!(ok, "extension `{ext}` (format {format:?}) maps to {kind:?}");
+            }
+        }
+    }
+
     #[test]
     fn file_kind_maps_extensions_case_insensitively() {
         assert_eq!(file_kind("notes.md"), FileKind::Markdown);

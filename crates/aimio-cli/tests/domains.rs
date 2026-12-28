@@ -265,8 +265,9 @@ fn workspace_scan_path_and_link_are_read_only_and_stable() {
         ],
         None,
     );
-    assert_eq!(local["data"]["resolve"]["kind"], "unsupported");
-    assert_eq!(local["data"]["open"]["kind"], "local-file");
+    // 审计 40·11：notes.txt 是应用内已开放格式（文本查看器），升级为 document。
+    assert_eq!(local["data"]["resolve"]["kind"], "document");
+    assert_eq!(local["data"]["open"]["kind"], "document");
     assert_eq!(file_name(&local["data"]["open"]["path"]), Some("notes.txt"));
 
     let missing_link = run(&["workspace", "--action", "link", "--input", a_str], None);
@@ -908,4 +909,64 @@ fn capabilities_schema_help_and_registry_guard_cover_domain_commands() {
             "bridge action `{id}` must stay GuiOnly"
         );
     }
+}
+
+/// 审计 40·9：`--base` 非单路径组件直接拒绝（`valid_component` 守卫的回归锁；
+/// Windows 11 放开保留名，`con` 类名字合法不在此列）。
+#[test]
+fn next_path_rejects_base_that_is_not_a_single_component() {
+    let root = temp_dir();
+    let root_str = root.to_str().unwrap().to_owned();
+    for base in ["../evil", "a/b", "x:y"] {
+        let output = run(
+            &[
+                "workspace",
+                "--action",
+                "next-path",
+                "--input",
+                &root_str,
+                "--base",
+                base,
+            ],
+            None,
+        );
+        let value = assert_error(&output, 2, "INVALID_ARGUMENT");
+        let message = value["error"]["message"].as_str().unwrap_or("");
+        assert!(
+            message.contains("single path component"),
+            "base `{base}` must be rejected: {message}"
+        );
+    }
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// 审计 40·9：rows 对不存在的工作区路径渲染空行并带 warnings（脚本可见）。
+#[test]
+fn rows_warns_when_a_workspace_does_not_exist() {
+    let root = temp_dir();
+    fs::write(root.join("a.md"), "# a\n").unwrap();
+    let missing = root.join("missing-workspace");
+    let spec = format!(
+        r#"{{"workspaces":["{}","{}"]}}"#,
+        root.to_str().unwrap().replace('\\', "\\\\"),
+        missing.to_str().unwrap().replace('\\', "\\\\")
+    );
+    let output = run_ok(
+        &["workspace", "--action", "rows", "--input", "-"],
+        Some(spec.as_bytes()),
+    );
+    assert_eq!(output["data"]["action"], "rows");
+    let warnings: Vec<String> = output["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .map(|w| w.as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("does not exist") && w.contains("missing-workspace")),
+        "missing workspace surfaces a warning: {warnings:?}"
+    );
+    let _ = fs::remove_dir_all(&root);
 }

@@ -164,6 +164,10 @@ pub(super) fn input_schema(name: &str) -> Value {
                 json!({ "type": "number", "minimum": 1.2, "maximum": 2.2, "default": 1.4 }),
             );
             properties.insert(
+                "paragraph-spacing".to_owned(),
+                json!({ "type": "number", "minimum": 0.0, "maximum": 24.0, "default": 8.0 }),
+            );
+            properties.insert(
                 "dark".to_owned(),
                 json!({ "type": "boolean", "default": false }),
             );

@@ -106,7 +106,10 @@ pub fn edit_command(args: &ParsedArgs) -> Result<Response, CliError> {
     if source.ends_with('\n') && !written.ends_with('\n') {
         written.push_str(state.doc.eol.as_str());
     }
-    if in_place && written != source {
+    // 只有真实生效的编辑（state.changed）才允许写回原文；零 op / 无效果 op 时
+    // 即便导出与原文不一致（roundtrip 不保真形态）也不重写（审计 39 Should 4 残留，
+    // 审计 40·5：原文仅由「保存」写回的边界在 CLI 面收口）。
+    if in_place && state.changed && written != source {
         // 内容与原文逐字节一致时不重写（审计 39 Should 4）：零改动不动原文件，
         // 保住 mtime 与「原文仅由保存写回」的边界。
         write_atomic_text(Path::new(input), &written)?;

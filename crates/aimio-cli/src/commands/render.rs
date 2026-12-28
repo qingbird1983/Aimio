@@ -7,6 +7,8 @@ use aimio_markdown::document::{RichDoc, import};
 use aimio_markdown::render::reading::{
     READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
     READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN,
+    READING_PARAGRAPH_SPACING_DEFAULT, READING_PARAGRAPH_SPACING_MAX,
+    READING_PARAGRAPH_SPACING_MIN,
 };
 use aimio_markdown::scene::{A11yNode, A11yRole, DrawOp, HitPayload, Scene};
 use aimio_markdown::semantic::image::{ImageFormat, ImageOrigin, MediaRequest};
@@ -26,6 +28,7 @@ struct RenderOptions {
     width: f32,
     font_size: u8,
     line_height: f32,
+    paragraph_spacing: f32,
     dark: bool,
     editing: bool,
     metrics: MetricsConfig,
@@ -74,6 +77,18 @@ fn render_options(args: &ParsedArgs) -> Result<RenderOptions, CliError> {
         }
         None => READING_LINE_HEIGHT_DEFAULT,
     };
+    let paragraph_spacing = match args.value("--paragraph-spacing") {
+        Some(raw) => {
+            let value = parse_positive_f32("--paragraph-spacing", raw)?;
+            if !(READING_PARAGRAPH_SPACING_MIN..=READING_PARAGRAPH_SPACING_MAX).contains(&value) {
+                return Err(CliError::invalid_argument(format!(
+                    "--paragraph-spacing must be within                      {READING_PARAGRAPH_SPACING_MIN}..={READING_PARAGRAPH_SPACING_MAX}"
+                )));
+            }
+            value
+        }
+        None => READING_PARAGRAPH_SPACING_DEFAULT,
+    };
     let metrics = match args.value("--metrics") {
         Some(raw) => MetricsConfig::from_arg(raw)?,
         None => MetricsConfig::default(),
@@ -82,6 +97,7 @@ fn render_options(args: &ParsedArgs) -> Result<RenderOptions, CliError> {
         width,
         font_size,
         line_height,
+        paragraph_spacing,
         dark: args.has("--dark"),
         editing: args.has("--editing"),
         metrics,
@@ -100,10 +116,11 @@ fn with_layout<T>(
     let codec = HeadlessCodec;
     let localizer = PlainLocalizer;
     let foreground = aimio_markdown::render::colors::colors(options.dark).text;
-    let style = RenderStyle::new(
+    let style = RenderStyle::new_with_paragraph_spacing(
         options.dark,
         options.font_size,
         options.line_height,
+        options.paragraph_spacing,
         foreground,
     );
     let display = DisplayOptions {
@@ -192,6 +209,7 @@ pub fn layout_command(args: &ParsedArgs) -> Result<Response, CliError> {
             "width": json_f32(options.width),
             "font_size": options.font_size,
             "line_height": json_f32(options.line_height),
+            "paragraph_spacing": json_f32(options.paragraph_spacing),
             "dark": options.dark,
             "editing": options.editing,
             "block_count": laid.blocks.len(),

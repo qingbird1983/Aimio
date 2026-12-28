@@ -141,19 +141,38 @@ pub fn batch_command(args: &ParsedArgs) -> Result<Response, CliError> {
         ));
     }
     let source = read_input(args.require_input()?)?;
+    let summary = args.has("--summary");
     let mut output = String::new();
+    let (mut ok_count, mut failed_count) = (0usize, 0usize);
     for (index, line) in source.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        let (response, _ok) = run_line(trimmed, index + 1);
+        let (response, ok) = run_line(trimmed, index + 1);
+        if ok {
+            ok_count += 1;
+        } else {
+            failed_count += 1;
+        }
         output.push_str(&response);
         output.push('\n');
     }
-    // data 置空（审计 39 Nice 14）：main 对 batch 直接输出逐行流、不套 envelope，
-    // 汇总字段此前写了没有任何消费方；失败与否由每行 envelope 的 `ok` 表达，
-    // `run_line` 返回的 bool 供需要汇总的调用方使用，不再做字符串匹配（Nice 15）。
+    // `--summary` 时流末尾追加一行汇总 envelope（审计 40·8：run_line 的 bool 由此
+    // 真正消费）；默认仍为纯逐行流，失败与否由每行 envelope 的 `ok` 表达
+    // （审计 39 Nice 14/15 的契约不变）。
+    if summary {
+        output.push_str(&success_envelope(
+            "batch",
+            &json!({
+                "requests": ok_count + failed_count,
+                "ok": ok_count,
+                "failed": failed_count,
+            }),
+            &[],
+        ));
+        output.push('\n');
+    }
     Ok(Response {
         data: Value::Null,
         warnings: Vec::new(),

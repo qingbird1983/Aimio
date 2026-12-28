@@ -126,7 +126,7 @@ const EDIT_OPTS: &[OptSpec] = &[
     crate::args::flag("--in-place"),
 ];
 const EXPORT_OPTS: &[OptSpec] = &[crate::args::value_opt("--to")];
-const BATCH_OPTS: &[OptSpec] = &[];
+const BATCH_OPTS: &[OptSpec] = &[crate::args::flag("--summary")];
 const WORKSPACE_OPTS: &[OptSpec] = &[
     crate::args::value_opt("--action"),
     crate::args::value_opt("--root"),
@@ -147,6 +147,7 @@ const LAYOUT_OPTS: &[OptSpec] = &[
     crate::args::value_opt("--width"),
     crate::args::value_opt("--font-size"),
     crate::args::value_opt("--line-height"),
+    crate::args::value_opt("--paragraph-spacing"),
     crate::args::flag("--dark"),
     crate::args::flag("--editing"),
     crate::args::value_opt("--metrics"),
@@ -155,6 +156,7 @@ const SCENE_OPTS: &[OptSpec] = &[
     crate::args::value_opt("--width"),
     crate::args::value_opt("--font-size"),
     crate::args::value_opt("--line-height"),
+    crate::args::value_opt("--paragraph-spacing"),
     crate::args::flag("--dark"),
     crate::args::flag("--editing"),
     crate::args::value_opt("--metrics"),

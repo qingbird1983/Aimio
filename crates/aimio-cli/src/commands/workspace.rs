@@ -487,8 +487,9 @@ fn next_path_action(args: &ParsedArgs, input: &str) -> Result<Response, CliError
     let base = args
         .value("--base")
         .ok_or_else(|| CliError::invalid_argument("missing required option --base <base>"))?;
-    // 计划路径不得越出目录：`--base` 必须是单个路径组件（`../`、分隔符、保留名
-    // 直接拒绝；`valid_component` 此前已存在但此处未接线，审计 39 未编号项）。
+    // 计划路径不得越出目录：`--base` 必须是单个路径组件（`../`、路径分隔符与
+    // 非法字符直接拒绝；Windows 11 放开保留名故不查 con 类；`valid_component`
+    // 此前已存在但此处未接线，审计 39 未编号项）。
     if !valid_component(base) {
         return Err(CliError::invalid_argument(format!(
             "--base must be a single path component (got `{base}`)"
