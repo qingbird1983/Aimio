@@ -7,6 +7,7 @@
 
 ### Added
 
+- **Phase-28 多格式内容查看立项（规划定稿，未实现，2026-12-28）**：首轮开放文本类（`.txt`/`.text`/`.log`/`.rst`/`.adoc`/`.org` 与常见代码/配置/数据扩展名）与图片类（`.png`/`.jpg`/`.jpeg`/`.webp`/`.gif`/`.svg`）只读查看；格式按类别建模（`md`/`txt`/`code`/`image`；文档类 / 代码类 / 图片类），默认显示只勾 `.md`，设置 › 显示升级为按钮 + 弹出分类勾选；图片卡显示缩略图、文本/代码用类型占位卡；非 Markdown 一律只读查看器；PDF 顺延下一轮独立评估。实现拆 Q-227（格式模型与多格式浏览面）、Q-228（文本/代码只读查看器）、Q-229（图片只读查看器）。方案：[phase-28-multi-format-viewing.md](docs/design/plans/phase-28-multi-format-viewing.md)；设计稿：[00-multi-format-viewing.md](docs/design/specs/phase-28/00-multi-format-viewing.md)；[ADR-0025](docs/design/adr/ADR-0025-multi-format-viewing-content-categories.md)。
 - **Q-226 代码块与 Mermaid 卡片外观与交互统一（2026-12-28 所有者验收通过，安装版已重建）**：
   - 代码块折叠：顶栏语言名左侧新增折叠三角（展开 `ChevronDown` / 折叠 `ChevronRight`），折叠后只留顶栏一条（不排正文/行号/滚动区/文本叶，复制仍复制完整源码）；折叠/展开经 `ui::motion::fold`（`("code-fold", block.id)` 逐块 key、中途可反向、`reduce_motion` 直达终态），`BlockUiState.code_folded: u16` 量化进度进缓存键；`code_collapsed` 按文档会话保存、切文档重置；编辑页折叠移出块内光标，键盘进入折叠块自动展开；Mermaid 折叠同步收起源码卡。
   - 顶栏与按钮：去掉语言名/自动换行/复制的常态显示底色（`BlockChrome.fill: Option<Color>` 改 `None`），保留悬停底色 `code_pill_hover`（`hover_fill`；新增 `UiState.lang_hover`，阅读/编辑每帧经 `query::language_hover_at` 命中语言名，常态不画底色、悬停才画）；移除顶栏发丝分隔线；横向滚动/自动换行文案与图标互换（自动换行=`Text`+「自动换行」悬停显；横向滚动=`ArrowLeftRight`+「横向滚动」常显蓝色 `code_active_pill_ink`、无常态激活底）；复制成功=绿色 `Check`+「已复制」无常态底；a11y 标签随状态一致；删除不再消费的 `code_header_divider`、`code_active_pill_fill` 调色板字段。
