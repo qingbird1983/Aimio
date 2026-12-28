@@ -71,14 +71,25 @@ pub fn fetch_latest(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
 /// 403 而直连出口可用；反之若直连不通（被墙/DNS），仍回退到代理。下载不走本函数，安装
 /// 资产（`github.com`）不受 API 限流、仍按调用方配置的代理走。
 pub fn fetch_latest_resilient(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
+    let (direct_connect, direct_recv) = direct_timeouts(proxy);
     try_fetch(proxy, |candidate| {
         let (connect, recv) = if candidate.is_some() {
             (DEFAULT_CONNECT_TIMEOUT, DEFAULT_RECV_TIMEOUT)
         } else {
-            (DIRECT_CONNECT_TIMEOUT, DIRECT_RECV_TIMEOUT)
+            (direct_connect, direct_recv)
         };
         fetch_with_agent(&http_agent_with_timeouts(candidate, connect, recv))
     })
+}
+
+/// 直连尝试的超时（审计 40·3）：短超时只服务于「直连失败后还有代理可回退」的探测
+/// （P-074）；无代理用户直连是唯一路径，仍用默认超时，慢速直连不被 4s/8s 掐断。
+fn direct_timeouts(proxy: Option<&str>) -> (Duration, Duration) {
+    if proxy.is_some() {
+        (DIRECT_CONNECT_TIMEOUT, DIRECT_RECV_TIMEOUT)
+    } else {
+        (DEFAULT_CONNECT_TIMEOUT, DEFAULT_RECV_TIMEOUT)
+    }
 }
 
 /// 直连优先、失败且配置代理时回退代理的顺序（拆成纯函数便于单测）。
@@ -558,5 +569,22 @@ mod tests {
                 .is_none()
         );
         assert!(digest_sha256("sha256:zzzz").is_none());
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    /// 审计 40·3：无代理用户的直连尝试是唯一路径，必须用默认超时；
+    /// 有代理可回退时才用短超时快探。
+    #[test]
+    fn direct_timeout_is_full_budget_without_a_proxy_fallback() {
+        let (connect, recv) = direct_timeouts(None);
+        assert_eq!(connect, DEFAULT_CONNECT_TIMEOUT);
+        assert_eq!(recv, DEFAULT_RECV_TIMEOUT);
+        let (connect, recv) = direct_timeouts(Some("http://127.0.0.1:7890"));
+        assert_eq!(connect, DIRECT_CONNECT_TIMEOUT);
+        assert_eq!(recv, DIRECT_RECV_TIMEOUT);
     }
 }
