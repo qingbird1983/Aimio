@@ -8,6 +8,9 @@ mod blocks;
 mod blocks_table;
 mod cache_estimate;
 mod code;
+mod code_card;
+mod diagram_card;
+mod footnote_layout;
 mod images;
 mod inline_flat;
 mod inline_markup;
@@ -43,7 +46,7 @@ pub use layout::layout_doc;
 pub use style::RenderStyle;
 pub use text::TextEngineExt;
 pub use types::{
-    ActionKind, BlockChrome, BlockUiState, DisplayKey, DisplayOptions, Hit, Item, LaidBlock,
-    LaidDoc, LaidLine, LeafBox, MarkVisibility, MediaButton, MediaKind, MediaLink, MediaSlot,
-    ModelMap, ScrollRegion, Span, UiState,
+    ActionKind, BlockChrome, BlockUiState, DisplayKey, DisplayOptions, Hit, HoverRing, Item,
+    LaidBlock, LaidDoc, LaidLine, LeafBox, MarkVisibility, MediaButton, MediaKind, MediaLink,
+    MediaSlot, ModelMap, ScrollRegion, Span, UiState,
 };

@@ -34,11 +34,13 @@ struct Selection {
 #[derive(Default)]
 pub(crate) struct ReadingBase {
     pub(crate) cache: md_base::LayoutCache,
-    /// 持久交互态：代码不折行 / frontmatter 展开 / 复制反馈 / 悬停块 / 选择。
+    /// 持久交互态：代码不折行 / 代码折叠 / frontmatter 展开 / 复制反馈 / 悬停块 / 选择。
     unwrapped: HashSet<BlockId>,
+    code_collapsed: HashSet<BlockId>,
     frontmatter_open: HashSet<BlockId>,
     copied: HashMap<BlockId, Duration>,
     hover: Option<BlockId>,
+    lang_hover: Option<BlockId>,
     selection: Option<Selection>,
     dragging: bool,
     /// 上一帧排版与内容原点（窗口坐标），供悬停命中。
@@ -101,9 +103,11 @@ impl ReadingBase {
     /// 文档换新 / 重解析落地：交互态与上一帧几何作废（块 ID 重新分配）。
     pub(crate) fn reset_doc(&mut self) {
         self.unwrapped.clear();
+        self.code_collapsed.clear();
         self.frontmatter_open.clear();
         self.copied.clear();
         self.hover = None;
+        self.lang_hover = None;
         self.selection = None;
         self.dragging = false;
         self.last_layout = None;
@@ -150,6 +154,38 @@ impl ReadingBase {
 mod overlay;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_q226;
+
+/// 代码家族卡片折叠进度：统一 `motion::fold`（每块独立 key）驱动，进 `UiState.code_folded`。
+fn code_fold_progress(
+    ui: &mut Ui<'_>,
+    state: &ReadingBase,
+) -> std::collections::HashMap<BlockId, u16> {
+    let mut ids: HashSet<BlockId> = state.code_collapsed.clone();
+    if let Some(laid) = &state.last_layout {
+        for block in &laid.blocks {
+            if block
+                .chrome
+                .iter()
+                .any(|chrome| chrome.kind == md_base::ActionKind::CodeFold)
+            {
+                ids.insert(block.id);
+            }
+        }
+    }
+    let mut folded = std::collections::HashMap::new();
+    for id in ids {
+        let open = !state.code_collapsed.contains(&id);
+        let progress = crate::ui::motion::fold(ui, ("code-fold", id), open);
+        let open_q = (progress.clamp(0.0, 1.0) * 1000.0).round() as u16;
+        let fold_q = 1000 - open_q;
+        if fold_q > 0 {
+            folded.insert(id, fold_q);
+        }
+    }
+    folded
+}
 
 /// 阅读页基座渲染入口（在滚动内容列内调用）；返回 `OutlineMap`（大纲/脚注跳转与链接动作）。
 #[allow(clippy::too_many_arguments)]
@@ -208,10 +244,26 @@ pub(crate) fn render_document(
         state.hover = hover;
         ui.request_repaint();
     }
+    let lang_hover = match (&state.last_layout, state.last_origin, ui.pointer()) {
+        (Some(laid), Some(origin), Some(pointer)) => {
+            query::language_hover_at(laid, Point::new(pointer.0 - origin.0, pointer.1 - origin.1))
+        }
+        _ => None,
+    };
+    if lang_hover != state.lang_hover {
+        state.lang_hover = lang_hover;
+        ui.request_repaint();
+    }
+    let code_folds = code_fold_progress(ui, state);
 
     let mut ui_state = md_base::UiState::default();
     for &id in &state.unwrapped {
         ui_state.block_mut(id).code_unwrapped = true;
+    }
+    for (&id, &folded) in &code_folds {
+        let block = ui_state.block_mut(id);
+        block.code_folded = folded;
+        block.code_collapsed = state.code_collapsed.contains(&id);
     }
     for &id in &state.frontmatter_open {
         ui_state.block_mut(id).frontmatter_open = true;
@@ -222,6 +274,9 @@ pub(crate) fn render_document(
     }
     if let Some((id, kind)) = state.action_hover {
         ui_state.block_hover_action = Some((id, kind));
+    }
+    if let Some(id) = state.lang_hover {
+        ui_state.lang_hover = Some(id);
     }
     for (&id, &until) in &state.copied {
         if until > now {

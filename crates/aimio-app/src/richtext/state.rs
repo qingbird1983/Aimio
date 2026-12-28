@@ -40,9 +40,11 @@ pub(crate) struct RichEditorState {
     /// 交互态（M2a）：代码不折行 / frontmatter 展开 / 复制反馈时刻 / 悬停块 / 逐按钮悬停 /
     /// 横滚偏移 / 换文档归零标记。
     pub(crate) unwrapped: HashSet<BlockId>,
+    pub(crate) code_collapsed: HashSet<BlockId>,
     pub(crate) frontmatter_open: HashSet<BlockId>,
     pub(crate) copied: HashMap<BlockId, Duration>,
     pub(crate) hover: Option<BlockId>,
+    pub(crate) lang_hover: Option<BlockId>,
     /// 当前悬停的块内媒体项序号（Phase-22；多徽标按单个徽标定位）。
     pub(crate) hover_media: Option<u32>,
     pub(crate) action_hover: Option<(BlockId, crate::md_base::ActionKind)>,

@@ -124,6 +124,9 @@ impl Localizer for Strings {
         match key {
             "preview-code-scroll" => t!("preview-code-scroll").to_string(),
             "preview-code-wrap" => t!("preview-code-wrap").to_string(),
+            "preview-code-fold" => t!("preview-code-fold").to_string(),
+            "preview-code-unfold" => t!("preview-code-unfold").to_string(),
+            "preview-code-zoom" => t!("preview-code-zoom").to_string(),
             "preview-code-copy" => t!("preview-code-copy").to_string(),
             "preview-code-copied" => t!("preview-code-copied").to_string(),
             "richtext-code-language-action" => t!("richtext-code-language-action").to_string(),

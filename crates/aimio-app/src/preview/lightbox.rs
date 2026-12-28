@@ -136,6 +136,17 @@ pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId, medi
     let Some(laid) = app.rich_editor.laid.as_ref() else {
         return;
     };
+    open_media_zoom_in(laid, &mut app.lightbox, scene, block, media_index);
+}
+
+/// 按当前排版几何打开媒体槽对应资产（预览/编辑共用；阅读侧走 `last_layout`）。
+pub(crate) fn open_media_zoom_in(
+    laid: &aimio_markdown::typeset::LaidDoc,
+    lightbox: &mut Lightbox,
+    scene: &Scene,
+    block: BlockId,
+    media_index: u32,
+) {
     let Some(bi) = laid.blocks.iter().position(|b| b.id == block) else {
         return;
     };
@@ -169,7 +180,7 @@ pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId, medi
                 .find(|node| same_rect(node.rect, rect))
                 .map(|node| node.name.clone())
                 .unwrap_or_else(|| "diagram".to_owned());
-            app.lightbox.open_diagram(Rc::clone(vector), label);
+            lightbox.open_diagram(Rc::clone(vector), label);
         }
         Some(SceneAsset::Raster(_)) | Some(SceneAsset::Gif(_)) => {
             if let Some(HitPayload::ImageLightbox {
@@ -178,13 +189,7 @@ pub(crate) fn open_media_zoom(app: &mut App, scene: &Scene, block: BlockId, medi
                 matches!(hit.payload, HitPayload::ImageLightbox { asset, .. } if asset == asset_id)
                     .then_some(&hit.payload)
             }) {
-                crate::md_base::open_image_lightbox(
-                    scene,
-                    *asset,
-                    alt,
-                    source.clone(),
-                    &mut app.lightbox,
-                );
+                crate::md_base::open_image_lightbox(scene, *asset, alt, source.clone(), lightbox);
             }
         }
         None => {}

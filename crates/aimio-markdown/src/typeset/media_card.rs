@@ -203,10 +203,11 @@ fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
         baseline_y: 0.0,
         font: Font::chrome(ctx.style.typo.code.pill_font),
         // 块级按钮可能压在图片/媒体上：底色取不透明 token，避免图形透出。
-        fill: colors.code_fill,
+        fill: Some(colors.code_fill),
         hover_fill: Some(colors.code_border_hover),
         ink: colors.code_header_ink,
         visible: false,
+        hover_only: false,
         payload: String::new(),
     });
 }
@@ -231,11 +232,14 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
             (slot.chrome_rect, slot.zoomable, slot.source.is_some())
         };
         let mut kinds = Vec::new();
-        if zoomable {
-            kinds.push(ActionKind::MediaZoom);
-        }
-        if has_source {
-            kinds.push(ActionKind::MediaSourceToggle);
+        // Mermaid 归代码家族：放大/源码按钮统一在卡片顶栏，媒体槽不再自动生成按钮。
+        if out.media[index].kind != MediaKind::Mermaid {
+            if zoomable {
+                kinds.push(ActionKind::MediaZoom);
+            }
+            if has_source {
+                kinds.push(ActionKind::MediaSourceToggle);
+            }
         }
         let rects = button_rects(chrome_rect, kinds.len(), RING_PAD * z);
         let buttons: Vec<MediaButton> = kinds
@@ -309,7 +313,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
     total_h
 }
 
-fn item_bottom(item: &Item) -> f32 {
+pub(super) fn item_bottom(item: &Item) -> f32 {
     match item {
         Item::Text {
             baseline_y, font, ..
@@ -367,10 +371,11 @@ fn push_source_button(
         text_x: 0.0,
         baseline_y: 0.0,
         font: Font::chrome(ctx.style.typo.code.pill_font),
-        fill,
+        fill: Some(fill),
         hover_fill,
         ink,
         visible: true,
+        hover_only: false,
         payload,
     });
 }

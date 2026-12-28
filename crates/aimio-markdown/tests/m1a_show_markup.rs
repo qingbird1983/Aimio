@@ -194,10 +194,16 @@ fn smart_markup_reveals_block_markers_only_at_content_head() {
     let item_texts = |laid: &LaidDoc| -> Vec<String> {
         laid.blocks
             .iter()
-            .flat_map(|block| block.items.iter())
-            .filter_map(|item| match item {
-                aimio_markdown::typeset::Item::Text { text, .. } => Some(text.clone()),
-                _ => None,
+            .flat_map(|block| {
+                block
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        aimio_markdown::typeset::Item::Text { text, .. } => Some(text.clone()),
+                        _ => None,
+                    })
+                    .chain(block.chrome.iter().map(|chrome| chrome.text.clone()))
+                    .collect::<Vec<_>>()
             })
             .collect()
     };

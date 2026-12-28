@@ -1,6 +1,6 @@
 # Q-226 代码块与 Mermaid 卡片外观与交互统一
 
-- 状态：评审中（待所有者确认 §7 开放问题）
+- 状态：已实现（待所有者验收；§7 开放问题按默认执行、仍待确认）
 - 日期：2026-12-28
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.3 · [visual-baseline](../ui/visual-baseline.md) §2 · [component-standards](../ui/component-standards.md) · [icon-system](../ui/icon-system.md) · [standards/10](../standards/10-ui-delivery.md) · [standards/11](../standards/11-backend-first.md) · [Phase-22 设计稿 00](../specs/phase-22/00-media-blocks.md)
 - 何时读：实现 / 验收 Q-226（代码块折叠、顶栏 chrome、Mermaid 统一卡片）前；查代码块 / Mermaid 顶栏与悬停口径时

@@ -35,11 +35,19 @@ pub(super) fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'stat
     match kind {
         ActionKind::CodeWrap => {
             if state.code_unwrapped {
-                "preview-code-wrap"
-            } else {
                 "preview-code-scroll"
+            } else {
+                "preview-code-wrap"
             }
         }
+        ActionKind::CodeFold => {
+            if state.code_collapsed {
+                "preview-code-unfold"
+            } else {
+                "preview-code-fold"
+            }
+        }
+        ActionKind::CodeZoom => "preview-code-zoom",
         ActionKind::CodeCopy => {
             if state.copied {
                 "preview-code-copied"

@@ -128,8 +128,9 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
     );
     assert!(wrapped_b.h > 44., "second block also wraps: {wrapped_b:?}");
     assert!(harness.find(Role::Button, scroll_label).is_none());
+    assert!(harness.find(Role::Button, wrap_label).is_none());
 
-    // 悬停第一块卡头：折行 pill 与复制 pill 显现。
+    // 悬停第一块卡头：自动换行 pill 与复制 pill 显现。
     let first_header = harness
         .all(Role::Label)
         .into_iter()
@@ -143,16 +144,16 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
         harness
             .all(Role::Button)
             .iter()
-            .filter(|element| element.name() == Some(scroll_label))
+            .filter(|element| element.name() == Some(wrap_label))
             .count(),
         1,
         "hovering block A reveals its wrap toggle"
     );
-    harness.click(Role::Button, scroll_label);
+    harness.click(Role::Button, wrap_label);
     harness.settle();
     let scroll_buttons = harness
         .all(Role::Button)
-        .into_iter()
+        .iter()
         .filter(|element| element.name() == Some(scroll_label))
         .count();
     let wrap_buttons = harness
@@ -162,8 +163,8 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
         .count();
     assert_eq!(
         (scroll_buttons, wrap_buttons),
-        (0, 1),
-        "only block A toggles; its active no-wrap pill stays visible"
+        (1, 0),
+        "only block A toggles; its active scroll pill stays visible"
     );
 
     let single_a = harness.get(Role::Label, &line_a).rect();
@@ -180,14 +181,14 @@ fn wrap_toggle_is_per_block_and_survives_frames() {
     // 多帧后状态仍在（会话内按块记忆）。
     harness.frame();
     harness.frame();
-    assert!(harness.find(Role::Button, wrap_label).is_some());
+    assert!(harness.find(Role::Button, scroll_label).is_some());
     assert!(
         harness.get(Role::Label, &line_a).rect().h <= 30.,
         "horizontal mode persists across frames"
     );
 
-    // 切回软折行。
-    harness.click(Role::Button, wrap_label);
+    // 切回自动换行。
+    harness.click(Role::Button, scroll_label);
     harness.settle();
     assert!(
         harness.get(Role::Label, &line_a).rect().h > 44.,

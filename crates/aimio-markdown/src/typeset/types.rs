@@ -41,6 +41,10 @@ pub struct DisplayOptions {
 pub struct BlockUiState {
     /// 代码块横向滚动（不折行）态；默认折行。
     pub code_unwrapped: bool,
+    /// 代码块折叠目标态（app 维护；折叠按钮图标/文案用）。
+    pub code_collapsed: bool,
+    /// 代码块折叠进度（0..=1000：0 完全展开、1000 完全折叠；中间值为统一 fold 动效帧）。
+    pub code_folded: u16,
     /// 复制成功反馈期内。
     pub copied: bool,
     /// frontmatter 展开态。
@@ -87,6 +91,8 @@ pub struct UiState {
     pub block_hover: Option<BlockId>,
     /// 块级 chrome 按钮悬停（逐按钮悬停底色；不入缓存键）。
     pub block_hover_action: Option<(BlockId, ActionKind)>,
+    /// 代码块语言名悬停（悬停底色；不入缓存键）。
+    pub lang_hover: Option<BlockId>,
 }
 
 impl UiState {
@@ -466,14 +472,24 @@ pub struct BlockChrome {
     pub text_x: f32,
     pub baseline_y: f32,
     pub font: Font,
-    /// 常态底色。
-    pub fill: Color,
+    /// 常态底色（`None` = 常态不画底色，仅悬停时按 `hover_fill` 画）。
+    pub fill: Option<Color>,
     /// 悬停时替换底色（`None` = 保持 `fill`，如已折行 / 已复制反馈）。
     pub hover_fill: Option<Color>,
     pub ink: Color,
-    /// 无需悬停即显示（已折行切换 / 复制反馈 / 源码卡内按钮）。
+    /// 无需悬停即显示（已折行切换 / 复制反馈 / 源码卡内按钮/语言名）。
     pub visible: bool,
+    /// 仅绘制/悬停高亮，不产生命中与无障碍按钮（语言名胶囊用；编辑态点击由 `Item::Action` 承担）。
+    pub hover_only: bool,
     pub payload: String,
+}
+
+/// 代码家族卡片的悬停发丝焦点环（排版期存几何/配色，场景按 `block_hover` 发射）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HoverRing {
+    pub rect: Rect,
+    pub radius: f32,
+    pub color: Color,
 }
 
 /// 媒体块内一个媒体项的排版事实（悬停命中 / chrome / 源码卡 / 链接动作共用）。
@@ -517,6 +533,8 @@ pub struct LaidBlock {
     pub block_source: bool,
     /// 块级悬停操作胶囊（代码折行/复制、表格复制、源码卡头按钮；悬停显隐由场景瞬时消费）。
     pub chrome: Vec<BlockChrome>,
+    /// 代码 / Mermaid 卡片悬停蓝色发丝焦点环几何（场景按 `block_hover` 瞬时发射）。
+    pub hover_ring: Option<HoverRing>,
     /// 块内可选中文字（容器/表格各叶以换行衔接）；范围为 `spans`/`lines` 的坐标系。
     pub text: String,
     pub spans: Vec<Span>,

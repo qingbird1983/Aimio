@@ -4,7 +4,7 @@
 
 use crate::ports::Localizer;
 use crate::scene::{
-    A11yNode, A11yRole, ActionKind, Align, Corners, DrawOp, HitPayload, HitRegion, IconOp, Rect,
+    A11yNode, A11yRole, Align, BorderSpec, Corners, DrawOp, HitPayload, HitRegion, IconOp, Rect,
     RectOp, Scene, TextOp,
 };
 use crate::typeset::types::{BlockChrome, LaidBlock, UiState};
@@ -19,11 +19,17 @@ pub(super) fn emit_block_chrome(
     localizer: &dyn Localizer,
     paint_visible: bool,
 ) {
+    let state = ui.of(block.id);
+    let hovered = ui.block_hover == Some(block.id);
+    if paint_visible
+        && hovered
+        && let Some(ring) = block.hover_ring
+    {
+        emit_hover_ring(scene, ring, top);
+    }
     if block.chrome.is_empty() {
         return;
     }
-    let state = ui.of(block.id);
-    let hovered = ui.block_hover == Some(block.id);
     let action_hover = ui
         .block_hover_action
         .filter(|(id, _)| *id == block.id)
@@ -33,18 +39,16 @@ pub(super) fn emit_block_chrome(
             continue;
         }
         let rect = abs_rect(chrome.rect, top);
+        let self_hover = action_hover == Some(chrome.kind)
+            || (chrome.hover_only && ui.lang_hover == Some(block.id));
         if paint_visible {
-            emit_chrome_paint(scene, chrome, top, action_hover);
+            emit_chrome_paint(scene, chrome, top, self_hover);
+        }
+        if chrome.hover_only {
+            continue;
         }
         let a11y = scene.a11y.len();
-        let name = match chrome.kind {
-            ActionKind::MediaSourceToggle => localizer.text(if state.source_open_block() {
-                "richtext-media-source-close"
-            } else {
-                "richtext-media-source-open"
-            }),
-            _ => localizer.text(action_label_key(chrome.kind, &state)),
-        };
+        let name = localizer.text(action_label_key(chrome.kind, &state));
         scene.a11y.push(A11yNode {
             role: A11yRole::Button,
             name,
@@ -63,24 +67,51 @@ pub(super) fn emit_block_chrome(
     }
 }
 
-fn emit_chrome_paint(scene: &mut Scene, chrome: &BlockChrome, top: f32, hover: Option<ActionKind>) {
-    let fill = if hover == Some(chrome.kind) {
-        chrome.hover_fill.unwrap_or(chrome.fill)
+/// 1px accent 像素对齐圆角发丝焦点环（与媒体悬停环同口径）。
+fn emit_hover_ring(scene: &mut Scene, ring: crate::typeset::types::HoverRing, top: f32) {
+    let x0 = ring.rect.x.round();
+    let y0 = (top + ring.rect.y).round();
+    let x1 = (ring.rect.x + ring.rect.width).round();
+    let y1 = (top + ring.rect.y + ring.rect.height).round();
+    let w = (x1 - x0 - 1.0).max(0.0);
+    let h = (y1 - y0 - 1.0).max(0.0);
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    scene.ops.push(DrawOp::Rect(RectOp {
+        rect: Rect::new(x0 + 0.5, y0 + 0.5, w, h),
+        fill: None,
+        border: Some(BorderSpec {
+            color: ring.color,
+            width: 1.0,
+            round: false,
+        }),
+        corners: Corners::all((ring.radius - 0.5).max(0.0)),
+    }));
+}
+
+fn emit_chrome_paint(scene: &mut Scene, chrome: &BlockChrome, top: f32, hovered: bool) {
+    let fill = if hovered {
+        chrome.hover_fill.or(chrome.fill)
     } else {
         chrome.fill
     };
-    scene.ops.push(DrawOp::Rect(RectOp {
-        rect: abs_rect(chrome.rect, top),
-        fill: Some(fill),
-        border: None,
-        corners: Corners::all(chrome.radius),
-    }));
-    scene.ops.push(DrawOp::Icon(IconOp {
-        rect: abs_rect(chrome.icon_rect, top),
-        name: chrome.icon,
-        color: chrome.ink,
-        native: false,
-    }));
+    if let Some(fill) = fill {
+        scene.ops.push(DrawOp::Rect(RectOp {
+            rect: abs_rect(chrome.rect, top),
+            fill: Some(fill),
+            border: None,
+            corners: Corners::all(chrome.radius),
+        }));
+    }
+    if chrome.icon_rect.width > 0.5 && chrome.icon_rect.height > 0.5 {
+        scene.ops.push(DrawOp::Icon(IconOp {
+            rect: abs_rect(chrome.icon_rect, top),
+            name: chrome.icon,
+            color: chrome.ink,
+            native: false,
+        }));
+    }
     if !chrome.text.is_empty() {
         let baseline = top + chrome.baseline_y;
         scene.ops.push(DrawOp::Text(TextOp {

@@ -264,7 +264,7 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
         "media hover must not re-layout"
     );
     harness.settle();
-    let zoom = action_point(&harness, ActionKind::MediaZoom).expect("zoom button");
+    let zoom = action_point(&harness, ActionKind::CodeZoom).expect("zoom button");
     assert!(action_point(&harness, ActionKind::MediaSourceToggle).is_some());
     harness.click_at(zoom);
     harness.settle();
@@ -288,6 +288,57 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
             .iter()
             .any(|item| matches!(item, Item::Text { text, .. } if text == "Mermaid"))
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn mermaid_edit_card_folds_and_keeps_header_buttons() {
+    let (mut harness, root) = open_document(
+        "q226-mermaid-edit",
+        "```mermaid\ngraph TD\nA-->B\n```\n\nTail\n",
+    );
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    let media = media_points(&harness);
+    assert_eq!(media.len(), 1);
+    harness.move_to(media[0]);
+    harness.settle();
+    for label in [
+        tr("preview-code-wrap"),
+        tr("preview-code-copy"),
+        tr("preview-code-zoom"),
+    ] {
+        assert!(
+            harness.find(Role::Button, label).is_some(),
+            "mermaid header button {label} visible on hover"
+        );
+    }
+    assert!(action_point(&harness, ActionKind::MediaSourceToggle).is_some());
+    let fold_label = tr("preview-code-fold");
+    harness.click(Role::Button, fold_label);
+    harness.settle();
+    assert!(harness.app.rich_editor.code_collapsed.contains(&block_id));
+    assert!(
+        media_points(&harness).is_empty(),
+        "collapsed hides mermaid diagram"
+    );
+    assert!(
+        harness
+            .app
+            .rich_editor
+            .laid
+            .as_ref()
+            .unwrap()
+            .blocks
+            .iter()
+            .flat_map(|block| block.chrome.iter())
+            .any(|chrome| { chrome.kind == ActionKind::CodeLanguage && chrome.text == "Mermaid" }),
+        "collapsed mermaid keeps its language name in the card header"
+    );
+    harness.click(Role::Button, tr("preview-code-unfold"));
+    harness.settle();
+    assert!(!harness.app.rich_editor.code_collapsed.contains(&block_id));
+    assert_eq!(media_points(&harness).len(), 1);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -378,7 +429,7 @@ fn scrolled_media_zoom_keeps_scroll() {
     let media = media_points(&harness);
     assert_eq!(media.len(), 1);
     harness.move_to(media[0]);
-    let zoom = action_point(&harness, ActionKind::MediaZoom).expect("one-frame zoom button");
+    let zoom = action_point(&harness, ActionKind::CodeZoom).expect("one-frame zoom button");
     harness.settle();
     harness.click_at(zoom);
     harness.settle();

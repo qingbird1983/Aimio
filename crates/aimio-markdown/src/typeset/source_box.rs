@@ -121,34 +121,6 @@ fn layout_math_editing(
     media_h
 }
 
-/// 编辑态 Mermaid：图表排版 + 登记媒体槽（解析失败保留错误 + 源码回退，无槽）。
-#[allow(clippy::too_many_arguments)]
-fn layout_mermaid_editing(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    path: &PlacePath,
-    source: &str,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-) -> f32 {
-    let items_before = out.items.len();
-    let media_h = super::blocks::layout_mermaid(ctx, out, path, source, origin_x, origin_y, width);
-    if let Some(rect) = added_media_rect(out, items_before) {
-        let radius = 8.0 * mc::z(ctx);
-        let mut spec = MediaSpec::new(
-            MediaKind::Mermaid,
-            rect,
-            Rect::new(origin_x, origin_y, width, media_h),
-            radius,
-        )
-        .source(source.to_owned(), true, path.clone(), 0, origin_x, width);
-        spec.zoomable = true;
-        mc::register_media(ctx, out, spec);
-    }
-    media_h
-}
-
 /// 编辑态图片块（独占图片 / 链接单图段落）：与阅读态同排图片 + alt 题注 + 登记媒体槽。
 #[allow(clippy::too_many_arguments)]
 fn layout_image_editing(
@@ -224,21 +196,12 @@ pub(super) fn layout_editing_block(
 ) -> Option<f32> {
     let path = &block.path;
     Some(match &block.family {
-        LayoutFamily::CodeBlock { lang, source }
-            if lang
-                .as_deref()
-                .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")) =>
-        {
-            layout_mermaid_editing(ctx, out, path, source, origin_x, origin_y, width)
-        }
         LayoutFamily::CodeBlock { .. } => return None,
         LayoutFamily::MathBlock { tex } => {
             layout_math_editing(ctx, out, path, tex, origin_x, origin_y, width, env)
         }
-        LayoutFamily::Diagram {
-            kind: crate::semantic::DiagramKind::Mermaid,
-            source,
-        } => layout_mermaid_editing(ctx, out, path, source, origin_x, origin_y, width),
+        // Mermaid 统一走代码家族卡片（`diagram_card`），不再在此分叉。
+        LayoutFamily::Diagram { .. } => return None,
         LayoutFamily::ImageBlock(image) => layout_image_editing(
             ctx,
             out,

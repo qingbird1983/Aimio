@@ -28,15 +28,19 @@ pub fn media_hover_at(
             .get(index)
             .and_then(|&source| rich.blocks.get(source))
             .map(|block| &block.kind);
-        let foldable = matches!(
-            kind,
-            Some(BlockKind::MathBlock { .. } | BlockKind::Image { .. })
-        ) || matches!(
+        // Mermaid 归代码家族卡片：悬停走块级命中（顶栏 chrome / 焦点环），不经媒体槽按钮。
+        if matches!(
             kind,
             Some(BlockKind::CodeBlock { lang })
                 if lang
                     .as_deref()
                     .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+        ) {
+            continue;
+        }
+        let foldable = matches!(
+            kind,
+            Some(BlockKind::MathBlock { .. } | BlockKind::Image { .. })
         );
         if foldable && block.media.len() == 1 {
             return Some((block.id, 0));

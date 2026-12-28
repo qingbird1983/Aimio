@@ -292,7 +292,12 @@ pub(crate) fn render_hits(
     }
     let opens_panel = matches!(
         pending.as_ref().map(|(kind, _, _)| *kind),
-        Some(ActionKind::CodeLanguage | ActionKind::CalloutEdit | ActionKind::MediaZoom)
+        Some(
+            ActionKind::CodeLanguage
+                | ActionKind::CalloutEdit
+                | ActionKind::MediaZoom
+                | ActionKind::CodeZoom,
+        )
     );
     if let Some((kind, scope, payload)) = pending {
         apply_action(app, ui, scene, kind, scope, payload, now);

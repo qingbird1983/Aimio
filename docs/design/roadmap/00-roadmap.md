@@ -30,7 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-226 代码块与 Mermaid 卡片外观与交互统一（折叠 / 去底色 / 文案图标互换 / 去分隔线 / Mermaid chrome / 悬停焦点环） | 进行中（方案评审中，待所有者确认；[方案](../plans/q-226-code-block-mermaid-chrome.md)） |
+| Q-226 代码块与 Mermaid 卡片外观与交互统一（折叠 / 去底色 / 文案图标互换 / 去分隔线 / Mermaid chrome / 悬停焦点环） | 进行中（已实现，待所有者验收；§7 开放问题按默认执行、仍待确认；[方案](../plans/q-226-code-block-mermaid-chrome.md)） |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 28）**
 
@@ -308,6 +308,7 @@
 | 2026-12-28 | **Q-224 验收通过**：所有者 2026-12-28 通知验收通过；封存（无安装版，0.1.0 未升）；Phase-26 质量债轮收口（Q-223/Q-224 均验收） | 所有者 2026-12-28 通知验收通过 | [方案](../plans/phase-26-quality-debt.md) |
 | 2026-12-28 | **更新检测代理 403 修复与启动更新提示（所有者验收通过；暂不推送；安装版已重建）**：`aimio-update` 新增 `fetch_latest_resilient`（短超时直连优先 → 失败且配置代理时回退代理；避开共享代理出口的 `api.github.com` 匿名限流 403），`settings_update::start_check` 改用；下载仍走 `effective_proxy`；启动自动检查发现新版本改为 toast 提示（无更新/失败仍静默），i18n 文案同步；单测 `resilient_fetch_prefers_direct_then_falls_back_to_proxy`、`newer_release_is_offered` 更新；提交 `551c315`（仅本地，未推送）；版本号仍 0.1.1（未另升）；验收后安装版重建 `dist\aimio-0.1.1-setup.exe` 8,440,380 B（2026-12-28 11:25:22）；经验 P-074 | 所有者反馈：开代理检测更新 403、关代理下载不动、需手工切换代理妥协；并询问启动自动检测是否存在（已有但此前静默 + 403 失败不可见）；2026-12-28 通知验收通过并要求暂不推送 | [ADR-0024](../adr/ADR-0024-rename-aimio-and-release-channel.md) |
 | 2026-12-28 | **Phase-27 文档阅读偏好验收通过并重建安装版**：所有者 2026-12-28 实机验收通过；Q-225-A/B 全部落地（默认显示/排版档位与自定义步进器/段落间距/文档与代码字体下拉与即时热切换/代码默认 13-20-350/配置 v8 迁移/设置页顺序调整）；cpui 快照运行时换字体桥接与上游候选已记快照说明；自动验证全绿（fmt/clippy/全量测试/check-size/check-secrets/govern verify）；安装版重建 `dist\aimio-0.1.1-setup.exe` 8,490,647 B（版本 0.1.1 未升；仅本地，未推送） | 所有者 2026-12-28 实机验收通过（指示不升版本、暂不推送） | [方案](../plans/phase-27-document-appearance-prefs.md) |
+| 2026-12-28 | **Q-226 实现完成待验收**：代码块折叠（统一 `motion::fold`）与顶栏去常态底/去分隔线/文案图标互换、代码家族悬停焦点环、Mermaid 统一卡片（含横滚与放大）；方案 §7 开放问题按默认执行、仍待确认；门禁全绿，待所有者实机验收后重建安装版（0.1.1 未升；未推送） | 按所有者 6 条要求落地；后端优先、无新依赖；细节在 CHANGELOG | [方案](../plans/q-226-code-block-mermaid-chrome.md) |
 | 2026-12-28 | **v0.1.1 发布**：所有者要求推送并发布 v0.1.1；workspace 版本 0.1.0→0.1.1（`Cargo.toml`/`Cargo.lock`/exe 资源 0.1.1）；修复首轮 CI 暴露的 `aimio-workspace` 8.3 短名 TEMP 测试假设（`7a67e3d`，P-073）；main CI `52210815813` 全绿（默认并行 test 首验 Q-223）；tag `v0.1.1` 触发 Release `52212161375` 成功，发布 [Aimio v0.1.1](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)（正式版）资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e` | 所有者 2026-12-28 明确要求推送并发布 v0.1.1（版本号升级经所有者明确通知） | — |
 
 ## 5. 风险登记簿（仅保留活跃风险）

@@ -261,7 +261,8 @@ fn headless_pipeline_editing_shows_source_and_preview() {
         .iter()
         .flat_map(|block| block.items.iter())
         .collect();
-    assert!(!items.iter().any(|item| matches!(item, Item::Border { .. })));
+    // Mermaid 归代码家族卡片：有卡片外框（源码卡仍默认折叠，无源码文本）。
+    assert!(items.iter().any(|item| matches!(item, Item::Border { .. })));
     assert!(items.iter().any(|item| matches!(item, Item::Math { .. })));
     assert!(
         items

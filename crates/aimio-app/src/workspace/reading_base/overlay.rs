@@ -147,7 +147,7 @@ pub(super) fn layers(
     }
 
     // 交互命中区：链接 / 任务 / 块级操作胶囊 / 图片 lightbox。
-    let link_action = handle_scene_hits(ui, scene, state, lightbox, page_top);
+    let link_action = handle_scene_hits(ui, scene, laid, state, lightbox, page_top);
 
     // 选择/复制（只读选择；拖选可跨块，双击选词，三击/Ctrl+A 选叶，Ctrl+C 复制）。
     handle_selection_and_clipboard(
@@ -164,9 +164,11 @@ pub(super) fn layers(
     link_action
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_scene_hits(
     ui: &mut Ui<'_>,
     scene: &Scene,
+    laid: &LaidDoc,
     state: &mut ReadingBase,
     lightbox: &mut Lightbox,
     page_top: f32,
@@ -288,10 +290,21 @@ fn handle_scene_hits(
                                 state.unwrapped.insert(*scope);
                             }
                         }
+                        ActionKind::CodeFold => {
+                            if !state.code_collapsed.remove(scope) {
+                                state.code_collapsed.insert(*scope);
+                            }
+                        }
                         ActionKind::CodeCopy | ActionKind::TableCopy => {
                             ui.copy_text(payload.clone());
                             state.copied.insert(*scope, now + COPY_FEEDBACK);
                             ui.request_repaint_after(COPY_FEEDBACK);
+                        }
+                        ActionKind::CodeZoom => {
+                            let index = payload.parse::<u32>().unwrap_or(0);
+                            crate::preview::lightbox::open_media_zoom_in(
+                                laid, lightbox, scene, *scope, index,
+                            );
                         }
                         ActionKind::CodeLanguage | ActionKind::CalloutEdit => {}
                         ActionKind::FrontmatterToggle => {

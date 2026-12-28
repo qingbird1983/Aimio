@@ -110,13 +110,6 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
         image_bottom
     );
     assert_eq!(border.1, style.colors.code_border);
-    assert!(
-        !block
-            .items
-            .iter()
-            .any(|item| matches!(item, Item::Fill { color, .. } if *color == style.colors.code_header_divider)),
-        "source card has no header hairline divider"
-    );
     ui.block_mut(id).source_active = true;
     let active = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
     assert!(

@@ -131,6 +131,25 @@ pub fn scroll_offset_for(doc: &LaidDoc, block: BlockId, within: f32) -> Option<f
     Some(doc.tops.get(index)? + within)
 }
 
+/// 代码块 / Mermaid 卡片语言名胶囊悬停命中（仅悬停底色，不产点击动作）。
+pub fn language_hover_at(doc: &LaidDoc, point: Point) -> Option<BlockId> {
+    if point.x < 0.0 || point.y < 0.0 {
+        return None;
+    }
+    for (index, block) in doc.blocks.iter().enumerate() {
+        let Some(&top) = doc.tops.get(index) else {
+            continue;
+        };
+        let point_abs = Point::new(point.x, point.y - top);
+        if block.chrome.iter().any(|chrome| {
+            chrome.kind == crate::scene::ActionKind::CodeLanguage && chrome.rect.contains(point_abs)
+        }) {
+            return Some(block.id);
+        }
+    }
+    None
+}
+
 /// 内容坐标点命中的场景交互区（用于覆盖层转发动作/测试）。
 pub fn hit_region_at(scene: &Scene, point: Point) -> Option<&HitRegion> {
     scene.hits.iter().find(|hit| hit.rect.contains(point))

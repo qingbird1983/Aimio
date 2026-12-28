@@ -17,10 +17,12 @@ use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::blocks::{
     layout_callout, layout_empty_paragraph, layout_fallback_source, layout_frontmatter_block,
-    layout_math, layout_mermaid, layout_quote,
+    layout_math, layout_quote,
 };
 use super::blocks_table::layout_list;
 use super::code::layout_code;
+use super::diagram_card::layout_mermaid_card;
+use super::footnote_layout::layout_footnote;
 use super::images::layout_image_block;
 use super::inline_flat::{FlatInline, flatten_inlines};
 use super::layout_flow::{layout_html_group, layout_paragraph};
@@ -135,6 +137,8 @@ pub(super) struct BuiltBlock {
     pub(super) block_source: Option<BlockSource>,
     /// 块级悬停操作胶囊（悬停显隐由场景瞬时消费）。
     pub(super) chrome: Vec<super::types::BlockChrome>,
+    /// 代码 / Mermaid 卡片悬停蓝色发丝焦点环（场景按 `block_hover` 瞬时发射）。
+    pub(super) hover_ring: Option<super::types::HoverRing>,
 }
 
 impl BuiltBlock {
@@ -152,6 +156,7 @@ impl BuiltBlock {
             media: Vec::new(),
             block_source: None,
             chrome: Vec::new(),
+            hover_ring: None,
         }
     }
 
@@ -163,6 +168,7 @@ impl BuiltBlock {
             media: self.media,
             block_source: self.block_source.is_some(),
             chrome: self.chrome,
+            hover_ring: self.hover_ring,
             text: self.text,
             spans: self.spans,
             lines: self.lines,
@@ -402,7 +408,16 @@ pub(super) fn layout_block_into(
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
-                layout_mermaid(ctx, out, &block.path, source, origin_x, origin_y, width)
+                layout_mermaid_card(
+                    ctx,
+                    out,
+                    &block.path,
+                    source,
+                    origin_x,
+                    origin_y,
+                    width,
+                    env.editing,
+                )
             } else {
                 layout_code(
                     ctx,
@@ -421,9 +436,16 @@ pub(super) fn layout_block_into(
             layout_math(ctx, out, &block.path, tex, origin_x, origin_y, width, env)
         }
         LayoutFamily::Diagram { kind, source } => match kind {
-            DiagramKind::Mermaid => {
-                layout_mermaid(ctx, out, &block.path, source, origin_x, origin_y, width)
-            }
+            DiagramKind::Mermaid => layout_mermaid_card(
+                ctx,
+                out,
+                &block.path,
+                source,
+                origin_x,
+                origin_y,
+                width,
+                env.editing,
+            ),
         },
         LayoutFamily::ImageBlock(image) => layout_image_block(
             ctx,
@@ -489,101 +511,4 @@ pub(super) fn layout_block_into(
             width,
         ),
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn layout_footnote(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    block: &LayoutBlock,
-    identifier: &str,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-    env: BlockEnv,
-) -> f32 {
-    let typo = &ctx.style.typo;
-    let colors = ctx.style.colors;
-    let z = typo.body.size / 16.0;
-    let info = ctx
-        .meta
-        .footnote_numbers
-        .get(identifier)
-        .copied()
-        .map(|number| {
-            let backlinks = ctx
-                .meta
-                .footnote_backlinks
-                .get(&number)
-                .copied()
-                .unwrap_or(0);
-            (number, backlinks)
-        });
-    let marker_w = 36.0 * z;
-    let marker_h = if let Some((number, backlinks)) = info {
-        let font = Font::ui(12.0 * z);
-        let baseline =
-            origin_y + inline::baseline_in(&ctx.engine.font_metrics(font), typo.body.line_height);
-        let mut x = origin_x;
-        let mut marker_text = String::new();
-        let mut push = |text: String, link: Option<String>| {
-            let w = ctx.engine.width(font, &text);
-            if let Some(url) = link {
-                out.items.push(Item::Link {
-                    rect: Rect::new(x, origin_y, w, typo.body.line_height),
-                    url,
-                    label: text.clone(),
-                    underline_y: baseline - origin_y
-                        + (ctx.engine.font_metrics(font).descent * 0.4).max(1.0),
-                    thickness: (font.size / 14.0).max(1.0),
-                    color: colors.link,
-                });
-            }
-            marker_text.push_str(&text);
-            out.items.push(Item::Text {
-                x,
-                baseline_y: baseline,
-                text,
-                font,
-                color: colors.link,
-            });
-            x += w;
-        };
-        push(number.to_string(), None);
-        for index in 0..backlinks {
-            push(" ".to_owned(), None);
-            push(
-                "↩".to_owned(),
-                Some(format!(
-                    "{}{number}/{index}",
-                    crate::typeset::footnote::FOOTNOTE_REF_PREFIX
-                )),
-            );
-        }
-        out.items.push(Item::Label {
-            rect: Rect::new(origin_x, origin_y, marker_w, typo.body.line_height),
-            text: marker_text,
-        });
-        typo.body.line_height
-    } else {
-        0.0
-    };
-    let indent = if info.is_some() { marker_w } else { 0.0 };
-    let mut y = origin_y;
-    for (index, child) in block.children.iter().enumerate() {
-        if index > 0 {
-            y += typo.block_gap;
-        }
-        let h = layout_block_into(
-            ctx,
-            out,
-            child,
-            origin_x + indent,
-            y,
-            (width - indent).max(1.0),
-            env,
-        );
-        y += h;
-    }
-    (y - origin_y).max(marker_h)
 }

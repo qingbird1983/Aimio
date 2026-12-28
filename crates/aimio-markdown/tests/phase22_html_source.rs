@@ -73,7 +73,9 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
         .expect("block source button");
     assert!(!block_button.visible && block_button.text.is_empty());
     assert!(
-        block_button.fill.a >= 1.0 - f32::EPSILON
+        block_button
+            .fill
+            .is_some_and(|fill| fill.a >= 1.0 - f32::EPSILON)
             && block_button
                 .hover_fill
                 .is_some_and(|fill| fill.a >= 1.0 - f32::EPSILON),

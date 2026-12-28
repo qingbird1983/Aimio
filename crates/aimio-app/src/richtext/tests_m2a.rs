@@ -150,11 +150,11 @@ fn code_block_edit_structure_actions_and_feedback() {
         .selection
         .clone();
 
-    // 悬停折行按钮：切换不折行并持久；再点恢复。
+    // 悬停折行按钮：默认自动换行态显示「自动换行」；点击激活横向滚动（蓝色常显「横向滚动」）；再点恢复。
     let (x, y) = paragraph_screen_point(&harness, "fn main");
     harness.move_to((x, y));
     harness.settle();
-    let wrap = harness.get(Role::Button, tr("preview-code-scroll"));
+    let wrap = harness.get(Role::Button, tr("preview-code-wrap"));
     harness.click_at(wrap.center());
     harness.settle();
     assert!(harness.app.rich_editor.unwrapped.contains(&code_id));
@@ -167,11 +167,8 @@ fn code_block_edit_structure_actions_and_feedback() {
             .any(|hit| matches!(&hit.payload, HitPayload::ScrollRegion { scope, .. } if *scope == code_id)),
         "unwrapped code exposes horizontal scroll region"
     );
-    let (x, y) = paragraph_screen_point(&harness, "fn main");
-    harness.move_to((x, y));
-    harness.settle();
-    let unwrap = harness.get(Role::Button, tr("preview-code-wrap"));
-    harness.click_at(unwrap.center());
+    let active = harness.get(Role::Button, tr("preview-code-scroll"));
+    harness.click_at(active.center());
     harness.settle();
     assert!(!harness.app.rich_editor.unwrapped.contains(&code_id));
     let _ = std::fs::remove_dir_all(&root);
@@ -214,6 +211,55 @@ fn code_block_edit_structure_actions_and_feedback() {
     harness.ctx.input.shift = false;
     harness.settle();
     assert_eq!(harness.app.editor, "```rust\nlet a = 1;\nlet b = 2;\n```\n");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn code_edit_fold_moves_caret_out_and_keyboard_enter_expands() {
+    let (mut harness, root) =
+        open_document("q226-code-fold-caret", "```rust\nlet x = 1;\n```\n\nTail\n");
+    unlock(&mut harness);
+    let code_id = code_block_id(&harness);
+    let (x, y) = paragraph_screen_point(&harness, "let x");
+    harness.click_at((x, y));
+    harness.settle();
+    assert_eq!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .selection
+            .caret
+            .block,
+        code_id
+    );
+    harness.click(Role::Button, tr("preview-code-fold"));
+    harness.settle();
+    assert!(harness.app.rich_editor.code_collapsed.contains(&code_id));
+    assert_ne!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .selection
+            .caret
+            .block,
+        code_id,
+        "collapsing moves caret out of the hidden block"
+    );
+    let (tx, ty) = paragraph_screen_point(&harness, "Tail");
+    harness.click_at((tx, ty));
+    harness.settle();
+    harness.key(Key::Up);
+    harness.settle();
+    assert!(
+        !harness.app.rich_editor.code_collapsed.contains(&code_id),
+        "keyboard entering a folded code block expands it"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

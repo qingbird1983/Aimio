@@ -1,28 +1,31 @@
 # 会话交接接口
 
-- 更新：2026-12-28 · 会话主题：**Q-226 代码块与 Mermaid 卡片外观与交互统一（方案评审）** · 分支 `main`
-- 下一轮首项：**Q-226 方案已起草、待所有者确认后实现**（方案 `docs/design/plans/q-226-code-block-mermaid-chrome.md`，评审中，§7 开放问题待确认）；本轮仅文档改动，未改代码、未推送。
-  如所有者要求后续：确认 §7 后按方案实现；或处理 roadmap §3.1 剩余 17 个 200~299 函数清理、`git push` / 发版。
-  所有者已验收 Phase-27（2026-12-28）；验收后安装版已重建 `dist\aimio-0.1.1-setup.exe` 8,490,647 B（0.1.1 未升）。
+- 更新：2026-12-28 · 会话主题：**Q-226 代码块与 Mermaid 卡片外观与交互统一（实现完成，待验收）** · 分支 `main`
+- 下一轮首项：**等待所有者实机验收 Q-226**（方案 `docs/design/plans/q-226-code-block-mermaid-chrome.md`；§7 开放问题按默认执行、仍待确认：Mermaid 换行=按列宽缩放适配 / 横滚=自然宽度、Mermaid 可折叠、源码入口在统一顶栏、折叠状态不跨会话持久化、语言名保留原最小宽 56z）。验收通过后按流程重建安装版（`cargo build --release -p aimio --locked --offline` → `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.1-setup.exe`，版本 0.1.1 不升），再同步 roadmap 验收行/CHANGELOG；若有反馈按反馈调整。**未推送**；push / 发布须所有者明确要求。
+  如验收后无后续：处理 roadmap §3.1 剩余 17 个 200~299 函数清理或其它 backlog。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**（本轮未升）；仓库 `qingbird1983/Aimio`（public）；`v0.1.1` 正式版已发布（[Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)）。
-- **Phase-27 已验收封存（2026-12-28 所有者实机验收通过）**：方案 `docs/design/plans/phase-27-document-appearance-prefs.md` §5 A1–A11 全勾，详情见 CHANGELOG 与 roadmap §1.1/§4。
-  - Q-225-A：配置 `FORMAT_VERSION` 8（旧 `split`/`16`/`1.625` 迁到 `preview`/`15`/`1.4`，其它值保留）；`DefaultLayout::Edit` + 默认 `Preview`；字号/行距/段落间距档位与自定义 `− 数值 +`；缩放基准 `z = 字号/15`；段落间距入核心缓存键；代码默认 13/20/字重350（行内代码 0.875×正文）；设置页顺序确认版；zh/en 文案。
-  - Q-225-B：文档/代码字体下拉（后台预扫 `installed_fonts()`、加载态禁用、限高滚动+搜索、等宽排前标注、`FontSpec::check` 校验与行内提示、缺失回退跟随主题提示）；字体栈 `Custom(8)`/`Custom(9)`；核心 `FontRole::Ui`/`Source` 分流 chrome/源码框/公式文本/Mermaid 指标；`cpui` 快照最小桥接（`MAX_STACKS` 8→10、`Context`/`Ui::set_fonts` 帧末应用+repaint、runner 全窗口失效重绘、Harness 跟随、导出 `installed_fonts`），已记 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 与上游候选；`LayoutCache` 按 `FontSystem::revision()` 自动清缓存重排。
-- 上轮已验收（本地提交 `551c315`，仅本地未推送；安装版构建已于 2026-12-28 11:25:22 重建后本轮再次覆盖为上述 8,490,647 B）：更新检测代理 403 修复、启动更新提示、ADR-0024 修订、P-074。
-- Phase-26 收口：Q-223、Q-224 已验收封存；v0.1.1 含自 v0.1.0 以来各项（细节见 CHANGELOG / roadmap）。
+- **Q-226 已实现、待所有者验收（2026-12-28，本地提交，未推送、未重建安装版）**：
+  - 代码块折叠：`code_collapsed` 目标集合 + 每帧 `motion::fold(("code-fold", block.id))` + `BlockUiState.code_folded: u16` 量化进度进缓存键；折叠只留顶栏、复制仍取全文；编辑折叠移出块内光标、键盘进入折叠块自动展开；Mermaid 折叠同步收起源码卡。
+  - 顶栏：去常态底色/去发丝分隔线；保留悬停底色 `code_pill_hover`（`BlockChrome.fill: Option<Color>`、`UiState.lang_hover` + `query::language_hover_at`）；横滚/自动换行文案与图标互换（自动换行=`Text`+「自动换行」悬停显；横向滚动=`ArrowLeftRight`+「横向滚动」常显蓝）；复制成功=绿色 `Check`+「已复制」，无常态底；删除 `code_header_divider`/`code_active_pill_fill` token。
+  - 悬停焦点环：`LaidBlock.hover_ring`（1px 像素对齐圆角 `ui_accent`，场景按 `block_hover` 发射，不重排）。
+  - Mermaid 统一卡片（`typeset/diagram_card.rs` + `typeset/code_card.rs` 公共骨架）：预览/编辑/分栏/译文卡片顶栏（语言名、折叠、换行/横滚、复制、放大 `CodeZoom`），编辑另保留源码按钮/源码卡；换行=按列宽缩放适配、横滚=自然宽度 + `ScrollRegion`；放大复用共享 `open_media_zoom_in` 打开 lightbox；`media_hover`/`finish_block_chrome` 跳过 Mermaid；解析失败仍走原回退路径。
+  - 新测试：`crates/aimio-markdown/tests/q226_code_mermaid.rs`、app `reading_base/tests_q226.rs`、`richtext/tests_phase22.rs`/`tests_m2a.rs` 新增项；文档同步 `visual-baseline.md` §2、Phase-22 边界注记、方案状态、roadmap、CHANGELOG。
+- Phase-27 已验收封存（Q-225-A/B，2026-12-28 所有者实机验收通过；安装版已重建 `dist\aimio-0.1.1-setup.exe` 8,490,647 B；详见 CHANGELOG 与 roadmap §1.1/§4）。
+- Q-224（长函数清理）、Q-223（测试并行恢复）已验收封存；v0.1.1 已发布（细节见 CHANGELOG / roadmap）。
 
-## 自验（2026-12-28，Phase-27 验收后收尾，证据分级）
+## 自验（2026-12-28，Q-226 实现收尾，证据分级）
 
-- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`cargo test --workspace --locked --offline --no-fail-fast`（0 failed / 115 组 ok）；`scripts/check-size`（通过；提醒：活文档 152>150 软上限、briefs 82>30、tmp>20）；`scripts/check-secrets`（通过）；`govern.py verify --project .`（通过）；所有者实机 A1–A11 验收通过；安装版重建：`cargo build --release -p aimio --locked --offline`（4m20s，`target\release\aimio.exe` 22,707,200 B @ 2026-12-28 15:55:20）→ `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe installer\aimio.iss`（4.41s）→ `dist\aimio-0.1.1-setup.exe` 8,490,647 B @ 15:55:33（版本 0.1.1 未升）。
-- **not run**：截图走查 `shot`（本轮以所有者实机验收为准）；未推送、未发布新 Release。
+- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`cargo test --workspace --locked --offline --no-fail-fast`（1337 passed / 0 failed / 1 ignored）；`scripts/check-size`（通过；提醒：活文档 153>150 软上限、briefs 82>30、tmp>20）；`scripts/check-secrets`（通过，391 文件）。
+- **not run**：所有者实机走查验收；`shot` 截图走查；安装版重建（待验收通过后）；`git push` / 发布。
 - **failed**：无。
 
 ## 风险 / 待留意
 
-- 本轮代码与文档改动已本地提交，**未推送**；如后续要发布，需所有者明确要求推送/打 tag。
-- Phase-27 实现注意：`font_prefs.preload` 仅真实 `boot::run` 置位；`boot::offscreen`/测试默认不扫描（需要时注入 `catalog`）；文档/代码字体栈始终注册（未配置为空栈回退 UI/Mono）；`cpui-test` 默认 `Setup::new()` 无自定义栈，测试中代码文本按 cpui 规则回退 Ui（真实应用 `document_fonts_for` 含空栈，行为正常）；代码字重 350 本机 Cascadia Mono 可变轴生效，换 Consolas 为静态近似 400。
+- 本轮代码与文档改动已本地提交，**未推送**；建分支、push、发布须所有者明确要求。
+- Q-226 开放问题按默认执行；若所有者不认可其中任一项（Mermaid 折叠/源码入口/换行角滚语义/折叠不持久化/语言名原最小宽），改动集中在 `typeset/code_card.rs`、`typeset/diagram_card.rs` 与 app 的 `code_collapsed` 集合处理。
+- Q-226 注意：动画帧每帧按 `code_folded` 重排（与媒体源码 `source_reveal` 同模式）；新增视觉引用用 `code_pill_hover` / `code_header_ink` / `code_active_pill_ink` / `code_copied_ink`（已删 `code_header_divider` / `code_active_pill_fill`）；`typeset/code.rs`、`code_card.rs`、`diagram_card.rs`、`reading_base/tests_q226.rs` 均在 600 行内。
 - cpui 快照补丁累计 13 文件/两组（焦点环宽度 + 运行时换字体），升级上游须按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放并跑门禁。
-- 上轮保留教训：P-072（拆函数同步算体量/守卫）、P-073（Windows 8.3 短名）、P-010/P-049（系统剪贴板）、P-070（唯一活文档 `RichDoc` 保留）、`ui::clipboard_text`、`background_pending()` 条件等待；check-size 常驻提醒 briefs(82>30)、tmp(>20)、活文档 152>150。
+- 上轮保留教训：P-072（拆函数同步算体量/守卫）、P-073（Windows 8.3 短名）、P-010/P-049（系统剪贴板）、P-070（唯一活文档 `RichDoc` 保留）、`ui::clipboard_text`、`background_pending()` 条件等待；check-size 常驻提醒 briefs(82>30)、tmp(>20)、活文档 153>150。

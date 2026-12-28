@@ -11,7 +11,7 @@ use cpui_test::{Harness, Setup};
 const IMAGE: &str =
     "![图标描述](brand.png \"标题\")\n\n行内图片 ![x](brand.png) 结尾。\n\n![无题注](brand.png)\n";
 
-fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
+pub(super) fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-w2-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -25,7 +25,7 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     (root, path)
 }
 
-fn open_doc(
+pub(super) fn open_doc(
     tag: &str,
     markdown: &str,
     width: u32,
@@ -46,7 +46,7 @@ fn open_doc(
     (harness, root)
 }
 
-fn wait_loaded(harness: &mut Harness<crate::app::App>) {
+pub(super) fn wait_loaded(harness: &mut Harness<crate::app::App>) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !harness.app.units_ready {
         assert!(Instant::now() < deadline, "document parse timeout");
@@ -123,7 +123,7 @@ fn base_selection_copy_and_double_click_work() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-fn block_point(
+pub(super) fn block_point(
     harness: &Harness<crate::app::App>,
     predicate: impl Fn(&BlockKind) -> bool,
 ) -> Option<(f32, f32)> {
@@ -141,7 +141,10 @@ fn block_point(
     None
 }
 
-fn block_height(harness: &Harness<crate::app::App>, predicate: impl Fn(&BlockKind) -> bool) -> f32 {
+pub(super) fn block_height(
+    harness: &Harness<crate::app::App>,
+    predicate: impl Fn(&BlockKind) -> bool,
+) -> f32 {
     let laid = harness
         .app
         .base_reading
@@ -178,14 +181,14 @@ fn base_code_and_table_actions_work() {
     );
     harness.settle();
     let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
-    let scroll_label = aimio_i18n::t!("preview-code-scroll").to_string();
+    let wrap_label = aimio_i18n::t!("preview-code-wrap").to_string();
     let out = harness.click(Role::Button, &copy_label);
     let copied = out.clipboard.unwrap_or_default();
     assert!(copied.contains("fn main"), "code copy: {copied:?}");
-    // 切换不折行：块高变小并出现横向滚动区。
+    // 切换不折行：默认自动换行态点击「自动换行」，块高变小并出现横向滚动区（激活态「横向滚动」常显）。
     harness.move_to(code_pt);
     harness.settle();
-    harness.click(Role::Button, &scroll_label);
+    harness.click(Role::Button, &wrap_label);
     harness.settle();
     let height_unwrapped = block_height(&harness, is_code);
     assert!(

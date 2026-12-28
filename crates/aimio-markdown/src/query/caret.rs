@@ -412,13 +412,7 @@ pub fn move_vertical(
                 .and_then(|&source| rich.blocks.get(source))?;
             let foldable = matches!(
                 top.kind,
-                BlockKind::MathBlock { .. } | BlockKind::Image { .. }
-            ) || matches!(
-                &top.kind,
-                BlockKind::CodeBlock { lang }
-                    if lang
-                        .as_deref()
-                        .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
+                BlockKind::MathBlock { .. } | BlockKind::Image { .. } | BlockKind::CodeBlock { .. }
             );
             if !foldable {
                 return None;
@@ -431,8 +425,8 @@ pub fn move_vertical(
             editable_pos(rich, &target).then_some(target)
         })
     };
-    // 折叠媒体块（公式 / Mermaid / 独占图片）没有文本行：跨块边界进入时先停在源码起点
-    // （由 app 自动展开源码框），不跳过它。
+    // 折叠媒体块（公式 / Mermaid / 独占图片）与折叠代码块没有文本行：跨块边界进入时先停在起点
+    // （由 app 自动展开源码框或展开代码块），不跳过它。
     if (down && line_index + 1 == block.lines.len()) || (!down && line_index == 0) {
         let mut neighbor = if down {
             Some(index + 1)

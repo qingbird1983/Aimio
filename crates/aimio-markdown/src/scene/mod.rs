@@ -18,6 +18,8 @@ pub use build::build;
 pub enum ActionKind {
     CodeWrap,
     CodeCopy,
+    CodeFold,
+    CodeZoom,
     CodeLanguage,
     FrontmatterToggle,
     TableCopy,
@@ -517,6 +519,7 @@ mod tests {
             media: Vec::new(),
             block_source: false,
             chrome: Vec::new(),
+            hover_ring: None,
             items: vec![Item::Mermaid {
                 vector: layout,
                 x: 10.0,

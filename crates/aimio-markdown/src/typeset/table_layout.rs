@@ -450,10 +450,11 @@ fn push_table_copy_chrome(
         text_x: 0.0,
         baseline_y: 0.0,
         font: Font::chrome(typo.code.pill_font),
-        fill,
+        fill: Some(fill),
         hover_fill,
         ink,
         visible: ui.copied,
+        hover_only: false,
         payload: super::table::tsv(table, row_limit),
     });
 }

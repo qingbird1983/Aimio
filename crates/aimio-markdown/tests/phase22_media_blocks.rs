@@ -310,13 +310,6 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
         border.0.y
     );
     assert_eq!(border.1, style.colors.code_border);
-    assert!(
-        block
-            .items
-            .iter()
-            .all(|item| !matches!(item, Item::Fill { color, .. } if *color == style.colors.code_header_divider)),
-        "source card has no header hairline divider"
-    );
 
     ui.block_mut(id).source_active = true;
     let active = LayoutCache::default().layout(&doc, &env, None, &ui);

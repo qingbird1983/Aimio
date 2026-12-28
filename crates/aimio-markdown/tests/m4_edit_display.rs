@@ -6,7 +6,9 @@ use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::scene::Color;
-use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    ActionKind, DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState,
+};
 
 mod common;
 
@@ -339,7 +341,7 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
         &UiState::default(),
     );
 
-    // 阅读态：直接图表块。
+    // 阅读态：统一 Mermaid 代码家族卡片（图表 + 卡片外框/顶栏）。
     let read_block = &read.blocks[0];
     assert!(
         read_block
@@ -348,17 +350,23 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .any(|item| matches!(item, Item::Mermaid { .. }))
     );
     assert!(
-        !read_block
+        read_block
             .items
             .iter()
             .any(|item| matches!(item, Item::FillCorners { .. }))
     );
+    assert!(
+        read_block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::CodeFold)
+    );
 
-    // 编辑态默认折叠：图表直接显示，无源码卡、无源码文本，高度与阅读态一致。
+    // 编辑态默认折叠源码：图表卡片直接显示，无源码卡、无源码文本，高度与阅读态一致。
     let edit_block = &edit.blocks[0];
     assert_eq!(edit_block.text, "");
     assert!(
-        !edit_block
+        edit_block
             .items
             .iter()
             .any(|item| matches!(item, Item::FillCorners { .. }))
@@ -370,8 +378,20 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .any(|item| matches!(item, Item::Mermaid { .. }))
     );
     assert!((edit_block.height - read_block.height).abs() < 0.01);
+    assert!(
+        edit_block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::CodeZoom)
+    );
+    assert!(
+        edit_block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
+    );
 
-    // 展开态：图表在上、统一源码卡（无语言 pill）在下。
+    // 展开态：图表在上、统一源码卡在下（顶栏仍有 Mermaid 语言名）。
     let mut open = UiState::default();
     open.block_mut(doc.blocks[0].id).source_reveal = 1000;
     let revealed =
@@ -379,8 +399,11 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
     let revealed_block = &revealed.blocks[0];
     assert_eq!(revealed_block.text, source);
     assert!(
-        !text_items(revealed_block).contains(&"Mermaid"),
-        "unified source card no longer shows a language pill"
+        revealed_block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::CodeLanguage && chrome.text == "Mermaid"),
+        "card header keeps the Mermaid language name"
     );
     let (diagram_y, diagram_h) = revealed_block
         .items
