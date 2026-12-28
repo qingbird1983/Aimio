@@ -1,6 +1,6 @@
 # Phase-28 多格式内容查看设计稿
 
-- 状态：已实现（2026-12-28 Q-227~Q-229 完成并自测通过，待所有者实机验收）
+- 状态：已验收（2026-12-29 所有者实机验收通过；Q-227~Q-229 于 2026-12-28 实现完成并自测通过）
 - 日期：2026-12-28
 - 关联：[Phase-28 方案](../../plans/phase-28-multi-format-viewing.md) · [ADR-0025](../../adr/ADR-0025-multi-format-viewing-content-categories.md) · [Q-156 方案](../../plans/q-156-section-display-filter.md) · [standards/11](../../standards/11-backend-first.md) · [standards/12](../../standards/12-interaction-first.md) · [layout-standards](../../ui/layout-standards.md)
 - 何时读：实现/验收 Phase-28（Q-227~Q-229）、扩展 `ContentFormat` 或新增查看器之前
@@ -127,7 +127,7 @@
 - 图片缩略缓存键含 mtime/size/目标宽；离开目录或工作集回收时按既有回收策略释放。
 - 切换文档（含进入/离开查看器）清查看器会话/图片会话缓存（同 `switch_to` 清理）。
 
-### D10 实现后记（2026-12-28，Q-227~Q-229）
+### D10 实现后记（2026-12-28，Q-227~Q-229，2026-12-29 所有者验收通过）
 
 - 所有后端纯逻辑落点与 D8 一致：`aimio-config::display`（`ContentFormat`/`FormatCategory`/`DEFAULT_DISPLAY`/`of_path`）、`aimio-workspace::{scan, dir_view, filter, quick_open, viewer, document}`（`DocumentKind`/`ViewerError`/`load_text_view`/`load_image_view_bytes`；`dir_view` 节点版本 5）、`aimio-gallery::{index, workspace_view}`（多格式卡片/列表/计数、纸源仅 md、`entries_from_listing` 等带 `formats`）、`aimio-editor::{highlight, model}`（`Highlights::sync_for` 语言切换整份重算、`EditorState::highlight_language`/`set_highlight_language`）、`aimio-markdown::media::image::viewer`（fit/zoom/pan 纯几何与单测）。
 - app 适配：设置 › 显示按钮 + 弹窗（`settings_display.rs`，弹窗 key `settings-display-formats`，勾选即写配置并 `scan_epoch += 1`）；图片卡缩略 `gallery/thumb/image.rs`（后台解码 + `ScaleTo::Width(卡宽)`、缓存随 `ThumbStore`、失败/未就绪画图片类型占位）；文本/代码占位卡复用 `render_placeholder_kind`。

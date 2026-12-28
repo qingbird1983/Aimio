@@ -30,12 +30,13 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器） | 进行中（2026-12-28 Q-227~Q-229 已实现并自动验证通过，待所有者实机走查与安装版重建）；[方案](../plans/phase-28-multi-format-viewing.md) / [设计稿](../specs/phase-28/00-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) / [ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md) |
+| （当前无进行中任务） | Phase-28 已验收封存；下一方向待所有者指示（候选：PDF 内容查看立项评估，见 §3.1） |
 
-**已完成 / 已验收 · 近期（2026-12-21 ~ 28）**
+**已完成 / 已验收 · 近期（2026-12-21 ~ 29）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器） | ✅ 2026-12-29 所有者验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/phase-28-multi-format-viewing.md) / [设计稿](../specs/phase-28/00-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) / [ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md) |
 | Q-226 代码块与 Mermaid 卡片外观与交互统一（折叠 / 去底色 / 文案图标互换 / 去分隔线 / Mermaid chrome / 悬停焦点环 / Mermaid 源码同卡内联 / 横滚容器修正） | ✅ 2026-12-28 所有者验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/q-226-code-block-mermaid-chrome.md) |
 | Phase-27 外观 › 文档阅读偏好（Q-225-A 默认显示与字号/行距/段落间距档位；Q-225-B 文档/代码字体与代码默认规格） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/phase-27-document-appearance-prefs.md) |
 | 更新检测代理 403 修复与启动更新提示（检测短超时直连→失败回退代理；启动发现新版本 toast；下载仍走代理） | ✅ 2026-12-28 验收通过（暂不推送；安装版已重建 `dist\aimio-0.1.1-setup.exe` 8,440,380 B，0.1.1 未升）；[ADR-0024](../adr/ADR-0024-rename-aimio-and-release-channel.md) / P-074 |
@@ -311,6 +312,7 @@
 | 2026-12-28 | **Phase-27 文档阅读偏好验收通过并重建安装版**：所有者 2026-12-28 实机验收通过；Q-225-A/B 全部落地（默认显示/排版档位与自定义步进器/段落间距/文档与代码字体下拉与即时热切换/代码默认 13-20-350/配置 v8 迁移/设置页顺序调整）；cpui 快照运行时换字体桥接与上游候选已记快照说明；自动验证全绿（fmt/clippy/全量测试/check-size/check-secrets/govern verify）；安装版重建 `dist\aimio-0.1.1-setup.exe` 8,490,647 B（版本 0.1.1 未升；仅本地，未推送） | 所有者 2026-12-28 实机验收通过（指示不升版本、暂不推送） | [方案](../plans/phase-27-document-appearance-prefs.md) |
 | 2026-12-28 | **Q-226 实现完成待验收**：代码块折叠（统一 `motion::fold`）与顶栏去常态底/去分隔线/文案图标互换、代码家族悬停焦点环、Mermaid 统一卡片（含横滚与放大）；方案 §7 开放问题按默认执行、仍待确认；门禁全绿，待所有者实机验收后重建安装版（0.1.1 未升；未推送） | 按所有者 6 条要求落地；后端优先、无新依赖；细节在 CHANGELOG | [方案](../plans/q-226-code-block-mermaid-chrome.md) |
 | 2026-12-28 | **Q-226 验收通过并重建安装版**：所有者实机验收通过（含反馈修正：编辑页 Mermaid 源码同卡内联展开、代码块/宽表横滚容器贴块底）；自动验证全绿；release 构建（4m03s）→ ISCC（5.093s）→ `dist\aimio-0.1.1-setup.exe` 8,501,150 B（0.1.1 未升；仅本地，未推送）；Q-226 封存 | 所有者 2026-12-28 通知验收通过 | [方案](../plans/q-226-code-block-mermaid-chrome.md) |
+| 2026-12-29 | **Phase-28 多格式内容查看验收通过并重建安装版**：所有者 2026-12-29 实机验收通过；Q-227~Q-229 全部落地（格式模型/设置显示弹窗/多格式浏览面与图片缩略图/文本·代码只读查看器/图片只读查看器/只读门控）；自动验证全绿（fmt/clippy/全量 117 targets 1357 passed/check-size/check-secrets/govern verify）；release 构建（3m55s）→ ISCC（4.229s）→ `dist\aimio-0.1.1-setup.exe` 8,497,720 B（0.1.1 未升；仅本地，未推送）；Phase-28 封存 | 所有者 2026-12-29 通知验收通过（指示不升版本、未要求推送） | [方案](../plans/phase-28-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) |
 | 2026-12-28 | **v0.1.1 发布**：所有者要求推送并发布 v0.1.1；workspace 版本 0.1.0→0.1.1（`Cargo.toml`/`Cargo.lock`/exe 资源 0.1.1）；修复首轮 CI 暴露的 `aimio-workspace` 8.3 短名 TEMP 测试假设（`7a67e3d`，P-073）；main CI `52210815813` 全绿（默认并行 test 首验 Q-223）；tag `v0.1.1` 触发 Release `52212161375` 成功，发布 [Aimio v0.1.1](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)（正式版）资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e` | 所有者 2026-12-28 明确要求推送并发布 v0.1.1（版本号升级经所有者明确通知） | — |
 
 ## 5. 风险登记簿（仅保留活跃风险）
