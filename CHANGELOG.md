@@ -7,6 +7,7 @@
 
 ### Added
 
+- **v0.1.1 发布（2026-12-28）**：自 v0.1.0 以来累计交付整合发布（正式版）：动作注册表与 CLI 主功能命令/域命令与 GUI bridge（Q-205-A/B、Q-206）、审计 39 修复（Q-222）、宫格返回重开同文档预览白屏修复、测试默认并行恢复（Q-223）、长函数与贴顶文件清理（Q-224）；tag `v0.1.1` 触发 release 工作流产出 `aimio-0.1.1-setup.exe`（结果待补）。
 - **Q-223 测试并行恢复（2026-12-28 所有者验收通过）**：
   - 复现与归类（三轮压测）：全量默认并行 15 轮复现 1 例 `list_page_snapshots_stay_list_for_workspace_and_roots`（diff=5272 px）；`aimio-app --lib --test-threads=64` 30 轮复现 `disjoint_window_cancels_the_stale_prefetch_thread`（19/30）、快照状态（5/30）与偶发 `0xc0000374` 堆损坏崩溃；12 核 CPU 忙循环加压复现 layout 4 条（editor_context_menu / outline_panel / outline_trigger / gallery_hover）与 source_editor 1 条。四类根因：① 转场快照槽 `SNAPSHOT` 是进程级 `Mutex`（局部测试锁覆盖不全）；② 未等真实后台（`settle` 只推虚拟时间、`common::wait_idle` 只看文档 pending，未含宫格根/目录、文件夹摘要、本地图片与缩略图预取；固定 2~5s 超时先到）；③ 测试自身时序假设（预取取消用例依赖真实线程在途与分步滚动相邻窗口相交）；④ 系统剪贴板跨线程读（同 P-049，多测试同时开菜单仍撞堆损坏）。
   - 修复：`gallery/snapshot.rs` 的 `SNAPSHOT` 改 `thread_local`，删除 `settings_transition_tests::LOCK` 与 `tests/layout.rs::TRANSITION_LOCK`，新增并发回归 `concurrent_page_snapshots_do_not_cross_talk`；`App::background_pending()`（文档 / 宫格根与目录 / 文件夹摘要 / 本地图片）+ `Offscreen::thumbnails_pending()`（预取在途），`tests/common::wait_idle` 与 `boot_offscreen::wait_idle` 统一等待真实后台，全仓 lib/集成 UI 测试初始 `Harness::with + settle` 改条件等待、固定短超时统一 `WAIT_MS=30s`，`gallery_card_click` 的 1400ms 固定睡眠改条件等待，`disjoint_window...` 空闲后注入占位在途通道并一步滚到底；系统剪贴板读取统一经 `ui::clipboard_text` 进程锁串行（`richtext/context_menu.rs`、`editor/commands.rs`）。`.github/workflows/ci.yml` test 步骤去掉 `--test-threads=1` 恢复默认并行。

@@ -24,7 +24,7 @@
 
 ## 1. 任务看板
 
-### 1.1 当前里程碑（`v0.1.0` / Unreleased）
+### 1.1 当前里程碑（`v0.1.1` / Unreleased）
 
 **进行中**
 
@@ -96,6 +96,7 @@
 
 ### 1.2 已发布里程碑摘要
 
+- **v0.1.1（2026-12-28，发布中）**：自 v0.1.0 以来累计交付整合发布（Q-205-A/B、Q-206、Q-222、同文档重开修复、Q-223、Q-224）；tag `v0.1.1` 触发 release 工作流产出 `aimio-0.1.1-setup.exe`（结果待补）。
 - **v0.1.0 测试版（2026-12-27）**：正名为 Aimio，应用内更新接线（发布列表接口兼容 prerelease）；CI 全绿后 tag `v0.1.0` 触发发布，[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0)（prerelease，标题「Aimio v0.1.0 测试版」）资产 `aimio-0.1.0-setup.exe`（8,414,377 B，`sha256:5226d694…95480`）。
 
 ## 2. 工作单元：双轨（判定标准，详见 [standards/08 §2](../standards/08-ai-collaboration.md)）
