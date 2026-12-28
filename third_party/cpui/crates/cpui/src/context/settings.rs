@@ -324,6 +324,33 @@ impl Context {
         }
     }
 
+    /// Replaces the fonts, taking effect at the end of the frame: the next frame lays out and
+    /// draws with them. All renderers sharing this window's fonts change together.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cpui::{Context, FontSet, Theme};
+    ///
+    /// let mut ctx = Context::new(Theme::light());
+    /// ctx.set_fonts(FontSet::default());
+    /// ```
+    pub fn set_fonts(&mut self, fonts: cpui_render::FontSet) {
+        self.fonts = Some(fonts);
+    }
+
+    /// The fonts last applied in this context, if any. Used by tests to build later targets
+    /// with the fonts now in effect.
+    #[doc(hidden)]
+    pub fn current_fonts(&self) -> Option<&cpui_render::FontSet> {
+        self.applied_fonts.as_ref()
+    }
+
+    /// Whether the last frame applied fonts, clearing the flag.
+    pub(crate) fn take_fonts_changed(&mut self) -> bool {
+        std::mem::replace(&mut self.fonts_changed, false)
+    }
+
     /// Sets the clear insets at the window edges in logical pixels, such as a safe area.
     ///
     /// The background still fills the window.

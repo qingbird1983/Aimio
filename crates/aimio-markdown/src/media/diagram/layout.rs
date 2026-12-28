@@ -105,7 +105,7 @@ pub(crate) fn wrap_text(
     max_width: f32,
     system: &dyn TextEngine,
 ) -> TextBlock {
-    let font = Font::ui(size);
+    let font = Font::chrome(size);
     let line_height = (size * 1.4).max(size + 4.0);
     let mut lines: Vec<(String, f32)> = Vec::new();
     for paragraph in text.split('\n') {
@@ -221,7 +221,7 @@ pub(crate) fn single_line(text: &str, size: f32, system: &dyn TextEngine) -> Tex
 
 /// 文字块的基线在行内的偏移（用字体 ascent/descent 在行高里垂直居中）。
 pub(crate) fn baseline_offset(size: f32, line_height: f32, system: &dyn TextEngine) -> f32 {
-    let metrics = system.metrics(&Font::ui(size));
+    let metrics = system.metrics(&Font::chrome(size));
     (line_height - (metrics.ascent + metrics.descent)) / 2.0 + metrics.ascent
 }
 
@@ -487,7 +487,7 @@ pub(crate) fn shift_to_margin(
                 size,
                 ..
             } => {
-                let width = system.measure(text, &Font::ui(*size));
+                let width = system.measure(text, &Font::chrome(*size));
                 include(*x, *baseline - size * 1.1);
                 include(*x + width, *baseline + size * 0.4);
             }

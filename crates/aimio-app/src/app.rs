@@ -61,7 +61,10 @@ impl From<aimio_config::DefaultLayout> for Layout {
         match value {
             aimio_config::DefaultLayout::Source => Layout::Source,
             aimio_config::DefaultLayout::Split => Layout::Split,
-            aimio_config::DefaultLayout::Preview => Layout::Preview,
+            // Edit 是 Preview 页的未锁编辑态，布局本身落在 Preview（解锁由打开流程接线）。
+            aimio_config::DefaultLayout::Preview | aimio_config::DefaultLayout::Edit => {
+                Layout::Preview
+            }
         }
     }
 }
@@ -391,6 +394,8 @@ pub(crate) struct App {
     pub(crate) sidebar_width_changed_at: Option<f64>,
     /// 阅读排版滑杆最近一次变化的时间(elapsed 秒);防抖落盘配置。
     pub(crate) reading_changed_at: Option<f64>,
+    /// 文档/代码字体下拉的系统字体目录（后台预扫 + 运行期缓存，Q-225-B）。
+    pub(crate) font_prefs: crate::settings::fonts::FontPrefs,
     /// 正在拖动侧栏分隔条。
     pub(crate) sidebar_dragging: bool,
     // ===== 消息与通知(原版 notice 的单条镜像;toast 在 M6 接入) =====
@@ -399,8 +404,10 @@ pub(crate) struct App {
     /// 预览/编辑/译文共用的唯一文档视口（偏移 + 锚点）。
     pub(crate) viewport: crate::workspace::doc_viewport::DocViewport,
     pub(crate) translate_base: crate::translate::translate_base::TranslateViewState,
-    /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits)`；变化时清基座交互态。
-    pub(crate) reading_style_key: Option<(u8, u32)>,
+    /// 上一帧生效的阅读偏好键 `(字号, 行高比 bits, 段落间距 bits)`；变化时清基座交互态。
+    pub(crate) reading_style_key: Option<(u8, u32, u32)>,
+    /// 默认显示为「编辑」：新文档解析就绪后自动解锁进入编辑页（Phase-27）。
+    pub(crate) pending_open_edit: bool,
     /// GIF 播放状态（阅读/译文共享，按解码内容实例键控）。
     pub(crate) gifs: aimio_markdown::media::image::GifPlayer,
     /// 远程图片会话(后台下载 + 磁盘缓存 + 失败去重;W3)。
@@ -497,6 +504,8 @@ impl App {
         crate::settings::settings_update::poll(self, ui);
         // 阅读排版滑杆的防抖落盘。
         crate::settings::reading::poll_save(self, ui);
+        // 系统字体目录后台预扫与结果收割。
+        crate::settings::fonts::poll(self, ui);
         // 后台读盘结果落地（先出文档骨架，读盘/缓存读取完成再回填）+ 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_document_load();
         self.poll_parse();

@@ -229,7 +229,7 @@ pub(crate) fn has_inline_math(atoms: &[FlatInline]) -> bool {
 /// 代码行排版：按语法 token 分片着色，同时保留字符 → 模型偏移映射。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_code_line(
-    _style: &RenderStyle,
+    style: &RenderStyle,
     engine: &dyn TextEngine,
     block: BlockId,
     path: &PlacePath,
@@ -239,7 +239,7 @@ pub(crate) fn layout_code_line(
     width: f32,
     keep_trailing: bool,
 ) -> (InlineLayout, Vec<f32>) {
-    let base_font = Font::mono(size);
+    let base_font = Font::mono(size).weight(style.typo.code_weight);
     let metrics = engine.font_metrics(base_font);
     let x_height = metrics.x_height;
     let mut text = String::new();

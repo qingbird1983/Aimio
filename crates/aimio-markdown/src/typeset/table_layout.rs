@@ -449,7 +449,7 @@ fn push_table_copy_chrome(
         text: String::new(),
         text_x: 0.0,
         baseline_y: 0.0,
-        font: Font::ui(typo.code.pill_font),
+        font: Font::chrome(typo.code.pill_font),
         fill,
         hover_fill,
         ink,

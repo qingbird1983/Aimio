@@ -98,7 +98,7 @@ pub fn math_font_role(font: MathFont) -> FontRole {
         MathFont::DoubleStruck => FontRole::MathDoubleStruck,
         MathFont::Calligraphic => FontRole::MathScript,
         MathFont::Fraktur => FontRole::MathFraktur,
-        MathFont::Text | MathFont::SansSerif => FontRole::Body,
+        MathFont::Text | MathFont::SansSerif => FontRole::Ui,
     }
 }
 

@@ -48,8 +48,14 @@ pub(crate) fn poll_session(app: &mut App) {
     }
 }
 
-/// 离屏自检页 `wysiwyg` / 新文档子窗口：文档就绪后自动解锁进入编辑页；仅已读成功可解锁。
+/// 离屏自检页 `wysiwyg` / 默认显示「编辑」：文档就绪后自动解锁进入编辑页；仅已读成功可解锁。
 pub(crate) fn poll_offscreen_unlock(app: &mut App) {
+    if app.pending_open_edit && app.units_ready {
+        app.pending_open_edit = false;
+        if matches!(app.document, Document::Loaded { .. }) {
+            app.toggle_lock();
+        }
+    }
     if app.offscreen_unlock && app.units_ready {
         app.offscreen_unlock = false;
         if matches!(app.document, Document::Loaded { .. }) {

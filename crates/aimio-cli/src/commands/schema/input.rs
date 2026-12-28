@@ -157,11 +157,11 @@ pub(super) fn input_schema(name: &str) -> Value {
             );
             properties.insert(
                 "font-size".to_owned(),
-                json!({ "type": "integer", "minimum": 12, "maximum": 28, "default": 16 }),
+                json!({ "type": "integer", "minimum": 12, "maximum": 28, "default": 15 }),
             );
             properties.insert(
                 "line-height".to_owned(),
-                json!({ "type": "number", "minimum": 1.2, "maximum": 2.2, "default": 1.625 }),
+                json!({ "type": "number", "minimum": 1.2, "maximum": 2.2, "default": 1.4 }),
             );
             properties.insert(
                 "dark".to_owned(),

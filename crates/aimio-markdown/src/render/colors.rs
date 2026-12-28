@@ -434,13 +434,18 @@ mod tests {
         assert_eq!(dark.highlight_bg, Color::hex(0x5c4a1a));
         assert_eq!(colors(false).diagram.palette[0], Color::hex(0x4e83fd));
         assert_eq!(colors(true).diagram.palette[0], Color::hex(0x4e83fd));
-        // 规格表关键值（旧 document_theme 测试迁入）。
-        assert_eq!(TYPOGRAPHY.body.size, 16.);
-        assert_eq!(TYPOGRAPHY.body.line_height, 26.);
+        // 规格表关键值（旧 document_theme 测试迁入；Phase-27 标准档 15/1.4、代码 13/20/350）。
+        assert_eq!(TYPOGRAPHY.body.size, 15.);
+        assert_eq!(TYPOGRAPHY.body.line_height, 21.);
         assert_eq!(TYPOGRAPHY.block_gap, 8.);
         assert_eq!(TYPOGRAPHY.heading_weight, 400);
         assert_eq!(TYPOGRAPHY.bold_weight, 700);
         assert_eq!(TYPOGRAPHY.table_header_weight, 500);
+        assert_eq!(TYPOGRAPHY.code_weight, 350);
+        assert_eq!(
+            (TYPOGRAPHY.code.size, TYPOGRAPHY.code.line_height),
+            (13., 20.)
+        );
         let table = &TYPOGRAPHY.table;
         assert_eq!(
             (

@@ -1,16 +1,32 @@
-//! 阅读区偏好（字号 / 行距）范围收敛（Phase-12 M2a 从 `aimio-config` 迁入 L2 单一真源）。
+//! 阅读区偏好（字号 / 行距 / 段落间距）范围收敛（Phase-12 M2a 从 `aimio-config` 迁入 L2 单一真源）。
 //!
 //! `aimio-config` 重导出本模块常量与函数，保持配置入口与排版推导同一口径。
+//! Phase-27：标准字号 15 为缩放基准（`z = 字号 / 15`），行距标准 1.4，段落间距标准 8（现状块距）。
 
-/// 阅读区正文字号（DIP）：默认 16，范围 12–28，步进 1。
+/// 阅读区正文字号（DIP）：默认 15，范围 12–28，步进 1。
 pub const READING_FONT_SIZE_MIN: u8 = 12;
 pub const READING_FONT_SIZE_MAX: u8 = 28;
-pub const READING_FONT_SIZE_DEFAULT: u8 = 16;
+pub const READING_FONT_SIZE_DEFAULT: u8 = 15;
+/// 正文字号档位（小 / 标准=默认 / 大 / 特大）；自定义档直接落 12–28。
+pub const READING_FONT_SIZE_SMALL: u8 = 13;
+pub const READING_FONT_SIZE_LARGE: u8 = 17;
+pub const READING_FONT_SIZE_XLARGE: u8 = 19;
 
-/// 阅读区正文行高比（行高 / 字号）：默认 26/16 = 1.625，范围 1.2–2.2，设置步进 0.1。
+/// 阅读区正文行高比（行高 / 字号）：默认 1.4，范围 1.2–2.2，设置步进 0.1。
 pub const READING_LINE_HEIGHT_MIN: f32 = 1.2;
 pub const READING_LINE_HEIGHT_MAX: f32 = 2.2;
-pub const READING_LINE_HEIGHT_DEFAULT: f32 = 26.0 / 16.0;
+pub const READING_LINE_HEIGHT_DEFAULT: f32 = 1.4;
+/// 行距档位（紧凑 / 标准=默认 / 宽松）。
+pub const READING_LINE_HEIGHT_COMPACT: f32 = 1.2;
+pub const READING_LINE_HEIGHT_LOOSE: f32 = 1.6;
+
+/// 段落（块）间距基准值（乘字号缩放 `z`）：默认 8 = Phase-27 之前的 `block_gap`。
+pub const READING_PARAGRAPH_SPACING_MIN: f32 = 0.0;
+pub const READING_PARAGRAPH_SPACING_MAX: f32 = 24.0;
+pub const READING_PARAGRAPH_SPACING_DEFAULT: f32 = 8.0;
+/// 段落间距档位（紧凑 / 标准=默认 / 宽松）。
+pub const READING_PARAGRAPH_SPACING_COMPACT: f32 = 4.0;
+pub const READING_PARAGRAPH_SPACING_LOOSE: f32 = 12.0;
 
 /// 阅读字号收敛到 12–28（手改越界值不落盘滞留）。
 pub fn clamp_reading_font_size(size: u8) -> u8 {
@@ -23,6 +39,15 @@ pub fn clamp_reading_line_height(line_height: f32) -> f32 {
         line_height.clamp(READING_LINE_HEIGHT_MIN, READING_LINE_HEIGHT_MAX)
     } else {
         READING_LINE_HEIGHT_DEFAULT
+    }
+}
+
+/// 段落间距收敛到 0–24；非有限值回默认。
+pub fn clamp_reading_paragraph_spacing(spacing: f32) -> f32 {
+    if spacing.is_finite() {
+        spacing.clamp(READING_PARAGRAPH_SPACING_MIN, READING_PARAGRAPH_SPACING_MAX)
+    } else {
+        READING_PARAGRAPH_SPACING_DEFAULT
     }
 }
 
@@ -40,6 +65,12 @@ mod tests {
         assert_eq!(
             clamp_reading_line_height(f32::NAN),
             READING_LINE_HEIGHT_DEFAULT
+        );
+        assert_eq!(clamp_reading_paragraph_spacing(-1.0), 0.0);
+        assert_eq!(clamp_reading_paragraph_spacing(99.0), 24.0);
+        assert_eq!(
+            clamp_reading_paragraph_spacing(f32::NAN),
+            READING_PARAGRAPH_SPACING_DEFAULT
         );
     }
 }

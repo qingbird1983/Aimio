@@ -6,6 +6,7 @@
 //! 快捷键(只读表)/ 关于。容器与行控件走 W2 组件层(`components`)。
 
 pub(crate) mod config_store;
+pub(crate) mod fonts;
 pub(crate) mod nav;
 pub(crate) mod reading;
 pub(crate) mod settings_display;
@@ -344,6 +345,42 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
     card(ui, |ui| {
         setting_row(
             ui,
+            t!("settings-default-layout"),
+            t!("settings-default-layout-desc"),
+            |ui| {
+                let mut layout = app.config.default_layout;
+                ui.segmented(&mut layout)
+                    .aria_label(t!("settings-default-layout"))
+                    .children(|group| {
+                        group.item(
+                            aimio_config::DefaultLayout::Preview,
+                            t!("menu-pane-preview"),
+                        );
+                        group.item(aimio_config::DefaultLayout::Edit, t!("menu-layout-edit"));
+                        group.item(aimio_config::DefaultLayout::Split, t!("menu-layout-split"));
+                        group.item(
+                            aimio_config::DefaultLayout::Source,
+                            t!("menu-layout-source"),
+                        );
+                    });
+                if layout != app.config.default_layout {
+                    app.config.default_layout = layout;
+                    // 「编辑」在打开文档时解锁进编辑页；当前已开文档不强制切换锁态（下一文档生效）。
+                    if layout != aimio_config::DefaultLayout::Edit {
+                        app.layout = layout.into();
+                    }
+                    save_config(app);
+                }
+            },
+        );
+
+        row_divider(ui);
+
+        crate::settings::reading::rows(app, ui);
+
+        row_divider(ui);
+        setting_row(
+            ui,
             t!("settings-outline-side"),
             t!("settings-outline-side-desc"),
             |ui| {
@@ -366,37 +403,6 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
                 }
             },
         );
-        row_divider(ui);
-        setting_row(
-            ui,
-            t!("settings-default-layout"),
-            t!("settings-default-layout-desc"),
-            |ui| {
-                let mut layout = app.config.default_layout;
-                ui.segmented(&mut layout)
-                    .aria_label(t!("settings-default-layout"))
-                    .children(|group| {
-                        group.item(
-                            aimio_config::DefaultLayout::Source,
-                            t!("menu-layout-source"),
-                        );
-                        group.item(aimio_config::DefaultLayout::Split, t!("menu-layout-split"));
-                        group.item(
-                            aimio_config::DefaultLayout::Preview,
-                            t!("menu-pane-preview"),
-                        );
-                    });
-                if layout != app.config.default_layout {
-                    app.config.default_layout = layout;
-                    app.layout = layout.into();
-                    save_config(app);
-                }
-            },
-        );
-
-        row_divider(ui);
-
-        crate::settings::reading::rows(app, ui);
 
         row_divider(ui);
         setting_row(

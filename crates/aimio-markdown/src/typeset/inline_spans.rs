@@ -77,7 +77,7 @@ fn text_atom_style(
     let sub = atom.sub && !atom.sup;
     let sup = atom.sup;
     let mut font = if code {
-        Font::mono(size * typo.inline_code_ratio)
+        Font::mono(size * typo.inline_code_ratio).weight(typo.code_weight)
     } else {
         base_font
     };
@@ -162,7 +162,7 @@ fn object_atom_style(
     let sub = atom.sub && !atom.sup;
     let sup = atom.sup;
     let mut font = if mono {
-        Font::mono(size * typo.inline_code_ratio)
+        Font::mono(size * typo.inline_code_ratio).weight(typo.code_weight)
     } else {
         base_font
     };

@@ -94,7 +94,7 @@ pub(super) fn layout_fallback_source(
         out,
         path,
         &atoms,
-        Font::mono(spec.size),
+        Font::source(spec.size),
         spec.size,
         ctx.style.colors.code_text,
         spec.line_height,

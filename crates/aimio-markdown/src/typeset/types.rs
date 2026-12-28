@@ -109,6 +109,8 @@ pub struct DisplayKey {
     pub dark: bool,
     pub body_size_bits: u32,
     pub line_height_bits: u32,
+    /// 段落（块）间距（Phase-27）：影响块间 `before/after` 距离与整篇 tops。
+    pub paragraph_gap_bits: u32,
     pub still: bool,
     pub strike: bool,
     pub options: DisplayOptions,
@@ -121,6 +123,7 @@ impl DisplayKey {
             dark: style.colors.is_dark,
             body_size_bits: style.typo.body.size.to_bits(),
             line_height_bits: style.typo.body.line_height.to_bits(),
+            paragraph_gap_bits: style.typo.block_gap.to_bits(),
             still: style.still,
             strike: style.strike,
             options,

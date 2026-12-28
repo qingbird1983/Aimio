@@ -12,6 +12,9 @@ mod common;
 
 use common::MockText;
 
+/// Phase-27：本文件测试样式基准字号 16，缩放 `z = 16 / 标准字号 15`；常量类断言按同一 z 缩放。
+const Z: f32 = 16.0 / 15.0;
+
 fn layout(
     doc: &aimio_markdown::document::RichDoc,
     ui: &UiState,
@@ -460,7 +463,7 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
     );
     assert!(close.x + close.width <= border.x + border.width + 0.01);
     assert!(
-        border.height <= 16.0 * 2.0 + line.line_h + 0.5,
+        border.height <= 16.0 * Z * 2.0 + line.line_h + 0.5,
         "buttons must not take a standalone header row: card_h={} line_h={}",
         border.height,
         line.line_h

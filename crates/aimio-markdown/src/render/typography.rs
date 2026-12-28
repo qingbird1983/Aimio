@@ -138,6 +138,8 @@ pub struct Typography {
     pub bold_weight: u16,
     /// 表头字重（ArcMD 默认 500）。
     pub table_header_weight: u16,
+    /// 代码块与行内代码字重（Phase-27，参照 quiet-md：350，比正文/旧代码 400 更细）。
+    pub code_weight: u16,
     pub code: CodeSpec,
     pub math: MathSpec,
     pub diagram: DiagramSpec,
@@ -160,8 +162,8 @@ const fn heading(size: f32, line_height: f32, top: f32, bottom: f32) -> HeadingS
 
 pub const TYPOGRAPHY: Typography = Typography {
     body: TextSpec {
-        size: 16.,
-        line_height: 26.,
+        size: 15.,
+        line_height: 21.,
     },
     block_gap: 8.,
     page: PageSpec {
@@ -181,9 +183,10 @@ pub const TYPOGRAPHY: Typography = Typography {
     heading_weight: 400,
     bold_weight: 700,
     table_header_weight: 500,
+    code_weight: 350,
     code: CodeSpec {
-        size: 14.,
-        line_height: 22.,
+        size: 13.,
+        line_height: 20.,
         radius: 12.,
         border: 1.,
         header_height: 36.,
@@ -265,16 +268,31 @@ pub const TYPOGRAPHY: Typography = Typography {
 };
 
 impl Typography {
-    /// Phase-6 W0：由阅读偏好（字号 12–28 / 行高比 1.2–2.2）推导的排版规格。
-    ///
-    /// `z = 字号 / 16`：内容排版尺寸（正文、标题、块距、列表、引用、代码卡、表格、图片留白、
-    /// 公式、图表）按 `z` 等比缩放；行高比只作用于正文段落行高（`字号 × 行高比`）；
-    /// 页面框（列宽 / 左右页边 / 页首 / 页尾）固定不随字号缩放。默认 16 / 1.625 时与
-    /// [`TYPOGRAPHY`] 完全一致。
+    /// Phase-6 W0 / Phase-27：由阅读偏好（字号 12–28 / 行高比 1.2–2.2）推导的排版规格，
+    /// 段落间距取默认（8）。
     pub fn from_reading(font_size: u8, line_height: f32) -> Self {
+        Self::from_reading_with_spacing(
+            font_size,
+            line_height,
+            crate::render::reading::READING_PARAGRAPH_SPACING_DEFAULT,
+        )
+    }
+
+    /// Phase-27：字号/行高比/段落间距（0–24，乘字号缩放）推导的排版规格。
+    ///
+    /// `z = 字号 / 15`（**标准字号 15** 为缩放基准）：内容排版尺寸（正文、标题、块距、列表、
+    /// 引用、代码卡、表格、图片留白、公式、图表）按 `z` 等比缩放；行高比只作用于正文段落行高
+    /// （`字号 × 行高比`）；`block_gap = 段落间距 × z`；页面框（列宽 / 左右页边 / 页首 / 页尾）
+    /// 固定不随字号缩放。默认 15 / 1.4 / 8 时与 [`TYPOGRAPHY`] 完全一致。
+    pub fn from_reading_with_spacing(
+        font_size: u8,
+        line_height: f32,
+        paragraph_spacing: f32,
+    ) -> Self {
         let size = crate::render::reading::clamp_reading_font_size(font_size) as f32;
         let ratio = crate::render::reading::clamp_reading_line_height(line_height);
-        let z = size / 16.;
+        let spacing = crate::render::reading::clamp_reading_paragraph_spacing(paragraph_spacing);
+        let z = size / f32::from(crate::render::reading::READING_FONT_SIZE_DEFAULT);
         let base = TYPOGRAPHY;
         let scale_h = |h: HeadingSpec| HeadingSpec {
             size: h.size * z,
@@ -290,13 +308,14 @@ impl Typography {
                 size,
                 line_height: size * ratio,
             },
-            block_gap: base.block_gap * z,
+            block_gap: spacing * z,
             page: base.page,
             headings: std::array::from_fn(|i| scale_h(base.headings[i])),
             title_h1: scale_h(base.title_h1),
             heading_weight: base.heading_weight,
             bold_weight: base.bold_weight,
             table_header_weight: base.table_header_weight,
+            code_weight: base.code_weight,
             code: CodeSpec {
                 size: c.size * z,
                 line_height: c.line_height * z,
@@ -409,6 +428,7 @@ impl Typography {
             heading_weight: self.heading_weight,
             bold_weight: self.bold_weight,
             table_header_weight: self.table_header_weight,
+            code_weight: self.code_weight,
             code: CodeSpec {
                 size: c.size * s,
                 line_height: c.line_height * s,

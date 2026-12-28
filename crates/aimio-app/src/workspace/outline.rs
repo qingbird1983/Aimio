@@ -21,9 +21,9 @@ const PANEL_GAP: f32 = 52.;
 const FLOAT_BOTTOM: f32 = 4.;
 /// 面板与文档区左/右/上边缘的留白(平铺与悬浮共用,保证头部按钮不动)。
 const PANEL_INSET: f32 = 4.;
-/// 条目基准字号(默认正文字号 16 时;随正文字号按 z 等比缩放)。
+/// 条目基准字号(标准正文字号 15 时;随正文字号按 z 等比缩放)。
 const OUTLINE_FONT: f32 = 13.;
-/// 条目基准行高(默认正文 16 / 行距 1.625 时)。
+/// 条目基准行高(标准正文 15 / 行距 1.4 时)。
 const OUTLINE_ROW_HEIGHT: f32 = 28.;
 /// 条目行距。
 const OUTLINE_ROW_GAP: f32 = 1.;
@@ -57,7 +57,7 @@ pub(crate) struct OutlineFollow {
 }
 
 /// 目录条目字号与行高:随正文偏好等比缩放
-/// (`z = 正文字号/16`;行高再乘「行距比 / 默认行距比」)。
+/// (`z = 正文字号/15`;行高再乘「行距比 / 默认行距比」)。
 pub(crate) fn outline_metrics(typo: &crate::preview::typography::Typography) -> (f32, f32) {
     let z = typo.body.size / READING_FONT_SIZE_DEFAULT as f32;
     let ratio = if typo.body.size > 0. {
@@ -518,14 +518,16 @@ mod tests {
 
     #[test]
     fn metrics_scale_with_body_font_and_line_height() {
-        let large = Typography::from_reading(24, 1.625);
+        // z = 24/15 = 1.6；标准行距比 1.4 → 字号 13×1.6，行高 28×1.6。
+        let large = Typography::from_reading(24, 1.4);
         let (font, row) = outline_metrics(&large);
-        assert!((font - 19.5).abs() < 1e-4, "font {font}");
-        assert!((row - 42.).abs() < 1e-4, "row {row}");
+        assert!((font - 20.8).abs() < 1e-4, "font {font}");
+        assert!((row - 44.8).abs() < 1e-4, "row {row}");
 
-        let loose = Typography::from_reading(16, 2.0);
+        // 标准字号 + 行距 2.0 → 行高乘 2.0/1.4。
+        let loose = Typography::from_reading(15, 2.0);
         let (font, row) = outline_metrics(&loose);
         assert!((font - 13.).abs() < 1e-4, "font {font}");
-        assert!((row - 34.4615).abs() < 1e-3, "row {row}");
+        assert!((row - 40.).abs() < 1e-3, "row {row}");
     }
 }

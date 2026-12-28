@@ -38,9 +38,13 @@ pub use paths::{
 pub use preset::{ProviderKind, ProviderPreset};
 pub use proxy::{ProxyAddressError, ProxyMode, ProxySettings, normalize_proxy_address};
 pub use reading::{
-    ColumnWidth, NARROW, READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_MAX, READING_FONT_SIZE_MIN,
-    READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN, STANDARD, WIDE,
-    clamp_reading_font_size, clamp_reading_line_height,
+    ColumnWidth, NARROW, READING_FONT_SIZE_DEFAULT, READING_FONT_SIZE_LARGE, READING_FONT_SIZE_MAX,
+    READING_FONT_SIZE_MIN, READING_FONT_SIZE_SMALL, READING_FONT_SIZE_XLARGE,
+    READING_LINE_HEIGHT_COMPACT, READING_LINE_HEIGHT_DEFAULT, READING_LINE_HEIGHT_LOOSE,
+    READING_LINE_HEIGHT_MAX, READING_LINE_HEIGHT_MIN, READING_PARAGRAPH_SPACING_COMPACT,
+    READING_PARAGRAPH_SPACING_DEFAULT, READING_PARAGRAPH_SPACING_LOOSE,
+    READING_PARAGRAPH_SPACING_MAX, READING_PARAGRAPH_SPACING_MIN, STANDARD, WIDE,
+    clamp_reading_font_size, clamp_reading_line_height, clamp_reading_paragraph_spacing,
 };
 pub use recent::{RECENT_LIMIT, RECENT_WORKSPACE_LIMIT, RecentDocument, RecentWorkspace};
 
@@ -53,8 +57,10 @@ pub use recent::{RECENT_LIMIT, RECENT_WORKSPACE_LIMIT, RecentDocument, RecentWor
 /// v6（Q-039）：模型基座与功能配置分离——`providers` 是基座，`features.translation`
 /// 保存翻译自己的引擎 / 免费源 / 模型引用 / 调用参数；
 /// v7（Phase-6 W0）：新增阅读偏好 `reading_font_size` / `reading_line_height` 与正文宽度窄档。
+/// v8（Phase-27）：默认布局默认改预览并新增 `edit`；标准字号 15、标准行距 1.4、段落间距 8；
+/// 新增 `reading_paragraph_spacing` / `reading_font` / `reading_code_font`；旧默认值迁到新默认。
 /// 读到旧版本时在 [`Config::load`] 里迁移，保存一律写当前版本。
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 
 /// 界面主题。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -102,16 +108,19 @@ pub enum DefaultLayout {
     /// 只编辑器。
     Source,
     /// 编辑器 + 右栏。
-    #[default]
     Split,
-    /// 只右栏。
+    /// 只右栏（阅读预览，Phase-27 起为默认）。
+    #[default]
     Preview,
+    /// 预览页的所见即所得编辑态（Preview 未锁；Phase-27）。
+    Edit,
 }
 
 lenient_enum!(DefaultLayout {
     "source" => DefaultLayout::Source,
     "split" => DefaultLayout::Split,
     "preview" => DefaultLayout::Preview,
+    "edit" => DefaultLayout::Edit,
 });
 
 /// 译文默认呈现方式：译文视图里原文与译文怎么摆。
@@ -261,11 +270,17 @@ pub struct Config {
     pub default_translation: DefaultTranslation,
     /// 单栏正文列宽（Q-019）。分栏与逐段对照不套这个上限。
     pub body_width: BodyWidth,
-    /// 阅读区正文字号（Phase-6 W0，12–28，默认 16）。
+    /// 阅读区正文字号（Phase-6 W0；Phase-27 标准 15，12–28，默认 15）。
     #[serde(deserialize_with = "lenient_u8")]
     pub reading_font_size: u8,
-    /// 阅读区正文行高比（Phase-6 W0，1.2–2.2，默认 1.625）。
+    /// 阅读区正文行高比（Phase-6 W0；Phase-27 标准 1.4，1.2–2.2，默认 1.4）。
     pub reading_line_height: f32,
+    /// 段落（块）间距基准值（Phase-27，0–24，默认 8 = 现状；实际 = 值 × 字号缩放 z）。
+    pub reading_paragraph_spacing: f32,
+    /// 文档字体名（Phase-27，None = 跟随主题）；`reading_code_font` 同。
+    pub reading_font: Option<String>,
+    /// 代码字体（行内代码与代码块；None = 跟随主题默认等宽）。
+    pub reading_code_font: Option<String>,
     /// 侧栏宽度（像素，Q-022）：拖拽右边缘调整，范围 `SIDEBAR_WIDTH_MIN..=SIDEBAR_WIDTH_MAX`，
     /// 且始终为正文留出 `BODY_WIDTH_MIN`。读到范围外的值按范围收进来。
     pub sidebar_width: u32,
@@ -315,6 +330,9 @@ impl Default for Config {
             body_width: BodyWidth::default(),
             reading_font_size: READING_FONT_SIZE_DEFAULT,
             reading_line_height: READING_LINE_HEIGHT_DEFAULT,
+            reading_paragraph_spacing: READING_PARAGRAPH_SPACING_DEFAULT,
+            reading_font: None,
+            reading_code_font: None,
             sidebar_width: SIDEBAR_WIDTH_DEFAULT,
             outline_side: OutlineSide::default(),
             shortcuts: BTreeMap::new(),
@@ -468,8 +486,8 @@ impl Config {
             1 => Config::from_v1(serde_json::from_value::<ConfigV1>(value)?),
             // v2–v5：旧结构读取后搬进功能配置；引擎 / 模型归属在 `from_legacy` 里判断。
             2..=5 => Config::from_legacy(serde_json::from_value::<LegacyConfig>(value)?),
-            // v6 与 v7 结构兼容（新字段走 `#[serde(default)]`）。
-            6 | FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
+            // v6、v7 与 v8 结构兼容（新字段走 `#[serde(default)]`）；旧默认值在下方迁移。
+            6 | 7 | FORMAT_VERSION => serde_json::from_value::<Config>(value)?,
             found => {
                 return Err(ConfigError::Version {
                     found,
@@ -483,8 +501,22 @@ impl Config {
         config.rail_opacity = config
             .rail_opacity
             .clamp(RAIL_OPACITY_MIN, RAIL_OPACITY_MAX);
+        if version < 8 {
+            // Phase-27：移除旧默认值——旧默认布局/字号/行距迁到新默认，其它自定义值保留。
+            if config.default_layout == DefaultLayout::Split {
+                config.default_layout = DefaultLayout::Preview;
+            }
+            if config.reading_font_size == 16 {
+                config.reading_font_size = 15;
+            }
+            if (config.reading_line_height - 1.625).abs() < 1e-4 {
+                config.reading_line_height = 1.4;
+            }
+        }
         config.reading_font_size = clamp_reading_font_size(config.reading_font_size);
         config.reading_line_height = clamp_reading_line_height(config.reading_line_height);
+        config.reading_paragraph_spacing =
+            clamp_reading_paragraph_spacing(config.reading_paragraph_spacing);
         // 旧配置下划线动作键归一为连字符（Q-205-A；升级不丢用户录制）。
         config.normalize_shortcut_ids();
         // 手改配置 / 停用模型后，翻译的模型引用可能失效：读入时回退到第一个启用模型。

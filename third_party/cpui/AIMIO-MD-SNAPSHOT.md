@@ -10,7 +10,9 @@
 
 ## 本地补丁（相对上游 0.4.3）
 
-**6 个源码文件改动（Q-203 / ADR-0022）：焦点环宽度可主题配置**
+**13 个源码文件改动，两组补丁：焦点环宽度可主题配置（Q-203 / ADR-0022）+ 运行时换字体（Q-225-B）**
+
+### A. 焦点环宽度可主题配置（Q-203 / ADR-0022）
 
 | 文件 | 改动 |
 |---|---|
@@ -24,6 +26,23 @@
 - 上游候选：**Theme 可配置焦点环宽度（默认 3px）**；上游合入后删除本补丁。应用层由
   `crates/aimio-app/src/ui/tokens.rs::app_theme` 设 `focus_ring_width = 1.0`、`ring = accent`（全局蓝色发丝环），
   见 `docs/design/adr/ADR-0022-ui-component-ladder-and-focus-ring.md`。
+
+### B. 运行时换字体（Q-225-B）
+
+| 文件 | 改动 |
+|---|---|
+| `crates/cpui-render/src/text/font.rs` | `FontSet::MAX_STACKS` 8→10（容纳文档/代码两个自定义栈；KaTeX 8 栈顺序不变） |
+| `crates/cpui/src/lib.rs` | 重新导出 `installed_fonts`（系统字体下拉数据源） |
+| `crates/cpui/src/context.rs` | `Context` 新增待应用字体、已应用字体与换字体标记；帧末 `Renderer::set_fonts` 成功后置 `repaint` |
+| `crates/cpui/src/context/settings.rs` | `Context::set_fonts` / `current_fonts` / `take_fonts_changed` |
+| `crates/cpui/src/ui.rs` | `Ui::set_fonts`（帧内请求，帧末应用，下一帧按新字体排版/绘制） |
+| `crates/cpui/src/app/runner.rs` | 任一窗口换字体后使其共享字体系统的全部窗口 `invalidate` 并重绘 |
+| `crates/cpui-test/src/harness.rs` | Harness 跟随已应用字体（离屏目标重建时用当前字体） |
+
+- 上游候选：**高层运行时换字体入口（`Context`/`Ui::set_fonts`，帧末应用 + 多窗口重绘）与可配置
+  `MAX_STACKS`**；上游合入后删除 B 组补丁。应用层用法见
+  `crates/aimio-app/src/settings/fonts.rs`（选字体后 `ui.set_fonts(...)`）与
+  `crates/aimio-app/src/preview/fonts.rs`（文档/代码字体栈位于 `Custom(8)` / `Custom(9)`）。
 - 升级 = 重放本补丁（或等上游合入后删除）+ 更新 `Cargo.lock` + 跑门禁；每次升级先核对此表。
 
 - 快照形态维持 0.4.0 约定：根 `Cargo.toml` 的 `members` 仅 `["crates/*"]`（上游还含 `tools/*`，本快照不含）；

@@ -25,10 +25,27 @@ pub(crate) struct ReadingStyle {
 }
 
 impl ReadingStyle {
+    /// 旧调用（测试）用默认段落间距。
+    #[cfg(test)]
     pub(crate) fn new(is_dark: bool, font_size: u8, line_height: f32) -> Self {
+        Self::with_spacing(
+            is_dark,
+            font_size,
+            line_height,
+            aimio_config::READING_PARAGRAPH_SPACING_DEFAULT,
+        )
+    }
+
+    /// Phase-27：字号 / 行距 / 段落间距一起推导阅读排版（预览/译文/编辑共用）。
+    pub(crate) fn with_spacing(
+        is_dark: bool,
+        font_size: u8,
+        line_height: f32,
+        paragraph_spacing: f32,
+    ) -> Self {
         Self {
             colors: colors(is_dark),
-            typo: Typography::from_reading(font_size, line_height),
+            typo: Typography::from_reading_with_spacing(font_size, line_height, paragraph_spacing),
             strike: false,
             still: false,
             content_width: 0.0,

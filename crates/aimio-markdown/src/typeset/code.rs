@@ -60,7 +60,10 @@ pub(super) fn layout_code(
     } else {
         source_lines
             .iter()
-            .map(|line| ctx.engine.width(Font::mono(spec.size), line))
+            .map(|line| {
+                ctx.engine
+                    .width(Font::mono(spec.size).weight(typo.code_weight), line)
+            })
             .fold(0.0f32, f32::max)
             .ceil()
     };
@@ -146,7 +149,7 @@ fn layout_code_lines(
 ) -> f32 {
     let spec = &ctx.style.typo.code;
     let colors = ctx.style.colors;
-    let number_font = Font::ui(spec.gutter_size).tabular_nums();
+    let number_font = Font::chrome(spec.gutter_size).tabular_nums();
     let number_metrics = ctx.engine.font_metrics(number_font);
     let number_baseline = inline::baseline_in(&number_metrics, spec.line_height);
     let mut number_widths = [f32::NAN; 8];
@@ -274,7 +277,7 @@ fn push_code_language_pill(
     };
     // 语言胶囊（常显）：最小宽 56z，圆角 6，高 24，水平/垂直居中于卡头。
     let z = spec.size / 14.0;
-    let pill_font = Font::ui(spec.header_size).weight(500);
+    let pill_font = Font::chrome(spec.header_size).weight(500);
     // 与 cpui 文本元素同口径：元素宽取整到整像素，居中/最小宽再按取整宽计算。
     let text_w = ctx.engine.width(pill_font, &pill_label).ceil();
     let pill_w = (text_w + spec.pill_pad_x * 2.0).max(56.0 * z);
@@ -325,7 +328,7 @@ fn push_code_header_buttons(
     // 卡头右侧操作胶囊：几何/文案在排版期算好，悬停显隐与悬停底色由场景按瞬时 UiState 消费。
     let copied = ui.copied;
     let gap = 6.0;
-    let button_font = Font::ui(spec.pill_font);
+    let button_font = Font::chrome(spec.pill_font);
     let metrics = ctx.engine.font_metrics(button_font);
     let icon_size = spec.pill_font + 2.0;
     type Pill = (

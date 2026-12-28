@@ -249,7 +249,7 @@ pub struct FontSet {
 
 impl FontSet {
     /// The number of [`stacks`](Self::stacks) used; kinds past it draw as [`FontKind::Ui`].
-    pub const MAX_STACKS: usize = 8;
+    pub const MAX_STACKS: usize = 10;
 
     /// Adds `stack` and returns the kind that draws with it.
     ///

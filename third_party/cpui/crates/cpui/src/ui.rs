@@ -492,6 +492,21 @@ impl<'a> Ui<'a> {
         self.ctx.set_text_scale(scale);
     }
 
+    /// Replaces the fonts, taking effect from the next frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # cpui::doctest::show(|ui| {
+    /// if ui.button("Reset fonts").clicked() {
+    ///     ui.set_fonts(cpui::FontSet::default());
+    /// }
+    /// # });
+    /// ```
+    pub fn set_fonts(&mut self, fonts: crate::FontSet) {
+        self.ctx.set_fonts(fonts);
+    }
+
     /// Sets how this window's text is antialiased, effective immediately. It follows the system
     /// until this is called.
     ///

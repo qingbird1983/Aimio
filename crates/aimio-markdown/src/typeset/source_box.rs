@@ -34,7 +34,7 @@ fn append_source_card(
         out,
         path,
         &atoms,
-        Font::mono(spec.size),
+        Font::source(spec.size),
         spec.size,
         colors.code_text,
         spec.line_height,

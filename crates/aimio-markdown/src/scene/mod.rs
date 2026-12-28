@@ -128,6 +128,10 @@ pub enum FontRole {
     Kbd,
     Math,
     Caption,
+    /// 文档 chrome 文本（行号、语言胶囊、按钮、公式 `\text` 等）：始终系统 UI 字体，不随文档字体。
+    Ui,
+    /// 默认等宽文本（公式/Mermaid 源码框、Definition）：始终系统等宽字体，不随代码字体。
+    Source,
     /// 公式 KaTeX 字体栈角色（Phase-18；适配器映射到随包字体）。
     MathMain,
     MathItalic,
@@ -166,12 +170,26 @@ impl FontSpec {
         Self::new(FontRole::Body, size)
     }
 
-    /// 等宽字体（等价旧 `Font::mono(size)`）。
+    /// 等宽字体（等价旧 `Font::mono(size)`；代码块与行内代码，跟随代码字体设置）。
     pub fn mono(size: f32) -> Self {
         Self {
             role: FontRole::Code,
             monospace: true,
             ..Self::new(FontRole::Code, size)
+        }
+    }
+
+    /// 文档内界面/控件文本（行号、语言胶囊、按钮等）：不随文档字体。
+    pub fn chrome(size: f32) -> Self {
+        Self::new(FontRole::Ui, size)
+    }
+
+    /// 源码框等默认等宽文本：不随代码字体。
+    pub fn source(size: f32) -> Self {
+        Self {
+            role: FontRole::Source,
+            monospace: true,
+            ..Self::new(FontRole::Source, size)
         }
     }
 

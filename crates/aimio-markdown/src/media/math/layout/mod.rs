@@ -274,7 +274,7 @@ pub(super) fn math_font(font: Font) -> FontRole {
         Font::Calligraphic => FontRole::MathScript,
         Font::Fraktur => FontRole::MathFraktur,
         // `\text` 与 `\mathsf` 用系统 UI 字体（含中文）。
-        Font::Text | Font::SansSerif => FontRole::Body,
+        Font::Text | Font::SansSerif => FontRole::Ui,
     }
 }
 

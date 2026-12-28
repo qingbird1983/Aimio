@@ -32,6 +32,8 @@ pub(crate) struct LayoutCache {
     scale_factor: f32,
     /// 上次排版宽度:宽度变化时旧宽度的块/媒体缓存不再命中,清掉避免随窗口缩放累积（Q-169）。
     last_width: Option<f32>,
+    /// 上次排版所用字体系统版本；换字体（Q-225-B）后旧量测/排版缓存全部作废。
+    font_revision: Option<u64>,
     #[cfg(test)]
     pub(crate) width_clears: usize,
     pub(crate) last_hits: usize,
@@ -48,6 +50,7 @@ impl Default for LayoutCache {
             base_path: None,
             scale_factor: 1.0,
             last_width: None,
+            font_revision: None,
             #[cfg(test)]
             width_clears: 0,
             last_hits: 0,
@@ -234,6 +237,14 @@ impl LayoutCache {
             self.reset_layout_caches();
         }
         self.last_width = Some(width);
+        let font_revision = fonts.revision();
+        if self
+            .font_revision
+            .is_some_and(|previous| previous != font_revision)
+        {
+            self.reset_layout_caches();
+        }
+        self.font_revision = Some(font_revision);
         self.remote_wanted.borrow_mut().clear();
         let render_style = render_style(style);
         let text = CpuiText(fonts);
@@ -314,6 +325,43 @@ impl LayoutCache {
 mod tests {
     use super::*;
     use aimio_markdown::document::import;
+
+    #[test]
+    fn font_revision_change_drops_layout_caches() {
+        let doc = import("# Title\n\nAlpha **bold** paragraph\n").unwrap();
+        let mut renderer = cpui_render::Renderer::offscreen(
+            400.0,
+            300.0,
+            1.0,
+            cpui_render::Color {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
+        )
+        .expect("renderer");
+        let fonts = renderer.font_system().clone();
+        let style = ReadingStyle::new(false, 15, 1.4);
+        let options = DisplayOptions::default();
+        let mut cache = LayoutCache::default();
+        let _ = cache.layout(&doc, &style, &fonts, 400.0, options);
+        let _ = cache.layout(&doc, &style, &fonts, 400.0, options);
+        assert_eq!(cache.last_misses, 0, "same fonts reuse cached blocks");
+
+        let mut set = crate::preview::fonts::document_fonts();
+        set.weights = cpui::FontWeights::uniform(cpui::FontWeight(700));
+        let before = fonts.revision();
+        renderer.set_fonts(&set).expect("set fonts");
+        assert_ne!(fonts.revision(), before);
+        let _ = cache.layout(&doc, &style, &fonts, 400.0, options);
+        assert!(
+            cache.last_misses > 0,
+            "changed font revision invalidates cached blocks"
+        );
+        let _ = cache.layout(&doc, &style, &fonts, 400.0, options);
+        assert_eq!(cache.last_misses, 0);
+    }
 
     #[test]
     fn width_change_drops_layout_caches_instead_of_accumulating() {

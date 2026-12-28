@@ -23,25 +23,31 @@ pub(crate) fn to_core_color(color: cpui::Color) -> CoreColor {
     }
 }
 
-/// 核心 `FontSpec` → cpui `Font`（UI/等宽/公式 KaTeX 字体栈 + 字重/斜体/等宽数字）。
+/// 核心 `FontSpec` → cpui `Font`：
+/// 公式 → KaTeX 栈；代码/行内代码 → 代码字体栈；源码框/界面 chrome → 系统等宽/UI；
+/// 其余文档文本 → 文档字体栈（栈为空时 cpui 自动继续回退 UI 字体）。
 pub(crate) fn cpui_font(font: &FontSpec) -> cpui::Font {
     use crate::preview::fonts;
-    let math_kind = match font.role {
-        FontRole::MathMain => Some(fonts::MATH_MAIN),
-        FontRole::MathItalic => Some(fonts::MATH_ITALIC),
-        FontRole::MathBold => Some(fonts::MATH_BOLD),
-        FontRole::MathBoldItalic => Some(fonts::MATH_BOLD_ITALIC),
-        FontRole::MathDoubleStruck => Some(fonts::MATH_DOUBLE_STRUCK),
-        FontRole::MathScript => Some(fonts::MATH_SCRIPT),
-        FontRole::MathFraktur => Some(fonts::MATH_FRAKTUR),
-        FontRole::MathTypewriter => Some(fonts::MATH_TYPEWRITER),
-        _ => None,
+    let kind = match font.role {
+        FontRole::MathMain => fonts::MATH_MAIN,
+        FontRole::MathItalic => fonts::MATH_ITALIC,
+        FontRole::MathBold => fonts::MATH_BOLD,
+        FontRole::MathBoldItalic => fonts::MATH_BOLD_ITALIC,
+        FontRole::MathDoubleStruck => fonts::MATH_DOUBLE_STRUCK,
+        FontRole::MathScript => fonts::MATH_SCRIPT,
+        FontRole::MathFraktur => fonts::MATH_FRAKTUR,
+        FontRole::MathTypewriter => fonts::MATH_TYPEWRITER,
+        FontRole::Code | FontRole::InlineCode => fonts::CODE_FONT_STACK,
+        FontRole::Source | FontRole::Ui => {
+            if font.monospace {
+                cpui::FontKind::Mono
+            } else {
+                cpui::FontKind::Ui
+            }
+        }
+        _ => fonts::DOC_FONT_STACK,
     };
-    let mut out = match math_kind {
-        Some(kind) => cpui::Font::new(kind, font.size),
-        None if font.monospace => cpui::Font::mono(font.size),
-        None => cpui::Font::ui(font.size),
-    };
+    let mut out = cpui::Font::new(kind, font.size);
     out = out.weight(cpui::FontWeight(font.weight));
     if font.italic {
         out = out.italic();
@@ -169,4 +175,39 @@ pub(crate) fn build_scene(
     ui_state: &UiState,
 ) -> aimio_markdown::scene::Scene {
     aimio_markdown::scene::build(laid, viewport, ui_state, &Strings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cpui::FontKind;
+
+    #[test]
+    fn font_roles_map_to_document_code_math_and_chrome_fonts() {
+        let kind = |font: &FontSpec| cpui_font(font).kind;
+        assert_eq!(kind(&FontSpec::ui(15.0)), FontKind::Custom(8));
+        assert_eq!(
+            kind(&FontSpec::new(FontRole::Heading(1), 20.0)),
+            FontKind::Custom(8)
+        );
+        assert_eq!(
+            kind(&FontSpec::new(FontRole::Caption, 13.0)),
+            FontKind::Custom(8)
+        );
+        assert_eq!(kind(&FontSpec::mono(13.0)), FontKind::Custom(9));
+        assert_eq!(
+            kind(&FontSpec::new(FontRole::InlineCode, 13.0)),
+            FontKind::Custom(9)
+        );
+        assert_eq!(kind(&FontSpec::chrome(11.0)), FontKind::Ui);
+        assert_eq!(kind(&FontSpec::source(13.0)), FontKind::Mono);
+        assert_eq!(
+            kind(&FontSpec::new(FontRole::MathMain, 19.0)),
+            FontKind::Custom(0)
+        );
+        // 代码字重/斜体随字体规格保留。
+        let code = cpui_font(&FontSpec::mono(13.0).weight(350));
+        assert_eq!(code.kind, FontKind::Custom(9));
+        assert_eq!(code.weight, cpui::FontWeight(350));
+    }
 }

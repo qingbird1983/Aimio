@@ -186,6 +186,9 @@ impl App {
             .map(|error| t!("cmd-cache-write-failed", error = error.to_string()).to_string());
         self.page_locked = true;
         self.layout = self.config.default_layout.into();
+        // 默认显示为「编辑」：非草稿文档解析就绪后解锁进入编辑页（草稿自己走编辑入口）。
+        self.pending_open_edit =
+            !new_draft && self.config.default_layout == aimio_config::DefaultLayout::Edit;
         self.translation_on = false;
         self.units.clear();
         self.block_ranges.clear();
@@ -419,6 +422,7 @@ impl App {
         self.cache = aimio_translate::TranslationCache::new();
         self.cache_file = None;
         self.page_locked = true;
+        self.pending_open_edit = false;
         self.rich_editor.clear();
         self.layout = self.config.default_layout.into();
         self.translation_on = false;

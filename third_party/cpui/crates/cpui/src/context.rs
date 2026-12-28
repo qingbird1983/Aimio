@@ -773,6 +773,12 @@ pub struct Context {
     /// Input text set by assistive technology for its target to take this pass.
     pub(crate) access_value: Option<(Id, String)>,
     pub(crate) ime: Option<ImeTarget>,
+    /// Fonts the app asked to switch to; applied to the renderer after the next frame is drawn.
+    fonts: Option<cpui_render::FontSet>,
+    /// The fonts last applied by [`Self::set_fonts`], for tests and new offscreen targets.
+    applied_fonts: Option<cpui_render::FontSet>,
+    /// A frame applied new fonts: runners invalidate and redraw every window.
+    fonts_changed: bool,
     pub(crate) repaint: bool,
     /// This pass handled input that may change app state: build again.
     pub(crate) settle: bool,
@@ -1065,6 +1071,9 @@ impl Context {
             assistive_focus: None,
             access_value: None,
             ime: None,
+            fonts: None,
+            applied_fonts: None,
+            fonts_changed: false,
             repaint: false,
             settle: false,
             relayout: false,
@@ -1194,6 +1203,14 @@ impl Context {
         });
         if drawn {
             self.keep_paints(renderer.logical_size());
+        }
+        if let Some(fonts) = self.fonts.take()
+            && renderer.set_fonts(&fonts).is_ok()
+        {
+            self.applied_fonts = Some(fonts);
+            self.fonts_changed = true;
+            // Layout and measurements in this frame used the old fonts: draw the next one.
+            self.repaint = true;
         }
         if let (Some(start), Some(layout), Some(painted)) = (start, layout, painted) {
             if self.timings.len() >= TIMINGS {

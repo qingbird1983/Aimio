@@ -81,8 +81,8 @@ fn inline_math_keeps_line_height_and_draws_ink() {
         .expect("paragraph with inline math uses a drawn canvas");
     let rect = canvas.rect();
     assert!(
-        (rect.h - 26.0).abs() < 0.6,
-        "inline math keeps the body line height (26): {rect:?}"
+        (rect.h - 21.0).abs() < 0.6,
+        "inline math keeps the body line height (21): {rect:?}"
     );
     assert!(common::ink_pixels(&harness, rect, 1000.) > 10);
 
@@ -117,8 +117,8 @@ fn failed_inline_formula_falls_back_to_raw_source_paragraph() {
         .expect("failed inline formula still renders its paragraph");
     let rect = canvas.rect();
     assert!(
-        (rect.h - 26.0).abs() < 0.6,
-        "line height stays 26: {rect:?}"
+        (rect.h - 21.0).abs() < 0.6,
+        "line height stays 21: {rect:?}"
     );
     assert!(
         common::ink_pixels(&harness, rect, 1000.) > 10,

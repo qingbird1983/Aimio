@@ -1,6 +1,7 @@
 ## Top bar, menus and view switches.
 
 menu-pane-preview = Preview
+menu-layout-edit = Edit
 menu-layout-source = Source
 menu-layout-split = Split
 menu-translate-all = Translate

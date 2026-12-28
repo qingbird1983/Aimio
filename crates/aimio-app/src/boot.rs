@@ -83,8 +83,11 @@ pub fn run() -> Result<(), cpui::Error> {
         .appearance(crate::ui::tokens::appearance(config.theme))
         // cpui 组件自带文案（对话框、编辑菜单等）跟随界面语言。
         .locale(crate::i18n::cpui_locale(locale))
-        // 文档字体栈:系统默认 UI/等宽字体 + 随包 KaTeX 字体(preview::fonts)。
-        .fonts(crate::preview::fonts::document_fonts())
+        // 文档字体栈:系统默认 UI/等宽字体 + 随包 KaTeX 字体 + 配置的文档/代码字体(preview::fonts)。
+        .fonts(crate::preview::fonts::document_fonts_for(
+            config.reading_font.as_deref(),
+            config.reading_code_font.as_deref(),
+        ))
         // 快捷键:DEFS 默认键 + 配置覆盖(shortcuts.rs 单一真源)。
         .keymap(crate::shell::shortcuts::keymap(&config.shortcuts))
         .app_id("Aimio");
@@ -101,6 +104,8 @@ pub fn run() -> Result<(), cpui::Error> {
         config_error,
         provider,
     );
+    // 启动后台预扫系统字体（设置页字体下拉在就绪前显示「读取中」）。
+    app.font_prefs.preload = true;
     if let Some(action) = args.bridge {
         app.pending_bridge.push(action);
     }

@@ -502,6 +502,7 @@ impl<A: App> Runner<A> {
         );
         let touched = std::mem::take(&mut view.touched);
         let keymap = Arc::clone(view.ctx.shared_keymap());
+        let fonts_changed = view.ctx.take_fonts_changed();
         if !Arc::ptr_eq(&keymap, &self.keymap) {
             self.keymap = keymap;
             for other in &mut self.views {
@@ -524,6 +525,15 @@ impl<A: App> Runner<A> {
                 }
             }
             self.redraw_all();
+        }
+        if fonts_changed {
+            // All renderers share the fonts; every window lays out and draws them anew.
+            for other in &mut self.views {
+                if let Some(surface) = &mut other.surface {
+                    surface.renderer.invalidate();
+                }
+                other.redraw();
+            }
         }
         // Input may have changed app state that other windows show.
         if touched {

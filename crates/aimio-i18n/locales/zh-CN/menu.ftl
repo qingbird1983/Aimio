@@ -1,6 +1,7 @@
 ## Top bar, menus and view switches.
 
 menu-pane-preview = 预览
+menu-layout-edit = 编辑
 menu-layout-source = 源码
 menu-layout-split = 分栏
 menu-translate-all = 翻译

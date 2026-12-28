@@ -138,26 +138,29 @@ pub(crate) fn colors(is_dark: bool) -> DocumentColors {
 /// standards/08 §4）：与 `Typography`/`ReadingStyle` 的构造同居一处。
 impl crate::app::App {
     pub(crate) fn typography(&self) -> Typography {
-        Typography::from_reading(
+        Typography::from_reading_with_spacing(
             self.config.reading_font_size,
             self.config.reading_line_height,
+            self.config.reading_paragraph_spacing,
         )
     }
 
     /// 当前配置推导的阅读区渲染上下文（颜色 + 排版）。
     pub(crate) fn reading_style(&self, is_dark: bool) -> ReadingStyle {
-        ReadingStyle::new(
+        ReadingStyle::with_spacing(
             is_dark,
             self.config.reading_font_size,
             self.config.reading_line_height,
+            self.config.reading_paragraph_spacing,
         )
     }
 
-    /// 阅读偏好键：字号/行高变化即作废窗口化高度表。
-    pub(crate) fn reading_style_key(&self) -> (u8, u32) {
+    /// 阅读偏好键：字号/行高/段落间距变化即作废窗口化高度表。
+    pub(crate) fn reading_style_key(&self) -> (u8, u32, u32) {
         (
             self.config.reading_font_size,
             self.config.reading_line_height.to_bits(),
+            self.config.reading_paragraph_spacing.to_bits(),
         )
     }
 }

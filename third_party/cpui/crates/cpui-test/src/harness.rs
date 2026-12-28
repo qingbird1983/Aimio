@@ -306,6 +306,7 @@ impl<A: App> Harness<A> {
         let (mut app, mut target, now) = (app, target(size, scale, &fonts), Instant::now());
         ctx.input.time = Some(now);
         let output = ctx.frame(&mut target, &mut app);
+        let fonts = ctx.current_fonts().cloned().unwrap_or(fonts);
         Harness {
             app,
             ctx,
@@ -340,6 +341,11 @@ impl<A: App> Harness<A> {
     pub fn frame(&mut self) -> FrameOutput {
         self.ctx.input.time = Some(self.now);
         self.output = self.ctx.frame(&mut self.target, &mut self.app);
+        if let Some(fonts) = self.ctx.current_fonts()
+            && fonts != &self.fonts
+        {
+            self.fonts = fonts.clone();
+        }
         self.output.clone()
     }
 

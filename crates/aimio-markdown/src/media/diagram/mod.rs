@@ -118,7 +118,7 @@ pub fn to_vector_asset(layout: &DiagramLayout, engine: &dyn TextEngine) -> Vecto
             } => {
                 let size = (size * s).max(1.0);
                 let font = FontSpec {
-                    role: FontRole::Body,
+                    role: FontRole::Ui,
                     size,
                     weight: if *bold { 700 } else { 400 },
                     italic: false,
