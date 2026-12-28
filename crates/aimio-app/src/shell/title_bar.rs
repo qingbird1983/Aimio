@@ -303,16 +303,22 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                     gallery_actions(app, ui);
                     divider(ui);
                 } else if app.main_view == MainView::Document {
-                    if show_pane {
-                        lock_button(app, ui);
-                        divider(ui);
-                    }
-                    if show_translate {
-                        crate::translate::translate_group::progress(app, ui);
-                        crate::translate::translate_group::retry_button(app, ui);
-                        crate::translate::translate_group::toggle_button(app, ui);
+                    if app.is_read_only_viewer() {
+                        // 只读查看器：无锁/翻译/布局；只留「更多」（打开文件入口）。
                         crate::shell::more_menu::render(app, ui);
                         divider(ui);
+                    } else {
+                        if show_pane {
+                            lock_button(app, ui);
+                            divider(ui);
+                        }
+                        if show_translate {
+                            crate::translate::translate_group::progress(app, ui);
+                            crate::translate::translate_group::retry_button(app, ui);
+                            crate::translate::translate_group::toggle_button(app, ui);
+                            crate::shell::more_menu::render(app, ui);
+                            divider(ui);
+                        }
                     }
                 }
             }

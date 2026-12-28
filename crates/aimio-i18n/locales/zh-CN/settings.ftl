@@ -247,14 +247,26 @@ settings-shortcuts-view = 视图
 settings-shortcuts-translation = 翻译
 settings-shortcuts-empty = 没有匹配的快捷键
 
-## Display section (Q-156).
+## Display section (Q-156 / Phase-28).
 
 settings-display = 显示
 settings-display-group-library = 资料库
 settings-display-formats = 显示的文件格式
-settings-display-formats-desc = 资料库的文件树与宫格只显示勾选的格式；不含所选格式文档的目录会自动隐藏。
+settings-display-formats-desc = 资料库的文件树与宫格只显示勾选的格式；不含所选格式的目录会自动隐藏。
 settings-display-formats-note = 新建的文件夹与当前目录（含上级路径）始终可见，方便继续添加文档。
 settings-display-format-md = .md 文档（含 .markdown）
+settings-display-format-txt = .txt 纯文本（含 .text、.log、.rst、.adoc、.org）
+settings-display-format-code = 代码与配置文件（常见编程语言、脚本、配置与数据）
+settings-display-format-image = 图片（.png、.jpg、.jpeg、.webp、.gif、.svg）
+settings-display-category-document = 文档类
+settings-display-category-code = 代码类
+settings-display-category-image = 图片类
+settings-display-short-md = Markdown
+settings-display-short-txt = 纯文本
+settings-display-short-code = 代码
+settings-display-short-image = 图片
+settings-display-none = 未选择
+settings-display-done = 完成
 settings-display-formats-empty = 未选择任何格式：资料库将不显示文件，可在资料库视图的提示里回到此处勾选。
 settings-show-markup = 显示 Markdown 标记
 settings-show-markup-desc = 在编辑页显示 Markdown 标记（如 #、**、[...](...)）；只改变编辑页外观，不改变文档内容。

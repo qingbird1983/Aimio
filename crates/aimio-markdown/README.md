@@ -15,6 +15,8 @@ Markdown 总后端（Phase-12 / ADR-0015）：零 UI、零 cpui、零 `aimio-app
 | `query/` | L4 纯查询（Phase-12 M2c/M4d）：`mod.rs` 命中/光标/选区矩形/选区文本/词与叶范围/链接·任务命中/块定位/交互块悬停/大纲 tops/跳转几何/命中区查询；`caret.rs` 编辑光标查询（可编辑判定/选区范围/点击命中/左右上下/Home/End/导航/光标框，只消费 `RichDoc` + `LaidDoc` 几何，不排版）；几何自有类型、测量经 `TextEngine` |
 | `ports.rs` | 端口 trait 与媒体句柄：`TextEngine`（`FontSpec`/`FontMetrics`）、`MediaProvider`（图片加载/错误文案、公式盒布局、Mermaid 布局）、`Localizer`（`text`/`text_with`）、`PaintBackend`、`MediaHandle`（场景资产表内部载体）；由 app 适配实现 |
 
+Phase-28 起 `media::image::viewer` 提供图片只读查看的纯几何（`MIN_SCALE`/`MAX_SCALE`/`FIT_MARGIN`、`fit_scale`/`clamp_scale`/`wheel_scale`/`zoom_around`/`clamp_pan`/`image_rect`，含单测），零 UI。
+
 说明：M2b/M2c/M3 中 TeX 解析/布局与 Mermaid 解析/布局引擎、图片解码/SVG/GIF/远程下载仍留 app 经 `MediaProvider` 端口调用（核心只做块族几何/占位/回退/媒体需求登记）；`MediaHandle` 只作为 `Scene.assets` 资产表内部载体，`DrawOp`/`HitRegion` 仅暴露 `AssetId`，由 app `PaintBackend`（`md_base::CpuiPaint`）还原绘制；`LaidBlock.media_requests → Scene.media_requests`，app `remote_wanted` 从核心结果派生。核心图像无障碍名统一 `image_a11y_name`（空 alt → 源 URL → `"image"`）。
 
 ## 迁移期门面（已退役）

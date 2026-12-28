@@ -49,9 +49,12 @@ impl FileAction {
 
 /// 文件对话框请求形态。
 pub(crate) enum FileRequest {
-    OpenMarkdown,
+    /// 打开文件（Phase-28：过滤器覆盖全部已开放内容格式 + 所有文件）。
+    OpenSupported,
     Folder,
-    SaveMarkdown { name: String },
+    SaveMarkdown {
+        name: String,
+    },
 }
 
 /// 系统文件对话框状态（平铺在 `App`，每帧 `collect_results` 收割一次）。
@@ -105,8 +108,14 @@ impl Dialogs {
             }
             let mut dialog = rfd::FileDialog::new().set_title(action.title());
             let kind = match &request {
-                FileRequest::OpenMarkdown => {
-                    dialog = dialog.add_filter("Markdown", &["md", "markdown"]);
+                FileRequest::OpenSupported => {
+                    let extensions: Vec<&str> = aimio_config::ContentFormat::AVAILABLE
+                        .iter()
+                        .flat_map(|format| format.extensions().iter().copied())
+                        .collect();
+                    dialog = dialog
+                        .add_filter("Supported formats", &extensions)
+                        .add_filter("All files", &["*"]);
                     PickKind::File
                 }
                 FileRequest::Folder => PickKind::Folder,

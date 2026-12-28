@@ -190,7 +190,9 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     let mut listing = aimio_workspace::load_dir_listing(None, &root, &root);
     let none = |_: &Path| None;
     // 未补摘要时文件夹卡先占位：全部目录都出现、项数标签为空、无前纸。
-    let pending_entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[]);
+    let md = [aimio_config::ContentFormat::Md];
+    let pending_entries =
+        entries_from_listing(&root, &listing, SortSpec::default(), &none, &[], &md);
     let pending_names: Vec<&str> = pending_entries
         .iter()
         .map(|entry| entry.name.as_str())
@@ -208,10 +210,11 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
         let summary = aimio_workspace::load_folder_summary(&root.join(&folder.name));
         folder.folder_count = summary.folder_count;
         folder.file_count = summary.file_count;
+        folder.by_format = summary.by_format;
         folder.first_doc = summary.first_doc;
         folder.summary_loaded = true;
     }
-    let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[]);
+    let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[], &md);
     let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
     assert_eq!(
         names,
@@ -240,7 +243,8 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
     // 审计 35·5:本会话新建目录例外(keep)——摘要回填判空后卡片不能消失,
     // 否则新建空文件夹"出现几秒后消失",回归 Q-052。
     let kept = vec![root.join("empty")];
-    let kept_entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &kept);
+    let kept_entries =
+        entries_from_listing(&root, &listing, SortSpec::default(), &none, &kept, &md);
     let kept_names: Vec<&str> = kept_entries
         .iter()
         .map(|entry| entry.name.as_str())
@@ -256,6 +260,20 @@ fn entries_from_listing_uses_folder_summary_counts_and_first_doc() {
         .unwrap();
     assert!(empty.summary_loaded, "summary confirmed it is empty");
     assert_eq!(empty.child_count, 0);
+
+    // Phase-28：勾选文本类后，只含 txt 的 notes 目录出现且计数为 1，纸源仍只取 .md（无前纸/层数）。
+    let md_txt = [
+        aimio_config::ContentFormat::Md,
+        aimio_config::ContentFormat::Txt,
+    ];
+    let entries = entries_from_listing(&root, &listing, SortSpec::default(), &none, &[], &md_txt);
+    let notes = entries
+        .iter()
+        .find(|entry| entry.name == "notes")
+        .expect("txt-only folder appears when text formats are selected");
+    assert_eq!(notes.child_count, 1, "one direct .txt file");
+    assert!(notes.front.is_none(), "paper front still only takes .md");
+    assert_eq!(notes.layers, 0, "paper layers still only count .md");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -270,6 +288,7 @@ fn list_rows_from_listing_maps_cache_without_summaries_and_keeps_empty_dirs() {
         created: Some(created),
         folder_count: 1,
         file_count: 1,
+        by_format: [1, 0, 0, 0],
         first_doc: None,
         summary_loaded: true,
     };
@@ -283,6 +302,7 @@ fn list_rows_from_listing_maps_cache_without_summaries_and_keeps_empty_dirs() {
                 created: Some(4),
                 folder_count: 0,
                 file_count: 0,
+                by_format: [0; 4],
                 first_doc: None,
                 summary_loaded: false,
             },
@@ -363,6 +383,7 @@ fn list_rows_from_listing_matches_gallery_sort_order() {
         created: Some(created),
         folder_count: 1,
         file_count: 1,
+        by_format: [1, 0, 0, 0],
         first_doc: None,
         summary_loaded: true,
     };
@@ -422,7 +443,14 @@ fn list_rows_from_listing_matches_gallery_sort_order() {
             .collect::<Vec<_>>()
     };
     for sort in sorts {
-        let expected = list_rows(&entries_from_listing(&dir, &listing, sort, &accessed, &[]));
+        let expected = list_rows(&entries_from_listing(
+            &dir,
+            &listing,
+            sort,
+            &accessed,
+            &[],
+            &[aimio_config::ContentFormat::Md],
+        ));
         let actual = list_rows_from_listing(
             &listing,
             sort,

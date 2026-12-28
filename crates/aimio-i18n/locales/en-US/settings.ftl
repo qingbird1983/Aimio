@@ -247,14 +247,26 @@ settings-shortcuts-view = View
 settings-shortcuts-translation = Translation
 settings-shortcuts-empty = No matching shortcuts
 
-## Display section (Q-156).
+## Display section (Q-156 / Phase-28).
 
 settings-display = Display
 settings-display-group-library = Library
 settings-display-formats = Displayed file formats
-settings-display-formats-desc = The library tree and gallery show only checked formats; folders with no matching documents are hidden.
-settings-display-formats-note = Newly created folders and the current folder (with its parent path) stay visible so you can keep adding documents.
+settings-display-formats-desc = The library tree and gallery show only checked formats; folders with no matching files are hidden.
+settings-display-formats-note = Newly created folders and the current folder (with its parent path) stay visible so you can keep adding files.
 settings-display-format-md = .md documents (including .markdown)
+settings-display-format-txt = .txt plain text (including .text, .log, .rst, .adoc, .org)
+settings-display-format-code = Code and config files (common languages, scripts, config and data)
+settings-display-format-image = Images (.png, .jpg, .jpeg, .webp, .gif, .svg)
+settings-display-category-document = Documents
+settings-display-category-code = Code
+settings-display-category-image = Images
+settings-display-short-md = Markdown
+settings-display-short-txt = Text
+settings-display-short-code = Code
+settings-display-short-image = Images
+settings-display-none = None
+settings-display-done = Done
 settings-display-formats-empty = No formats selected: the library shows no files. Use the hint in the library view to come back and check one.
 settings-show-markup = Show Markdown markup
 settings-show-markup-desc = Show Markdown markup in the editor (such as #, **, or [...](...)). Changes the editor view only; document content is unchanged.

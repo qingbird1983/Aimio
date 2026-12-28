@@ -11,13 +11,14 @@
 //! 未就绪先画固定骨架，后台解析完成后按帧时钟淡入替换。
 
 pub(crate) mod base_render;
+pub(crate) mod image;
 pub(crate) mod prefetch;
 pub(crate) mod scale;
 pub(crate) mod skeleton;
 pub(crate) mod state;
 
 pub(crate) use scale::ThumbParams;
-pub(crate) use state::{ThumbStore, render_placeholder};
+pub(crate) use state::{ThumbStore, render_placeholder, render_placeholder_kind};
 
 /// 跨页面常驻、与转场快照共享的缩略状态句柄。
 pub(crate) type SharedThumbStore = std::rc::Rc<std::cell::RefCell<ThumbStore>>;

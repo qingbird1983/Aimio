@@ -211,6 +211,61 @@ impl Offscreen {
             crate::app::Layout::Split => "split",
         }
     }
+
+    /// 测试钩子：打开指定文档（走统一切换入口，不经侧栏/显示过滤）。
+    #[doc(hidden)]
+    pub fn open_path(&mut self, path: impl Into<std::path::PathBuf>) {
+        self.0.open_document(path.into());
+    }
+
+    /// 测试钩子：只读查看器状态（`none` / `loading` / `text` / `image` / `failed`）。
+    #[doc(hidden)]
+    pub fn viewer_state(&self) -> &'static str {
+        use crate::workspace::viewer::ViewerState;
+        match self.0.viewer.as_ref().map(|viewer| &viewer.state) {
+            None => "none",
+            Some(ViewerState::Loading) => "loading",
+            Some(ViewerState::Text) => "text",
+            Some(ViewerState::Image { .. }) => "image",
+            Some(ViewerState::Failed(_)) => "failed",
+        }
+    }
+
+    /// 测试钩子：当前文档是否为非 Markdown 只读查看器。
+    #[doc(hidden)]
+    pub fn read_only_viewer(&self) -> bool {
+        self.0.is_read_only_viewer()
+    }
+
+    /// 测试钩子：图片查看器当前缩放（百分比）与平移（非图片查看器为 None）。
+    #[doc(hidden)]
+    pub fn image_view(&self) -> Option<(i32, (f32, f32))> {
+        use crate::workspace::viewer::ViewerState;
+        match self.0.viewer.as_ref().map(|viewer| &viewer.state) {
+            Some(ViewerState::Image { scale, pan, .. }) if *scale > 0.0 => {
+                Some(((*scale * 100.0).round() as i32, *pan))
+            }
+            _ => None,
+        }
+    }
+
+    /// 测试钩子：当前源码/文本查看器的词法高亮语言。
+    #[doc(hidden)]
+    pub fn highlight_language(&self) -> String {
+        self.0.source_editor.highlight_language.clone()
+    }
+
+    /// 测试钩子：源码/文本查看器查找条是否打开。
+    #[doc(hidden)]
+    pub fn find_open(&self) -> bool {
+        self.0.find.open
+    }
+
+    /// 测试钩子：窗口标题（脏星号 / 只读标题断言）。
+    #[doc(hidden)]
+    pub fn window_title(&self) -> String {
+        crate::workspace::document::window_title(&self.0.document, self.0.dirty)
+    }
 }
 
 impl crate::app::App {
@@ -220,6 +275,7 @@ impl crate::app::App {
         !self.units_ready
             || self.load_rx.is_some()
             || self.parse_rx.is_some()
+            || self.viewer_rx.is_some()
             || crate::gallery::data::roots_loading(self)
             || crate::gallery::data::dir_loading(self)
             || self.roots_load.is_some()
@@ -234,7 +290,8 @@ impl crate::app::App {
     /// 宫格缩略图预取是否仍在途（测试等待卡片画面稳定用；不并入 `background_pending`，
     /// 避免改变依赖"预取未完成"状态的单测时序）。
     pub(crate) fn thumbnails_pending(&self) -> bool {
-        self.gallery_thumbs.borrow().prefetch_in_flight()
+        let thumbs = self.gallery_thumbs.borrow();
+        thumbs.prefetch_in_flight() || thumbs.images_pending()
     }
 }
 

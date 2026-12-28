@@ -139,6 +139,11 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         crate::shell::quick_open::open(app, ui);
         return;
     }
+    // 只读查看器（Phase-28）：只响应打开/添加/侧栏/设置/查找；保存/编辑/翻译/布局/导出等一律禁用。
+    if app.is_read_only_viewer() {
+        handle_viewer_actions(app, ui);
+        return;
+    }
     if ui.action(Action::Save) {
         app.save();
     }
@@ -297,6 +302,29 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     }
     if ui.action(Action::BlockDelete) {
         app.rich_delete_block();
+    }
+}
+
+/// 只读查看器可用的全局动作（Phase-28）。
+fn handle_viewer_actions(app: &mut App, ui: &mut Ui<'_>) {
+    if ui.action(Action::OpenFile) {
+        app.prompt_open_file(ui);
+    }
+    if ui.action(Action::AddFolder) {
+        app.dialogs.open(
+            ui,
+            crate::shell::dialogs::FileAction::AddFolder,
+            crate::shell::dialogs::FileRequest::Folder,
+        );
+    }
+    if ui.action(Action::ToggleSidebar) {
+        app.sidebar_open = !app.sidebar_open;
+    }
+    if ui.action(Action::Settings) {
+        crate::gallery::snapshot::toggle_settings_with_transition(app, ui);
+    }
+    if ui.action(Action::Find) && app.is_text_viewer() {
+        app.toggle_find();
     }
 }
 

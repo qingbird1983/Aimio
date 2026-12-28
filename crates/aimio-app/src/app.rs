@@ -135,6 +135,10 @@ pub(crate) struct App {
     pub(crate) source_editor: crate::editor::model::EditorState,
     /// 上一帧源码编辑器是否聚焦（`source_editor.focused` 每帧开头清零，绘制期用它判断平滑）。
     pub(crate) editor_was_focused: bool,
+    /// Phase-28：非 Markdown 只读查看器会话（文本/图片；`Document::Viewer` 时有效）。
+    pub(crate) viewer: Option<crate::workspace::viewer::ViewerSession>,
+    /// 查看器后台读取结果通道（帧首收割后清空）。
+    pub(crate) viewer_rx: Option<std::sync::mpsc::Receiver<crate::workspace::viewer::ViewerLoad>>,
     // ===== 翻译(translate;M3) =====
     /// 编辑器内容的镜像:200ms 防抖后 apply_source,解析/预览/导出都以它为准。
     pub(crate) source: String,
@@ -508,6 +512,7 @@ impl App {
         crate::settings::fonts::poll(self, ui);
         // 后台读盘结果落地（先出文档骨架，读盘/缓存读取完成再回填）+ 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_document_load();
+        self.poll_viewer_load();
         self.poll_parse();
         crate::richtext::poll_session(self);
         crate::md_base::local::poll(self, ui);

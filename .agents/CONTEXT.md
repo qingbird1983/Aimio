@@ -1,29 +1,31 @@
 # 会话交接接口
 
-- 更新：2026-12-28 · 会话主题：**Phase-28 多格式内容查看规划定稿（方案 / 设计稿 / ADR-0025），未实现** · 分支 `main`
-- 下一轮首项：**实现 Phase-28 首项 Q-227**（格式类别模型 + 多格式扫描/目录/过滤/侧栏/宫格/列表场景 + 设置 › 显示弹窗），按 `docs/design/specs/phase-28/00-multi-format-viewing.md` 与 `docs/design/plans/phase-28-multi-format-viewing.md`（A1~A12 验收场景）；随后 Q-228 文本/代码只读查看器、Q-229 图片只读查看器。
-  本轮规划文档提交仅本地，**未推送**；push / 发布须所有者明确要求。
+- 更新：2026-12-28 · 会话主题：**Phase-28 多格式内容查看 Q-227~Q-229 实现完成并自动验证通过，待所有者实机走查与安装版重建** · 分支 `main`
+- 下一轮首项：**所有者按 A1~A12 实机走查 Phase-28**（重点：设置 › 显示弹窗、侧栏/宫格/列表多格式与图片缩略图/占位卡、文本/代码只读查看器、图片只读查看器、只读门控、切回 Markdown 恢复）；走查通过后 `cargo build --release -p aimio --locked --offline` → `ISCC.exe installer\aimio.iss` 重建安装版（版本 0.1.1 不升），再把 roadmap Phase-28 行改 ✅ 封存。细节见 `docs/design/specs/phase-28/report.md`。
+  本轮改动已提交本地，**未推送**；push / 发布 / 建分支须所有者明确要求。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
-- 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**（未升）；仓库 `qingbird1983/Aimio`（public）；`v0.1.1` 正式版已发布（[Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)）。
-- **Phase-28 多格式内容查看已立项（2026-12-28，规划定稿未实现）**：所有者五项确认——① 首轮开放文本类 + 图片类，PDF 拆下一轮；② 文本/代码只读查看器；③ 图片卡显示图片缩略图，文本/代码用类型占位卡；④ 新格式默认不勾选（全新与旧配置都只默认 `.md`）；⑤ 设置 › 显示按类别（文档类/代码类/图片类）勾选。
-  - 关键口径：`ContentFormat = { Md, Txt, Code, Image }`（配置值 `md`/`txt`/`code`/`image`），扩展名表与 `of_path` 单一真源在 `aimio-config`，`file_kind` 只管图标；未开放格式（bmp/ico/avif/tiff/heic、mdx、音视频、压缩包等）不扫描不显示；`dir_view` 节点版本 4→5；非 Markdown 一律只读查看器（`Document::Viewer` + `app.viewer`），不 dirty/不保存/不翻译/不编辑，菜单/快捷键/大纲/状态栏按只读谓词门控；文本查看器复用源码编辑器 `readonly` 路径（行号/等宽/软折行/高亮/查找/复制）；图片查看器复用 `aimio-markdown::media::image` 解码/GIF/SVG 与 lightbox 交互先例；不新增 crate、不新增依赖。
-- Phase-27、Q-226 均已验收封存（2026-12-28；细节见 CHANGELOG / roadmap）；Q-224、Q-223 已验收封存；v0.1.1 已发布。
+- 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**（未升）；仓库 `qingbird1983/Aimio`（public）；`v0.1.1` 正式版已发布。
+- **Phase-28 实现完成（2026-12-28，待验收）**：
+  - 格式：`ContentFormat = { Md, Txt, Code, Image }`（`md`/`txt`/`code`/`image`），`FormatCategory::{Document, Code, Image}`，`DEFAULT_DISPLAY = [Md]`；扩展名表与 `of_path` 单一真源在 `aimio-config::display`；未开放格式不扫描不显示。
+  - 浏览面：`scan`/`quick_open` 收已开放格式；`dir_view` 节点版本 5 + `by_format`/`count_for`；`gallery` 多格式卡片/列表/按所选格式计数、纸源仅 md；设置 › 显示按钮 + 弹窗（`settings-display-formats`）；图片卡缩略 `gallery/thumb/image.rs`，文本/代码占位卡；打开文件对话框 `OpenSupported`。
+  - 查看器：`Document::Viewer` + `workspace/viewer/{mod,text,image}.rs`；`open_document`/`switch_to` 按 `aimio_workspace::document_kind` 分派；文本只读复用源码编辑器（`source_editor.readonly`、`highlight_language`、Ctrl+F 无替换）、图片只读（fit/zoom/pan/拖动/GIF/SVG；几何在 `aimio-markdown::media::image::viewer`；初始 `ScaleTo::Edge(2560)` 单档解码）；只读门控集中 `is_read_only_viewer()`/`is_text_viewer()`（顶栏/更多菜单/快捷键）；错误页含「用默认程序打开」。
+  - 设计稿偏差：`ViewerError` 实际为 `TooLarge{limit}/NotUtf8/Io/Decode`；`load_image_view_bytes` 替代 `load_image_bytes`；未做「放大超清晰度后台二次重解码」；状态栏由查看器页自绘（文本：只读 · N 行；图片：只读 · 宽 × 高 · 缩放%）；无按钮缩放控件（滚轮/键盘 `+`/`-`/双击/`Ctrl+0`）。均见设计稿 D10 实现后记。
 
-## 自验（2026-12-28，Phase-28 规划，证据分级）
+## 自验（2026-12-28，Phase-28 实现，证据分级）
 
-- **passed**：`scripts/check-size`、`scripts/check-secrets`（文档改动后复跑结果见下）。
-- **not run**：代码门禁（fmt/clippy/test——本轮只改文档、未动代码）；实现与实测；`git push`（须所有者明确要求）。
+- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`cargo test --workspace --locked --offline --no-fail-fast`（117 targets / 1357 passed / 0 failed / 1 ignored）；`scripts/check-size`（通过，3 项既有提醒：briefs 82>30、tmp 507>20、活文档 156>150）；`scripts/check-secrets`（395 文件通过）；`govern.py verify --project`。
+- **skipped**：所有者实机走查（A1~A12 的目测项）；安装版重建（待验收合格后）。
 - **failed**：无。
+- **not run**：GIF 播放/JPEG/WebP 查看器内逐格式端到端测试、单实例转发/命令行打开多格式端到端测试（核心解码与统一入口已有测试覆盖，列入实机走查）。
 
 ## 风险 / 待留意
 
-- 本轮规划与 ADR 提交仅本地，**未推送**；建分支、push、发布须所有者明确要求。
-- 实施 Q-227 前先读设计稿 D1~D9 与 ADR-0025；扫描口径放宽会触碰既有 md 测试断言（先按新口径改断言并保留 md 回归）；`dir_view` 旧缓存靠 `NODE_VERSION` 5 作废。
-- 未开放图片（bmp/ico/avif/tiff/heic）不在图片类，勿误开；图片缩略图必须后台解码、限可见行 + 下一行、按代次失效。
-- 只读门控要集中到谓词（避免漏掉保存/翻译/布局/快捷键入口），用行为测试锁。
-- Q-226 已封存口径仍有效：代码家族顶栏常态无底色、悬停 `code_pill_hover`；分隔线只用 `code_border`；横滚容器按 `layout-standards.md` §4；`media_card.rs` 贴近 600 行后续扩展先拆。
+- 图片查看器滚轮/按键/拖动用整窗原始输入判定（图片元素为装饰遮挡点击归属）；以后在查看器页叠加输入浮层时要重核输入归属与门控。
+- 图片高倍放大清晰度：初始 2560 单档解码，SVG 核心光栅封顶 2× 固有尺寸/单边 4096/8M 像素；二次高清重解码未做（实机走查重点）。
+- 文本查看器 a11y 名称沿用「Markdown 源码编辑器」；仅读不改。
+- 未开放图片（bmp/ico/avif/tiff/heic）、mdx、音视频、压缩包不在格式表；勿误开。
+- check-size 常驻提醒：briefs(82>30)、tmp(>20)、活文档（156>150，本轮按阶段流程新增 report.md 1 篇）。
 - cpui 快照补丁累计 13 文件/两组（焦点环宽度 + 运行时换字体），升级上游按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放并跑门禁。
 - 既有教训：P-072（拆函数同步算体量/守卫）、P-073（Windows 8.3 短名）、P-010/P-049（系统剪贴板）、P-070（唯一活文档 `RichDoc` 保留）、P-074（代理下 GitHub API 匿名限流）。
-- check-size 常驻提醒：briefs(82>30)、tmp(>20)、活文档（既有软上限提醒）。

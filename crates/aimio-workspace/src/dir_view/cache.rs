@@ -60,6 +60,7 @@ fn listing_from_node(dir: &Path, node: DirNode) -> DirListing {
             created: folder.created,
             folder_count: 0,
             file_count: 0,
+            by_format: [0; ContentFormat::COUNT],
             first_doc: None,
             summary_loaded: false,
         })

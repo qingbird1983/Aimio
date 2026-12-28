@@ -111,16 +111,17 @@ fn workspace_scan_path_and_link_are_read_only_and_stable() {
     assert_eq!(scan["command"], "workspace");
     assert_eq!(scan["data"]["action"], "scan");
     assert_eq!(scan["data"]["truncated"], false);
-    assert_eq!(scan["data"]["counts"]["files"], 2);
+    // Phase-28：扫描收已开放格式（.txt 等文本类），“只在目录里的 md” 不再是唯一口径。
+    assert_eq!(scan["data"]["counts"]["files"], 3);
     let entries = scan["data"]["entries"].as_array().unwrap();
     let names: Vec<&str> = entries
         .iter()
         .map(|entry| entry["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, vec!["sub", "a.md"]);
+    assert_eq!(names, vec!["sub", "a.md", "notes.txt"]);
     assert_eq!(entries[0]["kind"], "directory");
     assert_eq!(entries[0]["children"][0]["name"], "b.md");
-    assert!(!scan["data"]["entries"].to_string().contains("notes.txt"));
+    assert_eq!(entries[2]["kind"], "file");
 
     let text = run_text(
         &["workspace", "--input", root_str, "--format", "text"],
@@ -128,7 +129,7 @@ fn workspace_scan_path_and_link_are_read_only_and_stable() {
     );
     assert!(text.contains("a.md"));
     assert!(text.contains("b.md"));
-    assert!(!text.contains("notes.txt"));
+    assert!(text.contains("notes.txt"));
 
     let missing = run(
         &["workspace", "--input", root.join("nope").to_str().unwrap()],

@@ -414,6 +414,7 @@ pub(crate) fn refresh_dir_loaded(app: &mut App, root: &Path, dir: &Path) {
                 {
                     folder.folder_count = old.folder_count;
                     folder.file_count = old.file_count;
+                    folder.by_format = old.by_format;
                     folder.first_doc = old.first_doc.clone();
                     folder.summary_loaded = true;
                 }

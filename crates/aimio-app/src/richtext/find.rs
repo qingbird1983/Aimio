@@ -83,6 +83,7 @@ pub(crate) fn render_overlay(app: &mut App, ui: &mut Ui<'_>, pane: Rect, progres
             current,
             count,
             truncated,
+            true,
         );
     });
     if outcome == OverlayOutcome::Dismissed {

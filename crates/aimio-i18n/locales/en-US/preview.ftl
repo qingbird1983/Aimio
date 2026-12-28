@@ -28,3 +28,14 @@ preview-lightbox-zoom-out = Zoom out
 preview-lightbox-zoom-reset = Reset to 1x
 preview-untranslated = Not translated
 preview-translate-this = Translate this block
+
+## Read-only viewer (Phase-28).
+viewer-readonly = Read-only
+viewer-load-failed = Unable to open this file
+viewer-open-default-app = Open with default app
+viewer-status-lines = { $count } lines
+viewer-error-too-large = File exceeds the read limit ({ $size })
+viewer-error-not-utf8 = File is not UTF-8 text and cannot be opened in the read-only viewer
+viewer-error-io = Read failed: { $error }
+viewer-error-decode = Image failed to decode: { $reason }
+viewer-image-status = { $w } × { $h } · { $zoom }%

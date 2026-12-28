@@ -237,6 +237,8 @@ pub struct EditorState {
     pub refocus_scroll: Option<f32>,
     pub layout: Option<Layout>,
     pub highlights: Highlights,
+    /// 词法语言（名称或扩展名；空 = Markdown 源码）。只读查看器打开代码/文本时设置。
+    pub highlight_language: String,
 }
 
 impl EditorState {
@@ -257,7 +259,20 @@ impl EditorState {
     pub fn sync(&mut self, text: &str) {
         self.ensure_index(text);
         let rev = self.rev;
-        self.highlights.sync(text, &self.index, rev);
+        let language = if self.highlight_language.is_empty() {
+            "markdown"
+        } else {
+            self.highlight_language.as_str()
+        };
+        self.highlights.sync_for(text, &self.index, rev, language);
+    }
+
+    /// 设置词法语言（如 `"rs"` / `"text"` / `"markdown"`）；变化时清掉旧高亮缓存。
+    pub fn set_highlight_language(&mut self, language: &str) {
+        if self.highlight_language != language {
+            self.highlight_language = language.to_owned();
+            self.highlights.reset();
+        }
     }
 
     pub fn line_count(&mut self, text: &str) -> usize {

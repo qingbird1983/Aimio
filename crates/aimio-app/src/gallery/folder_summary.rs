@@ -73,6 +73,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         if !entry.summary_loaded {
             entry.folder_count = summary.folder_count;
             entry.file_count = summary.file_count;
+            entry.by_format = summary.by_format;
             entry.first_doc = summary.first_doc;
             entry.summary_loaded = true;
             updated = true;

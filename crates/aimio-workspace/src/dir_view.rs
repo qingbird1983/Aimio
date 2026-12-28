@@ -1,15 +1,16 @@
 //! 分层树形目录缓存（Phase-21 修订；零 UI）：每个目录一个节点文件，只存直接子项，
-//! 并附带每个直接子目录的轻量摘要（直接项数、支持格式文档数、第一份文档名）。
+//! 并附带每个直接子目录的轻量摘要（直接项数、按内容格式分类的已开放格式文件数、第一份 `.md` 文档名）。
 //! 进入某目录只需读该目录自己的节点（缺失时读当前层 + 直接子目录摘要），不读子目录完整节点/孙层。
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use aimio_config::ContentFormat;
 use serde::{Deserialize, Serialize};
 
-use crate::scan::{Entry, Kind, is_markdown};
+use crate::scan::{Entry, Kind, is_open_format};
 
-const NODE_VERSION: u32 = 4;
+const NODE_VERSION: u32 = 5;
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
 const NODE_MAX_ENTRIES: usize = 50_000;
 
@@ -57,14 +58,18 @@ pub struct ShallowDoc {
     pub created: Option<u64>,
 }
 
-/// 子文件夹摘要：直接子目录数、直接支持格式文档数、第一份文档名。
+/// 子文件夹摘要：直接子目录数、直接已开放格式文件数（合计与按格式分类）、第一份 `.md` 文档名。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShallowFolder {
     pub name: String,
     pub modified: Option<u64>,
     pub created: Option<u64>,
     pub folder_count: usize,
+    /// 直接已开放格式文件数（= `by_format` 之和）。
     pub file_count: usize,
+    /// 按 `ContentFormat::index()` 分类的直接文件数（Phase-28：应用层按所选格式求和）。
+    pub by_format: [usize; ContentFormat::COUNT],
+    /// 名称最小的直接 `.md` 文档（纸源只取 Markdown）。
     pub first_doc: Option<ShallowDoc>,
     /// 摘要是否已按需读取（false = 卡片占位中，只显示名称/空白纸，可见后再后台补）。
     pub summary_loaded: bool,
@@ -74,6 +79,19 @@ impl ShallowFolder {
     pub fn child_count(&self) -> usize {
         self.folder_count + self.file_count
     }
+
+    /// 按所选内容格式统计的直接文件数（不含子目录）。
+    pub fn count_for(&self, formats: &[ContentFormat]) -> usize {
+        formats
+            .iter()
+            .map(|format| self.by_format[format.index()])
+            .sum()
+    }
+
+    /// 直接 `.md` 文档数（纸叠层数用）。
+    pub fn md_count(&self) -> usize {
+        self.by_format[ContentFormat::Md.index()]
+    }
 }
 
 /// 单个子目录的按需摘要（读一层文件名；不递归、不读内容）。
@@ -81,6 +99,7 @@ impl ShallowFolder {
 pub struct FolderSummary {
     pub folder_count: usize,
     pub file_count: usize,
+    pub by_format: [usize; ContentFormat::COUNT],
     pub first_doc: Option<ShallowDoc>,
 }
 
@@ -90,7 +109,19 @@ pub struct RootSummary {
     pub dir: PathBuf,
     pub item_count: usize,
     pub docs: Vec<ShallowDoc>,
+    /// 按 `ContentFormat::index()` 分类的直接文件数（Phase-28：根视图按所选格式计数）。
+    pub by_format: [usize; ContentFormat::COUNT],
     pub truncated: bool,
+}
+
+impl RootSummary {
+    /// 按所选内容格式统计的直接文件数。
+    pub fn count_for(&self, formats: &[ContentFormat]) -> usize {
+        formats
+            .iter()
+            .map(|format| self.by_format[format.index()])
+            .sum()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,13 +184,14 @@ fn normalized_text(path: &Path) -> String {
     aimio_translate::normalized_path_text(path)
 }
 
-/// 按需读一个子目录的直接项统计：子目录数、支持格式文档数、名称最小的第一份文档名。
+/// 按需读一个子目录的直接项统计：子目录数、按格式分类的已开放格式文件数、名称最小的第一份 `.md` 文档名。
 /// 不为每个条目做 `metadata`、不保存完整文件列表，也不进入孙层。
 pub fn load_folder_summary(dir: &Path) -> FolderSummary {
-    let (folder_count, file_count, first_doc) = read_folder_summary(dir);
+    let (folder_count, by_format, first_doc) = read_folder_summary(dir);
     FolderSummary {
         folder_count,
-        file_count,
+        file_count: by_format.iter().sum(),
+        by_format,
         first_doc: first_doc.map(|name| ShallowDoc {
             name,
             modified: None,
@@ -168,12 +200,12 @@ pub fn load_folder_summary(dir: &Path) -> FolderSummary {
     }
 }
 
-fn read_folder_summary(dir: &Path) -> (usize, usize, Option<String>) {
+fn read_folder_summary(dir: &Path) -> (usize, [usize; ContentFormat::COUNT], Option<String>) {
     let mut folder_count = 0usize;
-    let mut file_count = 0usize;
+    let mut by_format = [0usize; ContentFormat::COUNT];
     let mut first_doc: Option<String> = None;
     let Ok(reader) = std::fs::read_dir(dir) else {
-        return (0, 0, None);
+        return (0, by_format, None);
     };
     for item in reader.flatten() {
         let name = item.file_name().to_string_lossy().into_owned();
@@ -187,18 +219,21 @@ fn read_folder_summary(dir: &Path) -> (usize, usize, Option<String>) {
             if !skip_dir(&name) {
                 folder_count += 1;
             }
-        } else if file_type.is_file() && is_markdown(&item.path()) {
-            file_count += 1;
-            // shortcut: 子目录首文档按名称序取第一份（不读时间 metadata）；非标题排序下前纸可能不是严格排序第一，后台补全时再精化。
-            if first_doc
-                .as_ref()
-                .is_none_or(|current| name_before(&name, current))
+        } else if file_type.is_file()
+            && let Some(format) = ContentFormat::of_path(&item.path())
+        {
+            by_format[format.index()] += 1;
+            // 纸源只取 Markdown；shortcut: 子目录首文档按名称序取第一份（不读时间 metadata）。
+            if format == ContentFormat::Md
+                && first_doc
+                    .as_ref()
+                    .is_none_or(|current| name_before(&name, current))
             {
                 first_doc = Some(name);
             }
         }
     }
-    (folder_count, file_count, first_doc)
+    (folder_count, by_format, first_doc)
 }
 
 /// 读工作区根直接层作为根视图卡片轻摘要：不进入任何子目录、不算子目录摘要。
@@ -206,11 +241,13 @@ pub fn read_root_summary(workspace_root: &Path) -> RootSummary {
     let mut item_count = 0usize;
     let mut docs = Vec::new();
     let mut truncated = false;
+    let mut by_format = [0usize; ContentFormat::COUNT];
     let Ok(reader) = std::fs::read_dir(workspace_root) else {
         return RootSummary {
             dir: workspace_root.to_path_buf(),
             item_count: 0,
             docs,
+            by_format,
             truncated: false,
         };
     };
@@ -241,26 +278,33 @@ pub fn read_root_summary(workspace_root: &Path) -> RootSummary {
             }
             budget -= 1;
             item_count += 1;
-        } else if file_type.is_file() && is_markdown(&path) {
+        } else if file_type.is_file()
+            && let Some(format) = ContentFormat::of_path(&path)
+        {
             if budget == 0 {
                 truncated = true;
                 break;
             }
             budget -= 1;
             item_count += 1;
+            by_format[format.index()] += 1;
             let modified = unix_secs(metadata.modified().ok());
             let created = unix_secs(metadata.created().ok()).or(modified);
-            docs.push(ShallowDoc {
-                name,
-                modified,
-                created,
-            });
+            // 纸源只取 Markdown。
+            if format == ContentFormat::Md {
+                docs.push(ShallowDoc {
+                    name,
+                    modified,
+                    created,
+                });
+            }
         }
     }
     RootSummary {
         dir: workspace_root.to_path_buf(),
         item_count,
         docs,
+        by_format,
         truncated,
     }
 }
@@ -314,7 +358,7 @@ fn try_read_node(workspace_root: &Path, dir: &Path) -> Option<DirNode> {
                 modified,
                 created,
             });
-        } else if file_type.is_file() && is_markdown(&path) {
+        } else if file_type.is_file() && is_open_format(&path) {
             if budget == 0 {
                 truncated = true;
                 break;

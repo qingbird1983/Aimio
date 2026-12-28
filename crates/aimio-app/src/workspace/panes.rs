@@ -13,6 +13,8 @@ enum BodyState {
     Failed(String),
     Loading,
     Loaded,
+    /// 非 Markdown 只读查看器（文本/图片；Phase-28）。
+    Viewer,
 }
 
 /// 正文渲染:按文档状态给空态 / 错误态 / 三布局内容;目录层挂在文档区之上。
@@ -22,6 +24,7 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
         Document::Failed { error, .. } => BodyState::Failed(error.clone()),
         Document::Loading { .. } => BodyState::Loading,
         Document::Loaded { .. } => BodyState::Loaded,
+        Document::Viewer { .. } => BodyState::Viewer,
     };
     let layout = app.layout;
     if layout != Layout::Split {
@@ -35,6 +38,7 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 BodyState::Failed(error) => render_failed(ui, &error),
                 // 后台读盘中的页面骨架（规范 12：先出骨架，数据后台回填）。
                 BodyState::Loading => render_document_skeleton(ui),
+                BodyState::Viewer => crate::workspace::viewer::render(app, ui),
                 BodyState::Loaded => match layout {
                     Layout::Source => render_editor_pane(app, ui),
                     // 分栏:编辑器 | 右栏(预览或译文),中缝可拖宽(320..1000,原版口径)。
@@ -46,6 +50,7 @@ pub(crate) fn render_body(app: &mut App, ui: &mut cpui::Ui<'_>) {
             }
         });
         // 阅读区底部状态栏常驻(内边与正文同色);字数/行数内容按设置显示。
+        // 只读查看器的状态栏由查看器页自己画（文本：只读·行数；图片：只读·尺寸·缩放）。
         if loaded {
             crate::workspace::status_bar::render(app, ui);
         }

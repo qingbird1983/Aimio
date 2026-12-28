@@ -135,7 +135,7 @@ fn cjk_text_matches_by_character_and_maps_byte_ranges() {
 }
 
 #[test]
-fn collect_entries_lists_workspaces_then_markdown_files_and_dedupes() {
+fn collect_entries_lists_workspaces_then_open_format_files_and_dedupes() {
     let file = |path: &str, name: &str| Entry {
         path: PathBuf::from(path),
         name: name.to_owned(),
@@ -162,7 +162,9 @@ fn collect_entries_lists_workspaces_then_markdown_files_and_dedupes() {
             ScanOutcome {
                 entries: vec![
                     file(r"C:\ws1\one.md", "one.md"),
-                    file(r"C:\ws1\skip.txt", "skip.txt"),
+                    file(r"C:\ws1\skip.bin", "skip.bin"),
+                    file(r"C:\ws1\notes.txt", "notes.txt"),
+                    file(r"C:\ws1\cover.png", "cover.png"),
                     dir(
                         r"C:\ws1\sub",
                         "sub",
@@ -188,13 +190,15 @@ fn collect_entries_lists_workspaces_then_markdown_files_and_dedupes() {
         vec![
             (QuickOpenKind::Workspace, "ws1".to_owned()),
             (QuickOpenKind::Document, "one.md".to_owned()),
+            (QuickOpenKind::Document, "notes.txt".to_owned()),
+            (QuickOpenKind::Document, "cover.png".to_owned()),
             (QuickOpenKind::Document, "two.md".to_owned()),
             (QuickOpenKind::Workspace, "ws2".to_owned()),
             (QuickOpenKind::Document, "three.md".to_owned()),
         ]
     );
     assert_eq!(entries[0].location, r"C:\ws1");
-    assert_eq!(entries[2].location, r"C:\ws1\sub");
+    assert_eq!(entries[4].location, r"C:\ws1\sub");
 
     // 工作区缺扫描结果时仍列工作区条目。
     let only_ws = collect_entries(std::slice::from_ref(&ws1), &[]);

@@ -88,7 +88,7 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
     let text_dy = (line_h - glyph) / 2.0;
     let caret_dy = (line_h - glyph_line) / 2.0;
 
-    app.source_editor.readonly = app.running;
+    app.source_editor.readonly = app.running || app.is_read_only_viewer();
     let prev = app.editor_response;
     let scroll_offset = prev.map(|resp| ui.scroll_offset(&resp)).unwrap_or(0.0);
     // 滚动容器 response 的 rect 不可靠（scroll 节点不注册 rect）；视口高取滚动状态。

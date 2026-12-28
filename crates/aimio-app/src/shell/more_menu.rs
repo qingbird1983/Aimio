@@ -25,6 +25,10 @@ enum MoreAction {
 }
 
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    if app.is_read_only_viewer() {
+        render_viewer(app, ui);
+        return;
+    }
     let more_hint = t!("menu-more");
     let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint, true);
     let align = crate::ui::components::menu_align(ui, &trigger);
@@ -243,6 +247,27 @@ pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
         MoreAction::SaveAs => app.prompt_save_as(ui),
         MoreAction::Export => app.export(),
         MoreAction::ExportTo => app.prompt_export_to(ui),
+    }
+}
+
+/// 只读查看器的更多菜单（Phase-28）：编辑/布局/翻译/保存/导出一律不出现，只留打开文件。
+fn render_viewer(app: &mut App, ui: &mut cpui::Ui<'_>) {
+    let more_hint = t!("menu-more");
+    let trigger = crate::ui::components::toolbar_button(ui, IconName::More, more_hint, true);
+    let align = crate::ui::components::menu_align(ui, &trigger);
+    let open_file = crate::shell::shortcuts::label("open-file");
+    let open_hint = crate::shell::menu::shortcut_text(&app.config, "open-file");
+    let chosen = menu_system::dropdown(ui, &mut app.menu, &trigger, align, |m| {
+        m.width(216.);
+        m.item(
+            Item::new(open_file)
+                .icon(IconName::FolderOpen)
+                .shortcut_if(open_hint),
+            MoreAction::OpenFile,
+        );
+    });
+    if let Some(MoreAction::OpenFile) = chosen {
+        app.prompt_open_file(ui);
     }
 }
 

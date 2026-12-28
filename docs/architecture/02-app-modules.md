@@ -99,7 +99,8 @@ crates/aimio-app/src/
 │   │   ├── mod.rs          扫描调度、拖宽、同步 sync_to、底部设置
 │   │   ├── model.rs        重导出 `aimio-workspace::sidebar` 行模型（纯逻辑）
 │   │   └── paint.rs · tree.rs  截断文本/折叠箭头原语 · `ui.list`+canvas 行/命中/菜单
-│   ├── document.rs · links.rs  文档切换/清空编排/未保存事务/窗口标题文案 · 任务勾选与链接动作执行（加载/缓存/作用域/链接解析归 `aimio-workspace`）
+│   ├── document.rs · links.rs  文档按类型分派（Markdown 管线 / `Document::Viewer` 只读查看器）/清空编排/未保存事务/窗口标题文案 · 任务勾选与链接动作执行（加载/缓存/作用域/链接解析归 `aimio-workspace`）
+│   ├── viewer/              Phase-28 非 Markdown 只读查看器：`mod.rs`（会话/后台读取/错误页/文本加载）、`text.rs`（文本/代码只读页：复用源码编辑器只读路径 + 只读状态栏）、`image.rs`（图片页：适应/缩放/平移/GIF/状态栏；几何纯函数在 `aimio-markdown::media::image::viewer`）
 │   ├── outline.rs · panes.rs · status_bar.rs  目录面板/滚动跟随 · 正文区容器 · 阅读状态栏
 ├── md_base/                Phase-12 统一 Markdown 基座门面（M2c 后薄适配）：核心负责 RichDoc→Scene/DrawOp/HitRegion/A11yNode 与查询；此处仅 LayoutCache 端口适配（cpui 测量/媒体/文案）、PaintBackend（CpuiPaint：cpui 画布+图片/GIF/SVG 元素）、`paint_ops`/`paint_media`、本地化门面与类型重导出、远程媒体需求从核心排版结果派生；M4d 起编辑页显示统一走 `LayoutCache`/`scene`/`paint_ops`/`paint_media`（与预览一比一）；阅读/译文/缩略/编辑均只消费核心 Scene/query；禁止自算排版
 ├── preview/                共享支撑区（Phase-12 M4c-2 后旧渲染外壳/窗口化/旧表格/旧 HTML/行内富文本已删除）：基座/编辑页/覆盖层共用的主题、字体、图片解码、公式图表引擎与查看器适配

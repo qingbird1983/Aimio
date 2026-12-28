@@ -28,3 +28,14 @@ preview-lightbox-zoom-out = 缩小
 preview-lightbox-zoom-reset = 还原为 1x
 preview-untranslated = 未翻译
 preview-translate-this = 翻译此段
+
+## Read-only viewer (Phase-28).
+viewer-readonly = 只读
+viewer-load-failed = 无法打开此文件
+viewer-open-default-app = 用默认程序打开
+viewer-status-lines = { $count } 行
+viewer-error-too-large = 文件超过读取上限（{ $size }）
+viewer-error-not-utf8 = 文件不是 UTF-8 文本，无法以只读查看器打开
+viewer-error-io = 读取失败：{ $error }
+viewer-error-decode = 图片解码失败：{ $reason }
+viewer-image-status = { $w } × { $h } · { $zoom }%

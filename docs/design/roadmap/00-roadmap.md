@@ -30,7 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器） | 进行中（2026-12-28 方案、设计稿与 ADR-0025 定稿，待实现）；[方案](../plans/phase-28-multi-format-viewing.md) / [设计稿](../specs/phase-28/00-multi-format-viewing.md) / [ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md) |
+| Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器） | 进行中（2026-12-28 Q-227~Q-229 已实现并自动验证通过，待所有者实机走查与安装版重建）；[方案](../plans/phase-28-multi-format-viewing.md) / [设计稿](../specs/phase-28/00-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) / [ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md) |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 28）**
 

@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
+use aimio_config::ContentFormat;
 use aimio_i18n::t;
 use aimio_workspace::{
     DirListing, Entry, Kind, RootSummary, ScanOutcome, ShallowDoc, markdown_stem, same_spelling,
@@ -73,7 +74,21 @@ fn entry_with_front(entry: &Entry, sort: SortSpec, recent: RecentLookup<'_>) -> 
     item
 }
 
-/// 一组直接子项的前纸与纸叠层数（Q-187 工作区卡与目录卡同一算法）：
+/// 文件名是否为 Markdown（纸源只取 `.md`）。
+fn is_markdown_name(name: &str) -> bool {
+    markdown_stem(name).len() < name.len()
+}
+
+/// 文件显示名：Markdown 去掉扩展名；其它格式保留完整文件名（Phase-28）。
+pub fn file_display_name(name: &str) -> String {
+    if is_markdown_name(name) {
+        markdown_stem(name).to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// 一组直接子项的前纸与纸叠层数（Q-187 工作区卡与目录卡同一算法；Phase-28 纸源仍只取 `.md`）：
 /// 前纸 = 当前排序下最小的直接 `.md`；层数 = 直接 `.md` 数（≤3，一份/两份/三份以上）。
 pub(crate) fn front_paper(
     children: &[Entry],
@@ -84,7 +99,7 @@ pub(crate) fn front_paper(
     let mut layers: usize = 0;
     for child in children {
         let candidate = GalleryEntry::base(child, recent);
-        if !matches!(candidate.kind, Kind::File) {
+        if !matches!(candidate.kind, Kind::File) || !is_markdown_name(&child.name) {
             continue;
         }
         layers += 1;
@@ -165,29 +180,35 @@ pub fn entries_from_listing(
     sort: SortSpec,
     recent: RecentLookup<'_>,
     keep: &[PathBuf],
+    formats: &[ContentFormat],
 ) -> Vec<GalleryEntry> {
+    let md_selected = formats.contains(&ContentFormat::Md);
     let mut items: Vec<GalleryEntry> =
         Vec::with_capacity(listing.folders.len() + listing.files.len());
     for folder in &listing.folders {
         let loaded = folder.summary_loaded;
         let folder_path = dir.join(&folder.name);
-        // 摘要已就绪的空文件夹/只含非支持格式文件的目录不生成卡片；未就绪先给占位卡；
+        // 「N 项」= 当前层所选格式文件数（Phase-28）；纸源与叠层只取所选格式下的 `.md`。
+        let selected_count = folder.count_for(formats);
+        // 摘要已就绪的空文件夹/只含未勾选格式文件的目录不生成卡片；未就绪先给占位卡；
         // keep 例外命中时仍生成占位卡。
         if loaded
-            && folder.child_count() == 0
+            && folder.folder_count == 0
+            && selected_count == 0
             && !keep.iter().any(|path| same_path(path, &folder_path))
         {
             continue;
         }
-        let front = loaded.then(|| {
+        let front = if loaded && md_selected {
             folder.first_doc.as_ref().map(|doc| FolderDoc {
                 path: folder_path.join(&doc.name),
                 title: markdown_stem(&doc.name).to_owned(),
             })
-        });
-        let front = front.flatten();
-        let layers = if loaded {
-            folder.file_count.min(3) as u8
+        } else {
+            None
+        };
+        let layers = if loaded && md_selected {
+            folder.md_count().min(3) as u8
         } else {
             0
         };
@@ -195,7 +216,7 @@ pub fn entries_from_listing(
             path: folder_path.clone(),
             name: folder.name.clone(),
             kind: Kind::Directory,
-            child_count: if loaded { folder.file_count } else { 0 },
+            child_count: if loaded { selected_count } else { 0 },
             front,
             layers,
             modified: folder.modified,
@@ -206,6 +227,9 @@ pub fn entries_from_listing(
     }
     for file in &listing.files {
         let path = dir.join(&file.name);
+        if !aimio_workspace::is_selected(&path, formats) {
+            continue;
+        }
         items.push(GalleryEntry {
             path: path.clone(),
             name: file.name.clone(),
@@ -230,7 +254,13 @@ fn docs_front(
     recent: RecentLookup<'_>,
 ) -> (Option<FolderDoc>, u8) {
     let mut best: Option<GalleryEntry> = None;
+    let mut md_count = 0usize;
     for doc in docs {
+        // 纸源只取 `.md`（Phase-28：摘要可能含图片/文本等其它已开放格式）。
+        if !is_markdown_name(&doc.name) {
+            continue;
+        }
+        md_count += 1;
         let path = folder_path.join(&doc.name);
         let candidate = GalleryEntry {
             path: path.clone(),
@@ -256,27 +286,33 @@ fn docs_front(
             path: child.path.clone(),
             title: markdown_stem(&child.name).to_owned(),
         }),
-        docs.len().min(3) as u8,
+        md_count.min(3) as u8,
     )
 }
 
-/// 工作区根的两层目录视图 → 根视图工作区卡片条目（当前层直接文档数 + 直接文档前纸/层数）。
+/// 工作区根的两层目录视图 → 根视图工作区卡片条目（所选格式当前层直接文件数 + 纸源只取 `.md`）。
 pub fn workspace_entry_from_listing(
     root: &Path,
     listing: &DirListing,
     sort: SortSpec,
     recent: RecentLookup<'_>,
+    formats: &[ContentFormat],
 ) -> GalleryEntry {
     let docs: Vec<ShallowDoc> = listing
         .files
         .iter()
+        .filter(|file| is_markdown_name(&file.name))
         .map(|file| ShallowDoc {
             name: file.name.clone(),
             modified: file.modified,
             created: file.created,
         })
         .collect();
-    let (front, layers) = docs_front(root, &docs, sort, recent);
+    let (front, layers) = if formats.contains(&ContentFormat::Md) {
+        docs_front(root, &docs, sort, recent)
+    } else {
+        (None, 0)
+    };
     let times = std::fs::metadata(root).ok();
     let to_secs = |time: Option<std::time::SystemTime>| {
         time.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
@@ -286,7 +322,11 @@ pub fn workspace_entry_from_listing(
         path: root.to_path_buf(),
         name: aimio_workspace::root_label(root),
         kind: Kind::Directory,
-        child_count: listing.files.len(),
+        child_count: listing
+            .files
+            .iter()
+            .filter(|file| aimio_workspace::is_selected(&root.join(&file.name), formats))
+            .count(),
         front,
         layers,
         modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
@@ -296,14 +336,19 @@ pub fn workspace_entry_from_listing(
     }
 }
 
-/// 工作区根轻摘要 → 根视图工作区卡片条目（当前层直接文档数 + 直接文档前纸/层数；不读子目录）。
+/// 工作区根轻摘要 → 根视图工作区卡片条目（所选格式当前层直接文件数 + 纸源只取 `.md`；不读子目录）。
 pub fn workspace_entry_from_root_summary(
     root: &Path,
     summary: &RootSummary,
     sort: SortSpec,
     recent: RecentLookup<'_>,
+    formats: &[ContentFormat],
 ) -> GalleryEntry {
-    let (front, layers) = docs_front(root, &summary.docs, sort, recent);
+    let (front, layers) = if formats.contains(&ContentFormat::Md) {
+        docs_front(root, &summary.docs, sort, recent)
+    } else {
+        (None, 0)
+    };
     let times = std::fs::metadata(root).ok();
     let to_secs = |time: Option<std::time::SystemTime>| {
         time.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
@@ -313,7 +358,7 @@ pub fn workspace_entry_from_root_summary(
         path: root.to_path_buf(),
         name: aimio_workspace::root_label(root),
         kind: Kind::Directory,
-        child_count: summary.docs.len(),
+        child_count: summary.count_for(formats),
         front,
         layers,
         modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
@@ -417,7 +462,7 @@ pub fn list_rows_from_listing(
         rows.push(ListRow {
             path,
             dir: false,
-            name: markdown_stem(&file.name).to_owned(),
+            name: file_display_name(&file.name),
             modified: file.modified,
             created: file.created,
             accessed,
@@ -482,10 +527,10 @@ pub fn card_data(entry: &GalleryEntry) -> Card {
     }
 }
 
-/// 卡片显示名:Markdown 文件去掉 `.md`,目录原样。
+/// 卡片显示名:Markdown 文件去掉 `.md`,其它格式保留完整文件名,目录原样。
 pub fn display_name(entry: &GalleryEntry) -> String {
     match entry.kind {
-        Kind::File => markdown_stem(&entry.name).to_owned(),
+        Kind::File => file_display_name(&entry.name),
         Kind::Directory => entry.name.clone(),
     }
 }

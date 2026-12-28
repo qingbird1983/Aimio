@@ -29,7 +29,7 @@ cargo run -p aimio-app --example shot -- --page preview --path <文档> --out x.
 |---|---|
 | `shell/` | 顶栏、菜单、快捷键、文件对话框、toast |
 | `ui/` | token、通用控件、动效原语 |
-| `workspace/` | 侧栏、文档、正文区、大纲、状态栏 |
+| `workspace/` | 侧栏、文档（`Document::Viewer` 分派）、正文区、大纲、状态栏、只读查看器（`viewer/`：文本/代码只读页与图片只读页，Phase-28） |
 | `preview/` | 共享支撑：阅读主题/排版门面/字体、图片解码与远程加载、公式/Mermaid 引擎适配、脚注索引、高亮与 lightbox（旧渲染外壳已删） |
 | `md_base/` | Phase-12 统一 Markdown 基座门面：`LayoutCache` 端口适配、`PaintBackend`（`CpuiPaint`）绘制与媒体元素（`paint_ops`/`paint_media`）、类型重导出 |
 | `richtext/` | 所见即所得编辑页最小编辑覆盖层（显示复用基座 `typeset`/`scene`/`md_base::paint_ops`/`paint_media`，与预览一比一；第一轮基础文本类 + 公式/Mermaid 源码框可编辑，属性块只读后期重设计） |

@@ -24,7 +24,8 @@ fn summary_has_direct_counts_and_first_doc_without_reading_grandchildren() {
     std::fs::write(root.join("a.md"), "# a").unwrap();
     std::fs::write(root.join("sub/one.md"), "# one").unwrap();
     std::fs::write(root.join("sub/two.md"), "# two").unwrap();
-    std::fs::write(root.join("sub/note.txt"), "ignored").unwrap();
+    std::fs::write(root.join("sub/note.txt"), "open format").unwrap();
+    std::fs::write(root.join("sub/image.bin"), "unsupported").unwrap();
     std::fs::write(root.join("sub/deep/three.md"), "# three").unwrap();
     let nodes = base.join("data/workspaces");
 
@@ -39,10 +40,16 @@ fn summary_has_direct_counts_and_first_doc_without_reading_grandchildren() {
     );
     let summary = load_folder_summary(&root.join("sub"));
     assert_eq!(summary.folder_count, 1, "sub has deep dir");
-    assert_eq!(summary.file_count, 2, "sub has one.md + two.md");
+    assert_eq!(
+        summary.file_count, 3,
+        "sub has one.md + two.md + note.txt (all open formats; .bin skipped)"
+    );
+    assert_eq!(summary.by_format, [2, 1, 0, 0], "2 md + 1 txt");
+    assert_eq!(summary.by_format[ContentFormat::Md.index()], 2);
     assert_eq!(
         summary.first_doc.as_ref().map(|doc| doc.name.as_str()),
-        Some("one.md")
+        Some("one.md"),
+        "paper front doc only counts .md"
     );
 
     // 只写入当前目录节点一个文件；子目录/孙目录节点按需生成，不读孙层。
@@ -63,6 +70,7 @@ fn root_summary_reads_only_root_direct_layer() {
     assert_eq!(summary.item_count, 2, "one direct folder + one direct doc");
     assert_eq!(summary.docs.len(), 1);
     assert_eq!(summary.docs[0].name, "AGENTS.md");
+    assert_eq!(summary.by_format, [1, 0, 0, 0]);
     assert!(!summary.truncated);
     let _ = std::fs::remove_dir_all(&base);
 }

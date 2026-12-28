@@ -147,6 +147,7 @@ fn spawn_roots_load(app: &mut App, epoch: u64, locale: aimio_i18n::Locale, sort:
         return;
     }
     let workspaces = app.workspaces.clone();
+    let formats = app.config.display.library.formats.clone();
     let recent = recent_map(app);
     let folder_accessed: std::collections::BTreeMap<String, u64> =
         app.config.gallery.folder_accessed.clone();
@@ -171,6 +172,7 @@ fn spawn_roots_load(app: &mut App, epoch: u64, locale: aimio_i18n::Locale, sort:
             &summaries,
             sort,
             &lookup,
+            &formats,
         );
         let _ = tx.send((epoch, locale, sort, entries));
         if let Some(waker) = waker {
@@ -444,16 +446,14 @@ pub(crate) fn entries_under(app: &App, dir: &Path) -> Option<Vec<GalleryEntry>> 
     let (sort, _) = app.config.gallery.sort_for(dir);
     // 本会话新建目录例外：摘要回填把它们判成空目录跳过的话，卡片"出现几秒后消失"（审计 35·5）。
     let keep: Vec<PathBuf> = app.visibility.keep_dirs.iter().cloned().collect();
-    let mut entries = aimio_gallery::entries_from_listing(
+    let entries = aimio_gallery::entries_from_listing(
         &listing.dir,
         listing,
         to_sort_spec(sort),
         &lookup,
         &keep,
+        formats,
     );
-    entries.retain(|entry| {
-        !matches!(entry.kind, Kind::File) || aimio_workspace::is_selected(&entry.path, formats)
-    });
     Some(entries)
 }
 

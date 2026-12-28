@@ -121,6 +121,8 @@ impl App {
             editor_response: None,
             source_editor: crate::editor::model::EditorState::default(),
             editor_was_focused: false,
+            viewer: None,
+            viewer_rx: None,
             source: String::new(),
             source_counts: (0, 0),
             base_reading: {

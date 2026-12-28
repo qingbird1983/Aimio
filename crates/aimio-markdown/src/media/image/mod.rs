@@ -7,6 +7,7 @@ pub mod decode;
 pub mod gif;
 pub mod remote;
 pub mod svg;
+pub mod viewer;
 
 use std::rc::Rc;
 use std::sync::Arc;

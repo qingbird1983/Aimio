@@ -1,6 +1,6 @@
 # Phase-28 多格式内容查看设计稿
 
-- 状态：定稿（2026-12-28 所有者五项确认，待实现）
+- 状态：已实现（2026-12-28 Q-227~Q-229 完成并自测通过，待所有者实机验收）
 - 日期：2026-12-28
 - 关联：[Phase-28 方案](../../plans/phase-28-multi-format-viewing.md) · [ADR-0025](../../adr/ADR-0025-multi-format-viewing-content-categories.md) · [Q-156 方案](../../plans/q-156-section-display-filter.md) · [standards/11](../../standards/11-backend-first.md) · [standards/12](../../standards/12-interaction-first.md) · [layout-standards](../../ui/layout-standards.md)
 - 何时读：实现/验收 Phase-28（Q-227~Q-229）、扩展 `ContentFormat` 或新增查看器之前
@@ -96,7 +96,7 @@
 - **加载**（后端 `aimio-workspace::viewer` 或 `document` 扩展，零 UI）：`load_text_view(path) -> Result<String, ViewerError>`；上限 `TEXT_VIEW_MAX_BYTES = 5 MiB`（超限 `TooLarge`），严格 UTF-8（失败 `NotUtf8`，提示可换默认程序打开），去 UTF-8 BOM；`\r\n` 保留原文按现有源码编辑器方式布局，错误分类 `Io(String)`。后台线程读盘 + `ui.waker()`，先出骨架；切文档按代次丢弃在途结果（规范 12）。
 - **视图**：复用源码编辑器只读路径（`editor/view`：`source_editor.readonly` 已有）：行号槽 + 等宽字体（代码字体，随 Phase-27 的代码字体设置）+ 软折行（`aimio-editor::layout` 现有）+ 窗口化可见行 + 选区/复制 + 只读查找（Ctrl+F 复用源码查找条，不提供替换）。
 - **内容与高亮**：文本装入只读 `EditorState`；高亮语言按扩展名映射（核心 `render::highlight` 语言表：已知语言按语言词法；md 仅走 Markdown 文档不在此；未知纯文本色）；行号/折行/滚动与现有一致。不启用任何编辑/撤销/IME 输入命令；只读模式下 `Ctrl+C`/`Ctrl+A`/查找/滚动/选择可用。
-- **页面外壳**：查看器页不挂大纲/翻译/预览布局切换；底部状态栏复用 `status_bar` 的只读分支（显示「只读」+ 文件大小，不显示字数/翻译进度）。
+- **页面外壳**：查看器页不挂大纲/翻译/预览布局切换；底部状态栏由查看器页自绘只读分支（显示「只读 · N 行」，不显示字数/翻译进度；实现期定稿）。
 - **错误态**：读失败/过大/非 UTF-8 → 既有错误页样式 + 说明 + 「用默认程序打开」按钮（复用 `open_in_default_app`）+ 返回；不 panic。
 
 ### D7 图片只读查看器（Q-229）
@@ -127,6 +127,14 @@
 - 图片缩略缓存键含 mtime/size/目标宽；离开目录或工作集回收时按既有回收策略释放。
 - 切换文档（含进入/离开查看器）清查看器会话/图片会话缓存（同 `switch_to` 清理）。
 
+### D10 实现后记（2026-12-28，Q-227~Q-229）
+
+- 所有后端纯逻辑落点与 D8 一致：`aimio-config::display`（`ContentFormat`/`FormatCategory`/`DEFAULT_DISPLAY`/`of_path`）、`aimio-workspace::{scan, dir_view, filter, quick_open, viewer, document}`（`DocumentKind`/`ViewerError`/`load_text_view`/`load_image_view_bytes`；`dir_view` 节点版本 5）、`aimio-gallery::{index, workspace_view}`（多格式卡片/列表/计数、纸源仅 md、`entries_from_listing` 等带 `formats`）、`aimio-editor::{highlight, model}`（`Highlights::sync_for` 语言切换整份重算、`EditorState::highlight_language`/`set_highlight_language`）、`aimio-markdown::media::image::viewer`（fit/zoom/pan 纯几何与单测）。
+- app 适配：设置 › 显示按钮 + 弹窗（`settings_display.rs`，弹窗 key `settings-display-formats`，勾选即写配置并 `scan_epoch += 1`）；图片卡缩略 `gallery/thumb/image.rs`（后台解码 + `ScaleTo::Width(卡宽)`、缓存随 `ThumbStore`、失败/未就绪画图片类型占位）；文本/代码占位卡复用 `render_placeholder_kind`。
+- 查看器：`workspace/viewer/{mod,text,image}.rs`——`open_document`/`switch_to` 按 `document_kind` 分派；`ViewerSession { kind, state: Loading|Text|Image{content, scale, fit, pan, drag, last_click}|Failed }` 后台读盘+解码走 `ui.waker()`，帧首 `poll_viewer_load` 校验代次/路径；同路径短路对查看器失败态不短路（可重试）；切换文档清理会话并关闭查找条；文本查看器复用 `render_editor_pane` + `source_editor.readonly`（只读查找不显示替换开关：`render_find_bar` 增加 `allow_replace`）；图片查看器自绘视口画布（图片元素为装饰，按下/滚轮/键盘用原始输入判定）、以指针为锚缩放、双击自计时（图片层遮挡点击归属）或 `Ctrl+0`/`0` 复位、`+`/`-` 步进；底部只读状态栏自绘。
+- 只读门控：`App::is_read_only_viewer()` / `is_text_viewer()`；顶栏隐藏锁与翻译组；`more_menu` 仅保留「打开文件」；`shortcuts::handle_actions` 对查看器仅放行打开/添加文件夹/侧栏/设置/文本查找，其余（保存/另存/新建/导出/布局/翻译/替换/块命令等）忽略；`editor_visible` 与右键命令门控保持不变（查看器不进入）；`unsaved` 不会触发（dirty 恒 false）；不影响 Markdown 页面行为。
+- 偏差与取舍：① 图片初始即按 `ScaleTo::Edge(2560)` 单档解码（与 lightbox 高清档同口径），未实现「放大超过清晰度再后台二次重解码」——SVG 核心光栅自身封顶 2× 固有尺寸/单边 4096/8M 像素，查看器放大到 800% 时按该档绘制；② 图片状态栏按 `宽 × 高 · 缩放%`（D7 示例一致）；③ 文本状态栏显示行数而非文件大小；④ 图片查看器不做按钮缩放控件（滚轮/键盘 `+`/`-`/双击/`Ctrl+0`）；⑤ 「用默认程序打开」按钮复用 `workspace::reading_base::open_in_default_app`；⑥ 图片滚轮/拖动/键盘以窗口原始输入判定（不依赖被图片层遮挡的 hover 归属）。
+
 ## 数据与接口定义
 
 ```rust
@@ -146,12 +154,21 @@ pub enum DocumentKind { Markdown, Text, Image }
 pub fn document_kind(path: &Path) -> Option<DocumentKind>;
 pub const TEXT_VIEW_MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const IMAGE_VIEW_MAX_BYTES: usize = 256 * 1024 * 1024;
-pub enum ViewerError { TooLarge { limit: usize }, NotUtf8, Unsupported, Io(String) }
+pub enum ViewerError { TooLarge { limit: usize }, NotUtf8, Io(String), Decode(String) }
 pub fn load_text_view(path: &Path) -> Result<String, ViewerError>;
-pub fn load_image_bytes(path: &Path) -> Result<Vec<u8>, ViewerError>;
+pub fn load_image_view_bytes(path: &Path) -> Result<Vec<u8>, ViewerError>;
+
+// aimio-markdown::media::image::viewer（图片查看几何纯函数）
+pub const MIN_SCALE: f32 = 0.1;  pub const MAX_SCALE: f32 = 8.0;  pub const FIT_MARGIN: f32 = 48.0;
+pub fn fit_scale(content: (f32, f32), viewport: (f32, f32)) -> f32;
+pub fn clamp_scale(scale: f32) -> f32;
+pub fn wheel_scale(scale: f32, scroll: f32) -> f32;
+pub fn zoom_around(scale: f32, pan: (f32, f32), pointer_rel: (f32, f32), next_scale: f32) -> (f32, f32);
+pub fn clamp_pan(pan: (f32, f32), content: (f32, f32), viewport: (f32, f32), scale: f32) -> (f32, f32);
+pub fn image_rect(content: (f32, f32), viewport: (f32, f32), scale: f32, pan: (f32, f32)) -> (f32, f32, f32, f32);
 ```
 
-图片查看几何（纯函数，输入视口/内容尺寸/zoom/pan，返回绘制矩形与缩放倍率；测试：适口、小图不放大、拖拽边界、缩放锚点）。
+（实现期定稿：`ViewerError::Unsupported` 改为 `Decode(String)`——未开放格式在 `document_kind` 已返回 `None` 拒绝，图片解码失败原因归 `Decode`；图片读取入口按「读字节 + 查看前上限校验」命名 `load_image_view_bytes`，解码仍走核心 `decode_bytes_scaled_raw`。）
 
 ## 验收
 

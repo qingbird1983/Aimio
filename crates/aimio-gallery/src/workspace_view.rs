@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use aimio_config::ContentFormat;
 use aimio_workspace::{DirListing, Kind, RootSummary, ScanOutcome, root_label};
 
 use crate::index::{
@@ -24,13 +25,14 @@ pub fn workspace_entries_from_listings(
     listings: &HashMap<PathBuf, DirListing>,
     sort: SortSpec,
     recent: RecentLookup<'_>,
+    formats: &[ContentFormat],
 ) -> Vec<GalleryEntry> {
     let mut entries: Vec<GalleryEntry> = workspaces
         .iter()
         .filter_map(|root| {
             listings
                 .get(root)
-                .map(|listing| workspace_entry_from_listing(root, listing, sort, recent))
+                .map(|listing| workspace_entry_from_listing(root, listing, sort, recent, formats))
         })
         .collect();
     sort_entries(&mut entries, sort);
@@ -43,13 +45,14 @@ pub fn workspace_entries_from_root_summaries(
     summaries: &HashMap<PathBuf, RootSummary>,
     sort: SortSpec,
     recent: RecentLookup<'_>,
+    formats: &[ContentFormat],
 ) -> Vec<GalleryEntry> {
     let mut entries: Vec<GalleryEntry> = workspaces
         .iter()
         .filter_map(|root| {
-            summaries
-                .get(root)
-                .map(|summary| workspace_entry_from_root_summary(root, summary, sort, recent))
+            summaries.get(root).map(|summary| {
+                workspace_entry_from_root_summary(root, summary, sort, recent, formats)
+            })
         })
         .collect();
     sort_entries(&mut entries, sort);
@@ -67,6 +70,7 @@ pub fn workspace_entries(
     scanned: &[(PathBuf, ScanOutcome)],
     sort: SortSpec,
     recent: RecentLookup<'_>,
+    formats: &[ContentFormat],
 ) -> Vec<GalleryEntry> {
     let mut entries: Vec<GalleryEntry> = workspaces
         .iter()
@@ -78,7 +82,11 @@ pub fn workspace_entries(
             let children = outcome
                 .map(|outcome| outcome.entries.as_slice())
                 .unwrap_or(&[]);
-            let (front, layers) = front_paper(children, sort, recent);
+            let (front, layers) = if formats.contains(&ContentFormat::Md) {
+                front_paper(children, sort, recent)
+            } else {
+                (None, 0)
+            };
             // 根目录元数据（扫描树只记子项，不记根自身）。
             let times = std::fs::metadata(root).ok();
             let to_secs = |time: Option<std::time::SystemTime>| {
@@ -91,7 +99,10 @@ pub fn workspace_entries(
                 kind: Kind::Directory,
                 child_count: children
                     .iter()
-                    .filter(|child| matches!(child.kind, Kind::File))
+                    .filter(|child| {
+                        matches!(child.kind, Kind::File)
+                            && aimio_workspace::is_selected(&child.path, formats)
+                    })
                     .count(),
                 front,
                 layers,
@@ -146,7 +157,8 @@ mod tests {
             (alpha.clone(), aimio_workspace::scan(&alpha)),
         ];
         let none = |_: &Path| None;
-        let entries = workspace_entries(&workspaces, &scanned, SortSpec::default(), &none);
+        let md = [ContentFormat::Md];
+        let entries = workspace_entries(&workspaces, &scanned, SortSpec::default(), &none, &md);
         assert_eq!(
             entries
                 .iter()
@@ -191,7 +203,7 @@ mod tests {
 
         // 访问记录 lookup 生效(最近访问列)。
         let accessed = |path: &Path| (path == beta.as_path()).then_some(1_700_000_000u64);
-        let entries = workspace_entries(&workspaces, &scanned, SortSpec::default(), &accessed);
+        let entries = workspace_entries(&workspaces, &scanned, SortSpec::default(), &accessed, &md);
         let beta_row = &list_rows(&entries)[1];
         assert_eq!(beta_row.accessed, Some(1_700_000_000));
 

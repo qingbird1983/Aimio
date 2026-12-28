@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 use crate::path::same_path;
 use crate::recent::{RecentEntry, RecentKind};
-use crate::scan::{Entry, Kind, ScanOutcome, is_markdown, root_label};
+use crate::scan::{Entry, Kind, ScanOutcome, is_open_format, root_label};
 
 /// 快速打开条目种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +49,7 @@ pub struct QuickOpenResults {
 }
 
 /// 从已添加工作区与扫描树收集条目（零 IO）：每个工作区一条 Workspace（在最前），
-/// 随后是该工作区扫描树内所有 `.md`/`.markdown` 文件（扫描树顺序）；按路径去重。
+/// 随后是该工作区扫描树内所有已开放内容格式文件（Phase-28：md/文本/代码/图片；扫描树顺序）；按路径去重。
 pub fn collect_entries(
     workspaces: &[PathBuf],
     scanned: &[(PathBuf, ScanOutcome)],
@@ -81,7 +81,7 @@ fn collect_tree(entries: &[Entry], out: &mut Vec<QuickOpenEntry>, seen: &mut Has
         match entry.kind {
             Kind::Directory => collect_tree(&entry.children, out, seen),
             Kind::File => {
-                if !is_markdown(&entry.path) || !seen.insert(entry.path.clone()) {
+                if !is_open_format(&entry.path) || !seen.insert(entry.path.clone()) {
                     continue;
                 }
                 out.push(QuickOpenEntry {

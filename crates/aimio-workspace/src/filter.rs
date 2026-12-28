@@ -10,11 +10,9 @@ use aimio_config::ContentFormat;
 
 use crate::scan::{Entry, Kind, ScanOutcome};
 
-/// 路径对应的内容格式；不在已开放格式内返回 `None`（当前 `.md` / `.markdown`）。
+/// 路径对应的内容格式（Phase-28：转发 `ContentFormat::of_path` 单一真源）；不在已开放格式内返回 `None`。
 pub fn format_of(path: &Path) -> Option<ContentFormat> {
-    let name = path.file_name()?.to_str()?;
-    // 与扫描口径一致：`markdown_stem` 认 `.md` / `.markdown`（不区分 ASCII 大小写）。
-    (crate::scan::markdown_stem(name).len() < name.len()).then_some(ContentFormat::Md)
+    ContentFormat::of_path(path)
 }
 
 /// 路径格式是否在选中集合内。
@@ -222,15 +220,22 @@ mod tests {
     }
 
     #[test]
-    fn format_of_matches_markdown_extensions_only() {
-        for name in ["a.md", "a.MD", "a.markdown", "a.MarkDown"] {
-            assert_eq!(
-                format_of(Path::new(name)),
-                Some(ContentFormat::Md),
-                "{name}"
-            );
+    fn format_of_matches_open_formats_only() {
+        for (name, format) in [
+            ("a.md", ContentFormat::Md),
+            ("a.MD", ContentFormat::Md),
+            ("a.markdown", ContentFormat::Md),
+            ("a.MarkDown", ContentFormat::Md),
+            ("a.txt", ContentFormat::Txt),
+            ("a.log", ContentFormat::Txt),
+            ("a.rs", ContentFormat::Code),
+            ("a.json", ContentFormat::Code),
+            ("a.png", ContentFormat::Image),
+            ("a.SVG", ContentFormat::Image),
+        ] {
+            assert_eq!(format_of(Path::new(name)), Some(format), "{name}");
         }
-        for name in ["a.txt", "a.png", "a.pdf", "md", ".md"] {
+        for name in ["a.pdf", "a.bmp", "a.mdx", "a.mp3", "md", ".md"] {
             assert_eq!(format_of(Path::new(name)), None, "{name}");
         }
     }

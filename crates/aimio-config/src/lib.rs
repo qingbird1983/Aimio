@@ -23,7 +23,7 @@ mod recent;
 
 pub use atomic::write_atomic;
 pub use cancel::CancelToken;
-pub use display::{ContentFormat, DisplaySettings, SectionDisplay};
+pub use display::{ContentFormat, DisplaySettings, FormatCategory, SectionDisplay};
 pub use gallery::{
     GallerySettings, GallerySort, GallerySortField, GallerySortOrder, GalleryView, folder_key,
 };

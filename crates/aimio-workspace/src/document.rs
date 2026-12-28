@@ -102,6 +102,10 @@ pub enum Document {
         name: String,
         error: String,
     },
+    /// 非 Markdown 只读查看器（Phase-28；加载/内容/错误由 `App.viewer` 承载）。
+    Viewer {
+        name: String,
+    },
     None,
 }
 

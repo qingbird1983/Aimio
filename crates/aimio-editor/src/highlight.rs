@@ -21,6 +21,8 @@ pub struct Highlights {
     rev: u64,
     synced: bool,
     disabled: bool,
+    /// 当前词法语言（`resolve_fence` 接受的名称/扩展名；空 = markdown）。
+    language: String,
     tokens: Vec<Vec<Token>>,
     /// 每逻辑行行首词法状态（长度 = 行数）。
     states: Vec<LineState>,
@@ -46,14 +48,25 @@ impl Highlights {
     }
 
     pub fn sync(&mut self, text: &str, index: &LineIndex, rev: u64) {
-        if self.synced && self.rev == rev {
+        self.sync_for(text, index, rev, "markdown");
+    }
+
+    /// 按 `language`（语言名或扩展名；未知语言按纯文本）同步词法缓存。
+    pub fn sync_for(&mut self, text: &str, index: &LineIndex, rev: u64, language: &str) {
+        if self.synced && self.rev == rev && self.language == language {
             return;
         }
-        let old = std::mem::take(self);
+        let mut old = std::mem::take(self);
+        if old.language != language {
+            // 语言变了：不同词法下的逐行 token 不可复用，整份重算。
+            old = Highlights::default();
+        }
+        old.language = language.to_owned();
         let n = index.count();
         let mut next = Highlights {
             rev,
             synced: true,
+            language: language.to_owned(),
             ..Self::default()
         };
         if text.len() > HIGHLIGHT_LIMIT {
@@ -74,7 +87,7 @@ impl Highlights {
         while tail + head < shared && new_hashes[n - 1 - tail] == old.hashes[old_n - 1 - tail] {
             tail += 1;
         }
-        let lang = highlight::resolve_fence("markdown");
+        let lang = highlight::resolve_fence(&old.language);
         let mut tokens = Vec::with_capacity(n);
         let mut states = Vec::with_capacity(n);
         let mut old_tokens = old.tokens;
@@ -214,5 +227,20 @@ mod tests {
         cache.sync("", &LineIndex::new(""), 1);
         assert!(cache.line_tokens(0).is_empty());
         assert_matches("", &cache);
+    }
+
+    #[test]
+    fn sync_for_switches_language_and_drops_previous_tokens() {
+        let text = "fn main() { let x = 1; } // rust\n";
+        let index = LineIndex::new(text);
+        let mut cache = Highlights::default();
+        cache.sync_for(text, &index, 1, "rs");
+        let rust = highlight_source(highlight::resolve_fence("rust"), text);
+        assert_eq!(cache.line_tokens(0), rust[0].as_slice());
+        // 同一文本换成未知语言：旧 token 不能残留（整份按纯文本重算）。
+        cache.sync_for(text, &index, 2, "unknown-ext");
+        let plain = highlight_source(highlight::resolve_fence("unknown-ext"), text);
+        assert_eq!(cache.line_tokens(0), plain[0].as_slice());
+        assert_ne!(cache.line_tokens(0), rust[0].as_slice());
     }
 }

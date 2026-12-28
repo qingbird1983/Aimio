@@ -217,6 +217,7 @@ impl App {
         match &mut self.document {
             crate::workspace::document::Document::Loaded { name }
             | crate::workspace::document::Document::Loading { name }
+            | crate::workspace::document::Document::Viewer { name }
             | crate::workspace::document::Document::Failed { name, .. } => {
                 if let Some(moved) = map_path(Path::new(name), from, to) {
                     *name = moved.display().to_string();

@@ -17,6 +17,7 @@ mod scan;
 mod sidebar;
 mod storage;
 mod trail;
+mod viewer;
 
 pub use aimio_translate::{normalized_path_text, same_path_resolved, same_spelling};
 pub use dir_view::{
@@ -66,3 +67,7 @@ pub use storage::{
     prune_translation_cache, storage_usage,
 };
 pub use trail::{TrailCacheEntry, document_trail};
+pub use viewer::{
+    DocumentKind, IMAGE_VIEW_MAX_BYTES, TEXT_VIEW_MAX_BYTES, ViewerError, document_kind,
+    load_image_view_bytes, load_text_view,
+};

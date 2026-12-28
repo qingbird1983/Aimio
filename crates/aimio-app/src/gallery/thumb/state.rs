@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
-use cpui::{IconName, Rect, Ui};
+use cpui::{Rect, Ui};
 
 use super::scale::{ThumbParams, ThumbScale};
 
@@ -87,6 +87,8 @@ pub(crate) struct ThumbStore {
     resizing: bool,
     /// 稳定后本帧还能重排几张旧宽度缩略图。
     reflow_budget: u32,
+    /// 图片卡缩略图（Phase-28；不进入 md 文档缓存）。
+    images: super::image::ImageThumbs,
 }
 
 impl ThumbStore {
@@ -126,6 +128,11 @@ impl ThumbStore {
     /// 预取据此暂停任务窗口更新与后台加载，让位用户拖动（规范 12）。
     pub(crate) fn is_resizing(&self) -> bool {
         self.resizing
+    }
+
+    /// 图片卡缩略图（Phase-28）：后台解码，未就绪画类型占位；状态随本 store 生命周期清空。
+    pub(crate) fn render_image(&mut self, ui: &mut Ui<'_>, path: &Path, area: Rect, defer: bool) {
+        self.images.render(ui, path, area, defer);
     }
 
     /// 在卡片内 `area`（卡界坐标）渲染 `path` 的矢量缩略；返回是否已处理
@@ -401,6 +408,7 @@ impl ThumbStore {
         self.docs.shrink_to_fit();
         self.total_bytes = 0;
         self.frozen.clear();
+        self.images.clear();
         self.last_body = None;
         self.last_resize_at = None;
         self.resizing = false;
@@ -410,6 +418,11 @@ impl ThumbStore {
     /// 是否仍有在途缩略图预取（测试等待卡片画面稳定用）。
     pub(crate) fn prefetch_in_flight(&self) -> bool {
         self.prefetch.in_flight()
+    }
+
+    /// 是否有图片缩略在后台解码（测试等待判据）。
+    pub(crate) fn images_pending(&self) -> bool {
+        self.images.pending()
     }
 
     #[cfg(test)]
@@ -434,8 +447,17 @@ impl ThumbStore {
 }
 
 /// 异常 / 不可预览文档的固定样式占位：白纸卡（卡名标题仍由卡片绘制）+ 居中通用
-/// 文档图标，无常驻正文；未来按后缀识别的语言代码卡沿用这一结构。
+/// 文档图标，无常驻正文。
 pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
+    render_placeholder_kind(ui, area, aimio_workspace::FileKind::Text);
+}
+
+/// 类型占位卡（Phase-28）：文本/代码卡沿用占位结构，图标按文件属性类别（`file_kind`）取。
+pub(crate) fn render_placeholder_kind(
+    ui: &mut Ui<'_>,
+    area: Rect,
+    kind: aimio_workspace::FileKind,
+) {
     if area.w < 8. || area.h < 8. {
         return;
     }
@@ -451,7 +473,12 @@ pub(crate) fn render_placeholder(ui: &mut Ui<'_>, area: Rect) {
         .items_center()
         .justify_center()
         .children(|ui| {
-            crate::ui::icons::icon(ui, IconName::FileText, icon, muted.alpha(0.55));
+            crate::ui::icons::icon(
+                ui,
+                crate::ui::icons::file_kind_icon(kind),
+                icon,
+                muted.alpha(0.55),
+            );
         });
 }
 

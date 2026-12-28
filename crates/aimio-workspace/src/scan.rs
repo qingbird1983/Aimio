@@ -1,7 +1,7 @@
 //! 工作区扫描：把一个文件夹变成侧栏树要的数据（纯逻辑，不碰 UI）。
 //!
 //! 规则：
-//! - 只收 `.md` / `.markdown` 文件（扩展名不区分大小写）；
+//! - 只收已开放内容格式（`ContentFormat::of_path`：`.md`/文本/代码配置/图片，扩展名不区分大小写）；
 //! - 目录一律列出（含暂无 Markdown 的空目录）——「新建文件夹」必须立刻在树 / 宫格出现，
 //!   否则动作看起来无效（Q-052 反馈）；用户接着往里新建文档即可；
 //! - 跳过点开头的目录（`.git` / `.idea` 等）与 `node_modules` / `target`；
@@ -141,7 +141,7 @@ fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) 
             // 空目录也保留：新建文件夹要立刻可见（Q-052）。
             let children = read_dir(&path, depth + 1, budget, truncated);
             entries.push(Entry::directory(path, name, children, modified, created));
-        } else if file_type.is_file() && is_markdown(&path) {
+        } else if file_type.is_file() && is_open_format(&path) {
             if *budget == 0 {
                 *truncated = true;
                 break;
@@ -154,6 +154,11 @@ fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) 
     }
     sort_entries(&mut entries);
     entries
+}
+
+/// 路径是否为已开放内容格式（Phase-28：单一真源在 `aimio_config::ContentFormat`）。
+pub fn is_open_format(path: &Path) -> bool {
+    aimio_config::ContentFormat::of_path(path).is_some()
 }
 
 pub fn is_markdown(path: &Path) -> bool {
@@ -243,11 +248,11 @@ mod tests {
     }
 
     #[test]
-    fn non_markdown_files_do_not_consume_the_budget() {
+    fn non_open_format_files_do_not_consume_the_budget() {
         let dir = scratch("mixed");
         for index in 0..3 {
             std::fs::write(dir.join(format!("note{index}.md")), "# hi").expect("seed md");
-            std::fs::write(dir.join(format!("asset{index}.png")), "").expect("seed png");
+            std::fs::write(dir.join(format!("asset{index}.bin")), "").expect("seed bin");
         }
         let mut budget = 3;
         let mut truncated = false;
@@ -255,10 +260,33 @@ mod tests {
         assert_eq!(
             entries.len(),
             3,
-            "only .md entries count against the budget"
+            "only open-format entries count against the budget"
         );
         assert_eq!(budget, 0);
         assert!(!truncated, "exactly filling the budget is not truncation");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn open_formats_are_collected_and_unsupported_files_skipped() {
+        let dir = scratch("formats");
+        for name in [
+            "a.md",
+            "notes.txt",
+            "main.rs",
+            "cover.png",
+            "clip.mp3",
+            "image.bmp",
+        ] {
+            std::fs::write(dir.join(name), "x").expect("seed");
+        }
+        let outcome = scan(&dir);
+        let names: Vec<&str> = outcome
+            .entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect();
+        assert_eq!(names, ["a.md", "cover.png", "main.rs", "notes.txt"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 

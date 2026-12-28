@@ -54,7 +54,7 @@ pub(crate) fn window_title(document: &Document, dirty: bool) -> String {
             .to_owned()
     };
     let title = match document {
-        Document::Loaded { name } | Document::Loading { name } => {
+        Document::Loaded { name } | Document::Loading { name } | Document::Viewer { name } => {
             format!("{} — {APP_NAME}", label(name))
         }
         Document::Failed { name, .. } => {
@@ -82,7 +82,7 @@ impl App {
         self.dialogs.open(
             ui,
             crate::shell::dialogs::FileAction::OpenFile,
-            crate::shell::dialogs::FileRequest::OpenMarkdown,
+            crate::shell::dialogs::FileRequest::OpenSupported,
         );
     }
 
@@ -91,17 +91,26 @@ impl App {
     /// 有未保存改动时先挂起确认(对话框在下一帧由 `save::render_unsaved` 声明):
     /// 取消 → 留在原文档(仍脏);保存 / 不保存 → 继续切换。
     pub(crate) fn open_document(&mut self, path: PathBuf) {
+        // Phase-28：未开放格式不开（与扫描/过滤同口径的单一真源）。
+        if aimio_workspace::document_kind(&path).is_none() {
+            return;
+        }
         self.enter_library_content();
         // 相同路径短路只对已加载/读盘中的文档生效（审计 18·11）：读取失败的文档（临时占用、
-        // 网络盘瞬断）再次点击要能重载，而不是永远卡在失败页。
+        // 网络盘瞬断）再次点击要能重载，而不是永远卡在失败页。只读查看器同路径也短路。
         if self
             .document_path
             .as_deref()
             .is_some_and(|current| crate::workspace::path_eq(current, &path))
-            && matches!(
-                self.document,
-                Document::Loaded { .. } | Document::Loading { .. }
-            )
+            && match &self.document {
+                Document::Loaded { .. } | Document::Loading { .. } => true,
+                // 查看器失败态（损坏/临时读失败）再次点击要能重载重试。
+                Document::Viewer { .. } => !matches!(
+                    self.viewer.as_ref().map(|viewer| &viewer.state),
+                    Some(crate::workspace::viewer::ViewerState::Failed(_))
+                ),
+                _ => false,
+            }
         {
             self.main_view = crate::app::MainView::Document;
             // 同路径早退不触发 switch_to，消费掉宫格入口登记的「不联动侧栏」（审计 36 Should 20）。
@@ -115,8 +124,24 @@ impl App {
         self.unsaved = Some(UnsavedProceed::Switch(path));
     }
 
-    /// 真正切换:载入新文档并重置全部派生状态。
+    /// 真正切换入口（Phase-28）：按文档类型分派到 Markdown 文档管线或只读查看器。
     pub(crate) fn switch_to(&mut self, path: PathBuf) {
+        match aimio_workspace::document_kind(&path) {
+            Some(aimio_workspace::DocumentKind::Markdown) => self.switch_to_markdown(path),
+            Some(aimio_workspace::DocumentKind::Text) => {
+                self.open_viewer(path, aimio_workspace::DocumentKind::Text)
+            }
+            Some(aimio_workspace::DocumentKind::Image) => {
+                self.open_viewer(path, aimio_workspace::DocumentKind::Image)
+            }
+            None => {}
+        }
+    }
+
+    /// Markdown 文档切换:载入新文档并重置全部派生状态。
+    fn switch_to_markdown(&mut self, path: PathBuf) {
+        self.viewer = None;
+        self.viewer_rx = None;
         let edit_on_load = self.edit_on_load.take().filter(|pending| pending == &path);
         // 上一篇的翻译任务可能还在跑:让它停下,并让它的结果失效——
         // 否则它会把译文写进新文档的缓存文件。
@@ -158,6 +183,7 @@ impl App {
         self.source_counts = (0, 0);
         self.dirty = false;
         self.source_editor.reset("");
+        self.source_editor.set_highlight_language("markdown");
         self.source_editor.scroll_top = true;
         // 查找命中是上一份文档的字节范围，不能带到新文档。
         self.find.reset_matches();
@@ -385,6 +411,8 @@ impl App {
     /// 与 [`Self::switch_to`] 的重置是同一组派生状态;这里没有新文档,
     /// 所以不再 `remember_document`。
     pub(crate) fn clear_document(&mut self) {
+        self.viewer = None;
+        self.viewer_rx = None;
         self.edit_on_load = None;
         self.draft_new = false;
         self.cancel.cancel();
@@ -414,6 +442,7 @@ impl App {
         self.saved_text.clear();
         self.dirty = false;
         self.source_editor.reset("");
+        self.source_editor.set_highlight_language("markdown");
         self.find.reset_matches();
         self.running = false;
         self.progress = None;
@@ -456,6 +485,7 @@ impl App {
         match &self.document {
             Document::Loaded { name }
             | Document::Loading { name }
+            | Document::Viewer { name }
             | Document::Failed { name, .. } => name.clone(),
             Document::None => t!("common-no-document-name").to_string(),
         }

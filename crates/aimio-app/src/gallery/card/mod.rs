@@ -206,9 +206,9 @@ pub(super) fn card_view(
             let now = layer.now;
             let animate = layer.animate;
             let defer = layer.defer;
-            let state = &mut *layer.state;
             let params = layer.params;
             if card.dir {
+                let state = &mut *layer.state;
                 if let Some(front) = card.front.as_ref()
                     && let Some(area) = folder_thumb_area(width, height, &pose)
                     && !state.render(
@@ -226,17 +226,35 @@ pub(super) fn card_view(
                 }
             } else {
                 let area = document_thumb_area(width, height, pose.flap);
-                if !state.render(
-                    ui,
-                    &card.path,
-                    area,
-                    params,
-                    now,
-                    animate,
-                    defer,
-                    layer.remote.as_deref_mut(),
-                ) {
-                    gallery_thumb::render_placeholder(ui, area);
+                match aimio_config::ContentFormat::of_path(&card.path) {
+                    // 图片卡：后台解码缩略图（Phase-28），未就绪画图片类型占位。
+                    Some(aimio_config::ContentFormat::Image) => {
+                        layer.state.render_image(ui, &card.path, area, defer);
+                    }
+                    // Markdown：正文同管线矢量微缩（现状）。
+                    Some(aimio_config::ContentFormat::Md) | None => {
+                        let state = &mut *layer.state;
+                        if !state.render(
+                            ui,
+                            &card.path,
+                            area,
+                            params,
+                            now,
+                            animate,
+                            defer,
+                            layer.remote.as_deref_mut(),
+                        ) {
+                            gallery_thumb::render_placeholder(ui, area);
+                        }
+                    }
+                    // 文本 / 代码：类型占位卡（file_kind 图标 + 卡片标题）。
+                    Some(_) => {
+                        gallery_thumb::render_placeholder_kind(
+                            ui,
+                            area,
+                            aimio_workspace::file_kind(&card.name),
+                        );
+                    }
                 }
             }
         }

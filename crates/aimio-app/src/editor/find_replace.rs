@@ -110,6 +110,7 @@ pub(crate) fn render_find_bar(
     current: usize,
     count: usize,
     truncated: bool,
+    allow_replace: bool,
 ) -> Option<FindBarAction> {
     let FindBarState {
         query,
@@ -117,6 +118,9 @@ pub(crate) fn render_find_bar(
         replace_open,
         focus_query,
     } = state;
+    if !allow_replace {
+        *replace_open = false;
+    }
     let (find_label, with_label, all_label) = (
         t!("editor-search"),
         t!("editor-replace-with"),
@@ -175,21 +179,23 @@ pub(crate) fn render_find_bar(
             action = Some(FindBarAction::Next);
         }
 
-        // 展开替换行的开关;展开后给替换输入与两个动作。
-        let expanded = ui
-            .button("")
-            .ghost()
-            .small()
-            .aria_label(t!("editor-replace-toggle"))
-            .tooltip(t!("editor-replace-toggle"))
-            .icon(if *replace_open {
-                IconName::ChevronDown
-            } else {
-                IconName::ChevronRight
-            })
-            .clicked();
-        if expanded {
-            *replace_open = !*replace_open;
+        // 展开替换行的开关;展开后给替换输入与两个动作。只读查看器不提供替换。
+        if allow_replace {
+            let expanded = ui
+                .button("")
+                .ghost()
+                .small()
+                .aria_label(t!("editor-replace-toggle"))
+                .tooltip(t!("editor-replace-toggle"))
+                .icon(if *replace_open {
+                    IconName::ChevronDown
+                } else {
+                    IconName::ChevronRight
+                })
+                .clicked();
+            if expanded {
+                *replace_open = !*replace_open;
+            }
         }
 
         if *replace_open {
@@ -258,6 +264,7 @@ pub(crate) fn render_overlay(app: &mut App, ui: &mut Ui<'_>, pane: Rect, progres
             current,
             count,
             false,
+            !app.source_editor.readonly,
         );
     });
     if outcome == OverlayOutcome::Dismissed {
