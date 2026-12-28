@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-28 · 会话主题：**v0.1.1 已发布；更新检测代理 403 修复与启动更新提示（实现完成，待所有者验收）** · 分支 `main`
-- 下一轮首项：所有者验收本轮修复后按规则重建安装版（版本号仍 0.1.1，未另行升级）；其余待定，候选项 = roadmap §3.1 代码卫生行登记的剩余 17 个 200~299 函数（后续 Q 分批清理，开工先重扫勘误）。
+- 更新：2026-12-28 · 会话主题：**更新检测代理 403 修复与启动更新提示（已验收；暂不推送；安装版已重建）** · 分支 `main`
+- 下一轮首项：所有者指示推送或发布新版本（如 0.1.2）时再推送本地提交 `551c315` + 验收文档提交（**用户明确暂不推送**）；其余待定，候选项 = roadmap §3.1 代码卫生行登记的剩余 17 个 200~299 函数（后续 Q 分批清理，开工先重扫勘误）。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**（本轮修复未升版本号）；仓库 `qingbird1983/Aimio`（public）；**`v0.1.1` 正式版已发布**（[Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)，资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e`，tag `v0.1.1`→`7a67e3d`）；`v0.1.0` 测试版历史已发布。
-- 本轮修复（实现完成待验收，未提交改动见工作区/提交记录）：① 开代理检测更新 403 根因 = 共享代理出口的 `api.github.com` 匿名限流（实测代理出口 140.235.141.193 返回 403 rate limit exceeded，直连 200；`github.com` 资产下载走代理正常）；`aimio-update` 新增 `fetch_latest_resilient`（4s/8s 短超时直连优先 → 失败且配置代理时回退代理），`settings_update::start_check` 改用，下载仍走 `effective_proxy`。② 启动自动检查原有（release + `updates.auto_check` + 非 mock + 有配置文件，延迟 2.5s，失败/无更新静默），此前发现新版本也不提示且 403 静默失败 → 现发现新版本弹 toast，无更新/失败仍静默；`settings-update-auto-check-desc` 文案同步 zh/en。详情见 CHANGELOG、ADR-0024 修订、[P-074](pitfalls/P-074-github-api-anonymous-ip-rate-limit-behind-proxy.md)。
+- 本轮修复已验收（2026-12-28，提交 `551c315`，**仅本地未推送**；安装版已重建 `dist\aimio-0.1.1-setup.exe` 8,440,380 B，0.1.1 未升；GitHub Release v0.1.1 资产仍为旧构建）：① 开代理检测更新 403 根因 = 共享代理出口的 `api.github.com` 匿名限流（实测代理出口 140.235.141.193 返回 403 rate limit exceeded，直连 200；`github.com` 资产下载走代理正常）；`aimio-update` 新增 `fetch_latest_resilient`（4s/8s 短超时直连优先 → 失败且配置代理时回退代理），`settings_update::start_check` 改用，下载仍走 `effective_proxy`。② 启动自动检查原有（release + `updates.auto_check` + 非 mock + 有配置文件，延迟 2.5s，失败/无更新静默），此前发现新版本也不提示且 403 静默失败 → 现发现新版本弹 toast，无更新/失败仍静默；`settings-update-auto-check-desc` 文案同步 zh/en。详情见 CHANGELOG、ADR-0024 修订、[P-074](pitfalls/P-074-github-api-anonymous-ip-rate-limit-behind-proxy.md)。
 - 本轮：按所有者要求升级版本 0.1.0→0.1.1（`Cargo.toml`/`Cargo.lock`/exe 版本资源 0.1.1；README/CHANGELOG/roadmap 同步）并推送发布；remote 已改为 HTTPS `https://github.com/qingbird1983/Aimio.git`（SSH 22 被代理拦截）。
 - Phase-26 收口：Q-223（`25b1726`，测试并行恢复；CI 并行已在 main CI `52210815813` 验证）、Q-224（`4aa1e0d`，长函数清理）均验收封存；v0.1.1 包含自 v0.1.0 以来的 Q-205-A/B、Q-206、Q-222、同文档重开修复、Q-223、Q-224。
 - 前情（均已验收封存）：同文档重开预览白屏修复（`127d34f`）、Q-222 修复审计 39、Q-219/Q-220/Q-221、Q-205-A/B、Q-206；细节见 CHANGELOG 与 roadmap。
