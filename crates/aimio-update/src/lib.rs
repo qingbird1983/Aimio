@@ -21,8 +21,8 @@ pub mod version;
 
 pub use download::{CancelToken, Progress, default_download_dir, download, verify_file_sha256};
 pub use github::{
-    InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, image_agent, parse_release,
-    parse_release_list,
+    InstallerAsset, RELEASES_API_URL, ReleaseInfo, fetch_latest, fetch_latest_resilient,
+    image_agent, parse_release, parse_release_list,
 };
 pub use install::run_installer;
 pub use proxy::{

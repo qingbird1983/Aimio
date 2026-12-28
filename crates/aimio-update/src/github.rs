@@ -62,7 +62,40 @@ impl ReleaseInfo {
 /// `proxy` 为规范代理 URL（如 `http://127.0.0.1:7890` / `socks5h://127.0.0.1:10808`）；
 /// `None` 表示明确直连。
 pub fn fetch_latest(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
-    let agent = http_agent(proxy);
+    fetch_with_agent(&http_agent(proxy))
+}
+
+/// 检测更新（配置代理时的稳健版）：先短超时直连探测；直连失败且配置了代理时再经代理尝试。
+///
+/// 背景：`api.github.com` 匿名请求按出口 IP 限流（60 次/时），共享代理出口常被限流返回
+/// 403 而直连出口可用；反之若直连不通（被墙/DNS），仍回退到代理。下载不走本函数，安装
+/// 资产（`github.com`）不受 API 限流、仍按调用方配置的代理走。
+pub fn fetch_latest_resilient(proxy: Option<&str>) -> Result<ReleaseInfo, UpdateError> {
+    try_fetch(proxy, |candidate| {
+        let (connect, recv) = if candidate.is_some() {
+            (DEFAULT_CONNECT_TIMEOUT, DEFAULT_RECV_TIMEOUT)
+        } else {
+            (DIRECT_CONNECT_TIMEOUT, DIRECT_RECV_TIMEOUT)
+        };
+        fetch_with_agent(&http_agent_with_timeouts(candidate, connect, recv))
+    })
+}
+
+/// 直连优先、失败且配置代理时回退代理的顺序（拆成纯函数便于单测）。
+fn try_fetch<'p>(
+    proxy: Option<&'p str>,
+    mut attempt: impl FnMut(Option<&'p str>) -> Result<ReleaseInfo, UpdateError>,
+) -> Result<ReleaseInfo, UpdateError> {
+    match attempt(None) {
+        Ok(info) => Ok(info),
+        Err(direct_error) => match proxy {
+            Some(proxy) => attempt(Some(proxy)),
+            None => Err(direct_error),
+        },
+    }
+}
+
+fn fetch_with_agent(agent: &ureq::Agent) -> Result<ReleaseInfo, UpdateError> {
     let response = agent
         .get(RELEASES_API_URL)
         .header("accept", "application/vnd.github+json")
@@ -224,14 +257,26 @@ pub fn digest_sha256(digest: &str) -> Option<String> {
     }
 }
 
+/// 更新请求默认超时（连接 / 等待响应 / 单次读取）。
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DEFAULT_RECV_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// 直连探测短超时：直连不通时尽快回退代理（失败也在后台线程，不卡 UI）。
+const DIRECT_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+const DIRECT_RECV_TIMEOUT: Duration = Duration::from_secs(8);
+
 /// 共享的 HTTP 客户端配置：三层超时（连接 / 响应 / 单读），并显式应用代理设置。
 /// 非 2xx 不在 ureq 层变成错误：`fetch_latest`/`download` 先拿 Response 限量读
 /// body 提取可读原因（403 限流等专门文案因此真正可达，审计 16 备忘）。
 pub fn http_agent(proxy: Option<&str>) -> ureq::Agent {
+    http_agent_with_timeouts(proxy, DEFAULT_CONNECT_TIMEOUT, DEFAULT_RECV_TIMEOUT)
+}
+
+fn http_agent_with_timeouts(proxy: Option<&str>, connect: Duration, recv: Duration) -> ureq::Agent {
     let builder = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(30)))
-        .timeout_per_read(Some(Duration::from_secs(60)))
+        .timeout_connect(Some(connect))
+        .timeout_recv_response(Some(recv))
+        .timeout_per_read(Some(DEFAULT_READ_TIMEOUT))
         .http_status_as_error(false);
     ureq::Agent::new_with_config(crate::proxy::apply_proxy(builder, proxy).build())
 }
@@ -305,6 +350,51 @@ mod tests {
         assert!(info.is_newer_than("0.1.0"));
         assert!(!info.is_newer_than("0.2.0"));
         assert!(!info.is_newer_than("1.0.0"));
+    }
+
+    #[test]
+    fn resilient_fetch_prefers_direct_then_falls_back_to_proxy() {
+        let ok = || parse_release(&release_fixture());
+        let mut calls: Vec<Option<&str>> = Vec::new();
+        let direct_ok = try_fetch(Some("http://127.0.0.1:7897"), |candidate| {
+            calls.push(candidate);
+            ok()
+        });
+        assert!(direct_ok.is_ok());
+        assert_eq!(calls, vec![None], "direct success must not touch the proxy");
+
+        calls.clear();
+        let fallback = try_fetch(Some("http://127.0.0.1:7897"), |candidate| {
+            calls.push(candidate);
+            match candidate {
+                None => Err(UpdateError::HttpStatus(403)),
+                Some(_) => ok(),
+            }
+        });
+        assert!(
+            fallback.is_ok(),
+            "proxy retry after a direct failure must win"
+        );
+        assert_eq!(calls, vec![None, Some("http://127.0.0.1:7897")]);
+
+        calls.clear();
+        let proxy_error = try_fetch(Some("http://127.0.0.1:7897"), |candidate| {
+            calls.push(candidate);
+            Err(match candidate {
+                None => UpdateError::Http("direct down".into()),
+                Some(_) => UpdateError::HttpStatus(403),
+            })
+        });
+        assert!(matches!(proxy_error, Err(UpdateError::HttpStatus(403))));
+        assert_eq!(calls.len(), 2);
+
+        calls.clear();
+        let no_proxy = try_fetch(None, |candidate| {
+            calls.push(candidate);
+            Err(UpdateError::HttpStatus(403))
+        });
+        assert!(matches!(no_proxy, Err(UpdateError::HttpStatus(403))));
+        assert_eq!(calls, vec![None], "without a proxy there is no retry");
     }
 
     /// 非 https 的下载地址直接拒绝（审计 18·备忘）：发布侧被篡改时至少保住 TLS。

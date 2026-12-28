@@ -23,8 +23,10 @@
 2. **关于页接通应用内更新**：设置 › 关于展示版本 / 许可证 + 应用更新卡（启动自动检查开关、
    手动检查 / 重试、新版本、下载进度、安装包就绪、立即安装并重启、失败原因）。协议 / 版本比较 /
    下载与 sha256 校验 / 静默启动升级复用 `aimio-update`；app 只做状态机与后台线程 + mpsc + Waker。
-   release 构建、开启 `updates.auto_check`、非 mock 且存在配置文件时，启动延迟 2.5s 静默检查；
-   手动操作走 toast 反馈；下载目录 `%TEMP%\Aimio-update`。
+   release 构建、开启 `updates.auto_check`、非 mock 且存在配置文件时，启动延迟 2.5s 自动检查
+   （2026-12-28 修订：发现新版本 toast 提示，无更新/失败仍静默）；检测先短超时直连、失败且
+   配置代理时回退代理（`fetch_latest_resilient`，避开共享代理出口的 GitHub API 匿名限流 403），
+   下载仍按代理配置走代理；手动操作走 toast 反馈；下载目录 `%TEMP%\Aimio-update`。
    更新查询走 GitHub 发布列表接口 `GET /releases?per_page=10`（跳过 draft、含 prerelease、
    按版本号取最高）；不以 `/releases/latest` 为源（后者排除 prerelease，测试版渠道不可发现）。
 3. **CI 与发布**：`.github/workflows/ci.yml` 改 `windows-latest`（全门禁五连：fmt / clippy /
@@ -46,3 +48,7 @@
 - 应用内更新把 prerelease 也视为可用新版本（当前为测试版渠道）；正式版发布后如需区分稳定/测试通道再另行设计。
 - CI test 串行运行（约 10~16 分钟）；恢复并行前需继续排查共享全局状态与异步加载类测试。
 - Windows 8.3 短路径（如 CI `RUNNER~1`）与 canonicalize 长路径的别名由 `gallery::open` 兜底解析回工作区原始路径；旧配置短名工作区与其它入口的别名统一尚未做。
+
+## 修订记录
+
+- 2026-12-28：CI test 已恢复默认并行（Q-223，main CI `52210815813` 验证）；v0.1.1 正式版发布（tag `v0.1.1`）；应用内更新检测改直连优先 + 代理回退（`fetch_latest_resilient`），启动自动检查发现新版本 toast 提示。

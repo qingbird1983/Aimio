@@ -1,18 +1,20 @@
 # 会话交接接口
 
-- 更新：2026-12-28 · 会话主题：**v0.1.1 已发布（正式版）** · 分支 `main`
-- 下一轮首项：待所有者指定；候选项 = roadmap §3.1 代码卫生行登记的剩余 17 个 200~299 函数，后续 Q 按「一个函数一提」分批清理（参考 [phase-26 方案](../docs/design/plans/phase-26-quality-debt.md)，开工先重扫勘误）。
+- 更新：2026-12-28 · 会话主题：**v0.1.1 已发布；更新检测代理 403 修复与启动更新提示（实现完成，待所有者验收）** · 分支 `main`
+- 下一轮首项：所有者验收本轮修复后按规则重建安装版（版本号仍 0.1.1，未另行升级）；其余待定，候选项 = roadmap §3.1 代码卫生行登记的剩余 17 个 200~299 函数（后续 Q 分批清理，开工先重扫勘误）。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
-- 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**；仓库 `qingbird1983/Aimio`（public）；**`v0.1.1` 正式版已发布**（[Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)，资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e`，tag `v0.1.1`→`7a67e3d`）；`v0.1.0` 测试版历史已发布。
+- 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**（本轮修复未升版本号）；仓库 `qingbird1983/Aimio`（public）；**`v0.1.1` 正式版已发布**（[Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)，资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e`，tag `v0.1.1`→`7a67e3d`）；`v0.1.0` 测试版历史已发布。
+- 本轮修复（实现完成待验收，未提交改动见工作区/提交记录）：① 开代理检测更新 403 根因 = 共享代理出口的 `api.github.com` 匿名限流（实测代理出口 140.235.141.193 返回 403 rate limit exceeded，直连 200；`github.com` 资产下载走代理正常）；`aimio-update` 新增 `fetch_latest_resilient`（4s/8s 短超时直连优先 → 失败且配置代理时回退代理），`settings_update::start_check` 改用，下载仍走 `effective_proxy`。② 启动自动检查原有（release + `updates.auto_check` + 非 mock + 有配置文件，延迟 2.5s，失败/无更新静默），此前发现新版本也不提示且 403 静默失败 → 现发现新版本弹 toast，无更新/失败仍静默；`settings-update-auto-check-desc` 文案同步 zh/en。详情见 CHANGELOG、ADR-0024 修订、[P-074](pitfalls/P-074-github-api-anonymous-ip-rate-limit-behind-proxy.md)。
 - 本轮：按所有者要求升级版本 0.1.0→0.1.1（`Cargo.toml`/`Cargo.lock`/exe 版本资源 0.1.1；README/CHANGELOG/roadmap 同步）并推送发布；remote 已改为 HTTPS `https://github.com/qingbird1983/Aimio.git`（SSH 22 被代理拦截）。
 - Phase-26 收口：Q-223（`25b1726`，测试并行恢复；CI 并行已在 main CI `52210815813` 验证）、Q-224（`4aa1e0d`，长函数清理）均验收封存；v0.1.1 包含自 v0.1.0 以来的 Q-205-A/B、Q-206、Q-222、同文档重开修复、Q-223、Q-224。
 - 前情（均已验收封存）：同文档重开预览白屏修复（`127d34f`）、Q-222 修复审计 39、Q-219/Q-220/Q-221、Q-205-A/B、Q-206；细节见 CHANGELOG 与 roadmap。
 
-## 自验（2026-12-28，v0.1.1 发布，证据分级）
+## 自验（2026-12-28，本轮更新检测修复 + v0.1.1 发布，证据分级）
 
-- **passed**：本地 `cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；默认并行全量测试 `cargo test --workspace --locked --offline --no-fail-fast`；`scripts/check-size`；`scripts/check-secrets`（387 文件）；`govern.py verify`；`cargo build --release -p aimio --locked --offline`（exe ProductVersion/FileVersion = 0.1.1）。
+- **passed（本轮修复）**：`aimio-update` 37 passed（含 `resilient_fetch_prefers_direct_then_falls_back_to_proxy`）；`aimio-app --lib settings_update` 5 passed（`newer_release_is_offered` 断言启动新版本 toast）；默认并行全量 **1313 passed / 0 failed / 1 ignored**（`tmp/update-fix-test.log`）；fmt / clippy `-D warnings` / check-size / check-secrets（389 文件）/ govern verify 全过；curl 实测代理 403 / 直连 200 / 代理下载 302。
+- **passed（v0.1.1 发布）**：本地 `cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；默认并行全量测试 `cargo test --workspace --locked --offline --no-fail-fast`；`scripts/check-size`；`scripts/check-secrets`（387 文件）；`govern.py verify`；`cargo build --release -p aimio --locked --offline`（exe ProductVersion/FileVersion = 0.1.1）。
 - **passed**：GitHub main CI `52210815813` 全绿（含默认并行 test，Q-223 首次 CI 验证）；Release `52212161375` 成功，GitHub Release v0.1.1 正式版已发布（资产/digest 见上）。
 - 首轮 CI `52209458332` 失败：`aimio-workspace` `root_matching_uses_the_same_length_key_online_and_offline` 在 windows-latest 上因 TEMP 8.3 短名与 canonicalize 长名不同而期望失配；`7a67e3d` 改为 canonical 期望后复跑全绿（经验 P-073）。
 - **not run**：本地 Inno Setup 安装包构建（安装包由 release 工作流构建发布）。

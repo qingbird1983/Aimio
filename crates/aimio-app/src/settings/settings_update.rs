@@ -325,7 +325,7 @@ fn start_check(app: &mut App, ui: &mut Ui<'_>, manual: bool) {
     let proxy = crate::settings::settings_proxy::effective_proxy(app);
     let waker = ui.waker();
     thread::spawn(move || {
-        let result = aimio_update::fetch_latest(proxy.as_deref());
+        let result = aimio_update::fetch_latest_resilient(proxy.as_deref());
         let _ = tx.send(result);
         waker.wake();
     });
@@ -352,13 +352,14 @@ fn check_outcome(
 ) -> (UpdateState, Option<String>) {
     match result {
         Ok(release) if release.is_newer_than(current) => {
-            let toast = manual.then(|| {
+            // 发现新版本总是提示（启动自动检查也应可见）；只有失败/无更新保持启动静默。
+            let toast = Some(
                 t!(
                     "settings-update-available",
                     version = release.version.as_str()
                 )
-                .to_string()
-            });
+                .to_string(),
+            );
             (UpdateState::Available(release), toast)
         }
         Ok(_) => {
@@ -475,7 +476,8 @@ mod tests {
     fn newer_release_is_offered() {
         let (state, toast) = check_outcome(Ok(release("0.2.0")), "0.1.0", false);
         assert!(matches!(state, UpdateState::Available(ref r) if r.version == "0.2.0"));
-        assert!(toast.is_none(), "startup check stays silent");
+        let startup_toast = toast.expect("startup check announces the new version");
+        assert!(startup_toast.contains("0.2.0"));
 
         let (state, toast) = check_outcome(Ok(release("0.2.0")), "0.1.0", true);
         assert!(matches!(state, UpdateState::Available(_)));

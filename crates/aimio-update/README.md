@@ -5,6 +5,7 @@
 ## 用途
 
 - 查询 `GET /releases?per_page=10`（匿名、带 UA；跳过 draft，含 prerelease，按版本号取最高——`/releases/latest` 会排除 prerelease 导致测试版渠道不可用），支持可选 HTTP / SOCKS 代理。
+- 检测更新稳健入口 `fetch_latest_resilient(proxy)`：先短超时（4s 连接 / 8s 响应）直连探测，失败且配置代理时回退代理（共享代理出口的 GitHub API 匿名限流 403 常见；直连不通时仍走代理）；`fetch_latest(proxy)` 保留显式代理语义。
 - 本地代理自动识别（`detect_local_proxy`）：按「Windows 系统代理 → 环境变量 → 常见本地代理端口并行探测」返回可用代理地址与来源。
 - 版本比较：tag `vX.Y.Z` 三段整数 + 可选 `-prerelease`，手写实现（不引 semver crate）。
 - 下载 `aimio-{version}-setup.exe` 到 `%TEMP%\Aimio-update`：流式写盘 + 进度回调 + 取消令牌，
@@ -20,10 +21,10 @@
 workspace 内依赖：`aimio-update = { workspace = true }`；单独构建 `cargo build -p aimio-update`。
 
 ```rust
-use aimio_update::{fetch_latest, current_version, detect_local_proxy, download, CancelToken};
+use aimio_update::{fetch_latest_resilient, current_version, detect_local_proxy, download, CancelToken};
 
 let proxy = detect_local_proxy().map(|item| item.url);
-if let Ok(release) = fetch_latest(proxy.as_deref()) {
+if let Ok(release) = fetch_latest_resilient(proxy.as_deref()) {
     if release.is_newer_than(current_version()) {
         let cancel = CancelToken::new();
         let path = download(&release.asset, &aimio_update::default_download_dir(),
