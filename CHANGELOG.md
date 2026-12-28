@@ -20,6 +20,7 @@
 
 ### Added
 
+- **v0.1.2 发布（2026-12-29）**：自 v0.1.1 以来累计交付整合发布（正式版）：Phase-27 文档阅读偏好与字体切换（Q-225-A/B）、Q-226 代码块与 Mermaid 卡片统一、Phase-28 多格式内容查看（Q-227~229）、更新检测代理 403 修复与启动更新提示、Q-230 修复审计 40 全部 12 条 + CLI 小能力（`--paragraph-spacing` / `batch --summary`）；workspace 版本 0.1.1→0.1.2（`Cargo.toml` / `Cargo.lock` / exe 版本资源 0.1.2）。**发布日志机制上线**（所有者要求：每版发布编写发布日志，按新增项/修复项/优化项分节、按实际取舍）——`.github/release-notes/{tag}.md` 存在时 `release.yml` 用作 GitHub Release body，否则回落 `--generate-notes`；v0.1.2 起生效。本地门禁全绿（fmt / clippy / 全量 117 targets **1385 passed** / check-size / check-secrets；版本号变更零影响），本地安装版重建 `dist\aimio-0.1.2-setup.exe` 8,501,318 B（FileVersion/ProductVersion 0.1.2）。main CI run `52350886481` 全绿；tag `v0.1.2`（`f0b392f`）触发 release run `52353449424` 成功（10m52s）：[Aimio v0.1.2](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)（正式版，非 prerelease；body 为手写发布日志），资产 `aimio-0.1.2-setup.exe` 8,481,585 B，digest `sha256:e441e526470b53120f3351b38af276e84cbc7828d79a82a282e97ec363e3c541`。推送经本机代理 7897（直连 GitHub 持续 reset）。
 - **Q-230 随修复轮的 CLI 小能力**：`layout`/`scene` 新增 `--paragraph-spacing`（0–24，schema 同步；与 app 预览同一 `from_reading_with_spacing`，此前段距恒 8 与预览几何不一致，块间距行为测试锁定）；`batch` 新增 `--summary`（JSONL 流末尾追加 `{requests,ok,failed}` 汇总行，`run_line` 布尔由此真正消费；默认流保持纯逐行）。报告：[40-ponytail-audit-2026-12-29.md](docs/design/research/40-ponytail-audit-2026-12-29.md)。
 
 - **Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器，2026-12-28 实现，2026-12-29 所有者实机验收通过，安装版已重建）**：

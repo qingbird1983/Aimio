@@ -24,18 +24,19 @@
 
 ## 1. 任务看板
 
-### 1.1 当前里程碑（`v0.1.1` / Unreleased）
+### 1.1 当前里程碑（`v0.1.2` / Unreleased）
 
 **进行中**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-230 修复审计 40 全部 12 条编号发现（图片缩略内存预算、typeset 缩放基准统一、update 无代理直连超时、JPEG EXIF 方向、CLI in-place 判定与段距参数、扩展名表漂移锁等护栏测试、已开放格式相对链接判定） | 实现完成，**待所有者验收**（门禁全绿 + selfcheck --shots；方案依据:[调研 40](../research/40-ponytail-audit-2026-12-29.md)） |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 29）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-230 修复审计 40 全部 12 条编号发现（图片缩略内存预算、typeset 缩放基准统一、update 无代理直连超时、JPEG EXIF 方向、CLI in-place 判定与段距参数、扩展名表漂移锁等护栏测试、已开放格式相对链接判定） | ✅ 2026-12-29 所有者验收通过，随 v0.1.2 发布；[调研 40](../research/40-ponytail-audit-2026-12-29.md) |
+| v0.1.2 发布（版本 0.1.1→0.1.2；发布日志机制 `.github/release-notes/{tag}.md` 上线：存在时用作 Release body，按新增/修复/优化分节） | ✅ 2026-12-29 发布成功：main CI `52350886481` 全绿，tag `v0.1.2`（`f0b392f`）触发 Release `52353449424` 成功，[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)（正式版）资产 `aimio-0.1.2-setup.exe`（8,481,585 B，`sha256:e441e526…3c541`） |
 | Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器） | ✅ 2026-12-29 所有者验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/phase-28-multi-format-viewing.md) / [设计稿](../specs/phase-28/00-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) / [ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md) |
 | Q-226 代码块与 Mermaid 卡片外观与交互统一（折叠 / 去底色 / 文案图标互换 / 去分隔线 / Mermaid chrome / 悬停焦点环 / Mermaid 源码同卡内联 / 横滚容器修正） | ✅ 2026-12-28 所有者验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/q-226-code-block-mermaid-chrome.md) |
 | Phase-27 外观 › 文档阅读偏好（Q-225-A 默认显示与字号/行距/段落间距档位；Q-225-B 文档/代码字体与代码默认规格） | ✅ 2026-12-28 验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/phase-27-document-appearance-prefs.md) |
@@ -102,6 +103,7 @@
 
 ### 1.2 已发布里程碑摘要
 
+- **v0.1.2（2026-12-29）**：自 v0.1.1 以来累计交付（Phase-27 文档阅读偏好与字体切换、Q-226 代码块与 Mermaid 卡片统一、Phase-28 多格式内容查看、更新检测 403 修复与启动更新提示、Q-230 审计 40 修复 + CLI 小能力；workspace/exe 版本 0.1.2）；发布日志机制上线（`.github/release-notes/{tag}.md`，新增/修复/优化分节，所有者要求）；main CI `52350886481` 全绿，tag `v0.1.2`（`f0b392f`）触发 release run `52353449424` 成功：[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)（正式版，body 为手写发布日志）资产 `aimio-0.1.2-setup.exe`（8,481,585 B，`sha256:e441e526…3c541`）。
 - **v0.1.1（2026-12-28）**：自 v0.1.0 以来累计交付整合发布（Q-205-A/B、Q-206、Q-222、同文档重开修复、Q-223、Q-224；workspace/exe 版本 0.1.1）；main CI `52210815813` 全绿（默认并行 test 首验 Q-223），tag `v0.1.1`（`df7ecae`→`7a67e3d`）触发 release run `52212161375` 成功：[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)（正式版，非 prerelease）资产 `aimio-0.1.1-setup.exe`（8,424,027 B，`sha256:ad0dd383…ba580d2e`）。
 - **v0.1.0 测试版（2026-12-27）**：正名为 Aimio，应用内更新接线（发布列表接口兼容 prerelease）；CI 全绿后 tag `v0.1.0` 触发发布，[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.0)（prerelease，标题「Aimio v0.1.0 测试版」）资产 `aimio-0.1.0-setup.exe`（8,414,377 B，`sha256:5226d694…95480`）。
 
@@ -314,6 +316,7 @@
 | 2026-12-28 | **Q-226 验收通过并重建安装版**：所有者实机验收通过（含反馈修正：编辑页 Mermaid 源码同卡内联展开、代码块/宽表横滚容器贴块底）；自动验证全绿；release 构建（4m03s）→ ISCC（5.093s）→ `dist\aimio-0.1.1-setup.exe` 8,501,150 B（0.1.1 未升；仅本地，未推送）；Q-226 封存 | 所有者 2026-12-28 通知验收通过 | [方案](../plans/q-226-code-block-mermaid-chrome.md) |
 | 2026-12-29 | **Phase-28 多格式内容查看验收通过并重建安装版**：所有者 2026-12-29 实机验收通过；Q-227~Q-229 全部落地（格式模型/设置显示弹窗/多格式浏览面与图片缩略图/文本·代码只读查看器/图片只读查看器/只读门控）；自动验证全绿（fmt/clippy/全量 117 targets 1357 passed/check-size/check-secrets/govern verify）；release 构建（3m55s）→ ISCC（4.229s）→ `dist\aimio-0.1.1-setup.exe` 8,497,720 B（0.1.1 未升；仅本地，未推送）；Phase-28 封存 | 所有者 2026-12-29 通知验收通过（指示不升版本、未要求推送） | [方案](../plans/phase-28-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) |
 | 2026-12-28 | **v0.1.1 发布**：所有者要求推送并发布 v0.1.1；workspace 版本 0.1.0→0.1.1（`Cargo.toml`/`Cargo.lock`/exe 资源 0.1.1）；修复首轮 CI 暴露的 `aimio-workspace` 8.3 短名 TEMP 测试假设（`7a67e3d`，P-073）；main CI `52210815813` 全绿（默认并行 test 首验 Q-223）；tag `v0.1.1` 触发 Release `52212161375` 成功，发布 [Aimio v0.1.1](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)（正式版）资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e` | 所有者 2026-12-28 明确要求推送并发布 v0.1.1（版本号升级经所有者明确通知） | — |
+| 2026-12-29 | **v0.1.2 发布与发布日志机制上线**：所有者验收 Q-230 通过后要求推送、CI 绿后打 tag 发布 v0.1.2；workspace 版本 0.1.1→0.1.2（`Cargo.toml`/`Cargo.lock`/exe 资源 0.1.2）；**发布日志机制**（所有者要求：以后每版发布编写发布日志，新增项/修复项/优化项分节、按实际取舍）——`release.yml` 存在 `.github/release-notes/{tag}.md` 时用作 Release body、否则回落 `--generate-notes`；本地门禁全绿（1385 passed）+ 本地安装版 `dist\aimio-0.1.2-setup.exe` 8,501,318 B（0.1.2）；main CI `52350886481` 全绿；tag `v0.1.2`（`f0b392f`）触发 Release `52353449424` 成功（10m52s），发布 [Aimio v0.1.2](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)（正式版，body 为手写发布日志）资产 8,481,585 B，`sha256:e441e526…3c541`；推送经本机代理 7897（直连 reset） | 所有者 2026-12-29 通知 Q-230 验收通过并明确要求推送、CI 绿后打 tag 发布 v0.1.2（版本号升级经所有者明确通知） | — |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 
