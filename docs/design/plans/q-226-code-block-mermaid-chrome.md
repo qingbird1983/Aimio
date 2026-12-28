@@ -1,6 +1,6 @@
 # Q-226 代码块与 Mermaid 卡片外观与交互统一
 
-- 状态：已实现（待所有者验收；§7 开放问题按默认执行、仍待确认）
+- 状态：已验收（2026-12-28 所有者实机验收通过；§7 开放问题随验收按默认口径确认；安装版已重建）
 - 日期：2026-12-28
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1/§3.3 · [visual-baseline](../ui/visual-baseline.md) §2 · [component-standards](../ui/component-standards.md) · [icon-system](../ui/icon-system.md) · [standards/10](../standards/10-ui-delivery.md) · [standards/11](../standards/11-backend-first.md) · [Phase-22 设计稿 00](../specs/phase-22/00-media-blocks.md)
 - 何时读：实现 / 验收 Q-226（代码块折叠、顶栏 chrome、Mermaid 统一卡片）前；查代码块 / Mermaid 顶栏与悬停口径时
@@ -126,17 +126,17 @@
 
 ## 6. 验收方式（逐条可执行）
 
-- [ ] A1 代码块顶栏语言名左侧有三角折叠按钮；点击后走统一 fold 动效（≈0.2s，`reduce_motion` 下直切）收缩到只剩顶栏一条（正文/行号/滚动条不显示），展开同理且中途可反向；每块独立、切文档重置；折叠态复制仍复制完整代码。
-- [ ] A2 代码块语言名、自动换行/横向滚动、复制按钮常态无底色，悬停时显示悬停底色（`code_pill_hover`）；激活横向滚动为蓝色文字/图标（无常态激活底，悬停仍有悬停底），复制成功为绿色文字/图标（无常态复制底，悬停仍有悬停底）；代码块顶栏无发丝分隔线。
-- [ ] A3 自动换行态悬停显示 `Text` 图标 +「自动换行」；点击后进入横向滚动：按钮常显 `ArrowLeftRight` 图标 +「横向滚动」且为蓝色，代码不折行可横滚；再点回到自动换行；a11y/tooltip 文案一致。
-- [ ] A4 预览/编辑/分栏/译文中的代码块悬停整卡出现 1px 蓝色圆角发丝焦点环（像素对齐），悬停与按钮悬停切换不触发布局重排；移出即消失。
-- [ ] A5 Mermaid 图表卡片（预览与编辑）悬停显示顶栏：`Mermaid` 语言名、自动换行/横向滚动、复制、放大显示（编辑另有源码按钮）；复制复制源码；放大打开 lightbox 并可缩放/关闭。
-- [ ] A6 Mermaid 默认按列宽缩放适配；切换横向滚动后按自然宽度显示，超列宽时可横向滚动；折叠只留顶栏；预览/编辑均带蓝色悬停焦点环。
-- [ ] A7 编辑页代码块折叠后光标不落在不可见内容中（折叠移出光标 / 键盘跨块进入自动展开）；Mermaid 源码卡开关与折叠互不残留。
-- [ ] A8 既有表格/图片/公式/源码卡外观与交互不回归；亮暗主题、字号档位（z 缩放）下新几何正常。
-- [ ] A9 门禁全绿：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、全量 `cargo test --workspace --locked --offline --no-fail-fast`、`scripts/check-size`、`scripts/check-secrets`；所有者实机走查通过后重建安装版（版本不升），同步 CHANGELOG / CONTEXT / roadmap。
+- [x] A1 代码块顶栏语言名左侧有三角折叠按钮；点击后走统一 fold 动效（≈0.2s，`reduce_motion` 下直切）收缩到只剩顶栏一条（正文/行号/滚动条不显示），展开同理且中途可反向；每块独立、切文档重置；折叠态复制仍复制完整代码。
+- [x] A2 代码块语言名、自动换行/横向滚动、复制按钮常态无底色，悬停时显示悬停底色（`code_pill_hover`）；激活横向滚动为蓝色文字/图标（无常态激活底，悬停仍有悬停底），复制成功为绿色文字/图标（无常态复制底，悬停仍有悬停底）；代码块顶栏无发丝分隔线。
+- [x] A3 自动换行态悬停显示 `Text` 图标 +「自动换行」；点击后进入横向滚动：按钮常显 `ArrowLeftRight` 图标 +「横向滚动」且为蓝色，代码不折行可横滚；再点回到自动换行；a11y/tooltip 文案一致。
+- [x] A4 预览/编辑/分栏/译文中的代码块悬停整卡出现 1px 蓝色圆角发丝焦点环（像素对齐），悬停与按钮悬停切换不触发布局重排；移出即消失。
+- [x] A5 Mermaid 图表卡片（预览与编辑）悬停显示顶栏：`Mermaid` 语言名、自动换行/横向滚动、复制、放大显示（编辑另有源码按钮）；复制复制源码；放大打开 lightbox 并可缩放/关闭。
+- [x] A6 Mermaid 默认按列宽缩放适配；切换横向滚动后按自然宽度显示，超列宽时可横向滚动；折叠只留顶栏；预览/编辑均带蓝色悬停焦点环。
+- [x] A7 编辑页代码块折叠后光标不落在不可见内容中（折叠移出光标 / 键盘跨块进入自动展开）；Mermaid 源码卡开关与折叠互不残留。
+- [x] A8 既有表格/图片/公式/源码卡外观与交互不回归；亮暗主题、字号档位（z 缩放）下新几何正常。
+- [x] A9 门禁全绿：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`、全量 `cargo test --workspace --locked --offline --no-fail-fast`、`scripts/check-size`、`scripts/check-secrets`；所有者实机走查通过后重建安装版（版本不升），同步 CHANGELOG / CONTEXT / roadmap。
 
-## 7. 风险与开放问题（待所有者确认）
+## 7. 风险与开放问题（2026-12-28 随验收按默认口径确认）
 
 | 项 | 本方案默认（推荐） | 需确认点 |
 |---|---|---|
