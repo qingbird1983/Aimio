@@ -437,11 +437,14 @@ mod tests {
         let online_doc = inner.join("b.md");
         std::fs::write(&online_doc, "x").unwrap();
         let nested = vec![outer.clone(), inner.clone()];
+        // CI 的 temp_dir() 可能是 8.3 短名（RUNNER~1）而 canonicalize 返回长名；
+        // `workspace_root_for` 契约为 canonical 拼写，期望同样取 canonical 后比。
+        let canonical_inner = plain(&std::fs::canonicalize(&inner).unwrap());
         assert_eq!(
             workspace_root_for(&online_doc, &nested)
                 .as_deref()
                 .map(plain),
-            Some(inner.clone()),
+            Some(canonical_inner),
         );
         assert_eq!(
             workspace_root_for_original(&online_doc, &nested),
