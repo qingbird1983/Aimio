@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::UNIX_EPOCH;
+use std::time::{Instant, UNIX_EPOCH};
 
 use aimio_markdown::media::image::ImageContent;
 use aimio_markdown::media::image::decode::{DecodedImage, ScaleTo, decode_bytes_scaled_raw};
@@ -19,10 +19,25 @@ use crate::md_base::{CpuiCodec, cpui_bitmap};
 const MAX_SOURCE_BYTES: u64 = 256 * 1024 * 1024;
 /// 缩略目标宽上限（像素）：避免超宽卡片把缩略位图做得过大。
 const MAX_TARGET_WIDTH: u32 = 1024;
+/// 容量兜底（审计 40·1）：条数上限，与 md 微缩 `MAX_DOCS` 同量级。
+const MAX_ENTRIES: usize = 128;
+/// 容量兜底（审计 40·1）：估算位图字节总上限。缩略按目标宽 ≤1024 解码，
+/// 方图单张约 4 MB、竖长图约 6 MB，64 MB 约容纳 10~30 张，滚过的更早条目按就绪序逐出。
+const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+/// 同时在途解码上限（审计 40·1）：限制峰值内存（源字节 + 解码输出）与线程数。
+const MAX_IN_FLIGHT: usize = 8;
+/// stamp 重查最小间隔（审计 40·12）：render 每帧调用，避免每帧对每卡同步 `fs::metadata`。
+const STAMP_MIN_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 
 #[derive(Default)]
 pub(crate) struct ImageThumbs {
     entries: HashMap<PathBuf, ImageThumb>,
+    /// 已就绪条目的估算字节合计（enforce_bounds 用）。
+    total_bytes: usize,
+    /// 就绪顺序计数（越小的越早，逐出时先删）。
+    ready_counter: u64,
+    /// 在途解码线程数（spawn +1，收割 -1）。
+    in_flight: usize,
 }
 
 #[derive(Default)]
@@ -32,11 +47,17 @@ struct ImageThumb {
     content: Option<Rc<ImageContent>>,
     pending: Option<Receiver<Result<DecodedImage, ()>>>,
     failed: bool,
+    /// content 就绪时的顺序号（0 = 未就绪，不参与逐出排序）。
+    ready_seq: u64,
+    /// 上次 stamp 检查时刻（节流每帧同步 stat）。
+    last_stamp_at: Option<Instant>,
 }
 
 impl ImageThumbs {
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
+        self.total_bytes = 0;
+        self.in_flight = 0;
     }
 
     /// 是否有图片缩略在后台解码（测试等待判据）。
@@ -50,24 +71,37 @@ impl ImageThumbs {
             return;
         }
         self.poll();
-        let stamp = file_stamp(path);
         let target_w = (area.w.round() as u32).clamp(16, MAX_TARGET_WIDTH);
-        let entry = self.entries.entry(path.to_path_buf()).or_default();
-        if entry.stamp != stamp {
-            *entry = ImageThumb {
-                stamp,
-                ..ImageThumb::default()
-            };
+        // 每帧进入但 stat 至少间隔 1s（审计 40·12）；首次必查。
+        let now = Instant::now();
+        if stamp_due(self.entries.get(path).and_then(|e| e.last_stamp_at), now) {
+            let stamp = file_stamp(path);
+            let entry = self.entries.entry(path.to_path_buf()).or_default();
+            entry.last_stamp_at = Some(now);
+            if entry.stamp != stamp {
+                let fresh = ImageThumb {
+                    stamp,
+                    last_stamp_at: entry.last_stamp_at,
+                    ..ImageThumb::default()
+                };
+                let path = path.to_path_buf();
+                self.replace_entry(&path, fresh);
+            }
         }
+        let Some(entry) = self.entries.get_mut(path) else {
+            return;
+        };
         let stale = entry.target_w == 0
             || (entry.target_w as f32 - target_w as f32).abs() > (target_w as f32 * 0.25).max(8.);
         let should_load = !defer
+            && self.in_flight < MAX_IN_FLIGHT
             && entry.pending.is_none()
             && !entry.failed
             && (entry.content.is_none() || (stale && entry.target_w != 0));
         if should_load {
             entry.target_w = target_w;
             entry.pending = Some(spawn_decode(path.to_path_buf(), target_w, ui.waker()));
+            self.in_flight += 1;
         }
         let content = entry.content.clone();
         if let Some(content) = content {
@@ -78,16 +112,23 @@ impl ImageThumbs {
     }
 
     fn poll(&mut self) {
+        let mut ready_bytes: usize = 0;
         for entry in self.entries.values_mut() {
             let Some(rx) = &entry.pending else { continue };
             match rx.try_recv() {
                 Ok(Ok(decoded)) => {
-                    entry.content = Some(Rc::new(decoded.into_content()));
+                    let content = Rc::new(decoded.into_content());
+                    ready_bytes += estimate_bytes(&content);
+                    entry.content = Some(content);
                     entry.pending = None;
                     entry.failed = false;
+                    self.in_flight = self.in_flight.saturating_sub(1);
+                    self.ready_counter += 1;
+                    entry.ready_seq = self.ready_counter;
                 }
                 Ok(Err(())) | Err(TryRecvError::Disconnected) => {
                     entry.pending = None;
+                    self.in_flight = self.in_flight.saturating_sub(1);
                     if entry.content.is_none() {
                         entry.failed = true;
                     }
@@ -95,8 +136,68 @@ impl ImageThumbs {
                 Err(TryRecvError::Empty) => {}
             }
         }
+        if ready_bytes == 0 {
+            return;
+        }
+        self.total_bytes += ready_bytes;
+        self.enforce_bounds();
+    }
+
+    /// 容量兜底（审计 40·1）：超条数/字节上限时淘汰最早就绪的条目
+    ///（与 md 微缩 `ThumbStore::enforce_bounds` 同思路；在途条目不淘汰）。
+    fn enforce_bounds(&mut self) {
+        while self.entries.len() > MAX_ENTRIES || self.total_bytes > MAX_TOTAL_BYTES {
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .filter(|(_, entry)| entry.pending.is_none() && entry.ready_seq > 0)
+                .min_by_key(|(_, entry)| entry.ready_seq)
+                .map(|(path, _)| path.clone())
+            else {
+                break;
+            };
+            self.remove_entry(&oldest);
+        }
+    }
+
+    /// 整体替换条目（stamp 变化重置）：同步扣减旧条目的预算字节。
+    fn replace_entry(&mut self, path: &Path, fresh: ImageThumb) {
+        if let Some(old) = self.entries.insert(path.to_path_buf(), fresh)
+            && let Some(content) = &old.content
+        {
+            self.total_bytes = self.total_bytes.saturating_sub(estimate_bytes(content));
+        }
+    }
+
+    /// 移除条目并同步预算字节。
+    fn remove_entry(&mut self, path: &Path) {
+        if let Some(old) = self.entries.remove(path)
+            && let Some(content) = &old.content
+        {
+            self.total_bytes = self.total_bytes.saturating_sub(estimate_bytes(content));
+        }
     }
 }
+
+/// 估算已就绪位图的内存字节（RGBA 每像素 4 字节）。
+fn estimate_bytes(content: &ImageContent) -> usize {
+    let (w, h) = content.size();
+    (w.max(0.) as usize)
+        .saturating_mul(h.max(0.) as usize)
+        .saturating_mul(4)
+}
+
+/// stamp 是否到期重查：无记录必查；距上次不足最小间隔跳过（render 每帧进入）。
+fn stamp_due(last: Option<Instant>, now: Instant) -> bool {
+    match last {
+        Some(t) => now.duration_since(t) >= STAMP_MIN_INTERVAL,
+        None => true,
+    }
+}
+
+#[cfg(test)]
+#[path = "image_tests.rs"]
+mod image_tests;
 
 fn file_stamp(path: &Path) -> (Option<u128>, u64) {
     let meta = std::fs::metadata(path).ok();

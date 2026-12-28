@@ -128,6 +128,16 @@ impl RichEditorState {
         self.block_handle.drag.is_some()
     }
 
+    /// 测试钩子（集成测试经 lib 门面调用，审计 40·10）：直接置位/清除块拖拽态，
+    /// 供 bridge 拖拽闸等手势状态无法从外部手势注入的用例构造前置条件。
+    pub(crate) fn set_block_drag(&mut self, engaged: bool) {
+        self.block_handle.drag = engaged.then_some(super::richtext::block_drag::DragState {
+            block: 0,
+            start: (0.0, 0.0),
+            active: true,
+        });
+    }
+
     /// 离开编辑页可见态：清焦点与 pending marks；重新进入恢复默认折叠。
     pub(crate) fn blur(&mut self) {
         self.focused = false;

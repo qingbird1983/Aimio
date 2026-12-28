@@ -98,3 +98,27 @@ fn bridge_defers_other_actions_while_quick_open_is_up() {
         "the deferred action lands on the frame after the overlay closes"
     );
 }
+
+/// 审计 40·10：块拖拽期间 bridge 动作整队挂起（与本地键同闸），拖拽结束后下一帧落地。
+#[test]
+fn bridge_defers_all_actions_while_block_drag_is_engaged() {
+    let (fixture, doc) = with_doc("bridge-drag", "# A\n\ntext\n");
+    let mut harness = open("document", Some(doc), None, false, (1200, 800));
+    let sidebar = harness.app.sidebar_open();
+    harness.app.engage_block_drag();
+    harness.app.push_bridge("toggle-sidebar");
+    harness.frame();
+    assert_eq!(
+        harness.app.sidebar_open(),
+        sidebar,
+        "the action must be deferred while a block drag is engaged"
+    );
+    harness.app.release_block_drag();
+    harness.frame();
+    assert_eq!(
+        harness.app.sidebar_open(),
+        !sidebar,
+        "the deferred action lands on the frame after the drag ends"
+    );
+    drop(fixture);
+}

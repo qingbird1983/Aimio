@@ -218,6 +218,18 @@ impl Offscreen {
         self.0.open_document(path.into());
     }
 
+    /// 测试钩子：置位块拖拽态（bridge 拖拽闸断言用，审计 40·10）。
+    #[doc(hidden)]
+    pub fn engage_block_drag(&mut self) {
+        self.0.rich_editor.set_block_drag(true);
+    }
+
+    /// 测试钩子：清除块拖拽态。
+    #[doc(hidden)]
+    pub fn release_block_drag(&mut self) {
+        self.0.rich_editor.set_block_drag(false);
+    }
+
     /// 测试钩子：只读查看器状态（`none` / `loading` / `text` / `image` / `failed`）。
     #[doc(hidden)]
     pub fn viewer_state(&self) -> &'static str {
