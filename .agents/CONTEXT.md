@@ -1,27 +1,35 @@
 # 会话交接接口
 
-- 更新：2026-12-29 · 会话主题：**Phase-28 多格式内容查看验收通过、安装版重建并封存** · 分支 `main`
-- 下一轮首项：**按所有者指示选下一方向**（当前无进行中任务；roadmap §3.1 仅余「PDF 内容查看」候选，需先立项评估系统渲染器与依赖）。Phase-28 细节见 `docs/design/specs/phase-28/report.md` 与 roadmap §1.1/§4。
-  本轮改动仅本地提交，**未推送**；push / 发布 / 建分支须所有者明确要求。
+- 更新：2026-12-29 · 会话主题：**审计 40 落盘 + Q-230 修复轮实现完成（待所有者验收）** · 分支 `main`
+- 下一轮首项：**Q-230 所有者验收**（重点实机走查：默认档排版观感应与 Phase-27 设计稿一致——表格块距/callout/Mermaid 卡距恢复现状大小；手机竖拍 JPEG 在查看器/缩略图应正立；图片目录滚动内存有界）。验收通过后按惯例主动重建安装版（版本 0.1.1 不升）并封存；push / 发布 / 建分支须所有者明确要求。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.1**（未升）；仓库 `qingbird1983/Aimio`（public）；`v0.1.1` 正式版已发布。
-- **Phase-28 多格式内容查看已验收封存（2026-12-29）**：Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器全部落地；所有者实机走查 A1~A12 通过；安装版已重建（`dist\aimio-0.1.1-setup.exe` 8,497,720 B，2026-12-29 00:07:43；`target\release\aimio.exe` 22,766,592 B，00:07:32；3m55s + ISCC 4.229s；仅本地，未推送）。
-  - 口径提醒：新增格式默认不勾（只默认 `.md`），设置 › 显示为按钮 + 弹窗按文档类/代码类/图片类勾选；未开放格式（bmp/ico/avif/tiff/heic、mdx、音视频、压缩包）不在表内；非 Markdown 一律只读查看器（`Document::Viewer` + `workspace/viewer/`），不编辑/保存/翻译/双栏，只读门控集中 `is_read_only_viewer()`/`is_text_viewer()`；图片查看器初始单档 2560 长边解码（无二次重解码），滚轮/按键/拖动用整窗原始输入判定。
-- 已完成项：Phase-27、Q-226、Q-224、Q-223、Q-222、Q-206、Q-205-A/B 等（细节见 CHANGELOG）；v0.1.1 已发布。
+- **审计 40 已落盘（2026-12-29，提交 `3bfe3ea`）**：[research/40](docs/design/research/40-ponytail-audit-2026-12-29.md)，基线 `1336e4f..177d9f2`（24 提交，Q-222 修复轮/Q-223/Q-224/v0.1.1/Phase-27/Q-226/Phase-28 之后）；4 路并行子代理 + 逐条亲核；Must 1 / Should 5 / Nice 6 共 12 条；39 号 20 条复核 19 闭环 1 部分闭环（残留 = 本轮发现 5）。门禁实测全绿（1357 passed 基线）。
+- **Q-230 修复轮实现完成（2026-12-29，待验收）**：12 条全部落地——
+  - Must 1 图片缩略预算（`ImageThumbs::enforce_bounds` 128 条/64MB + 在途 ≤8 + 每帧 stat 1s 节流，Nice 12 同文件）；
+  - Should 2 typeset 缩放基准统一（`Typography::z()` 一处定义，18 处 `/16.0` + 4 处 `/14.0` 重定标；**默认档视觉恢复 Phase-27 承诺现状**——比 Phase-28 安装版装饰间距大约 6.25%，属有意修正）；
+  - Should 3 update 无代理直连超时恢复 15s/30s（短超时仅在有代理可回退时用）；
+  - Should 4 EXIF orientation（新增 `media/image/orientation.rs` 手写解析，2/3/4/6/8 转正；Pillow 生成 fixture 在 `crates/aimio-app/tests/fixtures/{plain,exif6}.jpg`；5/7 transpose 不支持留档）；
+  - Should 5 CLI in-place 加 `state.changed` 判定（零 op 不再改写不保真原文）；
+  - Should 6 / Nice 9/10 护栏测试（漂移锁 / rows warnings + next-path --base / bridge 拖拽闸，新门面钩子 `engage_block_drag`/`release_block_drag`）；
+  - Should 11 链接目标升级（应用内格式走子窗口；**行为变化**：bat/cmd/ps1/js 链接从「不响应/交系统」降险为只读查看器显示；PDF 等仍交系统）；
+  - Nice 7/8 CLI `--paragraph-spacing`（layout/scene + schema）与 `batch --summary`。
+- 已完成项：Phase-28、Q-226、Phase-27、Q-224、Q-223、Q-222、Q-206、Q-205-A/B 等（细节见 CHANGELOG）。
 
-## 自验（2026-12-29，Phase-28 验收收尾，证据分级）
+## 自验（2026-12-29，Q-230 实现收尾，证据分级）
 
-- **passed**：Phase-28 实现轮已通过 fmt / clippy `-D warnings` / 全量测试（117 targets，1357 passed，0 failed，1 ignored）/ check-size / check-secrets / govern verify；本轮文档同步后复跑 `scripts/check-size`、`scripts/check-secrets`、`govern.py verify`（结果见提交说明/终答）；release 构建与 ISCC 安装包成功。
-- **skipped**：无（所有者实机验收已通过）。
+- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；全量 `cargo test --workspace --locked --offline --no-fail-fast -- --test-threads=1`（117 targets，**1385 passed / 0 failed / 1 ignored**，基线 1357 → 1385，+28 新测试）；`scripts/check-size`（3 项既有提醒；EXIF 端到端外移 `md_base/exif_tests.rs` 后单文件 ≤600 行）；`scripts/check-secrets`（396 文件）；`xtask selfcheck --shots`（含默认档视觉目测）。
+- **skipped**：无。
 - **failed**：无。
-- **not run**：`git push` / 发布（须所有者明确要求）。
+- **not run**：实机验收（待所有者）、安装版重建（验收后按惯例执行）、`git push`（须所有者明确要求）。
 
 ## 风险 / 待留意
 
-- 图片查看器高倍放大清晰度受 2560 单档与核心 SVG 光栅上限（2× 固有尺寸/单边 4096/8M 像素）约束；后续若需要二次高清重解码或多图切换再立 backlog。
-- 图片查看器滚轮/按键/拖动用整窗原始输入判定；若以后在查看器页叠加输入浮层须重核输入归属与门控。
-- 文本查看器 a11y 名称沿用「Markdown 源码编辑器」；仅读不改。
-- check-size 常驻提醒：briefs(82>30)、tmp(>20，另有本轮截图 `tmp/phase28-shots/`)、活文档（156>150，含本阶段 report.md）。
-- 既有教训：P-072（拆函数同步算体量/守卫）、P-073（Windows 8.3 短名）、P-010/P-049（系统剪贴板）、P-070（唯一活文档 `RichDoc` 保留）、P-074（代理下 GitHub API 匿名限流）；cpui 快照补丁累计 13 文件/两组，升级按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放。
+- **行为变化三项（验收时留意）**：① 默认档装饰间距恢复现状（与上一安装版相比约 +6.25%，是对 Phase-27 实现偏差的修正）；② EXIF 竖拍照片转正显示；③ 应用内格式相对链接改走子窗口 + 代码类脚本链接降险为只读查看。
+- typeset `z()` 是装饰常量唯一基准（`render/typography.rs`），新增 typeset 几何禁止再写死除数（发现 2 的复发防线是 `z_base_matches_reading_default...` 断言）。
+- `ImageThumbs` 预算常量在 `gallery/thumb/image.rs`（MAX_ENTRIES=128 / MAX_TOTAL_BYTES=64MB / MAX_IN_FLIGHT=8）；若嫌图片缩略逐出太紧可调常量。
+- EXIF 5/7（transpose 类）不支持——真实设备几乎不产生，遇到时按 `apply_orientation` 的 `_` 分支原样显示；如需支持再立 backlog。
+- check-size 常驻提醒：briefs(82>30)、tmp(520>20，含本轮 `tmp/q230-exif/` 与 `tmp/shots/`)、活文档（156>150）。
+- 既有教训：P-072（拆函数同步算体量——本轮 EXIF 测试外移即此）、P-073（Windows 8.3 短名）、P-010/P-049（系统剪贴板）、P-070（唯一活文档 `RichDoc` 保留）、P-074（代理下 GitHub API 匿名限流）；cpui 快照补丁累计 13 文件/两组，升级按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放。

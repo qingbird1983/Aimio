@@ -5,7 +5,22 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Q-230 修复审计 40 全部 12 条编号发现（实现完成，待所有者验收）**：
+  - 图片缩略内存预算（Must 1）：宫格图片卡缩略缓存 `ImageThumbs` 补 `enforce_bounds`（条数 128 / 估算位图字节 64MB，超限按就绪序逐出最早条目，与 md 微缩同一模式）与解码在途窗口（≤8 线程）；补 8 条单测/Harness 测试（逐出顺序/字节记账/在途不逐/上限封顶）。此前同目录滚动 entries 只增不减（竖长图单张可达数十 MB），GB 级常驻直到切目录；设计稿「内存预算沿用缩略缓存上限」承诺兑现。
+  - typeset 缩放基准统一（Should 2）：`Typography` 新增 `z()`（正文字号/标准字号 15，标准档=1.0），typeset 层 18 处局部装饰 `z = body.size/16.0` 统一改经 `z()`、代码卡胶囊与行内下划线 `/14.0` 按新代码默认 13 重定标——Phase-27 缩放基准只改了规格表，默认档装饰常量（表格块距/callout 内距/Mermaid 卡距等）曾整体隐性缩小 6.25%、与设计稿「标准档 z=1 保持现状」矛盾；两路审计子代理独立发现互证；新增 `z()` 基准一致性断言，依赖旧口径的 13 处测试断言按等比更新；`xtask selfcheck --shots` 视觉自查通过。
+  - EXIF 方向（Should 4）：新增 `aimio-markdown::media::image::orientation`（手写最小 EXIF 读取，零新依赖）——JPEG 解码后按 orientation 2/3/4/6/8 转正像素与逻辑尺寸（缩放前应用，`ScaleTo` 目标按转正后宽高；5/7 transpose 类罕见不支持留档）；手机竖拍照片（orientation=6/8）此前在查看器与缩略图中横倒；9 条单测（双字节序 TIFF/四种旋转像素映射）+ 2 条端到端（Pillow 生成的 EXIF6 真 JPEG 经 CpuiCodec 解码转正 2×1→1×2）。
+  - update 无代理直连超时（Should 3）：`fetch_latest_resilient` 的直连尝试超时改按 `proxy.is_some()` 分支——短超时只服务于「有代理可回退」的快探，无代理用户直连是唯一路径恢复默认 15s/30s（此前 4s/8s 会掐断慢速直连下原本能成功的检查）；补超时选择单测。
+  - CLI `edit --in-place` 红线收口（Should 5）：写盘判定加 `state.changed`——只有真实生效的编辑才写回原文，零 op 时即便导出与原文不一致（roundtrip 不保真形态：setext 标题、连续空行压缩等）也不再静默改写（39 号 Should 4 残留收口）；复现测试（setext 原文零 op 不被改写）先红后绿。
+  - 链接目标升级（Should 11）：正文相对链接指向应用内已开放格式（文本/代码/图片）改走应用内子窗口打开（与侧栏/宫格双击同口径），未开放格式（PDF 等）仍交系统默认程序；安全不变量保持——可执行类绝不进 LocalFile，应用内代码类脚本（bat/cmd/ps1/js）链接由「不响应/交系统」降险为只读查看器显示（不执行）；相关既有断言按新口径更新。
+  - 护栏测试（Should 6 / Nice 9/10）：设计稿 Phase-28 D1 的「扩展名表 ↔ `file_kind`」漂移锁测试补齐（78 个开放扩展名逐项断言落对应大类）；`next-path --base` 非单路径组件拒绝与 `rows` 不存在工作区 warnings 两处 Q-222 修复补回归测试（顺带把 `valid_component` 注释如实化——Windows 11 放开保留名，`con` 类合法）；bridge 拖拽挂起闸补端到端测试（`engage_block_drag`/`release_block_drag` 测试钩子）。
+  - 图片缩略每帧 stat 节流（Nice 12）：`ImageThumbs::render` 的 `fs::metadata` 重查至少间隔 1s（纯函数 `stamp_due` 单测），不再每帧对每张可见卡同步 stat。
+  - 自验（2026-12-29）：`cargo fmt --all -- --check` 通过；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` exit 0；全量 `cargo test --workspace --locked --offline --no-fail-fast -- --test-threads=1` **117 targets / 1385 passed / 0 failed / 1 ignored**（基线 1357 → 1385，+28 新测试）；`scripts/check-size` 通过（briefs/tmp/活文档 3 项既有提醒；EXIF 端到端测试外移 `md_base/exif_tests.rs` 后单文件回到 600 行内）；`scripts/check-secrets` 通过（396 文件）；`xtask selfcheck --shots` 通过（默认档表格块距/卡片几何目测正常）。无新增依赖（EXIF 手写解析）；roadmap §1.1 同步。**not run**：安装版重建（修复轮无 UI 新能力；所有者验收后按惯例重建）、`git push`。
+
 ### Added
+
+- **Q-230 随修复轮的 CLI 小能力**：`layout`/`scene` 新增 `--paragraph-spacing`（0–24，schema 同步；与 app 预览同一 `from_reading_with_spacing`，此前段距恒 8 与预览几何不一致，块间距行为测试锁定）；`batch` 新增 `--summary`（JSONL 流末尾追加 `{requests,ok,failed}` 汇总行，`run_line` 布尔由此真正消费；默认流保持纯逐行）。报告：[40-ponytail-audit-2026-12-29.md](docs/design/research/40-ponytail-audit-2026-12-29.md)。
 
 - **Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器，2026-12-28 实现，2026-12-29 所有者实机验收通过，安装版已重建）**：
   - Q-227：`ContentFormat` 增 `Txt`/`Code`/`Image` 与设置分组 `FormatCategory::{Document, Code, Image}`（配置值 `md`/`txt`/`code`/`image`，扩展名表与 `of_path` 单一真源在 `aimio-config::display`）；`AVAILABLE` 四项、`DEFAULT_DISPLAY = [Md]`（全新/旧配置缺省只勾 `.md`）；`aimio-workspace` 扫描/快速打开收全部已开放格式、`filter::format_of` 转发 `of_path`、`dir_view` 节点版本 4→5 且摘要带 `by_format`/`count_for`（纸源 `first_doc` 只取 md）、`Document` 增 `Viewer { name }` 态；`aimio-gallery` 多格式卡片/列表（`file_display_name`：md 去后缀、其它保留全名；`entries_from_listing(..., formats)`/工作区根视图按所选格式过滤与计数、纸源/叠层只取 `.md`）；设置 › 显示改为摘要按钮 + 分类弹窗（`settings-display-formats`，三组勾选、空选提示、完成按钮，勾选即写配置并 `scan_epoch += 1`）；宫格图片卡后台解码缩略图（`gallery/thumb/image.rs`，`ScaleTo::Width(卡宽)`、缓存随 `ThumbStore`、失败/未就绪画图片占位），文本/代码用类型占位卡；系统「打开文件」对话框过滤器扩为已开放格式全集 + 所有文件（`FileRequest::OpenSupported`）；i18n zh-CN/en-US 文案同步。
