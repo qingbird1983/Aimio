@@ -356,6 +356,69 @@ fn mermaid_preview_uses_code_family_card_with_zoom_and_scroll() {
 }
 
 #[test]
+fn unwrapped_code_scroll_region_reaches_card_bottom_clear_of_text() {
+    let long = "x".repeat(240);
+    let doc = import(&format!("```rust\nlet very_long_line = \"{long}\";\n```\n")).unwrap();
+    let id = code_id(&doc);
+    let mut ui = UiState::default();
+    ui.block_mut(id).code_unwrapped = true;
+    let laid = common::lay(&doc, 400.0, false, &ui);
+    let block = &laid.blocks[0];
+    assert_eq!(block.scrolls.len(), 1);
+    let region = &block.scrolls[0];
+    // 滚动容器 = 卡片正文区（左右内边距 + 底部内边距直到卡片底）：条贴块下边不压内容。
+    assert!(region.rect.x.abs() < 0.01);
+    assert!((region.rect.width - 400.0).abs() < 0.01);
+    assert!(
+        (region.rect.y + region.rect.height - block.height).abs() < 0.01,
+        "scroll region bottom sits on card bottom: region={:?} height={}",
+        region.rect,
+        block.height
+    );
+    let max_text_bottom = block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text {
+                baseline_y, font, ..
+            } => Some(baseline_y + font.size * 0.32),
+            _ => None,
+        })
+        .fold(0.0f32, f32::max);
+    assert!(
+        block.height - max_text_bottom >= 12.0,
+        "bottom padding leaves room for the widest hover scrollbar: bottom={} text={max_text_bottom}",
+        block.height
+    );
+    assert!(
+        region.content_w > region.rect.width,
+        "long line overflows the card width"
+    );
+    // 横向滚动仍按卡片右缘裁剪文本、偏移栏随内容滚动（右侧保留内边距由 content_w 计入）。
+    let mut scrolled_ui = UiState::default();
+    scrolled_ui.block_mut(id).code_unwrapped = true;
+    scrolled_ui.block_mut(id).scroll_x = 40;
+    let scrolled = common::lay(&doc, 400.0, false, &scrolled_ui);
+    let first_before = laid.blocks[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Text { x, .. } => Some(*x),
+            _ => None,
+        })
+        .unwrap();
+    let first_after = scrolled.blocks[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Text { x, .. } => Some(*x),
+            _ => None,
+        })
+        .unwrap();
+    assert!((first_after - (first_before - 40.0)).abs() < 1.0);
+}
+
+#[test]
 fn mermaid_editing_keeps_source_toggle_in_card_header() {
     let doc = mermaid_doc();
     let id = code_id(&doc);
@@ -388,4 +451,77 @@ fn mermaid_editing_keeps_source_toggle_in_card_header() {
             .iter()
             .any(|chrome| chrome.kind == ActionKind::CodeLanguage && chrome.text == "Mermaid")
     );
+    // 图表与源码同卡：只一个外框，源码在分隔线下，卡片向下扩大。
+    assert!(open_block.height > block.height + 10.0);
+    let borders: Vec<(f32, f32, aimio_markdown::scene::Color)> = open_block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Border { rect, color, .. } => Some((rect.y, rect.height, *color)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(borders.len(), 1, "inline source shares the card border");
+    assert!(borders[0].0.abs() < 0.01);
+    assert!((borders[0].1 - open_block.height).abs() < 0.01);
+    let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
+    let divider = open_block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Fill { rect, color, .. }
+                if (rect.height - 1.0).abs() < 0.01 && *color == style.colors.code_border =>
+            {
+                Some(rect.y)
+            }
+            _ => None,
+        })
+        .expect("hairline separator above inline source");
+    assert!(divider > 36.0, "separator sits below the diagram body");
+    let first_source_y = open_block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { baseline_y, .. } => Some(*baseline_y),
+            _ => None,
+        })
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        first_source_y > divider,
+        "source text sits below the separator"
+    );
+    assert_eq!(open_block.media[0].kind, MediaKind::Mermaid);
+
+    // 源码激活态：整卡外框变强调色（覆盖图表 + 源码），内部分隔线保持常规灰色。
+    let mut active_ui = open_ui.clone();
+    active_ui.block_mut(id).source_active = true;
+    let active = common::lay(&doc, 400.0, true, &active_ui);
+    let active_block = &active.blocks[0];
+    let active_border = active_block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { color, rect, .. } => Some((*color, rect.height)),
+            _ => None,
+        })
+        .expect("card border");
+    assert_eq!(active_border.0, style.ui_accent);
+    assert!((active_border.1 - active_block.height).abs() < 0.01);
+    assert!(active_block.items.iter().any(|item| matches!(
+        item,
+        Item::Fill { rect, color, .. }
+            if (rect.height - 1.0).abs() < 0.01 && *color == style.colors.code_border
+    )));
+    // 悬停环与整卡同高（图表 + 源码完整一个框）。
+    let hover_ui = UiState {
+        block_hover: Some(id),
+        ..open_ui.clone()
+    };
+    let hover_scene = common::scene_of(&open, &hover_ui);
+    assert!(hover_scene.ops.iter().any(|op| matches!(
+        op,
+        DrawOp::Rect(rect)
+            if rect.border.is_some_and(|border| border.color == style.ui_accent)
+                && (rect.rect.height - open_block.height).abs() < 1.0
+    )));
 }

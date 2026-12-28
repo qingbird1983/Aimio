@@ -121,14 +121,16 @@ pub(super) fn layout_code(
             false,
         );
         if !wrap {
+            // 横向滚动容器 = 卡片正文区（左右内边距 + 底部内边距直到卡片底）：
+            // cpui 滚动条画在容器底边内，底部留白让条贴块下边且不压代码内容。
             out.scrolls.push(ScrollRegion {
                 rect: Rect::new(
                     origin_x,
                     body_top,
-                    (width - spec.code_right).max(1.0),
-                    body_h,
+                    width.max(1.0),
+                    (origin_y + height - body_top).max(1.0),
                 ),
-                content_w: spec.code_left + line_w,
+                content_w: spec.code_left + line_w + spec.code_right,
             });
         }
         height
@@ -171,7 +173,15 @@ pub(super) fn layout_code(
         }
         height
     };
-    code_card::push_border(ctx, out, origin_x, origin_y, width, height, spec);
+    code_card::push_border(
+        out,
+        origin_x,
+        origin_y,
+        width,
+        height,
+        spec,
+        ctx.style.colors.code_border,
+    );
     code_card::push_header(
         ctx,
         out,

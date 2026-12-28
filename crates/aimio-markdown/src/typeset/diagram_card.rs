@@ -70,13 +70,15 @@ pub(super) fn layout_mermaid_card(
         origin_x + ((width - canvas_w) * 0.5).max(0.0)
     };
     let items_before = out.items.len();
-    let height = if collapsed {
+    let base_h = header_h + body_h;
+    let mut height = if collapsed {
         header_h
     } else if diagram_open {
-        header_h + body_h
+        base_h
     } else {
         header_h + body_h * open
     };
+    let source_open = editing && diagram_open && ui.source_open_media(0, false);
     if diagram_open {
         out.items.push(Item::Mermaid {
             vector: Rc::new(crate::media::diagram::to_vector_asset(&layout, ctx.engine)),
@@ -101,6 +103,33 @@ pub(super) fn layout_mermaid_card(
             media = media.source(source.to_owned(), true, path.clone(), 0, origin_x, width);
         }
         media_card::register_media(ctx, out, media);
+        // 编辑页展开源码：图与源码同在一个代码家族卡片内，卡片向下扩大；
+        // 常规发丝分隔线，外框与悬停环覆盖整体（不出现独立源码卡蓝框）。
+        if source_open && ui.source_reveal > 0 {
+            let divider_y = origin_y + base_h;
+            out.items.push(Item::Fill {
+                rect: Rect::new(origin_x, divider_y, width.max(1.0), 1.0),
+                color: colors.code_border,
+                radius: 0.0,
+            });
+            let language = media_card::source_language(MediaKind::Mermaid, source);
+            let source_h = media_card::layout_source_card(
+                ctx,
+                out,
+                path,
+                source,
+                language,
+                0,
+                origin_x,
+                divider_y + 1.0,
+                width,
+                ui.source_reveal,
+                true,
+                &ui,
+                true,
+            );
+            height = base_h + 1.0 + source_h;
+        }
     }
     code_card::push_background(
         ctx,
@@ -114,8 +143,20 @@ pub(super) fn layout_mermaid_card(
         spec,
         collapsed,
     );
-    code_card::push_border(ctx, out, origin_x, origin_y, width, height, spec);
-    let source_open = ui.source_open_media(0, false);
+    let active_border = source_open && ui.source_reveal >= 1000 && ui.source_active;
+    code_card::push_border(
+        out,
+        origin_x,
+        origin_y,
+        width,
+        height,
+        spec,
+        if active_border {
+            ctx.style.ui_accent
+        } else {
+            colors.code_border
+        },
+    );
     code_card::push_header(
         ctx,
         out,

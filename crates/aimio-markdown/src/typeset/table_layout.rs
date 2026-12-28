@@ -129,9 +129,9 @@ pub(super) fn layout_table(
             y += spec.border;
         }
     }
-    let height = y - origin_y;
+    let table_h = y - origin_y;
     out.items.push(Item::Border {
-        rect: Rect::new(origin_x, origin_y, total, height),
+        rect: Rect::new(origin_x, origin_y, total, table_h),
         color: colors.table_line,
         width: spec.border,
         radius: spec.radius,
@@ -139,12 +139,16 @@ pub(super) fn layout_table(
     });
     push_table_copy_chrome(ctx, out, table, origin_x, origin_y, total, width, row_limit);
     if scroll {
+        // 横向滚动容器含底部滚动条留白（条最宽 10 + 距边 2）：条落在表格下方块底内，不压最后一行。
+        const SCROLLBAR_RESERVE: f32 = 12.0;
+        let height = table_h + SCROLLBAR_RESERVE;
         out.scrolls.push(ScrollRegion {
             rect: Rect::new(origin_x, origin_y, width, height),
             content_w: total,
         });
+        return height;
     }
-    height
+    table_h
 }
 
 #[allow(clippy::too_many_arguments)]

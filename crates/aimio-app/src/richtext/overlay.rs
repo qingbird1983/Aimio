@@ -25,6 +25,10 @@ pub(crate) fn paint_media_chrome(
         };
         let state = ui.of(block.id);
         for (index, slot) in block.media.iter().enumerate() {
+            // Mermaid 归代码家族卡片：悬停环/源码激活由块级框与卡片外框承担，不画媒体槽环。
+            if slot.kind == aimio_markdown::typeset::MediaKind::Mermaid {
+                continue;
+            }
             let hovered = ui.media_hover == Some((block.id, index as u32));
             let open = slot.source.is_some() && state.source_open_media(index, block.block_source);
             let reveal = if open { state.source_reveal } else { 0 };

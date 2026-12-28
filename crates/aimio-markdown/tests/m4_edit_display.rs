@@ -391,7 +391,8 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
     );
 
-    // 展开态：图表在上、统一源码卡在下（顶栏仍有 Mermaid 语言名）。
+    // 展开态：图表与源码在同一卡片内，卡片向下扩大；源码在常规发丝分隔线下方，
+    // 整卡只有一个外框。
     let mut open = UiState::default();
     open.block_mut(doc.blocks[0].id).source_reveal = 1000;
     let revealed =
@@ -413,16 +414,33 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             _ => None,
         })
         .expect("mermaid preview");
-    let card_top = revealed_block
+    assert!(diagram_y > 0.0);
+    let separator_y = revealed_block
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Border { rect, .. } if rect.y >= diagram_y + diagram_h - 0.5 => Some(rect.y),
+            Item::Fill { rect, color, .. }
+                if (rect.height - 1.0).abs() < 0.01 && *color == style.colors.code_border =>
+            {
+                Some(rect.y)
+            }
             _ => None,
         })
-        .expect("source card border below diagram");
-    assert!(diagram_y > 0.0);
-    assert!(card_top >= diagram_y + diagram_h);
+        .expect("hairline separator between diagram and source");
+    assert!(separator_y >= diagram_y + diagram_h - 0.01);
+    let borders: Vec<(f32, f32, aimio_markdown::scene::Color)> = revealed_block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Border { rect, color, .. } => Some((rect.y, rect.height, *color)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(borders.len(), 1, "diagram and source share one card border");
+    assert!(borders[0].0.abs() < 0.01);
+    assert!(borders[0].1 > separator_y + 1.0);
+    assert!((borders[0].1 - revealed_block.height).abs() < 0.01);
+    assert_eq!(borders[0].2, style.colors.code_border);
     assert!(revealed_block.height > read_block.height);
 
     // 失败：错误行 + 源码回退卡常显，无图表盒（核心拒绝非法图表源码）。

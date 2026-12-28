@@ -3,7 +3,7 @@
 //! 几何/文案在排版期算好，悬停显隐与悬停底色由场景按瞬时 `UiState` 消费（不重排）。
 
 use crate::document::PlacePath;
-use crate::scene::{Corners, FontSpec as Font, IconName, Rect};
+use crate::scene::{Color, Corners, FontSpec as Font, IconName, Rect};
 
 use super::inline;
 use super::layout::{BuiltBlock, Ctx};
@@ -61,19 +61,19 @@ pub(super) fn push_background(
     );
 }
 
-/// 卡片外框描边。
+/// 卡片外框描边（颜色由调用方给：常规 `code_border`，源码激活态可传强调色）。
 pub(super) fn push_border(
-    ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     origin_x: f32,
     origin_y: f32,
     width: f32,
     height: f32,
     spec: &crate::render::typography::CodeSpec,
+    color: Color,
 ) {
     out.items.push(Item::Border {
         rect: Rect::new(origin_x, origin_y, width, height),
-        color: ctx.style.colors.code_border,
+        color,
         width: spec.border,
         radius: spec.radius,
         inside: true,

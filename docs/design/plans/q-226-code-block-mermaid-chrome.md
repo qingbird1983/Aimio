@@ -24,7 +24,7 @@
 - **代码块折叠**：顶栏左侧三角按钮（展开 `ChevronDown` / 折叠 `ChevronRight`），折叠后卡片高度 = 顶栏高度（只留顶栏一条），正文/行号/横向滚动区/文本叶全部不出；折叠状态按块保存在当前页面会话（切换文档重置），预览与编辑各自维护；**折叠/展开走全局统一 `ui::motion::fold`（fold 档 ≈0.2s，`reduce_motion` 直达终态），不自写时长/曲线**。
 - **顶栏视觉更新**：去掉语言名、横向滚动/自动换行、复制按钮的**常态显示底色**；**保留悬停底色** `code_pill_hover`（悬停时显底色）；去掉顶栏底部分隔线；激活横向滚动与复制成功不保留常驻底色，分别只用蓝色/绿色文字/图标表示（悬停时仍有悬停底色）。
 - **横向滚动 / 自动换行文案与图标互换**（功能不变）：见 §4.2 状态表。
-- **Mermaid 统一卡片**：预览与编辑均生成卡片顶栏（`Mermaid` 语言名、折叠、悬停按钮）；悬停按钮 = 自动换行/横向滚动、复制、放大显示（编辑页保留源码按钮/源码卡）；预览点击放大在 lightbox 查看矢量图；默认自动换行 = 按列宽缩放适配，横向滚动 = 自然宽度 + 横向滚动区域；悬停同样带蓝色发丝焦点环。
+- **Mermaid 统一卡片**：预览与编辑均生成卡片顶栏（`Mermaid` 语言名、折叠、悬停按钮）；悬停按钮 = 自动换行/横向滚动、复制、放大显示（编辑页保留源码按钮；**验收修正**：编辑页展开源码时源码在图下方**同一卡片内**展开——卡片向下扩大、图与源码之间 1px 常规发丝分隔线 `code_border`（非蓝色）、外框/悬停焦点环为一个包住渲染与源码的完整框，不再使用独立源码卡）；预览点击放大在 lightbox 查看矢量图；默认自动换行 = 按列宽缩放适配，横向滚动 = 自然宽度 + 横向滚动区域；悬停同样带蓝色发丝焦点环。
 - **后端归属**（standards/11）：状态/几何/文案 key/命中/动作契约全部在 `aimio-markdown`（`typeset` → `scene` → `query`）；app 只留瞬态集合、动作分发、lightbox 打开适配。
 - **文档同步**：实现同一批更新 `visual-baseline.md` §2 代码块/代码卡按钮/Mermaid 行与 Phase-22 设计稿「仅编辑态生成悬停 chrome」边界注记；新增 i18n zh-CN / en-US 文案。
 
@@ -70,6 +70,7 @@
 - 无障碍名 `action_label_key(CodeWrap)` 与可见文案一致：`code_unwrapped == true` → `preview-code-scroll`，否则 `preview-code-wrap`。
 - 复制按钮：常态悬停显示 `Copy` +「复制」、`code_header_ink`、悬停显 `code_pill_hover` 底；复制反馈 1500ms 常显 `Check` +「已复制」、`code_copied_ink`（绿）、无常态底色（悬停时仍有悬停底）；`payload` 始终为完整源码（折叠时也复制全文）。
 - `BlockChrome.fill` 改为 `Option<Color>`：`None` 时场景不发射底色 Rect；`hover_fill` 仍为 `Option<Color>`，悬停时优先画 `hover_fill`（代码顶栏按钮/语言名悬停 = `code_pill_hover`）。表格复制、媒体源码卡按钮、源码卡头按钮仍传 `Some(...)`，外观不变。同步清理不再被消费的 `code_active_pill_fill`、`code_header_divider` 调色板字段（若确无其它消费方；`code_pill_hover`、`code_copied_fill` 保留）。
+- **横向滚动容器（验收修正）**：`ScrollRegion.rect` 必须取「卡片/块完整可视区 + 底部滚动条留白」而非内容高度——cpui 横向滚动条画在滚动容器底边内 2px，容器止于内容底即压住最后一行。代码块 `rect = (origin_x, body_top, 卡片宽, 卡片底 − body_top)`、`content_w = code_left + line_w + code_right`（保留右侧内边距，条落在 `code_bottom` 留白并贴块下边）；宽表块底预留 12px（条最宽 10 + 距边 2）滚动条区；Mermaid 卡片正文 `height = body_h` 直抵卡片底。
 
 ### 4.3 折叠
 
@@ -83,7 +84,8 @@
 ### 4.4 Mermaid 统一卡片
 
 - 渲染入口统一：`LayoutFamily::Diagram { Mermaid }` 在预览与编辑都走同一个 Mermaid 卡片排版（替换原先阅读直接裸图、编辑单独 media 槽的分叉）；卡片骨架/顶栏/折叠/焦点环与代码块共用。
-- 顶栏：语言名 `Mermaid`（常态无底色、悬停保留 `code_pill_hover` 底色）；按钮组 = 自动换行/横向滚动、复制、放大显示（`Expand` +「放大显示」，i18n 新 key `preview-code-zoom`）；编辑态追加源码按钮（`AngleBrackets` / 展开后 `Close`，payload `"0"`，沿用统一源码卡在卡片下方展开）。预览不生成源码按钮/源码卡（维持 Phase-22 边界）。
+- 顶栏：语言名 `Mermaid`（常态无底色、悬停保留 `code_pill_hover` 底色）；按钮组 = 自动换行/横向滚动、复制、放大显示（`Expand` +「放大显示」，i18n 新 key `preview-code-zoom`）；编辑态追加源码按钮（`AngleBrackets` / 展开后 `Close`，payload `"0"`，点击进入下方卡片内联源码区）。预览不生成源码按钮/源码卡（维持 Phase-22 边界）。
+- **编辑页内联源码区（验收修正）**：源码展开时卡片总高 = 顶栏 + 图体 + 1px 发丝分隔线 + 源码区（随 `source_reveal` 动画进度裁剪；图保持不动、卡片向下扩大）；分隔线颜色 `code_border`（常规灰，不随激活变蓝）；源码区复用 `layout_source_card(..., inline = true)` 只排文本/复制/关闭按钮与编辑映射，不画独立卡底/边框；`finish_block_chrome` 跳过 Mermaid 槽；整卡外框 `Border` 与 `LaidBlock.hover_ring` 均取总高，源码激活时外框用 `ui_accent`（整卡一个蓝框包住渲染 + 源码），源码区仍可编辑/复制/关闭。
 - 图体：
   - 自动换行（默认）：按现有 `layout_mermaid(available = 卡片正文宽)` 等比缩小适配列宽（只缩不放），居中，上下留白 18z；
   - 横向滚动：按自然宽度布局（`scale = 1`），自然宽 ≤ 正文宽时仍居中，超宽时左对齐并登记 `ScrollRegion`（复用代码块横向滚动区/裁剪与 `scroll_x` 管线）；

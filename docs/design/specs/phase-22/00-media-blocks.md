@@ -53,7 +53,9 @@
   放大动作、链接编辑图标（`still` 模式同样不生成）。
   - **Q-226 注记**：代码块与 Mermaid 图表统一为代码家族卡片，预览/编辑/分栏/译文均生成顶栏 chrome
     （折叠、语言名、自动换行/横向滚动、复制）与悬停蓝色焦点环，Mermaid 另含放大显示（lightbox）；
-    源码卡、源码按钮、链接编辑图标等其余媒体交互仍仅编辑态生成。
+    源码卡、源码按钮、链接编辑图标等其余媒体交互仍仅编辑态生成。Q-226 验收修正：编辑页 Mermaid
+    展开源码改为图下方**同卡内联源码区**（1px 常规发丝分隔线，整卡外框/悬停环包住渲染 + 源码，
+    不再使用独立源码卡）。
 - 媒体范围（统一媒体域，全部登记 `MediaSlot`）：公式（`MathBlock`）；Mermaid（`CodeBlock{lang=mermaid}`
   与 `Diagram{kind=Mermaid}`）；全部图片语法——Markdown 独占 `BlockKind::Image`（源码卡可编辑，D2）/
   单图段落 / 徽标行，HTML 块 `<img>`/`<picture>`、行内 HTML `<a><img>`（`RawHtml` run 拆分）、表格

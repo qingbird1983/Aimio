@@ -273,7 +273,7 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     harness.settle();
     assert!(!harness.app.lightbox.is_open());
 
-    // 重新悬停媒体（指针仍在原位）→ 点源码按钮展开。
+    // 重新悬停媒体（指针仍在原位）→ 点源码按钮展开（同卡下方显示源码）。
     harness.move_to(media[0]);
     harness.settle();
     let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
@@ -288,6 +288,47 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
             .iter()
             .any(|item| matches!(item, Item::Text { text, .. } if text == "Mermaid"))
     );
+    let borders = block
+        .items
+        .iter()
+        .filter(|item| matches!(item, Item::Border { .. }))
+        .count();
+    assert_eq!(
+        borders, 1,
+        "expanded Mermaid source shares the single card frame"
+    );
+    assert!(
+        block.items.iter().any(
+            |item| matches!(item, Item::Fill { rect, .. } if (rect.height - 1.0).abs() < 0.01)
+        )
+    );
+    let card = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .unwrap();
+    assert!((card.height - block.height).abs() < 0.01);
+    // 图表在上、源码在下：源码首行 y 低于图表底。
+    let diagram_bottom = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Mermaid { y, vector, .. } => Some(*y + vector.height),
+            _ => None,
+        })
+        .expect("mermaid diagram");
+    let source_top = block
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text { baseline_y, .. } => Some(*baseline_y),
+            _ => None,
+        })
+        .fold(f32::INFINITY, f32::min);
+    assert!(source_top > diagram_bottom, "source sits below the diagram");
     let _ = std::fs::remove_dir_all(&root);
 }
 

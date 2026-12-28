@@ -6,7 +6,7 @@ use aimio_markdown::document::{
 };
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
-use aimio_markdown::typeset::{LaidDoc, UiState};
+use aimio_markdown::typeset::{Item, LaidDoc, UiState};
 
 mod common;
 
@@ -332,6 +332,25 @@ fn horizontal_scroll_translates_query_geometry() {
     assert!(
         !block.scrolls.is_empty(),
         "narrow viewport exposes scroll region"
+    );
+    let region = &block.scrolls[0];
+    let table_border = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Border { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .expect("table border");
+    assert!(
+        (region.rect.y + region.rect.height - block.height).abs() < 0.01,
+        "scroll region reaches block bottom"
+    );
+    assert!(
+        region.rect.height >= table_border.height + 12.0 - 0.01,
+        "scroll region reserves bottom room for the scrollbar: region={:?} table={:?}",
+        region.rect,
+        table_border
     );
 
     let pos = cell(table_id, 4, 0);
