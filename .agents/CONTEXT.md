@@ -32,6 +32,7 @@
 - 测试环境：跑 `cargo test` 若遇 temp `PermissionDenied`，将全量 test 的 `TEMP`/`TMP` 指到仓库内 `target-scratch` 一类目录（勿用仓库 `tmp/`，同样被拒）；`aimio-workspace` 路径别名用例须在系统 temp 下单独跑。
 - Q-232 相关：`sync_nav_history` 每帧末尾观察页面快照，未保存确认期间保留 `pending` 游标；`nav_home/nav_back/nav_forward` 默认无快捷键（可在设置 › 快捷键录制）；设置页屏蔽导航动作且左上按钮不渲染；`title_bar.rs` 与 `aimio-actions/src/lib.rs` 已按体量门禁拆分。
 - 缓存写失败：`write_atomic` 现对 Windows `PermissionDenied` 重试 ~310ms；若用户复现同一路径仍失败，优先查文件/目录 ACL、受控文件夹访问、同步盘/杀软占用；错误文案已带完整路径。
+- **本机完整性标签坑（2026-12-29 实证）**：仓库根 `E:\Warehouse\AIwork\Aimio-MD` 曾被注入 `Mandatory Label\Low Mandatory Level`（另有 `Everyone:(DENY)(DC)` 与特殊 SID `S-1-4-357307563-530023628` ACE）；从 `target\` 继承 Low 标签的 exe 以低完整性运行，写 Medium 的 `%APPDATA%\Aimio` 一律 `PermissionDenied (os error 5)`——表现为配置/翻译缓存保存失败弹窗、`cargo test` 写 temp 被拒，与代码无关（同一 exe 复制到 C:/E: 根运行即成功；C: 盘安装版也正常）。已清根目录 Everyone DENY、完整性改为 Medium、删旧 `target` 重建（新 exe 为 Medium，`aimio-core` 写 APPDATA 验证通过）；特殊 SID 的 Allow ACE 暂留（`icacls /remove` 未移除，无害）。若再次出现写拒绝，先 `icacls <仓库>` 查是否又被注 Low/Deny，不要先怀疑代码。
 - 发布链路依赖代理 7897 可用；若失效按当轮环境重新探测本地代理端口（不进仓库）。
 - typeset `z()` 是装饰常量唯一基准；`ImageThumbs` 预算常量在 `gallery/thumb/image.rs`；EXIF 5/7 不支持留档。
 - 既有教训：P-072 / P-073（Windows 8.3 短名）/ P-010/P-049（剪贴板）/ P-070（唯一活文档）/ P-074（代理下 GitHub API 匿名限流）；cpui 快照补丁累计 13 文件/两组，升级按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放。
