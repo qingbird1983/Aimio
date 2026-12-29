@@ -9,7 +9,7 @@
 - **Q-231（进行中 · 待验收）**：[方案](../docs/design/plans/q-231-library-chevron-and-workspace-detail-sidebar.md)
   - ① 资料库分区头展开/收叠只认首列小三角热区（图标槽约 18px 宽）；点行本体只进资料库根视图，不再 toggle；`+`/右键/动画不变。
   - ② 资料库展开后**只列工作区名**（文件树移除、无折叠、不加载目录数据）；点工作区名进入该工作区详情页（与根视图点工作区卡片/列表行同一逻辑：右栏进工作区宫格 + 左栏切详情侧栏）。
-  - ③ 工作区详情页左栏隐藏主页/资料库分区头，首行当前工作区名（`WorkspaceDetailRoot`，不可折叠），其下直接铺开根目录树（根层不写 `expanded` 按需加载），子目录可展开/收叠；面包屑回资料库根视图、切主页、进其他工作区或移除工作区时退出，设置往返保留；「定位到侧栏」改为进入目标工作区详情侧栏。
+  - ③ 工作区详情页左栏隐藏主页/资料库分区头，首行当前工作区名（`WorkspaceDetailRoot`，不可折叠），其下直接铺开根目录树（根目录条目与工作区名同列不缩进、根层无引导竖线；根层不写 `expanded` 按需加载），子目录起每级 +16 可展开/收叠；面包屑回资料库根视图、切主页、进其他工作区或移除工作区时退出，设置往返保留；「定位到侧栏」改为进入目标工作区详情侧栏。
   - 实现：`App.workspace_detail: Option<PathBuf>`（UI 瞬态）；`aimio-workspace::sidebar::build_rows`（仅分区头 + 工作区名列表，`RowKind::Workspace { root, label }`）与 `build_workspace_detail_rows`（详情文件树）；`gallery::open`（由根视图进入）、`tree_actions::open_workspace_detail`、`document`/`viewer` 打开文档时维护；`sidebar/{tree,paint,dir_cache,mod}`、`section.rs`、`menu_actions.rs`；`dir_cache` 仅详情模式加载根层/子目录；CLI `workspace rows` 规格/输出同步（`expanded` 不再生成文件树）；Phase-8 设计稿 00 加修订注记。
   - 未决细节（方案 §4，下一轮调）：详情页首行工作区名是否可点击/选中；主页最近工作区/快速打开/启动恢复等其它入口是否进详情；详情页右栏导航是否联动/文档页面包屑补资料库段；详情树是否只按启用格式过滤；小三角热区视觉/键盘展开。
 - 最近已完成：Q-230 审计 40 全部 12 条 + v0.1.2 发布（2026-12-29，细节在 CHANGELOG / roadmap §1.1 / 基线 `f0b392f`）。

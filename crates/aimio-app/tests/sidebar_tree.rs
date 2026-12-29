@@ -89,8 +89,8 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
         "detail root row aligns with the section rows: library={library_icon_left} workspace={ws_icon_left}"
     );
     assert!(
-        a_icon_left - ws_icon_left >= 14 && (a_icon_left - sub_icon_left).abs() <= 1,
-        "level 3 indents from level 2: workspace={ws_icon_left} a={a_icon_left} sub={sub_icon_left}"
+        (a_icon_left - ws_icon_left).abs() <= 1 && (a_icon_left - sub_icon_left).abs() <= 1,
+        "detail root entries align with the workspace name without indent: workspace={ws_icon_left} a={a_icon_left} sub={sub_icon_left}"
     );
 
     // 展开二级目录：高度动画进行中，子行高度介于 0 与完整 30 之间。
@@ -111,26 +111,21 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
         b.h
     );
 
-    // 四级条目再缩进 +16（与三级图标左缘差约 16）。
+    // 子目录条目再缩进 +16（与根目录层图标左缘差约 16）。
     let snapshot = harness.snapshot();
     let b_icon_left = icon_left(snapshot, width, b);
     assert!(
         b_icon_left - sub_icon_left >= 14,
-        "level 4 indent: sub={sub_icon_left} b={b_icon_left}"
+        "subdirectory children indent from the root layer: sub={sub_icon_left} b={b_icon_left}"
     );
 
-    // 二级目录（资料库条目）展开后，其发丝竖线（x=30 = 22 + 18/2 - 1）在三级子行连续；
-    // 三级目录 sub 展开的竖线在 x=46（38 + 18/2 - 1），在四级子行连续。
+    // 根目录层不缩进、无引导竖线；展开的 sub（根层目录）其子行在 sub 图标列（x=30）
+    // 出现一条发丝竖线（更深一层竖线由模型单测 guides 断言：仅 [(1, 1.)]）。
     let bg = lum(pixel(snapshot, width, 200., b.y + 15.));
-    let ws_guide = lum(pixel(snapshot, width, 30., b.y + 15.));
-    let sub_guide = lum(pixel(snapshot, width, 46., b.y + 15.));
-    assert!(
-        (ws_guide - bg).abs() >= 5,
-        "guide hairline under expanded level-2 row: guide={ws_guide} bg={bg}"
-    );
+    let sub_guide = lum(pixel(snapshot, width, 30., b.y + 15.));
     assert!(
         (sub_guide - bg).abs() >= 5,
-        "guide hairline under expanded level-3 dir: guide={sub_guide} bg={bg}"
+        "guide hairline under expanded root-layer dir: guide={sub_guide} bg={bg}"
     );
 
     // 折叠也带动画：中途子行仍在但高度缩小，收尾后才从树里移除。
@@ -211,10 +206,10 @@ fn tree_row_icons_and_labels_align_vertically() {
             .to_string_lossy()
             .into_owned();
         check(&harness, &root_name, 22.);
-        // 工作区详情侧栏：根目录条目缩进一列。
+        // 工作区详情侧栏：根目录条目与工作区名同列（不缩进）。
         harness.click(Role::TreeItem, &root_name);
         harness.settle();
-        check(&harness, "sub", 38.);
-        check(&harness, "a.md", 38.);
+        check(&harness, "sub", 22.);
+        check(&harness, "a.md", 22.);
     }
 }

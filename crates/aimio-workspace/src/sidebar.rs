@@ -161,22 +161,15 @@ pub fn build_workspace_detail_rows(
         rows.push(Row {
             key: RowKey::LibraryEmpty,
             kind: RowKind::LibraryFormatEmpty,
-            depth: 2,
+            depth: 1,
             scale: 1.,
-            guides: vec![(1, 1.)],
+            guides: Vec::new(),
         });
         return rows;
     }
     if let Some((_, outcome)) = outcome {
-        push_entries(
-            &mut rows,
-            &outcome.entries,
-            2,
-            expanded,
-            shown,
-            1.,
-            &[(1, 1.)],
-        );
+        // 根目录条目与工作区名同列不缩进、根层无引导竖线；子目录起按层缩进。
+        push_entries(&mut rows, &outcome.entries, 1, expanded, shown, 1., &[]);
     }
     rows
 }
@@ -301,9 +294,9 @@ mod tests {
         assert_eq!(rows.len(), 3, "rows: {rows:?}");
         let child = &rows[2];
         assert!(matches!(child.kind, RowKind::Entry { .. }));
-        assert_eq!(child.depth, 3);
+        assert_eq!(child.depth, 2);
         assert!((child.scale - 0.5).abs() < 0.001);
-        assert_eq!(child.guides, vec![(1, 1.), (2, 0.5)]);
+        assert_eq!(child.guides, vec![(1, 0.5)]);
     }
 
     #[test]
@@ -330,10 +323,16 @@ mod tests {
         ));
         assert_eq!(rows[0].depth, 1);
         assert!(matches!(&rows[1].kind, RowKind::Entry { name, .. } if name == "a.md"));
+        assert!(
+            rows[1].guides.is_empty(),
+            "root entries align with the workspace name and carry no guide line"
+        );
+        assert_eq!(rows[1].depth, 1);
         assert!(matches!(
             &rows[2].kind,
             RowKind::Entry { name, kind: Kind::Directory, expanded: false, .. } if name == "sub"
         ));
+        assert_eq!(rows[2].depth, 1);
         assert!(
             !rows
                 .iter()
@@ -345,7 +344,8 @@ mod tests {
         let rows = build_workspace_detail_rows(&root, &scan, &expanded, &HashMap::new(), false);
         assert_eq!(rows.len(), 4, "rows: {rows:?}");
         assert!(matches!(&rows[3].kind, RowKind::Entry { name, .. } if name == "b.md"));
-        assert_eq!(rows[3].depth, 3);
+        assert_eq!(rows[3].depth, 2, "subdirectory children indent one level");
+        assert_eq!(rows[3].guides, vec![(1, 1.)]);
     }
 
     #[test]
