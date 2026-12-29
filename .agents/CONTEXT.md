@@ -1,32 +1,31 @@
 # 会话交接接口
 
-- 更新：2026-12-29 · 会话主题：**Q-235 验收通过（MingCute 第二步顺延）；Q-236 顶栏/侧栏九条微调实现完成** · 分支 `main`
-- 下一轮首项：**Q-236 所有者目测验收**——九条逐项核对（开关 16×16 / 锁放大 / 无锁后分隔线 / 详情页无 + / 源码页无锁与翻译 / 顶栏 44 / 彩标放大 / 按钮组右移 / 右键归一+刷新单根）；验收通过后**重建安装版**（0.1.2 不升号）。
+- 更新：2026-12-29 · 会话主题：**Q-236 验收通过封存（含彩标二轮与胶囊误截修复）；安装版重建；Backlog 新增侧栏滚动容器化** · 分支 `main`
+- 下一轮首项：**清点债务**（roadmap §3.1）——新登记「侧栏滚动容器化」（所有者点名：资料库列表与详情文件树超长后滚动应在主题容器内，不带动整个侧栏）；另有 17 个 200~299 函数清理等既有项。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
-- **Q-235 已验收封存（2026-12-29）**：所有者认可调浅后观感；**MingCute 智能填充（方案 B）顺延**——所有者裁决后期实际需要时再评估（roadmap §3.1 ⏳）。
-- **Q-236 实现完成待验收（九条，提交见 git log）**：
-  - 视觉：开关字形 16×16（`button_glyphs::paint_sidebar_toggle`）、锁放大到工具条档（`lock_button` icon_size=nav_icon_slot）、锁后分隔线取消、详情页顶栏无 +（`gallery_actions` 判 `workspace_detail`）、源码页隐藏锁+翻译组（`title_bar::bar` 源码分支只留更多）、顶栏 `BAR_HEIGHT` 48→**44**（窗控盒随 44×44）、详情首行彩标放大到行高−4（`paint.rs` badge_size/slot_w，胶囊公式同步）、左上按钮组右移对齐树行图标槽中心（`nav_buttons.rs` left=NAV_ICON_LEFT+槽/2−16，设置页同函数）。
-  - 行为：详情首行右键菜单隐藏（tree.rs target 排除 WorkspaceDetailRoot）；三点菜单归一六项（刷新/新建文件/新建文件夹/复制路径/资源管理器/移除工作区〔danger〕）；**修复工作区刷新原为全局重扫**——`MenuAction::Rescan(PathBuf)` 改走 `refresh_workspace(root)` 单根（列表页右键刷新同样受益）；全局 `rescan` 仅剩快速打开按需入口。
-  - 标准：layout-standards 顶栏 44；icon-system 窗控 44×44、开关 16×16（顺带修正「框 18 格」既有失真）。
-- 测试基线 **1404**（Q-236 断言更新：源码页无锁/翻译、三点六项、详情无 +、右键无菜单、顶栏 44 分界、彩标中心偏移、开关方形；净数不变）。
+- **Q-235、Q-236 均验收封存（2026-12-29）**：
+  - Q-235 图标三态色板/悬停变色/尺寸收敛/自绘白名单（`ui/button_glyphs.rs`）+ 审计 41 四条收口（`93e5744`）。
+  - Q-236 顶栏/侧栏九条微调 + 彩标二轮收敛 + **胶囊压线误截修复**（`d4e2f74` / `01b66cb` / `aa8ab3a`）；安装版已重建（0.1.2 未升）。
+  - **MingCute 智能填充（图标方案 B）顺延**：所有者裁决后期实际需要时再评估（roadmap §3.1 ⏳）。
+- **Backlog 新增（所有者点名，未立项）**：侧栏滚动容器化——资料库工作区列表与详情页文件树超长后,滚动应发生在当前主题容器内（头部/固定区不动）,而非整个侧栏内容滚动（roadmap §3.1）。
+- 测试基线 **1405**（+pill_tests 胶囊宽度行为）。
 
 ## 关键实现事实（下一轮排查/续作用）
 
 - **胶囊测量偏差（Q-236 三轮实证）**：`font_system().measure(Font::ui(size), text)` 比实际渲染窄 ~4px（55 字符 350.4 vs 渲染 ~354）——任何「按测量宽给文本盒」的压线场景都要留余量；详情首行胶囊已修（pill = chrome + text_w + 6，文本填剩余空间，`paint.rs` PILL_TEXT_SLACK）。新测试 `sidebar/pill_tests.rs`（长名宽 800 完整 / 窄 240 截断，宽态截图写 `tmp/shots/pill-wide.png`）。
+- **Q-236 速查**：nav_icon_slot=18（字号13）；树行图标槽中心 x=31；nav_buttons left=15；彩标 badge=24 左缘=高亮+2=16、行缩进 2；滑动高亮测试采样 x=+42、icon_center 扫描窗从 14 起；集成测试顶栏分界 y<44、窗控采样 y=21/22/23；顶栏动作序列随布局分支变化换菜单 trigger 隐式 id（跨布局菜单自动关，测试需重开「更多」）。
+- cpui 机制（源码实证）：passive 画布 `hovered()` 恒 false；`Canvas::decoration()` app 层不可用；被动画布悬停走指针几何判定（`button_glyphs::hover_button_ink`）；Harness 悬停用 `harness.hover(Role::Button, name)`、右键 `secondary_click(_at)`。
+- 集成测试（tests/）不能访问 `crate::shell` 私有模块与 `harness.app.config`——按钮名断言用 `common::label(id)`（= `aimio_i18n::tr`）。
+- `MenuAction::Rescan(PathBuf)` 现为单根刷新（`refresh_workspace`）；全局 `rescan` 仅剩快速打开按需入口与 poll_scan 补扫。
 
-- **测试顶栏分界**：集成测试（layout.rs / title_bar_actions.rs / gallery_list_view.rs / workspace_switcher.rs）以 `y < 44` 分界顶栏；窗控像素采样 y=21/22/23 三行容差（44 高中心 22）。
-- `nav_icon_slot` = 字号+5 = **18**（字号 13）；树行图标槽中心 x = NAV_ICON_LEFT(22)+9 = **31**；nav_buttons left = 15（盒 32 中心 31 对齐）。详情彩标 badge=24（高亮28−4）左缘=高亮+2=16、行缩进 2、槽中心 28；滑动高亮测试采样 x=+42（避开彩标 16..40）、icon_center 扫描窗从 14 起。
-- 菜单 trigger 隐式 id：顶栏动作序列随布局分支变化（源码分支无锁/翻译），跨布局切换菜单自动关闭（more_menu 测试里重新点「更多」再断言）。
-- cpui 机制（上轮实证仍有效）：passive 画布 `hovered()` 恒 false；`Canvas::decoration()` app 层不可用；被动画布悬停走指针几何判定（`button_glyphs::hover_button_ink`）。
-- 集成测试（tests/）不能访问 `crate::shell` 私有模块与 `harness.app.config`——按钮名断言用 `common::label(id)`（= `aimio_i18n::tr`）文本匹配。
+## 自验（2026-12-29，Q-236 全轮）
 
-## 自验（2026-12-29，Q-236 轮）
-
-- **passed**：`cargo fmt --all`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace` **1404 passed / 0 failed**；`scripts/check-size` / `scripts/check-secrets`；`shot` 自查（文档页顶栏 44/锁放大/无分隔/按钮组右移/开关方形；源码页锁与翻译隐藏；宫格非详情 + 保留；`tmp/shots/q236-*.png` 三张留查）。
-- **not run**：安装版重建（待 Q-236 验收后重建）、push。
+- **passed**：`cargo fmt --all`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace` **1405 passed / 0 failed**；`scripts/check-size` / `scripts/check-secrets`；`shot` 自查（文档/源码/宫格/详情页胶囊，`tmp/shots/q236-*.png`、`pill-wide.png`）。
+- **passed**：安装版重建（验收合格后按授权执行；0.1.2 未升号）——release 构建 + ISCC，产物 `dist\aimio-0.1.2-setup.exe`（大小见 CHANGELOG/构建输出）。
+- **not run**：push。
 
 ## 风险 / 待留意
 
