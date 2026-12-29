@@ -7,13 +7,13 @@
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
 - **Q-232（进行中 · 待验收）**：[方案](../docs/design/plans/q-232-topbar-nav-buttons-and-history.md)
-  - 左上固定按钮组 = 侧栏开关 / 主页 / 后退 / 前进（`shell/nav_buttons.rs`；32×32，左 12，gap 4）；除设置页外常显（侧栏隐藏/只读查看器也显示），设置页不显示不入历史；侧栏收起时主区顶栏左侧 pad 52→160。
+  - 左上固定按钮组 = 侧栏开关 / 主页 / 后退 / 前进（`shell/nav_buttons.rs`；32×32 同盒，左 12，gap 4）；除设置页外常显（侧栏隐藏/只读查看器也显示）；设置页只保留侧栏开关（折叠设置导航），主页/后退/前进不显示且不入历史；侧栏收起时主区顶栏左侧 pad 52→160。`ui/buttons.rs` 的 `toolbar_button`/`icon_button` 改走自绘盒（与侧栏开关同盒），悬停/按压前景 6%/10%（修官方 ghost 在侧栏/顶栏无可见悬停 + 盒间距不一致）。
   - 主页移出侧栏分区列表（`RowKind::SectionHome` 删除，侧栏只剩资料库分区头；CLI `workspace rows` 同步）；主页按钮在主页禁用，点击走 Switch 转场。
   - 页面历史 `workspace/history.rs`（UI 瞬态不持久化）：`NavPage = Home / LibraryRoots / Gallery{dir,detail} / Document{path,detail} / Empty`；每帧末尾 `sync_nav_history()` 自动 observe（不在入口埋点），后退/前进按游标恢复；未保存确认挂起 `pending` 确认后再推进（取消放弃）；未保存切换确认、gallery 前进回文档同路径短路均有测试。
   - 动作注册：`aimio-actions` 新增 `nav-home`/`nav-back`/`nav-forward`（App 组、默认空、GuiOnly、Global；`action-standards.md` §5.1/§5.2 同步；测试外移 `crates/aimio-actions/src/tests.rs`）；`shortcuts_defs.rs` 同步枚举；`shortcuts.rs::handle_nav_actions` 接入全局分发（设置页屏蔽，只读查看器可用）；按钮 tooltip 走注册表 label + 已录制快捷键。i18n 新增 `nav-home`/`nav-back`/`nav-forward`。
 - **译文缓存写失败弹窗修复（随 Q-232 轮，已提交）**：
   - 缺 i18n key `cmd-cache-write-failed`（弹窗显示原始 key）→ zh/en `commands.ftl` 补「写入译文缓存失败：{ $error }」，三处调用统一带 `$error`。
-  - `save_cache` 错误文本附缓存文件路径；`aimio_config::write_atomic` 在 Windows 对 `PermissionDenied` (os error 5) 整段流程退避重试 5 轮（10/20/40/80/160ms，每轮独立 tmp）。附图路径 `%APPDATA%\Aimio\cache\translation\ws-997ca3d8995e0beb\model\c20d8db24a7f14ec.json` 当时目录未创建；若再复现需按新路径排查 ACL/杀软占用。
+  - `save_cache`/`save_config` 错误文本附文件完整路径；`aimio_config::write_atomic` 在 Windows 对 `PermissionDenied` (os error 5) 整段流程退避重试 6 轮（40/80/160/320/640/1280ms，最长约 2.5s，每轮独立 tmp）。附图缓存路径 `%APPDATA%\Aimio\cache\translation\ws-997ca3d8995e0beb\model\c20d8db24a7f14ec.json` 当时目录未创建；后运行中 dev exe 又报配置写入失败（同 os error 5，config 路径）。同一用户 PowerShell 手动写 config/缓存目录均成功 → 判断为安全软件/句柄对新构建 exe 或目标文件的瞬时占用；已加长重试并在通知带路径。若再复现需按新路径排查 ACL/杀软占用。
 - **Q-231（进行中 · 待验收）**：[方案](../docs/design/plans/q-231-library-chevron-and-workspace-detail-sidebar.md)
   - ① 资料库分区头展开/收叠只认首列小三角热区；点行本体只进资料库根视图，不再 toggle；`+`/右键/动画不变。
   - ② 资料库展开后只列工作区名（文件树移除、无折叠、不加载目录数据）；点工作区名进入该工作区详情页（与根视图点工作区卡片同一逻辑）。
@@ -23,7 +23,7 @@
 
 ## 自验（2026-12-29，Q-232 轮，证据分级）
 
-- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`aimio-actions` / `aimio-i18n` / `aimio-config --lib`（23，含 atomic 并发写压力用例）全过；`aimio-app --lib` 403 passed（含新增 history 3 条）；相关集成 `layout` 55 / `title_bar_actions` 2 / `input_and_dialogs` 3 / `phase17_home_quick_open` 11 / `sidebar_tree` 2 / `sidebar_standard` 3 / `structure_guard` 16 / `action_registry` 1 / `bridge` 6 / `phase15_structure_guard` 2 / `phase23_guard` 2 / `q201_guard` 2 / `viewer` 5 / `w3_interactions` 1 / `input_focus_style` 5 / `aimio-cli domains` 8；全工作区 105 个 lib/集成 target **1390 passed / 1 failed / 1 ignored**，唯一 failed 为环境假设项（`aimio-workspace` `path::tests::workspace_root_for_original_returns_the_original_spelling_and_skips_offline_roots` 假设系统 temp 在 `C:`），在系统 temp 下复跑 `aimio-workspace --lib` **86 passed / 0 failed**；`scripts/check-size` 通过（3 项既有提醒：briefs 82>30、tmp 521>20、活文档 158>150）；`scripts/check-secrets` 通过（399 文件）。
+- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`aimio-actions` / `aimio-i18n` / `aimio-config --lib`（23，含 atomic 并发写压力用例）全过；`aimio-app --lib` 403 passed（含新增 history 3 条）；相关集成 `layout` 55 / `title_bar_actions` 3（含同盒 32×32 + 间距 4 + 悬停底可见）/ `input_and_dialogs` 3 / `phase17_home_quick_open` 11 / `sidebar_tree` 2 / `sidebar_standard` 3 / `structure_guard` 16 / `action_registry` 1 / `bridge` 6 / `phase15_structure_guard` 2 / `phase23_guard` 2 / `q201_guard` 2 / `viewer` 5 / `w3_interactions` 1 / `input_focus_style` 5 / `window_chrome` 1 / `aimio-cli domains` 8；全工作区 105 个 lib/集成 target **1391 passed / 1 failed / 1 ignored**，唯一 failed 为环境假设项（`aimio-workspace` `path::tests::workspace_root_for_original_returns_the_original_spelling_and_skips_offline_roots` 假设系统 temp 在 `C:`），在系统 temp 下复跑 `aimio-workspace --lib` **86 passed / 0 failed**；`scripts/check-size` 通过（3 项既有提醒：briefs 82>30、tmp 521>20、活文档 158>150）；`scripts/check-secrets` 通过（399 文件）。
 - **环境绕行（failed → passed，非代码问题）**：本机当前环境拒绝 target 目录下 exe 写系统 temp / 仓库 `tmp/`（`PermissionDenied`）。全量用例把 test exe / 运行目录切到仓库根下 `target-scratch` 并以之为 `TEMP`/`TMP` 运行；`aimio-workspace` 路径别名用例反过来需在系统 temp 下单独跑（已复跑 86 passed）；`target-scratch` 收尾已清理。
 - **not run**：安装版重建（验收后按惯例 `cargo build --release -p aimio --locked` → ISCC → `dist\aimio-0.1.2-setup.exe`，0.1.2 未升）；git push / 发布；所有者实机 UI 走查（Q-232 按钮组/历史与缓存弹窗复验）。
 

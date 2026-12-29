@@ -30,8 +30,8 @@ fn temp_path_for(path: &Path) -> PathBuf {
 /// 子目录，首次写入时目录还不存在（Q-076）。
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     // Windows 上杀软/索引器/其它句柄瞬时占用目录或目标时，建目录、建临时文件、rename
-    // 覆盖都可能返回 PermissionDenied (os error 5)。整段流程退避重试几个回合（每轮新
-    // 临时文件），避免一次偶发占用就把原可成功的写入判失败。
+    // 覆盖都可能返回 PermissionDenied (os error 5)。整段流程退避重试（每轮新临时文件），
+    // 最长约 2.5s：覆盖首次运行新构建 exe 被安全软件扫描/占用的窗口，避免偶发拒绝就判失败。
     let mut attempt = 0u32;
     loop {
         match write_once(path, bytes) {
@@ -39,10 +39,10 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             Err(error)
                 if cfg!(windows)
                     && error.kind() == std::io::ErrorKind::PermissionDenied
-                    && attempt < 5 =>
+                    && attempt < 6 =>
             {
                 attempt += 1;
-                std::thread::sleep(std::time::Duration::from_millis(10 << attempt));
+                std::thread::sleep(std::time::Duration::from_millis(20 << attempt));
             }
             Err(error) => return Err(error),
         }

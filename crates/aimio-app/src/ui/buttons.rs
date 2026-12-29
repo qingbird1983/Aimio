@@ -51,55 +51,28 @@ fn finish(response: Response, ui: &mut Ui<'_>, enabled: bool) -> ButtonResponse 
     }
 }
 
-/// 图标按钮（24×24，small 档）；「更多」走自绘三点。
+/// 图标按钮（24×24，small 档）。
 pub(crate) fn icon_button(
     ui: &mut Ui<'_>,
     icon: IconName,
     tooltip: impl Display,
 ) -> ButtonResponse {
     let icon_size = ui.theme().font_size_sm + 2.0;
-    if icon == IconName::More {
-        return icon_button_in(ui, icon, SMALL_BOX, icon_size, tooltip, true);
-    }
-    let tooltip = tooltip.to_string();
-    let response = ui
-        .button(tooltip.as_str())
-        .icon(icon)
-        .icon_only()
-        .ghost()
-        .small()
-        .tooltip(tooltip.as_str())
-        .response();
-    ButtonResponse {
-        activated: response.clicked(),
-        response,
-    }
+    icon_button_in(ui, icon, SMALL_BOX, icon_size, tooltip, true)
 }
 
-/// 主工具条图标按钮（32×32，medium 档）；`enabled=false` 时禁用；「更多」走自绘三点。
+/// 主工具条图标按钮（32×32，medium 档）；`enabled=false` 时禁用。
+///
+/// 与 `sidebar_toggle_button` 共用同一自绘盒（32×32、悬停/按压前景 6%/10% 叠加）；
+/// 官方 ghost 的悬停色是 `muted`，在侧栏（本身就是 muted 底）与顶栏上不可见（icon-system §2）。
 pub(crate) fn toolbar_button(
     ui: &mut Ui<'_>,
     icon: IconName,
     tooltip: impl Display,
     enabled: bool,
 ) -> ButtonResponse {
-    if icon == IconName::More {
-        let icon_size = nav_icon_slot(&ui.theme());
-        return icon_button_in(ui, icon, TOOLBAR_BOX, icon_size, tooltip, enabled);
-    }
-    let tooltip = tooltip.to_string();
-    let response = ui
-        .button(tooltip.as_str())
-        .icon(icon)
-        .icon_only()
-        .ghost()
-        .tooltip(tooltip.as_str())
-        .disabled(!enabled)
-        .response();
-    ButtonResponse {
-        activated: response.clicked(),
-        response,
-    }
+    let icon_size = nav_icon_slot(&ui.theme());
+    icon_button_in(ui, icon, TOOLBAR_BOX, icon_size, tooltip, enabled)
 }
 
 /// 锁切换按钮（32×32）：自绘锁体 + 锁梁，锁住/解锁两态同尺寸同基线
@@ -229,13 +202,15 @@ fn icon_button_in(
     } else {
         theme.muted_foreground.alpha(theme.disabled_opacity)
     };
+    let hover_bg = theme.foreground.alpha(0.06);
+    let active_bg = theme.foreground.alpha(0.10);
     let response = ui
         .row()
         .w(box_size)
         .h(box_size)
         .rounded(theme.radius)
-        .hover(|style| style.bg(theme.muted))
-        .active(|style| style.bg(theme.muted.mix(theme.foreground, 0.06)))
+        .hover(move |style| if enabled { style.bg(hover_bg) } else { style })
+        .active(move |style| if enabled { style.bg(active_bg) } else { style })
         .children_with_response(|ui| {
             let mut canvas = ui
                 .canvas(box_size, box_size)

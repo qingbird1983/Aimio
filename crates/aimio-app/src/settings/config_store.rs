@@ -16,6 +16,13 @@ pub(crate) fn save_config(app: &mut App) {
         return;
     };
     if let Err(error) = app.config.save(&path) {
-        app.message = Some(t!("errors-config-write-failed", error = error.to_string()).to_string());
+        // 带完整路径：失败定位到具体文件（权限/安全软件占用时能直接排查）。
+        app.message = Some(
+            t!(
+                "errors-config-write-failed",
+                error = format!("{}: {error}", path.display()).to_string()
+            )
+            .to_string(),
+        );
     }
 }

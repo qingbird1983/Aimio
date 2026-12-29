@@ -9,8 +9,8 @@
 
 - **译文缓存写失败弹窗修复（Q-232 轮）**：
   - 关窗时缓存写失败弹窗显示原始 key `cmd-cache-write-failed`：补 zh-CN/en-US `commands.ftl` 文案（「写入译文缓存失败：{ $error }」），`files/save.rs`、`workspace/document.rs`、`translate/translate_run.rs` 三处调用统一走同一条带 `$error` 的消息。
-  - 错误文本附缓存文件路径（`save_cache` 失败时 `<path>: cache io error: ...`），失败可直接定位到具体缓存 JSON。
-  - `aimio_config::write_atomic` 在 Windows 对 `PermissionDenied`（os error 5：杀软/索引器/其它句柄瞬时占用目录或目标时，建目录、建临时文件、rename 覆盖都可能触发）整段流程退避重试最多 5 轮（10/20/40/80/160ms，每轮独立临时文件）；非 Windows 与其它错误保持立即返回。附图（2026-12-29 关窗时对 `%APPDATA%\Aimio\cache\translation\ws-997ca3d8995e0beb\model\c20d8db24a7f14ec.json` 写失败，目录当时未创建）作为该弹窗来源。
+  - 错误文本附路径：`save_cache` 失败时 `<path>: cache io error: ...`；`save_config` 失败时通知带配置文件完整路径（附图：关窗缓存写失败 `...\cache\translation\ws-997ca3d8995e0beb\model\c20d8db24a7f14ec.json` 目录当时未创建；运行中 dev exe 配置写入失败通知 `配置写入失败：读写配置文件失败：拒绝访问。 (os error 5)`）。
+  - `aimio_config::write_atomic` 在 Windows 对 `PermissionDenied`（os error 5：杀软/索引器/其它句柄瞬时占用目录或目标时，建目录、建临时文件、rename 覆盖都可能触发）整段流程退避重试最多 6 轮（40/80/160/320/640/1280ms，最长约 2.5s，每轮独立临时文件）；非 Windows 与其它错误保持立即返回。
   - 自验（2026-12-29）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；`aimio-config --lib` 23 passed（含 atomic 并发写压力用例）、`aimio-i18n --lib` 2 passed、`aimio-app --lib` 403 passed；全量结果见 Q-232 条。
 - **Q-230 修复审计 40 全部 12 条编号发现（实现完成，待所有者验收）**：
   - 图片缩略内存预算（Must 1）：宫格图片卡缩略缓存 `ImageThumbs` 补 `enforce_bounds`（条数 128 / 估算位图字节 64MB，超限按就绪序逐出最早条目，与 md 微缩同一模式）与解码在途窗口（≤8 线程）；补 8 条单测/Harness 测试（逐出顺序/字节记账/在途不逐/上限封顶）。此前同目录滚动 entries 只增不减（竖长图单张可达数十 MB），GB 级常驻直到切目录；设计稿「内存预算沿用缩略缓存上限」承诺兑现。
@@ -26,12 +26,13 @@
 ### Added
 
 - **Q-232 左上导航按钮组与页面历史（实现完成，待所有者实机验收；细节下一轮调）**：
-  - 左上固定按钮组排布改为 侧栏开关 / 主页 / 后退 / 前进（32×32 图标按钮，间距 4，左缘 12）：除设置页外任何页面常显（侧栏隐藏、只读查看器也显示）；侧栏收起时主区顶栏左侧内边距 52→160 为按钮组让位；设置页不显示（保留设置页自身返回入口）。
+  - 左上固定按钮组排布改为 侧栏开关 / 主页 / 后退 / 前进（32×32 图标按钮，间距 4，左缘 12）：除设置页外任何页面常显（侧栏隐藏、只读查看器也显示）；侧栏收起时主区顶栏左侧内边距 52→160 为按钮组让位；设置页只保留侧栏开关（折叠设置导航），主页/后退/前进不显示（2026-12-29 所有者反馈修正）。
+  - 按钮盒与悬停统一（2026-12-29 所有者反馈修正）：`toolbar_button`（32）/ `icon_button`（24）改走自绘盒（`icon_button_in`），与 `sidebar_toggle_button` 同盒同尺寸；悬停/按压底按 icon-system §2 用 `foreground` 6% / 10%（原官方 ghost 悬停 `muted` 在侧栏 muted 底与顶栏不可见，且 32 盒与自绘并存）；禁用态不上悬停底；同类图标按钮间距 4。
   - 「主页」移出侧栏分区列表（`RowKind::SectionHome` 移除，侧栏普通列表只剩「资料库」分区头；CLI `workspace rows` 不再输出 `section-home`）；主页按钮在主页时禁用，点击走既有 Switch 页面转场。
   - 应用内页面历史（`workspace/history.rs`，UI 瞬态不持久化）：快照 = 主页 / 资料库根视图 / 宫格目录（含工作区详情侧栏）/ 文档（含只读查看器与详情侧栏）/ 空态；每帧末尾观察当前状态自动记录（不在各入口埋点），后退/前进沿游标恢复并走页面转场（无历史时按钮禁用）；设置页不入历史；目标文档切换撞上未保存确认时挂起 pending，确认落地后再推进游标（取消则放弃）。
   - 动作注册：`aimio-actions` 新增 `nav-home` / `nav-back` / `nav-forward`（Group::App、默认未绑定、GuiOnly、Global；`action-standards.md` §5.1/§5.2 同步），`shortcuts_defs.rs` 同步枚举并接入全局动作分发（设置页屏蔽）；按钮 tooltip 走注册表 label + 已录制快捷键；i18n 新增 `nav-home`/`nav-back`/`nav-forward`。
   - 同步修复：译文缓存写失败弹窗缺文案/无路径/Windows 瞬态 `PermissionDenied` 见本页 Fixed 首条；`sidebar_tree` 详情页图标对齐用例在点击后移开指针（避免行程落在目录行触发悬停三角）；`aimio-actions` 测试外移到 `src/tests.rs`、左上按钮组外移到 `shell/nav_buttons.rs`（单文件 ≤600 行）。
-  - 测试（2026-12-29）：`history.rs` 新增 3 条 Harness 用例（左上按钮常显与主页迁移、主页→根视图→详情→子目录→文档历史回退/前进含前进回文档同路径短路、设置页隐藏按钮且不入历史）；`layout` / `title_bar_actions` / `input_and_dialogs` / `phase17_home_quick_open` / `sidebar_tree` / `gallery/memory.rs` / `gallery/roots_tests.rs` / `aimio-workspace::sidebar` / `aimio-cli domains` 按新入口同步；自验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；全工作区 105 个 lib/集成 target **1390 passed / 1 failed（测试环境 temp 盘假设，非代码）/ 1 ignored**，该 1 项（`aimio-workspace` path 别名用例，假设 temp 在 `C:`）在系统 temp 复跑 `aimio-workspace --lib` **86 passed**；`scripts/check-size` 通过（3 项既有提醒）、`scripts/check-secrets` 通过（399 文件）。**not run**：安装版重建（待验收）、push/发布。方案：[q-232-topbar-nav-buttons-and-history.md](docs/design/plans/q-232-topbar-nav-buttons-and-history.md)。
+  - 测试（2026-12-29）：`history.rs` 新增 3 条 Harness 用例（左上按钮常显与主页迁移、主页→根视图→详情→子目录→文档历史回退/前进含前进回文档同路径短路、设置页保留侧栏开关、隐藏主页/后退/前进且不入历史）；`title_bar_actions` 新增 1 条（四按钮同盒 32×32、间距 4、悬停底色可见）；`layout` / `input_and_dialogs` / `phase17_home_quick_open` / `sidebar_tree` / `gallery/memory.rs` / `gallery/roots_tests.rs` / `aimio-workspace::sidebar` / `aimio-cli domains` 按新入口同步；自验：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过；全工作区 105 个 lib/集成 target **1391 passed / 1 failed（测试环境 temp 盘假设，非代码）/ 1 ignored**，该 1 项（`aimio-workspace` path 别名用例，假设 temp 在 `C:`）在系统 temp 复跑 `aimio-workspace --lib` **86 passed**；`scripts/check-size` 通过（3 项既有提醒）、`scripts/check-secrets` 通过（399 文件）。**not run**：安装版重建（待验收）、push/发布。方案：[q-232-topbar-nav-buttons-and-history.md](docs/design/plans/q-232-topbar-nav-buttons-and-history.md)。
 - **Q-231 侧栏交互改造（实现完成，待所有者实机验收；细节下一轮调）**：
   - 资料库分区头展开/收叠触发收窄到首列小三角热区（图标槽约 18px 宽）：点击行本体只进资料库根视图，不再切换展开状态；行尾 `+`、右键与收起/展开动画不变；键盘 Enter/Space 同行本体（不 toggle）。
   - 资料库展开后**只列已添加的工作区名（文件树功能移除，无折叠/无文件子行）**；点工作区名进入该工作区详情页（与根视图点工作区卡片/列表行同一逻辑：右栏进该工作区宫格 + 左栏切详情侧栏）。普通资料库列表不再按需加载目录树数据；「定位到侧栏」改为进入目标工作区的详情侧栏并展开祖先链 + 选中 + 滚动。

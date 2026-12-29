@@ -301,10 +301,11 @@ mod tests {
         let mut harness = open_home(&root);
         harness.click(Role::TreeItem, "资料库");
         harness.settle();
-        // 从资料库根视图进设置：左上按钮组不显示。
+        // 从资料库根视图进设置：主页/后退/前进不显示，侧栏开关保留。
         let settings_label = aimio_i18n::tr("workspace-settings");
         harness.click(Role::Link, settings_label);
         harness.settle();
+        harness.get(Role::Button, "收起 / 展开侧栏 (Ctrl+])");
         assert!(harness.find(Role::Button, "回到主页").is_none());
         assert!(harness.find(Role::Button, "后退").is_none());
         assert!(harness.find(Role::Button, "前进").is_none());

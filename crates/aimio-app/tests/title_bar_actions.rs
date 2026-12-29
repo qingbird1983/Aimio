@@ -42,6 +42,43 @@ fn document_top_bar_keeps_the_nav_buttons_with_sidebar_open_or_hidden() {
     );
 }
 
+/// 左上四按钮同盒 32×32、间距 4（icon-system §2），悬停前景 6% 叠加在侧栏底上可见。
+#[test]
+fn left_nav_buttons_share_32_box_gap_4_and_show_hover_fill() {
+    let (fixture, doc) = common::with_doc("topbar-hover", "# A\n\nbody\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    harness.settle();
+    let labels = ["收起 / 展开侧栏 (Ctrl+])", "回到主页", "后退", "前进"];
+    let rects: Vec<_> = labels
+        .iter()
+        .map(|name| harness.get(Role::Button, name).rect())
+        .collect();
+    assert_eq!(rects[0].x, 12.0, "left inset is 12");
+    for pair in rects.windows(2) {
+        assert_eq!(pair[0].w, 32.0, "uniform 32px icon box");
+        assert_eq!(pair[1].w, 32.0, "uniform 32px icon box");
+        assert_eq!(pair[0].h, 32.0);
+        assert_eq!(pair[1].x - (pair[0].x + pair[0].w), 4.0, "gap is 4");
+        assert_eq!(pair[0].y, pair[1].y, "buttons share one row");
+    }
+    let home = rects[1];
+    let sample = (home.x + home.w / 2., home.y + 4.);
+    let before = common::rgb_at(&harness, 1300.0, sample.0, sample.1);
+    harness.move_to((home.x + home.w / 2., home.y + home.h / 2.));
+    harness.settle();
+    let after = common::rgb_at(&harness, 1300.0, sample.0, sample.1);
+    assert_ne!(
+        before, after,
+        "hovering the home button must show a visible fill on the sidebar header"
+    );
+}
+
 /// 源码 / 分栏页顶栏与页面之间有一根 1px 发丝分隔线；预览页不加。
 #[test]
 fn source_and_split_pages_have_a_hairline_under_the_top_bar() {

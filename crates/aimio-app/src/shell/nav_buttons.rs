@@ -1,7 +1,7 @@
 //! 窗口左上固定导航按钮组（Q-232）：侧栏开关 / 主页 / 后退 / 前进。
 //!
-//! 绝对定位覆盖在侧栏头部与主区顶栏之上，位置不随侧栏开合移动；除设置页外
-//! 任何页面常显（含侧栏隐藏与只读查看器）。
+//! 绝对定位覆盖在侧栏头部与主区顶栏之上，位置不随侧栏开合移动；侧栏开关
+//! 任何页面常显（含设置页/侧栏隐藏/只读查看器），主页/后退/前进设置页不显示。
 
 use cpui::IconName;
 
@@ -15,9 +15,7 @@ fn nav_hint(config: &aimio_config::Config, id: &'static str) -> String {
 
 /// 「添加文件夹」入口只在侧栏「资料库」分组行尾 `+`(Q-157 起顶栏不再重复)。
 pub(crate) fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    if app.main_view == MainView::Settings {
-        return;
-    }
+    let in_settings = app.main_view == MainView::Settings;
     let window_width = ui.window_size().0;
     // 文档侧栏与设置导航共用同一个 sidebar_open / 宽度可见性判定。
     let sidebar = app.sidebar_visible(window_width);
@@ -39,6 +37,10 @@ pub(crate) fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
             );
             if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
                 app.sidebar_open = !sidebar;
+            }
+            // 设置页保留侧栏开关（折叠设置导航），但主页/后退/前进不显示。
+            if in_settings {
+                return;
             }
             let home =
                 crate::ui::components::toolbar_button(ui, IconName::Home, home_hint, !at_home);
