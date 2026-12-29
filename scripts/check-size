@@ -125,7 +125,7 @@ fi
 if [ -d tmp ]; then
   tmp_count=$(find tmp -type f 2>/dev/null | wc -l)
   if [ "$tmp_count" -gt "$TMP_WARN_FILES" ]; then
-    warn "tmp/ 文件数 ${tmp_count} > ${TMP_WARN_FILES} —— 清理临时产物（standards/08 §6）"
+    warn "tmp/ 文件数 ${tmp_count} > ${TMP_WARN_FILES} —— AI 自行清理过期临时产物（standards/08 §6；勿转给所有者）"
   else
     say "INFO: tmp/ 文件数 ${tmp_count}"
   fi
