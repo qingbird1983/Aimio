@@ -13,7 +13,7 @@ impl App {
     /// 菜单动作的统一入口(侧栏与宫格共用;宫格入口随 M6)。
     pub(crate) fn menu_action(&mut self, action: MenuAction, ui: &mut Ui<'_>) {
         match action {
-            MenuAction::Rescan => crate::workspace::sidebar::rescan(self),
+            MenuAction::Rescan(root) => crate::workspace::sidebar::refresh_workspace(self, root),
             MenuAction::Reveal(path) => reveal(&path),
             MenuAction::RevealInSidebar(path) => {
                 // 定位到侧栏(Q-188 / ADR-0018):开面板、登记请求(树渲染帧内消费:

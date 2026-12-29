@@ -14,8 +14,8 @@ use std::path::PathBuf;
 use crate::app::{ActiveSurface, App, Layout, MainView};
 use crate::workspace::document_trail;
 
-/// 顶栏高度(原版 title_bar 口径)。
-pub(crate) const BAR_HEIGHT: f32 = 48.;
+/// 顶栏高度(原版 48;Q-236 所有者反馈缩 4px)。
+pub(crate) const BAR_HEIGHT: f32 = 44.;
 
 /// 侧栏拖宽落盘防抖(350ms 无变化即写配置;原版 rail 口径)。
 const SIDEBAR_SAVE_DEBOUNCE: f64 = 0.35;
@@ -282,10 +282,14 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
                         // 只读查看器：无锁/翻译/布局；只留「更多」（打开文件入口）。
                         crate::shell::more_menu::render(app, ui);
                         divider(ui);
+                    } else if app.layout == Layout::Source {
+                        // 源码页（Q-236）：锁（阅读/编辑切换）与翻译组无对象，只留「更多」（布局入口）。
+                        crate::shell::more_menu::render(app, ui);
+                        divider(ui);
                     } else {
                         if show_pane {
+                            // 锁后分隔线取消（Q-236）：锁与翻译组同属文档动作组。
                             lock_button(app, ui);
-                            divider(ui);
                         }
                         if show_translate {
                             crate::translate::translate_group::progress(app, ui);
@@ -302,17 +306,20 @@ fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
 }
 
 /// 宫格顶栏动作:新建文档(+)与当前目录菜单(⋯);宫格没有布局/翻译动作。
+/// 工作区详情页不显示新建(+)(Q-236:新建入口集中在侧栏与三点菜单)。
 fn gallery_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let Some(dir) = app.gallery_stack.last().cloned() else {
         return;
     };
-    let new_hint = crate::shell::shortcuts::tooltip(
-        &app.config,
-        "new-document",
-        crate::shell::shortcuts::label("new-document"),
-    );
-    if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint, true).clicked() {
-        app.create_document(dir.clone());
+    if app.workspace_detail.is_none() {
+        let new_hint = crate::shell::shortcuts::tooltip(
+            &app.config,
+            "new-document",
+            crate::shell::shortcuts::label("new-document"),
+        );
+        if crate::ui::components::toolbar_button(ui, IconName::Plus, new_hint, true).clicked() {
+            app.create_document(dir.clone());
+        }
     }
     crate::gallery::display_menu::button(app, ui);
     let more_hint = t!("menu-more");

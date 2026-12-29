@@ -99,13 +99,15 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
     let ws_icon_left = icon_center(snapshot, width, workspace);
     let a_icon_left = icon_center(snapshot, width, a);
     let sub_icon_left = icon_center(snapshot, width, sub_depth2);
+    // 首行彩标放大到「高亮 − 2」（Q-236）：居中于加宽的槽，中心比普通图标右移约
+    // (badge − icon_slot) / 2（≈3px）；文件行图标仍与资料库分组行同中心。
     assert!(
-        (library_icon_left - ws_icon_left).abs() <= 2,
-        "detail root row aligns with the section rows: library={library_icon_left} workspace={ws_icon_left}"
+        ws_icon_left - library_icon_left >= 2 && ws_icon_left - library_icon_left <= 4,
+        "enlarged initial badge centers in its wider slot: library={library_icon_left} workspace={ws_icon_left}"
     );
     assert!(
-        (a_icon_left - ws_icon_left).abs() <= 2 && (a_icon_left - sub_icon_left).abs() <= 2,
-        "detail root entries align with the workspace name without indent: workspace={ws_icon_left} a={a_icon_left} sub={sub_icon_left}"
+        (a_icon_left - library_icon_left).abs() <= 2 && (a_icon_left - sub_icon_left).abs() <= 2,
+        "detail root entries align with the section rows: library={library_icon_left} a={a_icon_left} sub={sub_icon_left}"
     );
 
     // 展开二级目录：高度动画进行中，子行高度介于 0 与完整 30 之间。

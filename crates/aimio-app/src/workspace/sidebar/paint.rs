@@ -299,6 +299,12 @@ pub(crate) fn render_row(
 ) -> RowView {
     let theme = ui.theme();
     let icon_slot = nav_icon_slot(&theme);
+    // 详情首行彩标放大到高亮 −2（Q-236：高亮 = 行高 − 2），该行图标槽随之加宽。
+    let badge_size = (theme.row_height - 2.).max(icon_slot) - 2.;
+    let slot_w = match row.badge {
+        Some(RowBadge::Initial { .. }) => badge_size,
+        _ => icon_slot,
+    };
     let row_h = row_h.clamp(0., full_height);
     let width = ui.available_width();
     let label = row.label.clone();
@@ -321,7 +327,7 @@ pub(crate) fn render_row(
             0.
         };
         let chrome =
-            NAV_PAD_INNER + shift + icon_slot + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
+            NAV_PAD_INNER + shift + slot_w + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
         let max_w = (width - 2. * NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH).max(0.);
         let pill = (chrome + text_w).min(max_w);
         let text = text_w.min((pill - chrome).max(0.));
@@ -433,9 +439,9 @@ pub(crate) fn render_row(
                         .pl(NAV_PAD_INNER + shift)
                         .pr(NAV_PAD_INNER)
                         .children(|ui| {
-                            // 图标槽：可展开行悬停时换成旋转 turn 的三角（局部 canvas），否则官方图标。
+                            // 图标槽：悬停换旋转三角（局部 canvas），否则官方图标；首行槽宽=彩标（Q-236）。
                             ui.column()
-                                .w(icon_slot)
+                                .w(slot_w)
                                 .h_fill()
                                 .justify_center()
                                 .items_center()
@@ -470,8 +476,8 @@ pub(crate) fn render_row(
                                             RowBadge::Initial { text, color } => {
                                                 let color = *color;
                                                 ui.column()
-                                                    .w(icon_slot)
-                                                    .h(icon_slot)
+                                                    .w(badge_size)
+                                                    .h(badge_size)
                                                     .rounded(4.)
                                                     .bg(color)
                                                     .items_center()

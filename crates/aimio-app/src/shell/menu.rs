@@ -39,7 +39,8 @@ pub(crate) enum MenuOrigin {
 /// 菜单动作。导航类在 `menu_actions` 执行;碰磁盘的委托 `file_ops`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum MenuAction {
-    Rescan,
+    /// 工作区刷新：只重扫该工作区根并合并回填（Q-236；原为全局重扫）。
+    Rescan(PathBuf),
     Reveal(PathBuf),
     /// 在侧栏中显示(Q-188):展开侧栏面板与资料库分组、展开祖先链、选中并滚动到目标。
     RevealInSidebar(PathBuf),
@@ -111,7 +112,7 @@ pub(crate) fn menu_items(
     match target {
         MenuTarget::Workspace(root) => {
             items.push(item(
-                MenuAction::Rescan,
+                MenuAction::Rescan(root.clone()),
                 "workspace-refresh",
                 IconName::Refresh,
             ));

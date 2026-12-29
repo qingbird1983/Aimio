@@ -144,14 +144,14 @@ pub(crate) fn paint_more(p: &mut Painter<'_>, w: f32, h: f32, icon_size: f32, in
     }
 }
 
-/// 侧栏开关图标：上下压扁的圆角矩形框（宽 16 / 高 14，24 网格）+ 框内左侧竖线 + 方向三角，
-/// 两态共用圆心；外框宽高不等与其它窗口/面板图标比例一致。
+/// 侧栏开关图标：圆角矩形框（16×16 正方，24 网格 y 4..20）+ 框内左侧竖线 + 方向三角，
+/// 两态共用圆心（Q-236：16×14 压扁比例改 16×16，与相邻图标比例协调）。
 pub(crate) fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: Color) {
     let (w, h) = p.size();
     let (cx, cy) = (w / 2.0, h / 2.0);
     let u = crate::ui::tokens::nav_icon_slot(p.theme()) / 24.0;
     let at = |x: f32, y: f32| (cx + (x - 12.0) * u, cy + (y - 12.0) * u);
-    let (half_w, half_h) = (8.0 * u, 7.0 * u);
+    let (half_w, half_h) = (8.0 * u, 8.0 * u);
     let radius = 2.0 * u;
     let (l, t, r, b) = (cx - half_w, cy - half_h, cx + half_w, cy + half_h);
     let mut outline = cpui::Path::new();
@@ -173,9 +173,9 @@ pub(crate) fn paint_sidebar_toggle(p: &mut Painter<'_>, collapsed: bool, color: 
             .join(cpui::LineJoin::Round),
         color,
     );
-    // 框内左侧竖线（侧栏边界，x = 9/24）；两态不动，与外框等高。
-    let (sx, sy0) = at(9.0, 5.0);
-    let (_, sy1) = at(9.0, 19.0);
+    // 框内左侧竖线（侧栏边界，x = 9/24）；两态不动，与外框等高（y 4..20）。
+    let (sx, sy0) = at(9.0, 4.0);
+    let (_, sy1) = at(9.0, 20.0);
     p.line((sx, sy0), (sx, sy1), 1.25, color);
     // 三角：展开朝左（尖 12.5 / 底 16.5），收起朝右（尖 17.5 / 底 13.5）。
     let (tip_x, base_x) = if collapsed {

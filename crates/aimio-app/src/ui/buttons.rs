@@ -118,7 +118,8 @@ pub(crate) fn toolbar_button(
 pub(crate) fn lock_button(ui: &mut Ui<'_>, locked: bool, tooltip: impl Display) -> ButtonResponse {
     let tooltip = tooltip.to_string();
     let theme = ui.theme();
-    let icon_size = theme.font_size + 2.0;
+    // 图标外框随工具条档（字号 + 5，与相邻翻译图标同级；Q-236：原小字号 + 2 明显偏小）。
+    let icon_size = nav_icon_slot(&ui.theme());
     let hover_bg = theme.foreground.alpha(HOVER_BG);
     let active_bg = theme.foreground.alpha(ACTIVE_BG);
     let response = ui
@@ -337,10 +338,10 @@ mod tests {
             (min_x, max_x, min_y, max_y)
         };
         let (open, closed) = (ink_box(false), ink_box(true));
-        // 外框上下压扁成矩形（宽 > 高）。
+        // 外框 16×16 正方（Q-236；宽高相等，容差计描边圆角）。
         assert!(
-            (open.1 - open.0) > (open.3 - open.2),
-            "toggle frame should be wider than tall: {open:?}"
+            ((open.1 - open.0) - (open.3 - open.2)).abs() <= 1.0,
+            "toggle frame should be square: {open:?}"
         );
         // 两态共用圆心。
         let center = |b: (f32, f32, f32, f32)| ((b.0 + b.1) / 2., (b.2 + b.3) / 2.);

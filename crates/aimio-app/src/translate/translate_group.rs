@@ -101,9 +101,9 @@ mod tests {
         harness
     }
 
-    /// 源码布局无译文区：顶栏翻译按钮淡显冻结，Ctrl+T / 译文模式快捷键一致无效。
+    /// 源码布局无译文区：顶栏翻译按钮不再显示（Q-236），Ctrl+T / 译文模式快捷键一致无效。
     #[test]
-    fn source_layout_freezes_translate_button_and_shortcuts() {
+    fn source_layout_hides_translate_button_and_shortcuts_stay_dead() {
         let mut harness = open_layout("source", "editor");
         assert_eq!(harness.app.layout, Layout::Source);
         let hint = crate::shell::shortcuts::tooltip(
@@ -111,11 +111,9 @@ mod tests {
             "translate",
             aimio_i18n::tr("menu-translate-all"),
         );
-        harness.click(Role::Button, hint.as_str());
-        harness.settle();
         assert!(
-            !harness.app.translation_on && !harness.app.running,
-            "frozen translate button must not start translation in source layout"
+            harness.find(Role::Button, hint.as_str()).is_none(),
+            "source layout hides the translate button (Q-236)"
         );
 
         harness.shortcut(Shortcut::command('t'));

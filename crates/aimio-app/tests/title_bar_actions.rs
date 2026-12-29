@@ -12,7 +12,7 @@ fn left_top_buttons(harness: &cpui_test::Harness<impl cpui::App>) -> usize {
     harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && button.rect().x < 160.)
+        .filter(|button| button.rect().y < 44. && button.rect().x < 160.)
         .count()
 }
 
@@ -59,7 +59,10 @@ fn left_nav_buttons_share_32_box_gap_4_and_show_hover_fill() {
         .iter()
         .map(|name| harness.get(Role::Button, name).rect())
         .collect();
-    assert_eq!(rects[0].x, 12.0, "left inset is 12");
+    assert_eq!(
+        rects[0].x, 15.0,
+        "toggle centers on the tree icon slot (Q-236)"
+    );
     for pair in rects.windows(2) {
         assert_eq!(pair[0].w, 32.0, "uniform 32px icon box");
         assert_eq!(pair[1].w, 32.0, "uniform 32px icon box");
@@ -89,7 +92,7 @@ fn source_and_split_pages_have_a_hairline_under_the_top_bar() {
         (border.g * 255.0 + 0.5) as u8,
         (border.b * 255.0 + 0.5) as u8,
     );
-    let (x, y) = (640.0, 48.0);
+    let (x, y) = (640.0, 44.0); // hairline sits at the new BAR_HEIGHT (Q-236)
     for (page, has_divider) in [("editor", true), ("document", true), ("preview", false)] {
         let harness = common::open(
             page,

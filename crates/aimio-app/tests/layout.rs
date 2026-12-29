@@ -406,7 +406,7 @@ fn dragging_the_sidebar_edge_resizes_the_rail() {
         rows.into_iter()
             .filter(|element| element.name() == Some(name.as_str()))
             .min_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
-            .filter(|element| element.rect().y < 48.)
+            .filter(|element| element.rect().y < 44.)
             .expect("title bar workspace name")
             .rect()
             .x
@@ -580,7 +580,7 @@ fn full_width_keeps_the_body_inside_the_document_area() {
     let more = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|element| element.rect().y < 48. && !is_window_control(element.name()))
+        .filter(|element| element.rect().y < 44. && !is_window_control(element.name()))
         .map(|element| element.rect())
         .max_by(|a, b| a.x.total_cmp(&b.x))
         .expect("title bar button");
@@ -713,7 +713,7 @@ fn more_menu_has_document_width_views_and_document_actions() {
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
     // 顶栏「更多」是图标按钮(没有可见文字),按位置点开。
-    harness.click_at((1139., 23.));
+    harness.click_at((1139., 22.));
     harness.settle();
     for label in ["打开文件…", "保存", "另存为…", "导出译文", "导出到…"] {
         harness.get(Role::MenuItem, label);
@@ -744,7 +744,7 @@ fn more_menu_has_document_width_views_and_document_actions() {
         .all(Role::RadioGroup)
         .into_iter()
         .map(|element| element.rect())
-        .find(|rect| rect.y > 48.)
+        .find(|rect| rect.y > 44.)
         .expect("the width group inside the menu");
     let (left, right) = (group.x - panel.x, (panel.x + panel.w) - (group.x + group.w));
     assert!(
@@ -764,17 +764,20 @@ fn empty_document_page_keeps_only_the_window_controls() {
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
     // 「更多」原来的位置:按钮不在,点下去也不会弹菜单。
-    harness.click_at((1139., 23.));
+    harness.click_at((1139., 22.));
     harness.settle();
     assert!(
         harness.find(Role::MenuItem, "页面设置").is_none(),
         "empty document page should not open the more menu"
     );
-    // 最小化仍是一道深色横线(窗控中心 x=1190)。
-    let (r, g, b) = pixel_at(harness.snapshot(), 1300., 1190., 23.);
+    // 最小化仍是一道深色横线(窗控中心 x=1190;44 高顶栏中心 y=22,±1 容抗锯齿)。
+    let ink = |y: f32| {
+        let (r, g, b) = pixel_at(harness.snapshot(), 1300., 1190., y);
+        r < 170 && g < 170 && b < 170
+    };
     assert!(
-        r < 170 && g < 170 && b < 170,
-        "window controls should stay on the empty page: {r},{g},{b}"
+        ink(21.) || ink(22.) || ink(23.),
+        "window controls should stay on the empty page"
     );
 }
 
@@ -1907,7 +1910,7 @@ fn gallery_breadcrumb_back_plays_exit_transition() {
     let crumb = harness
         .all(Role::Label)
         .into_iter()
-        .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 48.)
+        .filter(|element| element.name() == Some(root_name.as_str()) && element.rect().y < 44.)
         .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
         .expect("gallery breadcrumb workspace label")
         .rect();
@@ -1977,7 +1980,7 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
     harness.click(Role::Button, "回到主页");
     harness.settle();
     harness.get(Role::Label, "Aimio");
-    harness.click_at((1139., 23.));
+    harness.click_at((1139., 22.));
     harness.settle();
     assert!(
         harness.find(Role::MenuItem, "打开文件…").is_none(),
@@ -2112,7 +2115,7 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
+        .filter(|button| button.rect().y < 44. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 5,
@@ -2273,7 +2276,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
+        .filter(|button| button.rect().y < 44. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 4,
@@ -2295,7 +2298,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let top_buttons = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
+        .filter(|button| button.rect().y < 44. && !is_window_control(button.name()))
         .count();
     assert_eq!(
         top_buttons, 5,
@@ -2361,7 +2364,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     let crumb = harness
         .all(Role::Label)
         .into_iter()
-        .filter(|element| element.name() == Some("资料库") && element.rect().y < 48.)
+        .filter(|element| element.name() == Some("资料库") && element.rect().y < 44.)
         .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
         .expect("breadcrumb library segment")
         .rect();

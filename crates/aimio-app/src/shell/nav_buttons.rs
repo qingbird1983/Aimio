@@ -7,6 +7,8 @@ use cpui::IconName;
 
 use crate::app::{ActiveSurface, App, MainView};
 use crate::shell::title_bar::BAR_HEIGHT;
+use crate::ui::tokens::nav_icon_slot;
+use crate::workspace::sidebar::paint::NAV_ICON_LEFT;
 
 /// 导航按钮提示文案走注册表 label + 可录制快捷键。
 fn nav_hint(config: &aimio_config::Config, id: &'static str) -> String {
@@ -20,13 +22,15 @@ pub(crate) fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
     // 文档侧栏与设置导航共用同一个 sidebar_open / 宽度可见性判定。
     let sidebar = app.sidebar_visible(window_width);
     let top = (BAR_HEIGHT - 32.) / 2.;
+    // 侧栏开关图标中心对齐树行图标槽中心（Q-236）：槽左 = NAV_ICON_LEFT，盒宽 32。
+    let left = NAV_ICON_LEFT + nav_icon_slot(&ui.theme()) / 2. - 16.;
     let at_home = app.active_surface() == ActiveSurface::Home;
     let home_hint = nav_hint(&app.config, "nav-home");
     let back_hint = nav_hint(&app.config, "nav-back");
     let forward_hint = nav_hint(&app.config, "nav-forward");
     ui.row()
         .absolute()
-        .left(12.)
+        .left(left)
         .top(top)
         .gap(4.)
         .children(|ui| {

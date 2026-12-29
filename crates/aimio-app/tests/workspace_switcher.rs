@@ -48,7 +48,7 @@ fn detail_tool_button(harness: &Harness<impl cpui::App>, label: &str) -> Rect {
     harness
         .all(Role::Button)
         .into_iter()
-        .filter(|item| item.name() == Some(label) && item.rect().x < 280. && item.rect().y > 48.)
+        .filter(|item| item.name() == Some(label) && item.rect().x < 280. && item.rect().y > 44.)
         .min_by(|a, b| a.rect().y.total_cmp(&b.rect().y))
         .unwrap_or_else(|| panic!("detail toolbar button `{label}` not found"))
         .rect()
@@ -274,11 +274,11 @@ fn detail_header_toolbar_collapses_creates_and_refreshes() {
         "collapse button does not open the workspace switcher"
     );
 
-    // 三点菜单：面板左缘对齐三点按钮左缘；四项常见动作都在。
+    // 三点菜单：面板左缘对齐三点按钮左缘；Q-236 归一后六项都在（刷新/新建×2/复制/资源管理器/移除）。
     click_detail_button(&mut harness, common::label("menu-more"));
     harness.settle();
     let first_item = harness
-        .get(Role::MenuItem, common::label("workspace-new-file"))
+        .get(Role::MenuItem, common::label("workspace-refresh"))
         .rect();
     assert!(
         ((first_item.x - PANEL_PAD) - more.x).abs() < 0.6,
@@ -287,10 +287,12 @@ fn detail_header_toolbar_collapses_creates_and_refreshes() {
         more.x
     );
     for key in [
+        "workspace-refresh",
         "workspace-new-file",
         "workspace-new-folder",
         "workspace-copy-dir-path",
         "workspace-open-in-explorer",
+        "workspace-remove-workspace",
     ] {
         harness.get(Role::MenuItem, common::label(key));
     }
@@ -333,5 +335,25 @@ fn detail_header_toolbar_collapses_creates_and_refreshes() {
         common::WAIT_MS,
         "refresh rescans the workspace",
         |h| h.find(Role::TreeItem, "refreshed.md").is_some(),
+    );
+
+    // Q-236 条 4：详情页顶栏不再显示新建（+）；条 9：首行右键不弹工作区菜单（内容已归一三点）。
+    let new_label = common::label("new-document");
+    assert!(
+        harness
+            .all(Role::Button)
+            .into_iter()
+            .filter(|button| button.rect().y < 44.)
+            .all(|button| !button.name().is_some_and(|name| name.contains(new_label))),
+        "detail page top bar hides the new-document button"
+    );
+    let detail = harness.get(Role::TreeItem, &name_a).rect();
+    harness.secondary_click_at((detail.x + detail.w / 2., detail.y + detail.h / 2.));
+    harness.settle();
+    assert!(
+        harness
+            .find(Role::MenuItem, common::label("workspace-refresh"))
+            .is_none(),
+        "detail root row no longer opens a context menu"
     );
 }

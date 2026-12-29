@@ -356,6 +356,9 @@ mod tests {
 
         harness.app.layout = Layout::Source;
         harness.settle();
+        // 布局切换更换顶栏动作序列（Q-236 源码分支），菜单随 trigger 隐式 id 变化而关闭：重新打开。
+        harness.click(Role::Button, aimio_i18n::tr("menu-more"));
+        harness.settle();
         for target in [BodyWidth::Narrow, BodyWidth::Wide, BodyWidth::Full] {
             harness.click(Role::RadioButton, label(target));
             harness.settle();

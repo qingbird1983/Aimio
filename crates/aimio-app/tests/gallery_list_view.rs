@@ -5,12 +5,12 @@ mod common;
 use cpui::Key;
 use cpui_test::{Harness, Role};
 
-/// 点顶栏面包屑段（侧栏树行同名 Label 在 y>48，面包屑在 y<48）。
+/// 点顶栏面包屑段（侧栏树行同名 Label 在 y>44，面包屑在 y<44（顶栏 44，Q-236））。
 fn click_breadcrumb<A: cpui::App>(harness: &mut Harness<A>, name: &str) {
     let rect = harness
         .all(Role::Label)
         .into_iter()
-        .filter(|element| element.name() == Some(name) && element.rect().y < 48.)
+        .filter(|element| element.name() == Some(name) && element.rect().y < 44.)
         .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
         .unwrap_or_else(|| panic!("no breadcrumb label {name}"))
         .rect();
@@ -205,7 +205,7 @@ fn header_click_sorts_and_folders_first_applies_to_both_views() {
     let mut cards: Vec<(f32, String)> = harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y > 48. && button.rect().y < 700.)
+        .filter(|button| button.rect().y > 44. && button.rect().y < 700.)
         .filter_map(|button| {
             button
                 .name()

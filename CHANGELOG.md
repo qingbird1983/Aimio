@@ -15,6 +15,22 @@
   - 文档：[icon-system.md](docs/design/ui/icon-system.md) §2 实现口径 / §3.2 白名单四处实现路径同步（`ui/button_glyphs.rs`）。
   - 自验（2026-12-29）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1404 passed / 0 failed**（基线 1400 + 新增 3：按钮悬停变色 Harness 断言〔静息浅灰/悬停加深/禁用不变〕、`full_scan_done` 落地置位、历史上限截断；既有 layout `translation_table` 一例并行竞争单跑即过）；`scripts/check-size` 通过（buttons.rs 拆分后 458 行 + button_glyphs.rs 196 行）、`scripts/check-secrets` 通过；`shot` 自查：文档页顶栏静息浅灰/悬停图标+底同变、设置页导航未破坏、宫格卡片三点钮静息浅灰/悬停加深、深色主题成立（顶栏区域拆分前后逐字节一致）。**not run**：安装版重建（待所有者验收后按惯例重建）、push。
 
+### Changed
+
+- **Q-236 顶栏与侧栏视觉微调（所有者 Q-235 验收反馈九条；实现完成，待所有者目测验收）**：
+  - 侧栏开关字形 16×14 → **16×16 正方**（`button_glyphs::paint_sidebar_toggle`；框/竖线随改，两态共圆心不变，Harness 方形断言更新）。
+  - 锁按钮图标放大一级：小字号+2 → **工具条档（字号+5）**，与相邻翻译图标同级（`buttons::lock_button`）。
+  - 文档页顶栏锁后的竖分隔线取消（锁与翻译组同属文档动作组）。
+  - 工作区详情页顶栏不再显示「新建（+）」按钮（普通目录宫格保留；入口集中在侧栏与三点菜单）。
+  - 源码页顶栏隐藏锁与翻译组，只留「更多」（布局入口；`title_bar::bar` 源码分支）。
+  - 顶栏高度 48 → **44**（`BAR_HEIGHT`；窗控盒随 44×44；nav_buttons/布局标准同步）。
+  - 详情首行首字母彩标放大：图标槽尺寸 → **行高−4（比高亮底小 2px）**，该行图标槽与胶囊宽公式同步加宽（`sidebar/paint.rs`；Harness 中心偏移断言更新）。
+  - 左上按钮组（开关/主页/后退/前进）右移对齐树行图标槽中心（`nav_buttons.rs`：left = NAV_ICON_LEFT + 槽/2 − 16，设置页开关同函数自动跟随）。
+  - 工作区名右键菜单归一：详情首行**不再弹右键菜单**，三点菜单补齐为六项（刷新/新建文件/新建文件夹/复制路径/从资源管理器打开/移除工作区〔danger〕）；资料库列表页工作区行右键保留。
+  - **修复：工作区「刷新」实为全局重扫**——`MenuAction::Rescan` 带根参数改走 `refresh_workspace(root)`（只扫该工作区并合并回填，单测已有；原实现 `rescan` 全量）。三点菜单刷新与右键菜单刷新统一单根。
+  - 文档：[layout-standards](docs/design/ui/layout-standards.md) 顶栏 44；[icon-system](docs/design/ui/icon-system.md) 窗控盒 44×44、开关字形 16×16。
+  - 自验（2026-12-29）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1404 passed / 0 failed**（断言更新：源码页无锁/翻译按钮、三点六项、详情页顶栏无 +、首行右键无菜单、顶栏 44 分界与采样、彩标中心、开关方形）；`scripts/check-size` / `scripts/check-secrets` 通过；`shot` 自查：文档页（顶栏 44/锁放大/无分隔线/按钮组右移/开关 16×16）、源码页（锁与翻译隐藏）、宫格页（非详情 + 保留）。**not run**：安装版重建（待 Q-236 验收后与惯例批次一并重建）、push。
+
 ### Fixed
 
 - **译文缓存写失败弹窗修复（Q-232 轮）**：

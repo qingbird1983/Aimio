@@ -166,11 +166,12 @@ fn lock_button_switches_modes_and_gates_translation() {
     harness.settle();
     assert_eq!(harness.app.layout, Layout::Source);
     assert!(harness.app.page_locked);
-    assert!(harness.find(Role::Button, locked).is_some());
-    harness.click(Role::Button, locked);
+    // Q-236：源码页不再显示锁（切回预览走「更多」布局入口）；直接落布局继续锁断言。
+    assert!(harness.find(Role::Button, locked).is_none());
+    harness.app.set_layout(Layout::Preview);
     harness.settle();
-    assert_eq!(harness.app.layout, Layout::Preview);
     assert!(harness.app.page_locked && !harness.app.is_editing_page());
+    assert!(harness.find(Role::Button, locked).is_some());
 
     harness.click(Role::Button, locked);
     harness.settle();

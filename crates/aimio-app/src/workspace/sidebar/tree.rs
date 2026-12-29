@@ -309,10 +309,10 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 }),
             }
         }
+        // 右键菜单目标（Q-236：详情首行不再弹右键菜单——内容已归一到行尾三点菜单，
+        // 资料库列表页工作区行保留右键）。
         let target = match &row.kind {
-            RowKind::Workspace { root, .. } | RowKind::WorkspaceDetailRoot { root, .. } => {
-                Some(MenuTarget::Workspace(root.clone()))
-            }
+            RowKind::Workspace { root, .. } => Some(MenuTarget::Workspace(root.clone())),
             RowKind::Entry { path, kind, .. } => Some(if *kind == Kind::Directory {
                 MenuTarget::Folder(path.clone())
             } else {
@@ -372,36 +372,51 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 }
             }
             if let Some(more) = &more_response {
-                // 面板左缘对齐三点按钮左缘（Q-234）。
+                // 面板左缘对齐三点按钮左缘（Q-234）；Q-236 归一原右键菜单内容：
+                // 补刷新（单根）与移除工作区。
                 let picked = crate::ui::menu_system::dropdown(ui, menus, more, Align::Start, |m| {
+                    m.item(
+                        crate::ui::menu_system::Item::new(t!("workspace-refresh"))
+                            .icon(IconName::Refresh),
+                        0,
+                    );
                     m.item(
                         crate::ui::menu_system::Item::new(t!("workspace-new-file"))
                             .icon(IconName::FilePlus),
-                        0,
+                        1,
                     );
                     m.item(
                         crate::ui::menu_system::Item::new(t!("workspace-new-folder"))
                             .icon(IconName::FolderPlus),
-                        1,
+                        2,
                     );
                     m.separator();
                     m.item(
                         crate::ui::menu_system::Item::new(t!("workspace-copy-dir-path"))
                             .icon(IconName::Copy),
-                        2,
+                        3,
                     );
                     m.item(
                         crate::ui::menu_system::Item::new(t!("workspace-open-in-explorer"))
                             .icon(IconName::ExternalLink),
-                        3,
+                        4,
+                    );
+                    m.separator();
+                    m.item(
+                        crate::ui::menu_system::Item::new(t!("workspace-remove-workspace"))
+                            .icon(IconName::Close)
+                            .danger(),
+                        5,
                     );
                 });
                 if let Some(picked) = picked {
                     let action = match picked {
-                        0 => MenuAction::NewDocument(current_root.clone()),
-                        1 => MenuAction::NewFolder(current_root.clone()),
-                        2 => MenuAction::CopyPath(current_root.clone()),
-                        _ => MenuAction::Reveal(current_root.clone()),
+                        0 => MenuAction::Rescan(current_root.clone()),
+                        1 => MenuAction::NewDocument(current_root.clone()),
+                        2 => MenuAction::NewFolder(current_root.clone()),
+                        3 => MenuAction::CopyPath(current_root.clone()),
+                        4 => MenuAction::Reveal(current_root.clone()),
+                        _ => MenuAction::RemoveWorkspace(current_root.clone()),
                     };
                     actions.push(action);
                 }
