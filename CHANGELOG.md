@@ -17,7 +17,7 @@
 
 ### Changed
 
-- **Q-236 顶栏与侧栏视觉微调（所有者 Q-235 验收反馈九条；实现完成，待所有者目测验收）**：
+- **Q-236 顶栏与侧栏视觉微调（2026-12-29 所有者验收通过，含胶囊压线误截修复；安装版已重建）**：
   - 侧栏开关字形 16×14 → **16×16 正方**（`button_glyphs::paint_sidebar_toggle`；框/竖线随改，两态共圆心不变，Harness 方形断言更新）。
   - 锁按钮图标放大一级：小字号+2 → **工具条档（字号+5）**，与相邻翻译图标同级（`buttons::lock_button`）。
   - 文档页顶栏锁后的竖分隔线取消（锁与翻译组同属文档动作组）。
@@ -30,7 +30,7 @@
   - **修复：详情首行仓库名胶囊压线误截断**——`font_system().measure` 与实际渲染存在 ~4px 字距差，名字宽度恰好压线时即使侧栏很宽也显示省略号；胶囊宽比测量值多留 6px 余量、文本改填胶囊剩余空间（拉宽侧栏即完整显示仓库名，只有拉窄到放不下才截断；新增 crate 内 Harness 测试 `pill_tests`：长名工作区宽 800 完整 / 窄 240 截断 + 宽态截图留档）。
   - **修复：工作区「刷新」实为全局重扫**——`MenuAction::Rescan` 带根参数改走 `refresh_workspace(root)`（只扫该工作区并合并回填，单测已有；原实现 `rescan` 全量）。三点菜单刷新与右键菜单刷新统一单根。
   - 文档：[layout-standards](docs/design/ui/layout-standards.md) 顶栏 44；[icon-system](docs/design/ui/icon-system.md) 窗控盒 44×44、开关字形 16×16。
-  - 自验（2026-12-29）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1404 passed / 0 failed**（断言更新：源码页无锁/翻译按钮、三点六项、详情页顶栏无 +、首行右键无菜单、顶栏 44 分界与采样、彩标中心、开关方形）；`scripts/check-size` / `scripts/check-secrets` 通过；`shot` 自查：文档页（顶栏 44/锁放大/无分隔线/按钮组右移/开关 16×16）、源码页（锁与翻译隐藏）、宫格页（非详情 + 保留）。**not run**：安装版重建（待 Q-236 验收后与惯例批次一并重建）、push。
+  - 自验（2026-12-29）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1404 passed / 0 failed**（断言更新：源码页无锁/翻译按钮、三点六项、详情页顶栏无 +、首行右键无菜单、顶栏 44 分界与采样、彩标中心、开关方形）；`scripts/check-size` / `scripts/check-secrets` 通过；`shot` 自查：文档页（顶栏 44/锁放大/无分隔线/按钮组右移/开关 16×16）、源码页（锁与翻译隐藏）、宫格页（非详情 + 保留）。验收（2026-12-29）：所有者实机验收通过（「完美」）；安装版已重建（0.1.2 未升）。**not run**：push。
 
 ### Fixed
 
