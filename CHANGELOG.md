@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Q-237 侧栏滚动容器化与树区头部留白（所有者点名两条；实现完成，待所有者实机验收）**：
+  - **滚动容器化**：「资料库」分组头与工作区详情页根行（胶囊首行）不再随列表滚动——超长工作区列表 / 文件树滚动时固定区不动，滚动只发生在下方行列表容器内（此前分组头/根行是列表第 0 行，跟着内容一起滚出视口）。行模型拆分纯逻辑 `aimio-workspace::sidebar::split_sections`（`SidebarSections { fixed, scroll }`；不改 `build_rows`/`build_workspace_detail_rows` 签名，CLI 树输出不受影响）；`tree.rs` 拆固定区渲染 + 滚动区虚拟列表，单行渲染与交互外移 `tree_row.rs::render_one` 固定区/滚动区共用（点击/小三角/行尾 +/详情工具区/右键/胶囊切换面板语义不变）；Q-204-J 选中高亮块坐标系改为「固定区行 + 滚动区行」拼接（游走从根行滑入滚动区保持连续），行高缓存与 reveal 定位随滚动段适配。
+  - **树区头部留白 8px**：`sidebar::render` 头部（44，与顶栏对齐）之后插入 8px 非交互留白（`SIDEBAR_TOP_GAP`）——根视图「资料库」行与详情页根行一并下移 8px，与左上主页图标拉开间距，两种视图口径一致；留白属固定区，滚动时保持。
+  - 文档：[方案](docs/design/plans/q-237-sidebar-scroll-container.md)；[layout-standards](docs/design/ui/layout-standards.md) §3 侧栏滚动条安全距离复核（维持已验收 8px 内边距例外，原 Q-108 备注收口）。
+  - 自验（2026-12-29）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1408 passed / 0 failed**（基线 1405 + 新增 3：`split_sections` 拆分单测〔根视图/折叠态/详情视图〕、详情根行滚动固定 Harness 断言、首行 y = 顶栏 44 + 8 两视图断言；既有侧栏测试零适配通过——固定行仍挂 TreeItem、断言动态取 rect）；`shot` 自查：根视图（资料库行下移留白）与详情视图（根行胶囊+工具区下移、文件树滚动区正常）截图核对。**not run**：安装版重建（待所有者验收后按惯例重建）、push。
 - **Q-235 图标体系统一·第一步（方案 A 修执行；实现完成，待所有者目测验收）**：
   - 按钮族三态色板收口（icon-system §2）：`ui/buttons.rs` 全族（`icon_button` / `toolbar_button` / `lock_button` / `sidebar_toggle_button` / `refresh_button`）静息图标由 `foreground` 回归 `muted_foreground`（浅灰），悬停图标变前景色并与悬停底色同帧发生——墨色公式 `ui/button_glyphs.rs::button_ink`（新文件，自绘字形与墨色唯一实现，自 buttons.rs 外移守 600 行）在绘制闭包内读 `p.response().hovered()`，调用处零散写；禁用按钮悬停不变（恒静息半透明）。
   - `lock_button` 悬停/按压底色由 `muted` 系统一为按钮族口径（前景 6%/10% 叠加）。
