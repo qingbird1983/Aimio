@@ -341,7 +341,7 @@ pub(crate) fn render_math_panel(
                         + math.asc * fit;
                     crate::md_base::paint_math_box(p, math, ox, baseline, &fonts_for_paint, fit);
                 });
-            ui.row().gap(6).children(|ui| {
+            ui.row().w_fill().justify_end().gap(6).children(|ui| {
                 if ui.button(apply_label).small().clicked() {
                     submit = true;
                 }

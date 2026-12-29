@@ -67,7 +67,8 @@
   随超长 TeX 折行增高、超过 6 行内部滚动；Enter 仍提交（IME 组合期间交给输入法），定位按估算行数翻转。
   面板宽随渲染公式自适应（`math.w + 24`，下限 320、上限窗口宽 - 8），超窗口宽公式预览等比缩放
   （`paint_math_box` 增 `scale` 参数）；补回归 `long_math_tex_wraps_and_popup_fits_rendered_formula`
-  （折行 + 不重叠 + 面板放宽 + 预览不超窗口 + Enter 提交），并 shot 自查长公式浮层截图。
+  （折行 + 不重叠 + 面板放宽 + 预览不超窗口 + Enter 提交），并 shot 自查长公式浮层截图；底部
+  应用 / 取消 按钮行 `justify_end` 靠面板右下角。
 
 ## 3. 自验
 
