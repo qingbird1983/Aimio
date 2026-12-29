@@ -1,7 +1,7 @@
 # 会话交接接口
 
 - 更新：2026-12-30 · 会话主题：**Q-238 预览 / 编辑体验修复批次（所有者点名 5 条；全部实现，待验收）** · 分支 `main`
-- 下一轮首项：**等所有者实机验收 Q-238**；验收通过后按惯例重建安装版（默认不升 0.1.2）。
+- 下一轮首项：**等所有者实机验收 Q-238（安装版已重建）**。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -26,7 +26,8 @@
 ## 自验（2026-12-30，Q-238）
 
 - **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace` **1412 passed / 0 failed / 1 ignored**；`scripts/check-size`（1 项活文档软上限 162>150 提醒）；`scripts/check-secrets`（406 文件通过）。
-- **not run**：安装版重建（待所有者验收）、push。
+- 安装版已重建待验收：`dist\aimio-0.1.2-setup.exe` 8,537,162 B（2026-12-30 01:06，0.1.2 未升）。
+- **not run**：push。
 
 ## 风险 / 待留意
 
