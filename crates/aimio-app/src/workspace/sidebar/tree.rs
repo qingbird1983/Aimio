@@ -125,14 +125,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         dir_count: app.dir_count(),
     };
     // 工作区标识色表与切换面板候选（Q-233）：用 app.workspaces 顺序，颜色按配置（缺色回退）。
+    // 色表随（扫描代次, 工作区数）缓存进 ui.local，避免每帧重建（审计 41；键同快速打开索引）。
     let workspaces = app.workspaces.clone();
-    let workspace_colors: Vec<(PathBuf, Color)> = workspaces
-        .iter()
-        .map(|ws| {
-            let hex = aimio_workspace::workspace_color::workspace_color_hex(&app.config, ws);
-            (ws.clone(), crate::ui::tokens::workspace_color(&hex))
-        })
-        .collect();
+    let workspace_colors: Vec<(PathBuf, Color)> = ui.local(
+        ("sidebar-workspace-colors", app.scan_epoch, workspaces.len()),
+        || {
+            workspaces
+                .iter()
+                .map(|ws| {
+                    let hex =
+                        aimio_workspace::workspace_color::workspace_color_hex(&app.config, ws);
+                    (ws.clone(), crate::ui::tokens::workspace_color(&hex))
+                })
+                .collect()
+        },
+    );
     let config = &app.config;
     let menus = &mut app.menu;
     let add_hint = crate::shell::shortcuts::tooltip(
@@ -170,12 +177,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // 共享高亮块只追踪文件树行（工作区/条目）；分组头（主页/资料库）的当前分组底色
     // 仍由行内即时绘制，否则根视图下「资料库」头先于树行命中，块会落在分组头。
     let icon_slot = crate::ui::tokens::nav_icon_slot(&ui.theme());
-    let selected_index = rows.iter().position(|row| {
-        matches!(
-            &row.kind,
-            RowKind::Workspace { .. } | RowKind::WorkspaceDetailRoot { .. } | RowKind::Entry { .. }
-        ) && paint_row(row, &paint_ctx).selected
-    });
+    // 选中行号只由（行 kind 的 path, selected_path, library_context）决定：直接 path 比对，
+    // 不再对每行构造完整 PaintRow（label/guides 克隆）（审计 41）。
+    let selected_index = if library_context {
+        selected_path.as_ref().and_then(|selected| {
+            rows.iter().position(|row| match &row.kind {
+                RowKind::Workspace { root, .. } | RowKind::WorkspaceDetailRoot { root, .. } => {
+                    root == selected
+                }
+                RowKind::Entry { path, .. } => path == selected,
+                _ => false,
+            })
+        })
+    } else {
+        None
+    };
     let selection_block = selected_index.map(|index| {
         let top = ui.spring("sidebar-selected-block", prefix[index] + 1.);
         (index, top, (heights[index] - 2.).max(0.))

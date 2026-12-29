@@ -265,7 +265,8 @@ pub(super) fn card_view(
         let hover = if pose.flap > 0.01 && (buttons.new || buttons.more) {
             let reveal = pose.flap.clamp(0., 1.);
             let scale = 0.7 + 0.3 * reveal;
-            let icon = 11. * scale;
+            // 图标 13 小档（小字号 + 2，随 reveal 缩放；Q-235 收敛，禁止 11 私有值）。
+            let icon = (theme.font_size_sm + 2.0) * scale;
             // 纸张/整卡随悬停上浮,按钮跟着移动,圆心始终与圆角圆心对齐(§6)。
             let lift = if card.dir { HOVER_RISE } else { DOCUMENT_RISE } * pose.flap;
             // 文件夹卡在下端:bottom 边距随上浮增加;文档卡在上端:top 边距随上浮减少。
@@ -276,22 +277,12 @@ pub(super) fn card_view(
             };
             let from_top = !card.dir;
             let more = buttons.more.then(|| {
-                hover_button(ui, (BUTTON_INSET, edge), from_top, reveal, |ui| {
-                    // 官方 More 在 11px 图标下点半径不足 1px;按图标尺寸自绘三个实心点。
-                    // 内层画布必须被动，否则点击中心被它吃掉，只有容器边缘能触发按钮。
-                    let ink = theme.foreground;
+                hover_button(ui, (BUTTON_INSET, edge), from_top, reveal, |ui, pointer| {
+                    // 三点走自绘白名单唯一公式（icon-system §3.2）；内层画布必须被动，
+                    // 否则点击中心被它吃掉，只有容器边缘能触发按钮。
                     ui.canvas(icon, icon).pointer_events_none().paint(move |p| {
-                        let (w, h) = p.size();
-                        let (cx, cy) = (w / 2., h / 2.);
-                        let gap = (icon * 0.30).max(2.2);
-                        let radius = (icon * 0.11).max(1.15);
-                        for dx in [-gap, 0., gap] {
-                            p.rounded(
-                                Rect::new(cx + dx - radius, cy - radius, radius * 2., radius * 2.),
-                                radius,
-                                ink,
-                            );
-                        }
+                        let ink = crate::ui::button_glyphs::hover_button_ink(p, pointer, BUTTON);
+                        crate::ui::button_glyphs::paint_more(p, icon, icon, icon, ink);
                     });
                 })
             });
@@ -301,8 +292,18 @@ pub(super) fn card_view(
                     (BUTTON_INSET + BUTTON + BUTTON_GAP, edge),
                     from_top,
                     reveal,
-                    |ui| {
-                        crate::ui::icons::icon(ui, cpui::IconName::Plus, icon, theme.foreground);
+                    |ui, pointer| {
+                        ui.canvas(icon, icon).pointer_events_none().paint(move |p| {
+                            let ink =
+                                crate::ui::button_glyphs::hover_button_ink(p, pointer, BUTTON);
+                            crate::ui::icons::paint(
+                                p,
+                                cpui::IconName::Plus,
+                                Rect::new(0., 0., icon, icon),
+                                ink,
+                                1.,
+                            );
+                        });
                     },
                 )
             });
@@ -338,12 +339,13 @@ pub(super) fn card_view(
 /// 一颗悬停按钮:圆形 + 阴影 + 图标;透明度 = reveal,底色悬停时叠一层 hover 色。
 ///
 /// `at` = (距卡右, 距卡顶或底) 的边距;`from_top` 选择右上还是右下,圆心与圆角圆心对齐(§6)。
+/// 图标闭包拿到全局指针坐标:画布被动、悬停墨色由指针几何判定(`buttons::hover_button_ink`)。
 fn hover_button(
     ui: &mut Ui<'_>,
     at: (f32, f32),
     from_top: bool,
     reveal: f32,
-    icon: impl FnOnce(&mut Ui<'_>),
+    icon: impl FnOnce(&mut Ui<'_>, Option<(f32, f32)>),
 ) -> cpui::Response {
     let theme = ui.theme();
     let row = ui.row().absolute().right(at.0);
@@ -363,7 +365,8 @@ fn hover_button(
         .items_center()
         .justify_center()
         .children_with_response(|ui| {
-            icon(ui);
+            let pointer = ui.pointer();
+            icon(ui, pointer);
         });
     if response.hovered() {
         ui.set_cursor(cpui::CursorIcon::Pointer);

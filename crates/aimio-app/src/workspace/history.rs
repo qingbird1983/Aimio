@@ -31,6 +31,9 @@ pub(crate) struct History {
     pending: Option<usize>,
 }
 
+/// 历史条目上限：长会话重度导航数月也不无限增长；超限从头成批丢弃（审计 41）。
+const MAX_ENTRIES: usize = 256;
+
 impl History {
     pub(crate) fn observe(&mut self, page: NavPage, unsaved_pending: bool) {
         if let Some(target) = self.pending.take() {
@@ -49,6 +52,15 @@ impl History {
         self.entries.truncate(self.index + 1);
         self.entries.push(page);
         self.index = self.entries.len() - 1;
+        if self.entries.len() > MAX_ENTRIES {
+            let dropped = self.entries.len() - MAX_ENTRIES;
+            self.entries.drain(..dropped);
+            self.index -= dropped;
+            // pending 不在此路径：observe 开头已 take，仅保险平移防未来改动破坏游标。
+            if let Some(pending) = self.pending.as_mut() {
+                *pending = pending.saturating_sub(dropped);
+            }
+        }
     }
 
     pub(crate) fn can_back(&self) -> bool {
@@ -174,6 +186,29 @@ impl App {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+
+    use super::{History, MAX_ENTRIES, NavPage};
+
+    /// 历史上限（审计 41）：超限从头成批丢弃，游标指向最新页，回退仍可用。
+    #[test]
+    fn history_caps_entries_and_keeps_cursor() {
+        let mut history = History::default();
+        let page = |i: usize| NavPage::Document {
+            path: PathBuf::from(format!("p{i}.md")),
+            detail: None,
+        };
+        for i in 0..MAX_ENTRIES + 20 {
+            history.observe(page(i), false);
+        }
+        assert_eq!(history.entries.len(), MAX_ENTRIES, "entries stay capped");
+        assert_eq!(history.index, MAX_ENTRIES - 1, "cursor on the newest page");
+        assert!(history.can_back() && !history.can_forward());
+        // 最旧条目已被丢弃：第一条是第 20 页。
+        assert_eq!(history.entries.first(), Some(&page(20)));
+        // 回退后新导航：截尾 + 平移后游标仍指向尾部。
+        let target = history.target(false).expect("can go back");
+        assert_eq!(target, page(MAX_ENTRIES + 18));
+    }
 
     use cpui_test::{Harness, Role, Setup};
 

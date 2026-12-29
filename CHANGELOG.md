@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Q-235 图标体系统一·第一步（方案 A 修执行；实现完成，待所有者目测验收）**：
+  - 按钮族三态色板收口（icon-system §2）：`ui/buttons.rs` 全族（`icon_button` / `toolbar_button` / `lock_button` / `sidebar_toggle_button` / `refresh_button`）静息图标由 `foreground` 回归 `muted_foreground`（浅灰），悬停图标变前景色并与悬停底色同帧发生——墨色公式 `ui/button_glyphs.rs::button_ink`（新文件，自绘字形与墨色唯一实现，自 buttons.rs 外移守 600 行）在绘制闭包内读 `p.response().hovered()`，调用处零散写；禁用按钮悬停不变（恒静息半透明）。
+  - `lock_button` 悬停/按压底色由 `muted` 系统一为按钮族口径（前景 6%/10% 叠加）。
+  - gallery 卡片悬停钮收敛：图标 11px 私有值砍掉归 13 小档（小字号+2，随 reveal 缩放）；卡片内第二份三点公式删除，合一进 `button_glyphs::paint_more` 白名单唯一实现；三点/新建钮墨色走 `button_glyphs::hover_button_ink`——图标画布被动（`pointer_events_none`，点击须穿透）自身悬停恒假，由指针几何判定（图标画布 rect 外推按钮盒），与容器 `.hover()` 同帧同变。
+  - 审计 41 全部 4 条顺带收口（[调研 41](docs/design/research/41-ponytail-audit-2026-12-29.md)）：`full_scan_done` 从 `rescan` 发起处移到 `poll_scan` 全量落地成功分支（发起即置位会让被作废的扫描永久卡死快速打开按需补扫，单测锁口径）；页面历史 `entries` 封顶 256 条超限从头成批丢弃（游标同步平移，纯逻辑单测）；侧栏选中行号改为 path 直接比对（不再每行构造完整 `PaintRow`）；工作区颜色表按 `(scan_epoch, workspaces.len())` 缓存进 `ui.local`（键同快速打开索引，不再每帧重建）。
+  - 文档：[icon-system.md](docs/design/ui/icon-system.md) §2 实现口径 / §3.2 白名单四处实现路径同步（`ui/button_glyphs.rs`）。
+  - 自验（2026-12-29）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1404 passed / 0 failed**（基线 1400 + 新增 3：按钮悬停变色 Harness 断言〔静息浅灰/悬停加深/禁用不变〕、`full_scan_done` 落地置位、历史上限截断；既有 layout `translation_table` 一例并行竞争单跑即过）；`scripts/check-size` 通过（buttons.rs 拆分后 458 行 + button_glyphs.rs 196 行）、`scripts/check-secrets` 通过；`shot` 自查：文档页顶栏静息浅灰/悬停图标+底同变、设置页导航未破坏、宫格卡片三点钮静息浅灰/悬停加深、深色主题成立（顶栏区域拆分前后逐字节一致）。**not run**：安装版重建（待所有者验收后按惯例重建）、push。
+
 ### Fixed
 
 - **译文缓存写失败弹窗修复（Q-232 轮）**：

@@ -38,9 +38,11 @@
 - 图标与文字同组时：**文字用前景色，图标用浅灰**；悬停一起加深。
 - 文件、目录、导航、菜单图标一律浅灰，不再用 accent 给文件图标上色。
 - 主按钮（primary）/ 危险按钮的图标用对应前景色（白），不套浅灰规则。
-- **实现口径（Q-235）**：图标颜色随悬停的变化只在按钮族实现内部（`ui/buttons.rs` 读
-  `Painter::response().hovered()` 分支）完成——cpui 容器 `.hover()` 改不了图标色，调用处一律
-  禁止散写该分支；图标色不作为按钮参数外露。
+- **实现口径（Q-235）**：图标颜色随悬停的变化只在按钮族实现内部（墨色公式
+  `ui/button_glyphs.rs::button_ink`，由 `ui/buttons.rs` 按钮族在绘制闭包里读
+  `Painter::response().hovered()` 取悬停）完成——cpui 容器 `.hover()` 改不了图标色，调用处一律
+  禁止散写该分支；图标色不作为按钮参数外露。卡片悬停钮（`gallery::card::hover_button`）的图标
+  画布被动（点击须穿透），悬停由 `button_glyphs::hover_button_ink` 按指针几何判定，与容器悬停同帧。
 - 工作区彩色标识（Q-233，非线性图标例外）：标识色由配置持久化（添加工作区时随机生成低饱和彩色）；
   资料库工作区行前 8×8 圆点居中于 18px 图标槽；工作区详情首行 18×18 圆角方块（radius 4）+ 11px 白字首字母，
   行尾 `ChevronDown`（`ICON_SM` 12）提示可展开；工作区切换菜单项图标槽 8×8 圆点同色；
@@ -96,10 +98,10 @@ cpui 官方 `IconName` 是唯一图标字形来源；自绘字形**只允许**�
 
 | 字形 | 唯一实现 | 存在理由 |
 |---|---|---|
-| 「更多」三点 | `ui/buttons.rs::paint_more`（含 `IconName::More` 自动分流） | 官方 More 缩到 13px 后点半径 <1px 不可见 |
-| 侧栏开关（框+竖线+方向三角） | `ui/buttons.rs::paint_sidebar_toggle` | cpui 两枚侧栏字形不对称，切换位移 ~1px |
-| 锁（开/闭两态） | `ui/buttons.rs::paint_lock` | 官方无两态锁按钮字形 |
-| 刷新（可旋转） | `ui/buttons.rs::paint_refresh`（接 `motion::spin`） | 官方无 Refresh 字形且需动画 |
+| 「更多」三点 | `ui/button_glyphs.rs::paint_more`（`ui/buttons.rs` 按 `IconName::More` 自动分流） | 官方 More 缩到 13px 后点半径 <1px 不可见 |
+| 侧栏开关（框+竖线+方向三角） | `ui/button_glyphs.rs::paint_sidebar_toggle` | cpui 两枚侧栏字形不对称，切换位移 ~1px |
+| 锁（开/闭两态） | `ui/button_glyphs.rs::paint_lock` | 官方无两态锁按钮字形 |
+| 刷新（可旋转） | `ui/button_glyphs.rs::paint_refresh`（接 `motion::spin`） | 官方无 Refresh 字形且需动画 |
 | 树折叠 chevron（带旋转动画） | `workspace/sidebar/paint.rs::paint_chevron` | 行内动效与热区一体 |
 | 下拉 chevron / 对勾小标记 | `ui/components.rs::select_chevron` / `select_check` | 尺寸与官方下拉对齐的自绘小标记 |
 

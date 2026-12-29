@@ -1,56 +1,44 @@
 # 会话交接接口
 
-- 更新：2026-12-29 · 会话主题：**图标体系调研与 Q-235 立项（第一步方案 A，标准先行）；plinth 许可边界修正（GPL）** · 分支 `main`
-- 下一轮首项：**Q-235 代码实施**——按修订后的 [icon-system](../docs/design/ui/icon-system.md) 修执行
-  （三态色板 / 按钮族悬停图标变色 / 尺寸收敛 / 自绘收编），实现要点见下「Q-235 实现备忘」。
+- 更新：2026-12-29 · 会话主题：**Q-235 代码实施（按钮族三态色板 / 悬停变色 / 尺寸收敛 / 自绘收编）+ 审计 41 四条收口** · 分支 `main`
+- 下一轮首项：**Q-235 所有者目测验收**（standards/10 交付循环）——重点看顶栏/行尾图标按钮静息浅灰、悬停图标+底色同变、锁按钮底色统一、宫格卡片悬停钮三点与 + 号 13 档墨色三态；深浅两主题。验收通过后按惯例重建安装版（0.1.2 不升号），并评估图标第二步（方案 B，MingCute 智能填充，backlog §3.1）。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
-- **Q-235（进行中，2026-12-29 立项）**：图标体系统一·第一步（方案 A，cpui 官方图标修执行）。
-  范围 = 三态色板全量对齐（静息 muted / 悬停 foreground+底 / 激活 accent）、按钮族悬停图标变色
-  统一进 `ui/buttons.rs`、尺寸收敛（砍 11px）、6 处自绘收编白名单、入口契约对齐。**标准已修订**
-  （icon-system.md §1/§2/§3.2/§5/§6）；代码实施待下一轮。
-- **图标第二步（方案 B，§3.1 backlog 未立项）**：MingCute Icons 双变体「智能填充」——打包
-  MingCute（Apache-2.0，2263 图标 × regular/filled，24 网格）+ 应用层 SVG→路径渲染（cpui
-  `fill_path`/`stroke_path` 已确认可行）+ 图标入口变体参数；机制口径参考 plinth `IconStyle::Smart`
-  （常态线性 + `with_emphasized` 激活态切 filled + 状态标识恒填充；**非悬停触发、是激活/选中态保持**）。
-  触发：Q-235 验收后评估；替换面约 257 处引用。
-- **plinth 许可边界（2026-12-29 修正）**：本机 `E:\Warehouse\Github\plinth`（原 F 盘旧路径已废）新版
-  **GPL-3.0-or-later**（v0.0.8 后换证；本身是 Winc 衍生）——参考边界与 Winc 同级只读禁抄；已复制的
-  2026-12-15 快照（syntax/math/mermaid）仍按 Apache-2.0 保留（`THIRD-PARTY-NOTICES.md` 已加注）；
-  其打包的 **MingCute Icons v1.60 图标资产独立 Apache-2.0 可用**（保留声明），plinth 自创 22 图标不可取。
-  AGENTS.md（索引表/红线 4/一轮工作）、aimio-app/AGENTS.md、`local/paths.md`、`THIRD-PARTY-NOTICES.md`
-  均已同步；ADR-0001/0011/0012 与 pitfalls P-043 为历史记录未改。
-- 上轮（Q-231~Q-234 四轮）已验收封存，细节见 roadmap §1.1 / CHANGELOG。
+- **Q-235（实现完成，待验收）**：标准（icon-system §1/§2/§3.2/§5/§6，上轮修订）+ 代码（本轮）均已落地：
+  - 按钮族（`icon_button`/`toolbar_button`/`lock_button`/`sidebar_toggle_button`/`refresh_button`）
+    静息 `muted_foreground`、悬停图标变前景且与 6%/10% 前景底同帧；禁用恒静息半透明。
+  - 墨色公式与自绘字形外移 **`ui/button_glyphs.rs`**（新文件；`button_ink` / `hover_button_ink` /
+    `paint_more` / `paint_lock` / `paint_sidebar_toggle` / `paint_refresh`），buttons.rs 只留按钮构造
+    （458 行）；icon-system §2/§3.2 已同步实现路径。
+  - gallery 卡片悬停钮：11px → 13 小档；三点公式合一 `paint_more`；墨色走 `hover_button_ink`
+    （图标画布 passive 自身悬停恒假，指针几何判定：画布 rect 外推按钮盒，与容器 hover 同帧）。
+  - 审计 41 全部 4 条顺带收口（2 Should + 2 Nice）：`full_scan_done` 移到 `poll_scan` 全量落地分支、
+    页面历史封顶 256、侧栏选中行 path 直比（不再每行构造 PaintRow）、工作区色表 `ui.local` 缓存。
+- **图标第二步（方案 B，§3.1 backlog 未立项）**：MingCute Icons 双变体「智能填充」——触发条件
+  Q-235 验收后评估；替换面约 257 处引用。
+- 上轮（Q-231~Q-234、v0.1.2 发布、plinth 许可修正）均已验收封存，见 roadmap §1.1 / CHANGELOG。
 
-## Q-235 实现备忘（下一轮直接用）
+## 关键实现事实（下一轮排查/续作用）
 
-- **漂移点清单**（盘点实证，2026-12-29）：
-  - `ui/buttons.rs:253-306` `icon_button_in`：图标色恒 `theme.foreground`（违反标准静息 muted），
-    悬停只有前景 6% 底（`:268`）——本 Q 改为 muted → hover foreground + 底色同时变化；
-    图标色不外露参数，在按钮族内部用 `Painter::response().hovered()` 分支。
-  - `ui/buttons.rs:152` `lock_button` 悬停底用 `theme.muted`，与其余按钮的 6% 前景不一致——统一。
-  - `gallery/card/mod.rs:268`（图标 11px，全仓唯一值）与 `:286-295`（第二份三点公式）——归 13 小档、
-    三点合一进 `buttons.rs::paint_more`。
-  - 顶栏导航/文档/宫格按钮组全走 `toolbar_button`（`shell/nav_buttons.rs`、`shell/title_bar.rs`），
-    修按钮族即修顶栏悬停反馈；窗口控制 `title_bar.rs:506-545`（14px、danger 变色）为唯一例外不动。
-  - 已有正确实现可对照：侧栏树行（`workspace/sidebar/paint.rs:362-366`）、`nav_row`
-    （`components.rs:268-272`）、菜单行（`menu_row.rs:76-87`）。
-- **框架约束**：cpui 容器 `.hover()` 只能改 Style 背景边框、改不了图标色；图标变色必须
-  `p.response().hovered()` 手绘分支（`components.rs:31-32` 注释），Q-235 后该分支只允许存在于
-  `ui/buttons.rs` 与既有的行绘制处，调用点禁止散写。
-- **范围边界**：官方组件内部图标（约 70 处 `Item::new().icon` / `ui.button().icon`，cpui 默认色/尺寸）
-  第一步不动（与标准 §1「官方控件内部图标保持官方默认」一致）；只动 app 层自绘/封装路径
-  （`icons::icon` 14 处 / `icons::paint` 12 处 / 直调 `p.icon` 4 处 / buttons.rs 全族）。
-- 测试按 standards/07 §6-§7：按钮悬停变色行为补 Harness 断言（hover 前后像素/色差），视觉跑 `shot` 自查。
+- **cpui 机制（本轮源码实证）**：`pointer_events_none` 画布不进 hit-test `hits`（context.rs 只收非
+  passive），其 `p.response().hovered()` 恒 false；`Canvas::decoration()` 是 `pub(super)` app 层不可用
+  （官方 spinner/slider 内部用）——被动画布要悬停只能指针几何判定（`Response::rect()` +
+  `Rect::contains(x,y)`，与容器 `.hover()` 同用上帧几何，同帧同变、无需 track_pointer）。
+- 官方自绘悬停模式依据：cpui 打包文档 widgets.md 自定义绘制示例（评分组件）`p.response().hovered()`。
+- Harness 悬停测试：`harness.hover(Role::Button, name)` / `move_to((x,y))` 可用；墨色断言取快照
+  「非背景像素最暗 RGB」（抗锯齿边缘更浅，最暗即笔画纯色）。
+- 测试基线 **1404**（+3：按钮悬停变色 / full_scan_done 落地置位 / 历史上限截断）；既有 layout
+  `translation_table_uses_the_reading_column` 单跑即过、全量并行偶发竞争（历史已知模式）。
 
-## 自验（2026-12-29，本轮纯文档 + 立项）
+## 自验（2026-12-29，Q-235 代码轮）
 
-- **passed**：文档自查（icon-system.md 与 roadmap 增改后通读核对；plinth 许可四处现行文件同步核对）；
-  `scripts/check-size` 与 `scripts/check-secrets`（见收尾记录）。
-- **not run**：cargo 测试 / fmt / clippy（本轮零 Rust 代码改动）；`shot`（无视觉产物）。
-- 证据分级按 standards/08：本轮无行为交付，Q-235 代码轮补全部门禁。
+- **passed**：`cargo fmt --all`；`cargo clippy --workspace --all-targets -- -D warnings`；
+  全量 `cargo test --workspace` 1404 passed / 0 failed；`scripts/check-size`（buttons.rs 458 +
+  button_glyphs.rs 196，拆分后达标）；`scripts/check-secrets`；`shot` 视觉自查（文档页顶栏静息/
+  悬停、设置页、宫格卡片钮、深色主题；拆分前后顶栏区域逐字节一致）。
+- **not run**：安装版重建（待所有者验收后按惯例重建）、push。
 
 ## 风险 / 待留意
 

@@ -14,7 +14,6 @@ use crate::workspace;
 /// 一个工作线程扫全部，完成后一次回传；代次丢弃过期结果。
 pub(crate) fn rescan(app: &mut App) {
     app.scan_generation += 1;
-    app.full_scan_done = true;
     // 已有扫描在跑：只登记「落地后再扫一次」，避免连续文件操作叠加全量扫描。
     if app.scan_rx.is_some() {
         app.scan_pending = true;
@@ -83,6 +82,9 @@ pub(crate) fn poll_scan(app: &mut App) {
         let scanned_roots: Vec<PathBuf> = trees.iter().map(|(root, _)| root.clone()).collect();
         if full {
             app.scanned = trees;
+            // 全量扫描落地成功才算完成（审计 41）：发起即置位会让被作废的扫描
+            // （如发起后移除工作区）永久卡死快速打开的按需补扫。
+            app.full_scan_done = true;
             // 全量重扫可能包含外部改动：两层目录缓存与节点文件整体作废，按需重读 live。
             app.dir_cache.clear();
             app.sidebar_loaded.clear();
@@ -209,6 +211,51 @@ mod tests {
             "other workspace cache stays"
         );
         assert!(app.scan_epoch > 0);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 审计 41:`full_scan_done` 只在全量扫描落地成功时置位——发起即置位会让被作废的
+    /// 扫描(发起后移除工作区)永久卡死快速打开的按需补扫,索引无法自愈。
+    #[test]
+    fn full_scan_done_is_set_only_when_a_full_scan_lands() {
+        let base = temp_dir("full-done");
+        let a = base.join("a");
+        std::fs::create_dir_all(&a).unwrap();
+        let mut app = App::new(
+            None,
+            true,
+            aimio_config::Config::default(),
+            None,
+            None,
+            None,
+        );
+        app.workspaces = vec![a.clone()];
+        assert!(!app.full_scan_done);
+
+        // 发起不置位;发起后代次变化(模拟移除工作区)→ 结果作废,也不置位。
+        rescan(&mut app);
+        assert!(!app.full_scan_done, "rescan start alone must not mark done");
+        let stale = app.scan_generation - 1;
+        let (tx, rx) = mpsc::channel();
+        app.scan_rx = Some(rx);
+        tx.send((stale, vec![(a.clone(), workspace::scan(&a))]))
+            .unwrap();
+        poll_scan(&mut app);
+        assert!(app.scan_rx.is_none());
+        assert!(
+            !app.full_scan_done,
+            "a discarded scan must not mark the index complete"
+        );
+
+        // 代次匹配的全量落地:置位,快速打开不再重复触发。
+        rescan(&mut app);
+        let generation = app.scan_generation;
+        let (tx, rx) = mpsc::channel();
+        app.scan_rx = Some(rx);
+        tx.send((generation, vec![(a.clone(), workspace::scan(&a))]))
+            .unwrap();
+        poll_scan(&mut app);
+        assert!(app.full_scan_done, "a landed full scan marks done");
         let _ = std::fs::remove_dir_all(&base);
     }
 
