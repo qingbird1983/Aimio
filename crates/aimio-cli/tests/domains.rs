@@ -306,8 +306,12 @@ fn workspace_rows_and_file_action_plans_work() {
             .collect()
     };
     let kinds = row_kinds(&rows);
+    assert!(!kinds.contains(&"section-home".to_owned()));
     assert_eq!(
-        kinds.iter().filter(|kind| *kind == "section-home").count(),
+        kinds
+            .iter()
+            .filter(|kind| *kind == "section-library")
+            .count(),
         1
     );
     assert_eq!(kinds.iter().filter(|kind| *kind == "workspace").count(), 1);

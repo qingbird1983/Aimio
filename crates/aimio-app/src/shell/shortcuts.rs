@@ -139,6 +139,7 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
         crate::shell::quick_open::open(app, ui);
         return;
     }
+    handle_nav_actions(app, ui);
     // 只读查看器（Phase-28）：只响应打开/添加/侧栏/设置/查找；保存/编辑/翻译/布局/导出等一律禁用。
     if app.is_read_only_viewer() {
         handle_viewer_actions(app, ui);
@@ -302,6 +303,23 @@ pub(crate) fn handle_actions(app: &mut App, ui: &mut Ui<'_>) {
     }
     if ui.action(Action::BlockDelete) {
         app.rich_delete_block();
+    }
+}
+
+/// 页面导航动作（主页 / 后退 / 前进）：设置页屏蔽（左上按钮组也不显示）。
+fn handle_nav_actions(app: &mut App, ui: &mut Ui<'_>) {
+    if app.main_view == MainView::Settings {
+        return;
+    }
+    if ui.action(Action::NavHome) && app.active_surface() != ActiveSurface::Home {
+        app.enter_home();
+        crate::gallery::transition::start(app);
+    }
+    if ui.action(Action::NavBack) && app.nav_back() {
+        crate::gallery::transition::start(app);
+    }
+    if ui.action(Action::NavForward) && app.nav_forward() {
+        crate::gallery::transition::start(app);
     }
 }
 

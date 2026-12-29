@@ -76,6 +76,8 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
 
     // 点工作区名进入详情页：左栏切该工作区文件树（首行工作区名 + 根目录条目）。
     harness.click(Role::TreeItem, &root_name);
+    // 移开指针，避免停留在某个目录行上把它悬停成旋转三角（不是图标）。
+    harness.move_to((800., 400.));
     harness.settle();
     let workspace = harness.get(Role::TreeItem, &root_name).rect();
     let a = harness.get(Role::TreeItem, "a.md").rect();
@@ -196,8 +198,7 @@ fn tree_row_icons_and_labels_align_vertically() {
                 "dark={dark} {name}: icon mid={icon} label mid={text}"
             );
         };
-        // 资料库列表：分区头与工作区名同列。
-        check(&harness, common::label("sidebar-section-home"), 22.);
+        // 资料库列表：分区头与工作区名同列（主页入口已移到左上按钮组）。
         check(&harness, common::label("sidebar-section-library"), 22.);
         let root_name = fixture
             .root

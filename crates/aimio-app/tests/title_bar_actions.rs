@@ -1,5 +1,5 @@
 //! 顶栏左侧动作（Q-157）：添加文件夹入口只在资料库分组行尾 `+`；
-//! 顶栏左上只留侧栏开关（文档页、侧栏展开或收起都不再出现添加文件夹图标）。
+//! 左上固定按钮组 = 侧栏开关 / 回到主页 / 后退 / 前进，侧栏展开或收起都常显示。
 //! 另锁顶栏底部分界线口径：源码 / 分栏有发丝线，预览没有。
 
 mod common;
@@ -7,17 +7,17 @@ mod common;
 use cpui::Shortcut;
 use cpui_test::Role;
 
-/// 顶栏左侧按钮数（左上固定动作在 x<100 内；右侧布局/翻译/窗控不在统计内）。
+/// 顶栏左侧按钮数（左上固定动作在 x<160 内；右侧布局/翻译/窗控不在统计内）。
 fn left_top_buttons(harness: &cpui_test::Harness<impl cpui::App>) -> usize {
     harness
         .all(Role::Button)
         .into_iter()
-        .filter(|button| button.rect().y < 48. && button.rect().x < 100.)
+        .filter(|button| button.rect().y < 48. && button.rect().x < 160.)
         .count()
 }
 
 #[test]
-fn document_top_bar_keeps_only_the_sidebar_toggle_with_sidebar_open_or_hidden() {
+fn document_top_bar_keeps_the_nav_buttons_with_sidebar_open_or_hidden() {
     let (fixture, doc) = common::with_doc("topbar-doc", "# A\n\nbody\n");
     let mut harness = common::open(
         "document",
@@ -28,17 +28,17 @@ fn document_top_bar_keeps_only_the_sidebar_toggle_with_sidebar_open_or_hidden() 
     );
     assert_eq!(
         left_top_buttons(&harness),
-        1,
-        "document page top bar must only keep the sidebar toggle"
+        4,
+        "document page top bar keeps the four fixed left buttons"
     );
 
-    // 收起侧栏：顶栏仍只有侧栏开关，不再冒出添加文件夹图标。
+    // 收起侧栏：左上按钮组仍全部显示。
     harness.shortcut(Shortcut::command(']'));
     harness.settle();
     assert_eq!(
         left_top_buttons(&harness),
-        1,
-        "collapsed-sidebar top bar must only keep the sidebar toggle"
+        4,
+        "collapsed-sidebar top bar keeps the four fixed left buttons"
     );
 }
 

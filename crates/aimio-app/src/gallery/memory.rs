@@ -143,7 +143,7 @@ mod tests {
         wait_cached(&mut harness);
         assert!(harness.app.gallery_memory.trim_due.is_none());
 
-        harness.click(Role::TreeItem, "主页");
+        harness.click(Role::Button, "回到主页");
         harness.settle();
         assert_eq!(
             harness.app.gallery_thumbs.borrow().cached_docs(),
@@ -200,7 +200,7 @@ mod tests {
             harness.app.source_editor.layout.is_some(),
             "source page builds the line layout"
         );
-        harness.click(Role::TreeItem, "主页");
+        harness.click(Role::Button, "回到主页");
         harness.settle();
         assert!(
             harness.app.rich_editor.synced_text.is_empty(),
@@ -282,7 +282,7 @@ mod tests {
             crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
         );
         crate::boot_offscreen::wait_idle(&mut harness, 30_000);
-        harness.click(Role::TreeItem, "主页");
+        harness.click(Role::Button, "回到主页");
         harness.settle();
         assert!(harness.app.gallery_memory.trim_due.is_some());
 

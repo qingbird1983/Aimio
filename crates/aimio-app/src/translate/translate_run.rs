@@ -247,7 +247,10 @@ impl App {
             .map(|unit| unit.key().to_owned())
             .collect();
         self.cache.prune(&keep, MAX_CACHE_ENTRIES_PER_SCOPE);
-        self.cache.save(&path).err().map(|error| error.to_string())
+        self.cache
+            .save(&path)
+            .err()
+            .map(|error| format!("{}: {error}", path.display()))
     }
 }
 

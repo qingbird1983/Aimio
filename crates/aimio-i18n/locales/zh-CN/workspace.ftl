@@ -3,6 +3,9 @@
 workspace-add-folder = 添加文件夹
 workspace-settings = 设置
 workspace-toggle-sidebar = 收起 / 展开侧栏
+nav-home = 回到主页
+nav-back = 后退
+nav-forward = 前进
 workspace-scan-truncated = （已截断）
 workspace-gallery-empty = 此文件夹没有 Markdown 文档
 workspace-gallery-item-count = { $count } 项

@@ -156,10 +156,8 @@ pub(crate) fn handle_close_request(app: &mut App) -> bool {
     // 窗口即将销毁,UI 通道没有下一帧了:落盘失败用系统消息框兜底告知
     // (审计 18·备忘——此前 `let _` 完全吞掉,丢的是已花费翻译成本的缓存)。
     if let Some(error) = cache_error {
-        crate::single_instance::message_box(
-            &format!("{}: {}", t!("cmd-cache-write-failed"), error),
-            true,
-        );
+        let text = t!("cmd-cache-write-failed", error = error.to_string());
+        crate::single_instance::message_box(&text, true);
     }
     true
 }

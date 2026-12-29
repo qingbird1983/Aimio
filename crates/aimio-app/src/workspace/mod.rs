@@ -4,6 +4,7 @@
 pub(crate) mod doc_viewport;
 pub(crate) mod document;
 pub(crate) mod filter;
+pub(crate) mod history;
 pub(crate) mod home;
 pub(crate) mod links;
 pub(crate) mod outline;

@@ -25,7 +25,6 @@ const FOLD_PATHS_KEY: &str = "sidebar-fold-paths";
 const ROW_HEIGHTS_KEY: &str = "sidebar-row-heights";
 
 enum RowClick {
-    Home,
     LibraryHeader,
     LibraryChevron,
     AddFolder,
@@ -100,7 +99,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         )
     };
     let surface = app.active_surface();
-    let home_selected = surface == ActiveSurface::Home;
     let library_roots_selected = surface == ActiveSurface::LibraryRoots;
     let library_current = matches!(
         surface,
@@ -136,7 +134,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         shown: &shown,
         selected_path: &selected_path,
         library_context,
-        home_selected,
         library_roots_selected,
         library_current,
         library_turn: library_share,
@@ -221,7 +218,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         if !on_plus && !on_chevron && response.pressed() {
             // 按下登记转场意图（帧首 poll 捕获旧画面）；点击导航后 start。
             let snapshotable = match &row.kind {
-                RowKind::SectionHome => (surface != ActiveSurface::Home).then_some(true),
                 RowKind::SectionLibrary => (surface != ActiveSurface::LibraryRoots).then_some(true),
                 RowKind::Workspace { .. } => Some(true),
                 RowKind::Entry { path, kind, .. } => {
@@ -251,7 +247,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             || ui.key_pressed_on(&response, Key::Space);
         if !on_plus && activated {
             match &row.kind {
-                RowKind::SectionHome => clicks.push(RowClick::Home),
                 RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
                 RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
                 RowKind::LibraryFormatEmpty => clicks.push(RowClick::FormatEmpty),
@@ -321,10 +316,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
     for click in clicks {
         match click {
-            RowClick::Home => {
-                app.enter_home();
-                crate::gallery::transition::start(app);
-            }
             RowClick::LibraryChevron => {
                 app.library_expanded = !app.library_expanded;
             }

@@ -140,7 +140,7 @@ pub(crate) fn root(app: &mut App, ui: &mut cpui::Ui<'_>) {
                 }
             });
         // 左上固定动作:覆盖在侧栏 / 主区之上,位置不随开合移动(放在最后保证最上层)。
-        left_actions(app, ui);
+        crate::shell::nav_buttons::left_actions(app, ui);
     });
     // 快速打开弹层（Phase-17）：根层最上层遮罩+浮层，盖过侧栏/设置页/转场位图。
     crate::shell::quick_open::render(app, ui);
@@ -229,39 +229,14 @@ fn sidebar_drag(app: &mut App, ui: &mut cpui::Ui<'_>, response: &cpui::Response)
     }
 }
 
-/// 窗口左上固定动作(覆盖侧栏,不随开合移动):只留侧栏开关。
-///
-/// 「添加文件夹」入口只在侧栏「资料库」分组行尾 `+`(Q-157 起顶栏不再重复)。
-fn left_actions(app: &mut App, ui: &mut cpui::Ui<'_>) {
-    let window_width = ui.window_size().0;
-    // 文档侧栏与设置导航共用同一个 sidebar_open / 宽度可见性判定。
-    let sidebar = app.sidebar_visible(window_width);
-    let top = (BAR_HEIGHT - 32.) / 2.;
-    ui.row()
-        .absolute()
-        .left(12.)
-        .top(top)
-        .gap(4.)
-        .children(|ui| {
-            let hint = crate::shell::shortcuts::tooltip(
-                &app.config,
-                "toggle-sidebar",
-                crate::shell::shortcuts::label("toggle-sidebar"),
-            );
-            if crate::ui::components::sidebar_toggle_button(ui, !sidebar, hint).clicked() {
-                app.sidebar_open = !sidebar;
-            }
-        });
-}
-
 /// 主区顶栏:面包屑 + 拖拽区 + 动作组 + 窗口控制(左上按钮在 root 层,Q-103)。
 fn bar(app: &mut App, ui: &mut cpui::Ui<'_>) {
     let window_width = ui.window_size().0;
     let sidebar = app.sidebar_visible(window_width);
     // 动作按可用宽度预算逐级让位(原版 render_title_actions 口径):
     // 先舍布局分段,再舍翻译组;窗控与面包屑优先。
-    // 侧栏收起时左上只有侧栏开关(覆盖在主区顶栏上),留出内边距 52。
-    let pad = if sidebar { 10. } else { 52. };
+    // 侧栏收起时左上四个动作按钮（开关/主页/后退/前进）覆盖在主区顶栏上，留出内边距。
+    let pad = if sidebar { 10. } else { 160. };
     let available = window_width - if sidebar { app.sidebar_width } else { 0. };
     let surface = app.active_surface();
     // 空态/概览/主页:布局 / 翻译 / 更多都无对象,整组隐藏,只留窗控。

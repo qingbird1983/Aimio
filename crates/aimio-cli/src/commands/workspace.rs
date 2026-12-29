@@ -224,7 +224,6 @@ fn row_key_json(key: &RowKey) -> Value {
 
 fn row_kind_json(kind: &RowKind) -> Value {
     match kind {
-        RowKind::SectionHome => json!({ "type": "section-home" }),
         RowKind::SectionLibrary => json!({ "type": "section-library" }),
         RowKind::LibraryEmpty => json!({ "type": "library-empty" }),
         RowKind::LibraryFormatEmpty => json!({ "type": "library-format-empty" }),
@@ -260,7 +259,6 @@ fn row_kind_json(kind: &RowKind) -> Value {
 
 fn row_text(kind: &RowKind) -> String {
     match kind {
-        RowKind::SectionHome => "Home".to_owned(),
         RowKind::SectionLibrary => "Library".to_owned(),
         RowKind::LibraryEmpty | RowKind::LibraryFormatEmpty => "(empty)".to_owned(),
         RowKind::Workspace { label, .. } | RowKind::WorkspaceDetailRoot { label, .. } => {

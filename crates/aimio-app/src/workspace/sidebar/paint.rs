@@ -10,6 +10,7 @@ use cpui::{Color, Font, IconName, Key, Painter, Rect, Response, Ui, accesskit::R
 use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
 use crate::workspace::Kind;
 use crate::workspace::section::{self, SectionId};
+
 use crate::workspace::sidebar::model::{Row, RowKind};
 
 pub(crate) const ROW_DEPTH_INDENT: f32 = 16.;
@@ -84,7 +85,6 @@ pub(crate) struct PaintContext<'a> {
     pub(crate) selected_path: &'a Option<PathBuf>,
     /// 当前在资料库分组上下文(根视图或内容层):树行选中高亮仅此时绘制。
     pub(crate) library_context: bool,
-    pub(crate) home_selected: bool,
     pub(crate) library_roots_selected: bool,
     pub(crate) library_current: bool,
     pub(crate) library_turn: f32,
@@ -115,18 +115,6 @@ pub(crate) fn turn_of(shown: &HashMap<PathBuf, f32>, path: &Path, expanded: bool
 
 pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
     match &row.kind {
-        RowKind::SectionHome => PaintRow {
-            label: section::title(SectionId::Home).to_owned(),
-            truncated: false,
-            icon: Some(section::icon(SectionId::Home)),
-            depth: 0,
-            merge_turn: None,
-            guides: row.guides.clone(),
-            selected: ctx.home_selected,
-            current_section: ctx.home_selected,
-            plus: false,
-            empty: false,
-        },
         RowKind::SectionLibrary => PaintRow {
             label: section::title(SectionId::Library).to_owned(),
             truncated: false,

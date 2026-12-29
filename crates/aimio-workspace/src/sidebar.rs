@@ -24,7 +24,6 @@ pub enum RowKey {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowKind {
-    SectionHome,
     SectionLibrary,
     LibraryEmpty,
     /// 格式全不选时的资料库空态提示（点击进设置「显示」分区）。
@@ -79,22 +78,14 @@ pub fn build_rows(
     library_share: f32,
     formats_empty: bool,
 ) -> Vec<Row> {
-    let mut rows = vec![
-        Row {
-            key: RowKey::Section(SectionId::Home),
-            kind: RowKind::SectionHome,
-            depth: 0,
-            scale: 1.,
-            guides: Vec::new(),
-        },
-        Row {
-            key: RowKey::Section(SectionId::Library),
-            kind: RowKind::SectionLibrary,
-            depth: 0,
-            scale: 1.,
-            guides: Vec::new(),
-        },
-    ];
+    // 主页入口移到左上按钮组；侧栏分区列表只剩「资料库」。
+    let mut rows = vec![Row {
+        key: RowKey::Section(SectionId::Library),
+        kind: RowKind::SectionLibrary,
+        depth: 0,
+        scale: 1.,
+        guides: Vec::new(),
+    }];
     let library_share = library_share.clamp(0., 1.);
     if !library_expanded && library_share <= 0.001 {
         return rows;
@@ -253,15 +244,18 @@ mod tests {
     fn library_lists_workspace_names_without_file_tree() {
         let roots = [PathBuf::from("ws-a"), PathBuf::from("ws-b")];
         let rows = build_rows(&roots, false, 0., false);
-        assert_eq!(rows.len(), 2, "collapsed library shows only section rows");
-        assert!(matches!(rows[0].kind, RowKind::SectionHome));
-        assert!(matches!(rows[1].kind, RowKind::SectionLibrary));
+        assert_eq!(
+            rows.len(),
+            1,
+            "collapsed library shows only the library section row"
+        );
+        assert!(matches!(rows[0].kind, RowKind::SectionLibrary));
 
         let rows = build_rows(&roots, true, 1., false);
-        assert_eq!(rows.len(), 4, "rows: {rows:?}");
-        assert!(matches!(&rows[2].kind, RowKind::Workspace { label, .. } if label == "ws-a"));
-        assert!(matches!(&rows[3].kind, RowKind::Workspace { label, .. } if label == "ws-b"));
-        assert_eq!(rows[2].depth, 1);
+        assert_eq!(rows.len(), 3, "rows: {rows:?}");
+        assert!(matches!(&rows[1].kind, RowKind::Workspace { label, .. } if label == "ws-a"));
+        assert!(matches!(&rows[2].kind, RowKind::Workspace { label, .. } if label == "ws-b"));
+        assert_eq!(rows[1].depth, 1);
         assert!(
             rows.iter()
                 .all(|row| !matches!(row.kind, RowKind::Entry { .. })),
@@ -272,9 +266,9 @@ mod tests {
     #[test]
     fn empty_library_has_hint_row_and_workspace_list_has_no_children() {
         let rows = build_rows(&[], true, 1., false);
-        assert_eq!(rows.len(), 3);
-        assert!(matches!(rows[2].kind, RowKind::LibraryEmpty));
-        assert_eq!(rows[2].depth, 1);
+        assert_eq!(rows.len(), 2);
+        assert!(matches!(rows[1].kind, RowKind::LibraryEmpty));
+        assert_eq!(rows[1].depth, 1);
     }
 
     #[test]
@@ -336,7 +330,7 @@ mod tests {
         assert!(
             !rows
                 .iter()
-                .any(|row| matches!(row.kind, RowKind::SectionHome | RowKind::SectionLibrary))
+                .any(|row| matches!(row.kind, RowKind::SectionLibrary))
         );
 
         // 子目录按 expanded 展开/收叠。
@@ -375,12 +369,12 @@ mod tests {
     fn empty_format_selection_shows_hint_row_instead_of_workspaces() {
         let root = PathBuf::from("ws");
         let rows = build_rows(std::slice::from_ref(&root), true, 1., true);
-        assert_eq!(rows.len(), 3, "sections + format hint only");
-        assert!(matches!(rows[2].kind, RowKind::LibraryFormatEmpty));
-        assert_eq!(rows[2].depth, 1);
+        assert_eq!(rows.len(), 2, "section + format hint only");
+        assert!(matches!(rows[1].kind, RowKind::LibraryFormatEmpty));
+        assert_eq!(rows[1].depth, 1);
 
         // 资料库折叠时提示行同其他子项一起隐藏。
         let rows = build_rows(&[root], false, 0., true);
-        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.len(), 1);
     }
 }

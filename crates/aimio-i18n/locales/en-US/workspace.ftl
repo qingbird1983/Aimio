@@ -3,6 +3,9 @@
 workspace-add-folder = Add folder
 workspace-settings = Settings
 workspace-toggle-sidebar = Collapse / expand sidebar
+nav-home = Go home
+nav-back = Back
+nav-forward = Forward
 workspace-scan-truncated =  (truncated)
 workspace-gallery-empty = No Markdown documents in this folder
 workspace-gallery-item-count = { $count ->

@@ -73,6 +73,7 @@ impl App {
             library_roots: false,
             library_expanded: false,
             workspace_detail: None,
+            history: Default::default(),
             sidebar_reveal: None,
             settings_return: MainView::Document,
             settings_nav_width: aimio_config::SIDEBAR_WIDTH_DEFAULT as f32,

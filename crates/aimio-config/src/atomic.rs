@@ -29,6 +29,27 @@ fn temp_path_for(path: &Path) -> PathBuf {
 /// 父目录自动创建（幂等）：缓存分类布局后写入点落在 `translation/`、`models/` 等
 /// 子目录，首次写入时目录还不存在（Q-076）。
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    // Windows 上杀软/索引器/其它句柄瞬时占用目录或目标时，建目录、建临时文件、rename
+    // 覆盖都可能返回 PermissionDenied (os error 5)。整段流程退避重试几个回合（每轮新
+    // 临时文件），避免一次偶发占用就把原可成功的写入判失败。
+    let mut attempt = 0u32;
+    loop {
+        match write_once(path, bytes) {
+            Ok(()) => return Ok(()),
+            Err(error)
+                if cfg!(windows)
+                    && error.kind() == std::io::ErrorKind::PermissionDenied
+                    && attempt < 5 =>
+            {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(10 << attempt));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+fn write_once(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

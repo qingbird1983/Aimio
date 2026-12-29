@@ -25,18 +25,22 @@ fn global_shortcut_toggles_the_sidebar() {
         false,
         (1300, 820),
     );
-    harness.get(Role::TreeItem, "主页");
+    harness.get(Role::TreeItem, "资料库");
 
     harness.shortcut(Shortcut::command(']'));
     harness.settle();
     assert!(
-        harness.find(Role::TreeItem, "主页").is_none(),
+        harness.find(Role::TreeItem, "资料库").is_none(),
         "Ctrl+] collapses the sidebar"
     );
+    // 左上导航按钮在侧栏隐藏后仍常显示。
+    harness.get(Role::Button, "回到主页");
+    harness.get(Role::Button, "后退");
+    harness.get(Role::Button, "前进");
 
     harness.shortcut(Shortcut::command(']'));
     harness.settle();
-    harness.get(Role::TreeItem, "主页");
+    harness.get(Role::TreeItem, "资料库");
 }
 
 #[test]

@@ -6,6 +6,7 @@ pub(crate) mod dialogs;
 pub(crate) mod menu;
 pub(crate) mod menu_actions;
 pub(crate) mod more_menu;
+pub(crate) mod nav_buttons;
 pub(crate) mod notice;
 pub(crate) mod prompts;
 pub(crate) mod quick_open;

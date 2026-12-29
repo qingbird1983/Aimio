@@ -76,7 +76,7 @@ fn home_recent_workspace_opens_gallery_and_recent_document_opens() {
     );
 
     // 回主页点最近文档 → 打开文档（离开主页）。
-    harness.click(Role::TreeItem, "主页");
+    harness.click(Role::Button, "回到主页");
     harness.settle();
     harness.click(Role::Button, "a.md");
     harness.settle();

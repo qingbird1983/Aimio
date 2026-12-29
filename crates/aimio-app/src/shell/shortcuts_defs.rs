@@ -59,6 +59,12 @@ cpui::actions! {
         Settings = "settings",
         /// 快速打开(Phase-17;Ctrl+P)。
         QuickOpen = "quick-open",
+        /// 回到主页(默认未绑定;注册表 `nav-home`)。
+        NavHome = "nav-home",
+        /// 后退一步(默认未绑定;注册表 `nav-back`)。
+        NavBack = "nav-back",
+        /// 前进一步(默认未绑定;注册表 `nav-forward`)。
+        NavForward = "nav-forward",
         /// 源码布局(Ctrl+1)。
         LayoutSource = "layout-source",
         /// 分栏布局(Ctrl+2)。

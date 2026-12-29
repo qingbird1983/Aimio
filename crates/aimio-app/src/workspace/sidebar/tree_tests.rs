@@ -9,7 +9,6 @@ fn folder_icons_switch_to_open_when_expanded() {
         shown: &shown,
         selected_path: &selected,
         library_context: false,
-        home_selected: false,
         library_roots_selected: false,
         library_current: false,
         library_turn: 0.,

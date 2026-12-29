@@ -24,3 +24,4 @@ commands-export-failed = 导出失败：{ $error }
 commands-export-overwrite-title = 覆盖导出文件？
 commands-export-overwrite-description = 「{ $name }」已存在，导出会覆盖它。
 commands-export-confirm = 覆盖
+cmd-cache-write-failed = 写入译文缓存失败：{ $error }

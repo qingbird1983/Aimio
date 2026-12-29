@@ -200,7 +200,7 @@ fn clicking_workspace_card_switches_sidebar_to_workspace_tree() {
         Some(root.as_path())
     );
     // 主页/资料库按钮全部隐藏；首行工作区名 + 根目录条目直接铺开。
-    assert!(harness.find(Role::TreeItem, "主页").is_none());
+    harness.get(Role::Button, "回到主页");
     assert!(harness.find(Role::TreeItem, "资料库").is_none());
     harness.get(Role::TreeItem, &root_name);
     harness.get(Role::TreeItem, "a.md");
@@ -247,8 +247,8 @@ fn clicking_workspace_card_switches_sidebar_to_workspace_tree() {
     harness.settle();
     assert!(harness.app.workspace_detail.is_none());
     assert!(harness.app.library_roots);
-    harness.get(Role::TreeItem, "主页");
     harness.get(Role::TreeItem, "资料库");
+    harness.get(Role::Button, "回到主页");
     std::fs::remove_dir_all(&root).ok();
 }
 

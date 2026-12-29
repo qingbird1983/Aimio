@@ -372,7 +372,7 @@ fn clicking_a_workspace_name_opens_its_detail_page() {
     harness.click(Role::TreeItem, &bname);
     harness.settle();
     common::wait_idle(&mut harness, common::WAIT_MS);
-    assert!(harness.find(Role::TreeItem, "主页").is_none());
+    harness.get(Role::Button, "回到主页");
     assert!(harness.find(Role::TreeItem, "资料库").is_none());
     harness.get(Role::TreeItem, &bname);
     harness.get(Role::TreeItem, "only-b.md");
@@ -1735,7 +1735,7 @@ fn sidebar_surface_switch_and_back_play_transitions() {
         "roots view replaces the home page"
     );
     // 回主页同样走 Switch 转场,且实时新页已在新表面(旧概览位图淡出)。
-    let home_row = harness.get(Role::TreeItem, "主页").rect();
+    let home_row = harness.get(Role::Button, "回到主页").rect();
     let home_center = (home_row.x + home_row.w / 2., home_row.y + home_row.h / 2.);
     harness.press_at(home_center);
     harness.frame();
@@ -1832,7 +1832,7 @@ fn sidebar_click_from_document_to_home_plays_incoming_transition() {
         ),
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
-    let row = harness.get(Role::TreeItem, "主页").rect();
+    let row = harness.get(Role::Button, "回到主页").rect();
     let center = (row.x + row.w / 2., row.y + row.h / 2.);
     harness.press_at(center);
     harness.frame();
@@ -1973,8 +1973,8 @@ fn home_page_shows_recent_and_opens_document_back_in_library() {
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
 
-    // 点侧栏「主页」分组行：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
-    harness.click(Role::TreeItem, "主页");
+    // 点左上「回到主页」按钮：右栏切到主页简单页，顶栏只留标题/窗控（更多菜单不弹）。
+    harness.click(Role::Button, "回到主页");
     harness.settle();
     harness.get(Role::Label, "Aimio");
     harness.click_at((1139., 23.));
@@ -2028,7 +2028,7 @@ fn home_layout_matches_reference_column_and_row_grid() {
         ),
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
-    harness.click(Role::TreeItem, "主页");
+    harness.click(Role::Button, "回到主页");
     harness.settle();
 
     let brand = harness.get(Role::Label, "Aimio").rect();
@@ -2115,8 +2115,8 @@ fn library_startup_opens_roots_view_with_collapsed_tree() {
         .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(
-        top_buttons, 2,
-        "roots view top bar keeps the sidebar toggle and the view switch"
+        top_buttons, 5,
+        "roots view top bar keeps the four nav buttons and the view switch"
     );
 
     let _ = fs::remove_dir_all(&root);
@@ -2275,7 +2275,10 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         .into_iter()
         .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
-    assert_eq!(top_buttons, 1, "home top bar keeps only the sidebar toggle");
+    assert_eq!(
+        top_buttons, 4,
+        "home top bar keeps the sidebar toggle, home, back and forward buttons"
+    );
 
     // 第一次点资料库：选中资料库并切到根视图（工作区卡片），但树不展开；主页退出。
     harness.click(Role::TreeItem, "资料库");
@@ -2295,8 +2298,8 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         .filter(|button| button.rect().y < 48. && !is_window_control(button.name()))
         .count();
     assert_eq!(
-        top_buttons, 2,
-        "roots view top bar keeps the sidebar toggle and the view switch"
+        top_buttons, 5,
+        "roots view top bar keeps the four nav buttons and the view switch"
     );
 
     // 第二次点资料库行本体：仍在根视图，不展开分组（展开只认小三角）。
@@ -2346,10 +2349,7 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
             .any(|element| element.name() == Some(root_name.as_str()) && element.rect().x > 290.),
         "entering a workspace shows its gallery in the main pane"
     );
-    assert!(
-        harness.find(Role::TreeItem, "主页").is_none(),
-        "workspace detail sidebar hides the home section"
-    );
+    harness.get(Role::Button, "回到主页");
     assert!(
         harness.find(Role::TreeItem, "资料库").is_none(),
         "workspace detail sidebar hides the library section"
@@ -2367,12 +2367,11 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         .rect();
     harness.click_at((crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.));
     harness.settle();
-    harness.get(Role::TreeItem, "主页");
     harness.get(Role::TreeItem, "资料库");
     harness.get(Role::Button, &root_name);
 
     // 主页切换回来后再点资料库：主页退出并回到根视图。
-    harness.click(Role::TreeItem, "主页");
+    harness.click(Role::Button, "回到主页");
     harness.settle();
     harness.get(Role::Label, "Aimio");
     harness.click(Role::TreeItem, "资料库");

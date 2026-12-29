@@ -1,7 +1,6 @@
 //! 侧栏顶级分组：纯数据枚举在 `aimio-workspace::sidebar`；这里保留 UI 映射与 App 编排。
 
 use aimio_i18n::t;
-use cpui::IconName;
 
 use crate::app::{ActiveSurface, App, MainView};
 
@@ -11,13 +10,6 @@ pub(crate) fn title(id: SectionId) -> &'static str {
     match id {
         SectionId::Home => t!("sidebar-section-home"),
         SectionId::Library => t!("sidebar-section-library"),
-    }
-}
-
-pub(crate) fn icon(id: SectionId) -> IconName {
-    match id {
-        SectionId::Home => IconName::Home,
-        SectionId::Library => IconName::FolderOpen,
     }
 }
 

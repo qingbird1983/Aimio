@@ -107,6 +107,9 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 | `toggle-sidebar` | App | `mod-]` | Global | GUI-only | 侧栏可见状态是窗口瞬态 |
 | `settings` | App | `mod-,` | Global | GUI-only | 打开设置界面是窗口视图状态 |
 | `quick-open` | App | `mod-p` | Global | GUI-only | 快速打开弹层是窗口导航状态 |
+| `nav-home` | App | （空） | Global | GUI-only | 空默认：左上按钮常显为主入口，不抢键位；可录制 |
+| `nav-back` | App | （空） | Global | GUI-only | 空默认：同上；可录制 |
+| `nav-forward` | App | （空） | Global | GUI-only | 空默认：同上；可录制 |
 | `layout-source` | View | `mod-1` | Document | GUI-only | 页面布局是窗口瞬态 |
 | `layout-split` | View | `mod-2` | Document | GUI-only | 同 `layout-source` |
 | `layout-preview` | View | `mod-3` | Document | GUI-only | 同 `layout-source` |
@@ -131,6 +134,9 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 | `toggle-sidebar` | 侧栏可见状态是窗口瞬态 | 是（`toggle-sidebar`） |
 | `settings` | 打开设置界面是窗口视图状态 | 是（`settings`） |
 | `quick-open` | 快速打开弹层是窗口导航状态 | 是（`quick-open`） |
+| `nav-home` | 主页切换是窗口页面导航状态 | 否（页面导航） |
+| `nav-back` | 后退是窗口页面历史瞬态 | 否（页面导航） |
+| `nav-forward` | 前进是窗口页面历史瞬态 | 否（页面导航） |
 | `layout-source` | 页面布局是窗口瞬态 | 是（`layout-source`） |
 | `layout-split` | 页面布局是窗口瞬态 | 是（`layout-split`） |
 | `layout-preview` | 页面布局是窗口瞬态 | 是（`layout-preview`） |

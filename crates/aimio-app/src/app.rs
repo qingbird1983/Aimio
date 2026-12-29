@@ -259,6 +259,8 @@ pub(crate) struct App {
     /// 工作区详情页的侧栏模式：Some(工作区根) 时左栏隐藏主页/资料库，只显示该工作区文件树。
     /// 仅 UI 瞬态，不持久化。
     pub(crate) workspace_detail: Option<PathBuf>,
+    /// 页面导航历史（左上主页/后退/前进按钮共用）。
+    pub(crate) history: crate::workspace::history::History,
     /// 菜单「定位到侧栏」的待处理请求(Q-188);树渲染帧内消费(展开祖先链 +
     /// 选中 + 滚动到可见),消费即清空。
     pub(crate) sidebar_reveal: Option<PathBuf>,
@@ -561,6 +563,7 @@ impl App {
             crate::single_instance::apply_pending_bridge(self, ui);
         }
         crate::shell::shortcuts::handle_capture(self, ui);
+        self.sync_nav_history();
         self.menu.end_frame();
         self.remote_images.end_frame(ui);
     }

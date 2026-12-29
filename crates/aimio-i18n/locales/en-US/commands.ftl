@@ -24,3 +24,4 @@ commands-export-failed = Export failed: { $error }
 commands-export-overwrite-title = Overwrite export file?
 commands-export-overwrite-description = “{ $name }” already exists. Exporting will overwrite it.
 commands-export-confirm = Overwrite
+cmd-cache-write-failed = Failed to write translation cache: { $error }
