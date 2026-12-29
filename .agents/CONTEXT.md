@@ -26,7 +26,7 @@
 ## 自验（2026-12-30，Q-238）
 
 - **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace` **1412 passed / 0 failed / 1 ignored**；`scripts/check-size`（1 项活文档软上限 162>150 提醒）；`scripts/check-secrets`（406 文件通过）。
-- 安装版已重建待验收：`dist\aimio-0.1.2-setup.exe` 8,537,162 B（2026-12-30 01:06，0.1.2 未升）。
+- 安装版已重建待验收：`dist\aimio-0.1.2-setup.exe` 8,535,380 B（2026-12-30 01:14，0.1.2 未升）。
 - **not run**：push。
 
 ## 风险 / 待留意
