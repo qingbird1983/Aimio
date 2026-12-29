@@ -19,6 +19,11 @@ pub(crate) const ROW_DEPTH_INDENT: f32 = 16.;
 /// 首列内容左缘 = 高亮左缘 14 + 内边距 8(与设置页左导航同列)。
 pub(crate) const NAV_ICON_LEFT: f32 = NAV_PAD_X + NAV_PAD_INNER;
 pub(crate) const NAV_RIGHT_INSET: f32 = NAV_PAD_X + NAV_PAD_INNER;
+/// 详情首行右侧工具区宽：刷新 + 折叠所有目录 + 三点菜单（24 盒 ×3 + 间距 2 ×2，Q-234）。
+pub(crate) const DETAIL_TOOLBAR_WIDTH: f32 = 3. * 24. + 2. * 2.;
+const DETAIL_TOOLBAR_GAP: f32 = 2.; // 密集行按钮间距（icon-system §3）
+/// 刷新按钮旋转动画键（Q-234，须与 `tree.rs` 重播用键一致）。
+pub(crate) const REFRESH_SPIN_KEY: &str = "sidebar-workspace-refresh-spin";
 
 /// 单行尾部省略截断：按实测宽度二分字符数，避免半个字溢出。
 pub(crate) fn truncate_text(p: &Painter<'_>, font: Font, text: &str, max_width: f32) -> String {
@@ -92,6 +97,8 @@ pub(crate) struct PaintContext<'a> {
     pub(crate) library_turn: f32,
     /// 工作区标识色表（与 `app.workspaces` 同序；按 `same_path` 匹配）。
     pub(crate) workspace_colors: &'a [(PathBuf, Color)],
+    /// 刷新按钮刚被点击（Q-234）：本帧详情首行归零并重播旋转动效。
+    pub(crate) refresh_spin: bool,
 }
 
 /// 行首图标槽的自定义徽标（Q-233）：工作区小圆点 / 首字母圆角彩色标。
@@ -117,6 +124,10 @@ pub(crate) struct PaintRow {
     pub(crate) current_section: bool,
     pub(crate) plus: bool,
     pub(crate) empty: bool,
+    /// 工作区详情首行：胶囊底色按名字宽、右侧带工具区（Q-234）。
+    pub(crate) pill: bool,
+    /// 本帧重播刷新按钮旋转动效（Q-234）。
+    pub(crate) refresh_spin: bool,
 }
 
 pub(crate) fn turn_of(shown: &HashMap<PathBuf, f32>, path: &Path, expanded: bool) -> f32 {
@@ -150,6 +161,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             current_section: ctx.library_current,
             plus: true,
             empty: false,
+            pill: false,
+            refresh_spin: false,
         },
         RowKind::LibraryEmpty => PaintRow {
             label: t!("sidebar-library-empty").to_owned(),
@@ -164,6 +177,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             current_section: false,
             plus: false,
             empty: true,
+            pill: false,
+            refresh_spin: false,
         },
         RowKind::LibraryFormatEmpty => PaintRow {
             label: t!("sidebar-library-formats-empty").to_owned(),
@@ -178,6 +193,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             current_section: false,
             plus: false,
             empty: true,
+            pill: false,
+            refresh_spin: false,
         },
         RowKind::Workspace { root, label } => PaintRow {
             label: label.clone(),
@@ -193,6 +210,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             current_section: false,
             plus: false,
             empty: false,
+            pill: false,
+            refresh_spin: false,
         },
         RowKind::WorkspaceDetailRoot {
             root,
@@ -215,6 +234,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             current_section: false,
             plus: false,
             empty: false,
+            pill: true,
+            refresh_spin: ctx.refresh_spin,
         },
         RowKind::Entry {
             path,
@@ -242,6 +263,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             current_section: false,
             plus: false,
             empty: false,
+            pill: false,
+            refresh_spin: false,
         },
     }
 }
@@ -250,6 +273,12 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
 pub(crate) struct RowView {
     pub(crate) response: Response,
     pub(crate) plus_clicked: bool,
+    /// 工作区详情首行胶囊宽度（切换面板锚定用，Q-234）。
+    pub(crate) pill_width: Option<f32>,
+    /// 详情首行工具区：刷新 / 折叠所有目录点击，以及三点菜单触发响应（Q-234）。
+    pub(crate) refresh_clicked: bool,
+    pub(crate) collapse_all_clicked: bool,
+    pub(crate) more_response: Option<Response>,
 }
 
 /// 选中高亮块在本行坐标系中的位置（Q-204-J）：`top` 可负（块从上一行滑入本行）。
@@ -275,6 +304,38 @@ pub(crate) fn render_row(
     let row_h = row_h.clamp(0., full_height);
     let width = ui.available_width();
     let label = row.label.clone();
+    let shift = level_shift(row.depth) as f32 * ROW_DEPTH_INDENT;
+    // Q-234 详情首行胶囊：底色宽 = 固定件 + 实测工作区名宽，右侧留出工具区。
+    let (pill_width, label_width) = if row.pill {
+        let text_w = ui
+            .font_system()
+            .measure(Font::ui(theme.font_size), &row.label);
+        let truncated_w = if row.truncated {
+            NAV_GAP
+                + ui.font_system()
+                    .measure(Font::ui(theme.font_size_sm), t!("workspace-scan-truncated"))
+        } else {
+            0.
+        };
+        let trailing_w = if row.trailing.is_some() {
+            NAV_GAP + ICON_SM
+        } else {
+            0.
+        };
+        let chrome =
+            NAV_PAD_INNER + shift + icon_slot + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
+        let max_w =
+            (width - 2. * NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH - NAV_PAD_INNER).max(0.);
+        let pill = (chrome + text_w).min(max_w);
+        let text = text_w.min((pill - chrome).max(0.));
+        (Some(pill), Some(text))
+    } else {
+        (None, None)
+    };
+    let toolbar_left = pill_width.map(|_| width - NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH);
+    let mut refresh_clicked = false;
+    let mut collapse_all = false;
+    let mut more_response: Option<Response> = None;
     let (plus_clicked, response) = ui
         .column()
         .w_fill()
@@ -304,7 +365,6 @@ pub(crate) fn render_row(
             } else {
                 theme.muted_foreground
             };
-            let shift = level_shift(row.depth) as f32 * ROW_DEPTH_INDENT;
             let mut plus = false;
             // 选中块由树在内容坐标系里 glide、每个可见行只画与本行相交的一段：
             // 段画在文字之前、被行容器裁剪，不拦截指针；整块落在本行内才带圆角。
@@ -312,7 +372,7 @@ pub(crate) fn render_row(
                 let bottom = (sel.top + sel.height).min(row_h);
                 let top = sel.top.max(0.);
                 if bottom > top {
-                    let seg_w = (width - 2. * NAV_PAD_X).max(0.);
+                    let seg_w = pill_width.unwrap_or((width - 2. * NAV_PAD_X).max(0.));
                     let seg_h = bottom - top;
                     let fill = nav_fill(&theme, 1.);
                     let radius = theme.radius_sm;
@@ -335,14 +395,16 @@ pub(crate) fn render_row(
                         });
                 }
             }
-            // 悬停盒：左右各 14、内高 28、圆角 radius_sm；选中行由上面的共享段负责。
+            // 悬停盒：内高 28、圆角 radius_sm；普通行左右各 14 铺满，首行胶囊按名字宽（Q-234）。
             let mut highlight = ui
                 .column()
-                .w_fill()
                 .h((full_height - 2.).max(0.))
                 .my(1.)
-                .mx(NAV_PAD_X)
                 .rounded(theme.radius_sm);
+            highlight = match pill_width {
+                Some(w) => highlight.w(w).ml(NAV_PAD_X),
+                None => highlight.w_fill().mx(NAV_PAD_X),
+            };
             if hovered && !row.selected {
                 highlight = highlight.bg(nav_fill(&theme, 0.5));
             } else if selection.is_none() && row.selected {
@@ -429,19 +491,30 @@ pub(crate) fn render_row(
                                     }
                                 });
                             ui.column().w(NAV_GAP).children(|_| {});
-                            ui.text(&row.label)
+                            let label_text = ui
+                                .text(&row.label)
                                 .text_color(theme.foreground)
                                 .line_height(theme.font_size + 3.)
-                                .w_fill()
                                 .truncate();
-                            if let Some(trailing) = row.trailing {
-                                crate::ui::icons::icon(ui, trailing, ICON_SM, icon_color);
+                            match label_width {
+                                Some(w) => {
+                                    let _ = label_text.w(w);
+                                }
+                                None => {
+                                    let _ = label_text.w_fill();
+                                }
                             }
                             if row.truncated {
                                 ui.text(t!("workspace-scan-truncated"))
                                     .text_sm()
                                     .text_color(theme.muted_foreground)
                                     .line_height(theme.font_size_sm + 3.);
+                            }
+                            if let Some(trailing) = row.trailing {
+                                if pill_width.is_some() {
+                                    ui.column().w(NAV_GAP).children(|_| {});
+                                }
+                                crate::ui::icons::icon(ui, trailing, ICON_SM, icon_color);
                             }
                             if row.plus
                                 && crate::ui::components::icon_button(ui, IconName::Plus, plus_hint)
@@ -479,10 +552,49 @@ pub(crate) fn render_row(
                     .bg(guide_color(&theme, turn))
                     .children(|_| {});
             }
+            // 详情首行右侧工具区（Q-234）：刷新（点击转一圈）+ 折叠所有目录 + 三点菜单。
+            if let Some(left) = toolbar_left {
+                ui.row()
+                    .absolute()
+                    .left(left)
+                    .top(0.)
+                    .h(row_h)
+                    .items_center()
+                    .gap(DETAIL_TOOLBAR_GAP)
+                    .children(|ui| {
+                        let spin = if row.refresh_spin {
+                            crate::ui::motion::snap(ui, REFRESH_SPIN_KEY, 0.0);
+                            crate::ui::motion::spin(ui, REFRESH_SPIN_KEY)
+                        } else {
+                            crate::ui::motion::spin(ui, REFRESH_SPIN_KEY)
+                        };
+                        if crate::ui::buttons::refresh_button(ui, t!("workspace-refresh"), spin)
+                            .clicked()
+                        {
+                            refresh_clicked = true;
+                        }
+                        if crate::ui::components::icon_button(
+                            ui,
+                            IconName::CollapseAll,
+                            t!("workspace-collapse-all"),
+                        )
+                        .clicked()
+                        {
+                            collapse_all = true;
+                        }
+                        let more =
+                            crate::ui::components::icon_button(ui, IconName::More, t!("menu-more"));
+                        more_response = Some(*more);
+                    });
+            }
             (plus, response)
         });
     RowView {
         response,
         plus_clicked,
+        pill_width,
+        refresh_clicked,
+        collapse_all_clicked: collapse_all,
+        more_response,
     }
 }

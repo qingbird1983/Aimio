@@ -209,6 +209,7 @@ impl App {
             scan_generation: 0,
             scan_rx: None,
             scan_pending: false,
+            refresh_spin_pending: false,
             sidebar_width_changed_at: None,
             reading_changed_at: None,
             font_prefs: crate::settings::fonts::FontPrefs::default(),

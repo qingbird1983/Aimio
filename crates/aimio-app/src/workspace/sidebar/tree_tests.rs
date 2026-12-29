@@ -17,6 +17,7 @@ fn folder_icons_switch_to_open_when_expanded() {
         library_current: false,
         library_turn: 0.,
         workspace_colors: &colors,
+        refresh_spin: false,
     };
     // 资料库列表的工作区行只是入口：彩色小圆点、无折叠三角（Q-233）。
     let ws = Row {
@@ -33,6 +34,7 @@ fn folder_icons_switch_to_open_when_expanded() {
     assert!(ws_paint.icon.is_none());
     assert!(matches!(&ws_paint.badge, Some(RowBadge::Dot(color)) if *color == dot));
     assert!(ws_paint.merge_turn.is_none());
+    assert!(!ws_paint.pill, "资料库工作区行仍是整行高亮");
     // 工作区详情首行：首字母圆角彩色标（同色）+ 行尾下拉箭头。
     let detail = Row {
         key: RowKey::Workspace(path.clone()),
@@ -52,6 +54,7 @@ fn folder_icons_switch_to_open_when_expanded() {
         Some(RowBadge::Initial { text, color }) if text == "D" && *color == dot
     ));
     assert_eq!(detail_paint.trailing, Some(IconName::ChevronDown));
+    assert!(detail_paint.pill, "详情首行胶囊宽度按名字测量（Q-234）");
     for expanded in [false, true] {
         let expected = Some(if expanded {
             IconName::FolderOpen

@@ -399,6 +399,8 @@ pub(crate) struct App {
         Option<std::sync::mpsc::Receiver<(u64, Vec<(PathBuf, crate::workspace::ScanOutcome)>)>>,
     /// 扫描在途时又收到重扫请求:落地后补跑一次。
     pub(crate) scan_pending: bool,
+    /// 刷新按钮被点击:下一帧详情首行重播旋转动效（Q-234）。
+    pub(crate) refresh_spin_pending: bool,
     /// 侧栏宽度最近一次变化的时间(elapsed 秒);350ms 无变化即落盘配置。
     pub(crate) sidebar_width_changed_at: Option<f64>,
     /// 阅读排版滑杆最近一次变化的时间(elapsed 秒);防抖落盘配置。

@@ -222,6 +222,29 @@ pub(crate) fn dropdown<'c, T>(
     align: Align,
     body: impl FnOnce(&mut MenuBuilder<'c, T>),
 ) -> Option<T> {
+    dropdown_with_anchor(ui, menus, trigger, trigger.rect(), align, body)
+}
+
+/// 同 [`dropdown`]，但浮层锚定在 `anchor` 下方/对齐（如工作区名胶囊左缘，Q-234）。
+pub(crate) fn dropdown_anchored<'c, T>(
+    ui: &mut Ui<'_>,
+    menus: &mut MenuSystem,
+    trigger: &Response,
+    anchor: Rect,
+    align: Align,
+    body: impl FnOnce(&mut MenuBuilder<'c, T>),
+) -> Option<T> {
+    dropdown_with_anchor(ui, menus, trigger, anchor, align, body)
+}
+
+fn dropdown_with_anchor<'c, T>(
+    ui: &mut Ui<'_>,
+    menus: &mut MenuSystem,
+    trigger: &Response,
+    anchor: Rect,
+    align: Align,
+    body: impl FnOnce(&mut MenuBuilder<'c, T>),
+) -> Option<T> {
     let key = trigger.id();
     let ours = menus
         .open
@@ -231,13 +254,13 @@ pub(crate) fn dropdown<'c, T>(
         if let Some(open) = menus.open.as_mut()
             && !open.closing
         {
-            open.anchor = trigger.rect();
+            open.anchor = anchor;
             open.align = align;
         }
     } else if menus.open.as_ref().is_none_or(|open| open.closing)
         && crate::ui::components::activated(ui, trigger)
     {
-        menus.open_dropdown(trigger, align);
+        menus.open_dropdown(trigger, anchor, align);
         // 触发器边框在展开态变 accent（对齐原生 select），下一帧才会知道已展开。
         ui.request_repaint();
     } else {

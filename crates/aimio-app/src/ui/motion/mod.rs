@@ -102,6 +102,15 @@ pub(crate) fn snap(ui: &mut Ui<'_>, key: impl Hash, value: f32) {
     ui.animate_with(key, value, Motion::new(0.0));
 }
 
+/// 刷新按钮旋转一圈的时长（秒，Q-234）：配合 `snap(key, 0.0)` 重播，角度 = progress × 2π。
+const SPIN_SECONDS: f32 = 0.6;
+
+/// 刷新按钮旋转进度（0..1 一圈，Q-234）：首次见键停在 1（静止），
+/// 点击时调用 [`snap`] 归零后再从 0 缓动到 1（转一圈）；`reduce_motion` 直接到终态。
+pub(crate) fn spin(ui: &mut Ui<'_>, key: impl Hash) -> f32 {
+    ui.animate_with(key, 1.0, Motion::new(SPIN_SECONDS))
+}
+
 /// 展开途中内容的不透明度:70% 之前不显示,之后平滑到 1,避免露出被裁掉的半个字。
 pub(crate) fn reveal(progress: f32) -> f32 {
     smooth(progress, REVEAL_FROM, 1.)
@@ -172,6 +181,7 @@ mod tests {
         assert_eq!(fold_seconds(0.0), 0.0);
         assert_eq!(SCROLL_SECONDS, 0.32);
         assert_eq!(SCROLL_FOLLOW_SECONDS, 0.20);
+        assert_eq!(SPIN_SECONDS, 0.6);
     }
 
     #[test]

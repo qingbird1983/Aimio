@@ -71,9 +71,9 @@ impl MenuSystem {
             .is_some_and(|open| open.key == key && !open.closing)
     }
 
-    pub(super) fn open_dropdown(&mut self, trigger: &Response, align: Align) {
+    pub(super) fn open_dropdown(&mut self, trigger: &Response, anchor: Rect, align: Align) {
         let return_focus = trigger.focused().then_some(*trigger);
-        let mut open = self.opened(trigger.id(), trigger.rect(), align, return_focus);
+        let mut open = self.opened(trigger.id(), anchor, align, return_focus);
         open.dropdown = true;
         self.open = Some(open);
     }

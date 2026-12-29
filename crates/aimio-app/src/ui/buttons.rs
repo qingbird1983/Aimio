@@ -51,6 +51,69 @@ fn finish(response: Response, ui: &mut Ui<'_>, enabled: bool) -> ButtonResponse 
     }
 }
 
+/// 刷新图标按钮（24×24 small 盒，Q-234）：与 `icon_button` 同盒同悬停；
+/// `spin` 0..1 让自绘 Refresh 图标绕中心转一圈（静止为 1/0，形状即官方 Refresh）。
+pub(crate) fn refresh_button(ui: &mut Ui<'_>, tooltip: impl Display, spin: f32) -> ButtonResponse {
+    let tooltip = tooltip.to_string();
+    let theme = ui.theme();
+    let icon_size = theme.font_size_sm + 2.0;
+    let ink = theme.foreground;
+    let hover_bg = theme.foreground.alpha(0.06);
+    let active_bg = theme.foreground.alpha(0.10);
+    let response = ui
+        .row()
+        .w(SMALL_BOX)
+        .h(SMALL_BOX)
+        .rounded(theme.radius)
+        .hover(move |style| style.bg(hover_bg))
+        .active(move |style| style.bg(active_bg))
+        .children_with_response(|ui| {
+            ui.canvas(SMALL_BOX, SMALL_BOX)
+                .focusable()
+                .keys(ACTIVATE)
+                .rounded(theme.radius)
+                .aria_role(Role::Button)
+                .aria_label(tooltip.as_str())
+                .paint(move |p| paint_refresh(p, spin, ink, icon_size))
+        })
+        .0;
+    ui.tooltip(&response, tooltip.as_str());
+    finish(response, ui, true)
+}
+
+/// 自绘刷新图标（24 网格同官方 Refresh：315° 圆弧 + 箭头），按 `spin`×2π 绕中心旋转。
+fn paint_refresh(p: &mut Painter<'_>, spin: f32, color: Color, icon_size: f32) {
+    let (w, h) = p.size();
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    let u = icon_size / 24.0;
+    let angle = spin.clamp(0., 1.) * std::f32::consts::TAU;
+    let (sin, cos) = angle.sin_cos();
+    let at = |x: f32, y: f32| {
+        let (dx, dy) = (x - 12.0, y - 12.0);
+        (
+            cx + (dx * cos - dy * sin) * u,
+            cy + (dx * sin + dy * cos) * u,
+        )
+    };
+    let width = (2.0 * u).max(1.1);
+    let style = cpui::StrokeStyle::new(width)
+        .cap(cpui::LineCap::Round)
+        .join(cpui::LineJoin::Round);
+    // 315° 弧随角度整体平移起止角（0 指向右，y 向下，角度增大为顺时针）。
+    let mut arc = cpui::Path::new();
+    arc.arc((cx, cy), 8.0 * u, angle, angle + 315.0_f32.to_radians());
+    p.stroke_path(&arc, style, color);
+    // 箭头（官方 Refresh 坐标旋转后）：(17.657,6.343)→(20,8.4)→(20,4.036)，(20,8.4)→(15.636,8.4)。
+    let (x1, y1) = at(17.657, 6.343);
+    let (x2, y2) = at(20.0, 8.4);
+    let (x3, y3) = at(20.0, 4.036);
+    let (x4, y4) = at(15.636, 8.4);
+    let mut head = cpui::Path::new();
+    head.move_to(x1, y1).line_to(x2, y2).line_to(x3, y3);
+    p.stroke_path(&head, style, color);
+    p.line((x2, y2), (x4, y4), width, color);
+}
+
 /// 图标按钮（24×24，small 档）。
 pub(crate) fn icon_button(
     ui: &mut Ui<'_>,

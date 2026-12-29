@@ -128,7 +128,8 @@ fn revealed_row_paints_its_selection_while_in_the_roots_view() {
 
     // 定位前:目标行无选中底色(采样行尾空白区——避开文字/图标,只测底色)。
     let row = harness.get(Role::TreeItem, &root_name).rect();
-    let background = pixel_at(&harness, (row.x + row.w - 20., row.y + row.h / 2.));
+    // Q-234：详情首行选中底色缩成胶囊（只包徽标 + 名字 + 小三角），在胶囊左内采样。
+    let background = pixel_at(&harness, (row.x + 20., row.y + row.h / 2.));
     harness.app.sidebar_reveal = Some(root.clone());
     harness.settle();
     assert_eq!(
@@ -139,7 +140,7 @@ fn revealed_row_paints_its_selection_while_in_the_roots_view() {
 
     // 定位后:工作区名行（详情侧栏首行）出现选中底色(前景混合,与侧栏纯底可区分)。
     let row = harness.get(Role::TreeItem, &root_name).rect();
-    let highlighted = pixel_at(&harness, (row.x + row.w - 20., row.y + row.h / 2.));
+    let highlighted = pixel_at(&harness, (row.x + 20., row.y + row.h / 2.));
     assert_ne!(
         background, highlighted,
         "the revealed row must paint its selection in the roots view"
@@ -203,7 +204,8 @@ fn sidebar_tree_selection_highlight_glides_between_rows() {
     let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
     let root_row = harness.get(Role::TreeItem, &root_name).rect();
     let sub_row = harness.get(Role::TreeItem, "sub").rect();
-    let x = root_row.x + root_row.w - 20.;
+    // Q-234：详情首行选中块缩成名字胶囊，在胶囊内左侧采样（子目录行仍为整行块）。
+    let x = root_row.x + 20.;
     let root_top = (x, root_row.y + 5.);
     let root_bottom = (x, root_row.y + root_row.h - 5.);
     let sub_bottom = (x, sub_row.y + sub_row.h - 5.);

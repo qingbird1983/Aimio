@@ -6,7 +6,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use cpui::{Align, Color, Key, Ui};
+use aimio_i18n::t;
+use cpui::{Align, Color, IconName, Key, Rect, Ui};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
@@ -14,7 +15,7 @@ use crate::ui::motion;
 use crate::workspace::Kind;
 use crate::workspace::sidebar::model::{self, RowKey, RowKind};
 use crate::workspace::sidebar::paint::{
-    NAV_RIGHT_INSET, PaintContext, RowSelection, paint_row, render_row,
+    DETAIL_TOOLBAR_WIDTH, NAV_RIGHT_INSET, PaintContext, RowSelection, paint_row, render_row,
 };
 
 /// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
@@ -31,6 +32,8 @@ enum RowClick {
     Empty,
     FormatEmpty,
     Workspace(PathBuf),
+    RefreshWorkspace,
+    CollapseAll(PathBuf),
     Entry { path: PathBuf, is_dir: bool },
 }
 
@@ -39,6 +42,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // `sync_to`(展开目标祖先链 + 收起本工作区其他展开项 + 选中);行号在
     // build_rows 后算,滚动在列表 Response 就绪后执行。
     let mut reveal_target = app.sidebar_reveal.take();
+    // 刷新按钮本帧重播旋转动效（Q-234）：取出后本帧详情首行归零动画。
+    let refresh_spin = std::mem::take(&mut app.refresh_spin_pending);
     if let Some(target) = &reveal_target {
         let chain = crate::workspace::sidebar::chain_to_root(app, target);
         if let Some((root, _)) = &chain {
@@ -147,6 +152,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         library_current,
         library_turn: library_share,
         workspace_colors: &workspace_colors,
+        refresh_spin,
     };
     let row_height = ui.theme().row_height;
     // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `ui.spring` 追踪选中行顶部，
@@ -202,14 +208,25 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
         let paint = paint_row(row, &paint_ctx);
         let is_library = matches!(&row.kind, RowKind::SectionLibrary);
+        let is_detail_root = matches!(&row.kind, RowKind::WorkspaceDetailRoot { .. });
         let selection = selection_block.map(|(_, block_top, block_height)| RowSelection {
             top: block_top - prefix[index],
             height: block_height,
         });
         let view = render_row(ui, &paint, row_height, row_h, &add_hint, selection);
         let response = view.response;
+        let pill_width = view.pill_width;
+        let more_response = view.more_response;
         if view.plus_clicked {
             clicks.push(RowClick::AddFolder);
+        }
+        if let RowKind::WorkspaceDetailRoot { root, .. } = &row.kind {
+            if view.refresh_clicked {
+                clicks.push(RowClick::RefreshWorkspace);
+            }
+            if view.collapse_all_clicked {
+                clicks.push(RowClick::CollapseAll(root.clone()));
+            }
         }
         let pointer = ui.pointer();
         let rect = response.rect();
@@ -217,6 +234,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行按下/点击不重复触发。
         let on_plus = view.plus_clicked
             || (is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT));
+        // 详情首行右侧工具区（刷新 / 折叠所有目录 / 三点菜单）：点击按钮不激活行（Q-234）。
+        let on_toolbar = is_detail_root
+            && (view.refresh_clicked
+                || view.collapse_all_clicked
+                || more_response.is_some_and(|more| more.clicked())
+                || local_x.is_some_and(|x| x >= rect.w - NAV_RIGHT_INSET - DETAIL_TOOLBAR_WIDTH));
         // 资料库展开/收叠只认首列小三角热区（图标槽）；行本体只进资料库根视图。
         let on_chevron = is_library
             && !on_plus
@@ -225,7 +248,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 (left..=left + icon_slot).contains(&x)
             });
         let chevron_clicked = is_library && !on_plus && on_chevron && response.clicked();
-        if !on_plus && !on_chevron && response.pressed() {
+        if !on_plus && !on_chevron && !on_toolbar && response.pressed() {
             // 按下登记转场意图（帧首 poll 捕获旧画面）；点击导航后 start。
             let snapshotable = match &row.kind {
                 RowKind::SectionLibrary => (surface != ActiveSurface::LibraryRoots).then_some(true),
@@ -255,7 +278,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         let activated = (response.clicked() && !on_chevron)
             || ui.key_pressed_on(&response, Key::Enter)
             || ui.key_pressed_on(&response, Key::Space);
-        if !on_plus && activated {
+        if !on_plus && !on_toolbar && activated {
             match &row.kind {
                 RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
                 RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
@@ -287,27 +310,82 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 actions.push(action);
             }
         }
-        // 工作区详情首行（Q-233）：点击/键盘激活展开工作区切换下拉，列出全部已添加工作区。
+        // 工作区详情首行（Q-233/Q-234）：胶囊点击展开切换面板（过滤当前工作区、锚定胶囊左缘）；
+        // 三点菜单单独挂在「更多」按钮上，列出常见文件动作。
         if let RowKind::WorkspaceDetailRoot { root, .. } = &row.kind {
             let current_root = root.clone();
-            let chosen =
-                crate::ui::menu_system::dropdown(ui, menus, &response, Align::Start, |m| {
-                    for (index, ws) in workspaces.iter().enumerate() {
-                        let color = workspace_colors
-                            .get(index)
-                            .map(|(_, color)| *color)
-                            .unwrap_or_else(|| crate::ui::tokens::workspace_color(""));
-                        let item =
-                            crate::ui::menu_system::Item::new(aimio_workspace::root_label(ws))
-                                .dot(color);
-                        m.item(item, index);
-                    }
+            let has_others = workspaces
+                .iter()
+                .any(|ws| !crate::workspace::same_path(ws, &current_root));
+            if !on_toolbar && has_others {
+                let anchor = Rect::new(
+                    rect.x + crate::ui::tokens::NAV_PAD_X,
+                    rect.y,
+                    pill_width.unwrap_or((rect.w - 2. * crate::ui::tokens::NAV_PAD_X).max(0.)),
+                    rect.h,
+                );
+                let chosen = crate::ui::menu_system::dropdown_anchored(
+                    ui,
+                    menus,
+                    &response,
+                    anchor,
+                    Align::Start,
+                    |m| {
+                        for (index, ws) in workspaces.iter().enumerate() {
+                            if crate::workspace::same_path(ws, &current_root) {
+                                continue;
+                            }
+                            let color = workspace_colors
+                                .get(index)
+                                .map(|(_, color)| *color)
+                                .unwrap_or_else(|| crate::ui::tokens::workspace_color(""));
+                            let item =
+                                crate::ui::menu_system::Item::new(aimio_workspace::root_label(ws))
+                                    .dot(color);
+                            m.item(item, index);
+                        }
+                    },
+                );
+                if let Some(index) = chosen
+                    && let Some(ws) = workspaces.get(index)
+                    && !crate::workspace::same_path(ws, &current_root)
+                {
+                    clicks.push(RowClick::Workspace(ws.clone()));
+                }
+            }
+            if let Some(more) = &more_response {
+                let picked = crate::ui::menu_system::dropdown(ui, menus, more, Align::End, |m| {
+                    m.item(
+                        crate::ui::menu_system::Item::new(t!("workspace-new-file"))
+                            .icon(IconName::FilePlus),
+                        0,
+                    );
+                    m.item(
+                        crate::ui::menu_system::Item::new(t!("workspace-new-folder"))
+                            .icon(IconName::FolderPlus),
+                        1,
+                    );
+                    m.separator();
+                    m.item(
+                        crate::ui::menu_system::Item::new(t!("workspace-copy-dir-path"))
+                            .icon(IconName::Copy),
+                        2,
+                    );
+                    m.item(
+                        crate::ui::menu_system::Item::new(t!("workspace-open-in-explorer"))
+                            .icon(IconName::ExternalLink),
+                        3,
+                    );
                 });
-            if let Some(index) = chosen
-                && let Some(ws) = workspaces.get(index)
-                && !crate::workspace::same_path(ws, &current_root)
-            {
-                clicks.push(RowClick::Workspace(ws.clone()));
+                if let Some(picked) = picked {
+                    let action = match picked {
+                        0 => MenuAction::NewDocument(current_root.clone()),
+                        1 => MenuAction::NewFolder(current_root.clone()),
+                        2 => MenuAction::CopyPath(current_root.clone()),
+                        _ => MenuAction::Reveal(current_root.clone()),
+                    };
+                    actions.push(action);
+                }
             }
         }
     });
@@ -371,6 +449,14 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 app.settings_section = crate::settings::Section::Display;
             }
             RowClick::Workspace(root) => open_workspace_detail(app, root),
+            RowClick::RefreshWorkspace => {
+                crate::workspace::sidebar::rescan(app);
+                app.refresh_spin_pending = true;
+            }
+            RowClick::CollapseAll(root) => {
+                app.expanded
+                    .retain(|path| !crate::workspace::path_starts_with(path, &root));
+            }
             RowClick::Entry { path, is_dir } => activate(app, path, is_dir),
         }
     }

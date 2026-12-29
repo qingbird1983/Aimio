@@ -47,6 +47,7 @@
 | 页面转场（进入/退出/切换） | `gallery/transition.rs` + `ENTER_SECONDS/EXIT_SECONDS/SWITCH_SECONDS` | 复用页面转场组件；不另造时长 | 已验收 |
 | 宫格卡片姿态（flap/纸叠/按压/悬停） | `Spring` + `gallery/motion.rs`（物理弹簧） | 仅宫格卡片专用；常量在 `gallery/motion.rs`；不扩散到其它控件 | 已验收 |
 | 悬停反馈（分隔条、微亮） | `motion::hover(ui,key,hovered)` | 返 0..1 进度，乘到透明度/亮度；简单颜色切换用主题 `hover` 或 tokens 填充，不需动画 | 已用于侧栏分隔条等 |
+| 刷新按钮旋转（Q-234） | `motion::spin(ui,key)`（0.6s 0→1）+ 点击后 `motion::snap(ui,key,0.0)` 重播 | 角度 = progress × 2π；首次见键停在 1（静止）；`reduce_motion`/`theme.motion=0` 直接到终态（不转） | 详情首行刷新按钮（`ui/buttons.rs::refresh_button`） |
 
 **Fade-only 规则**：面板至少要有 opacity 过渡；位置/缩放在有明确锚点/空间时可选，不强制所有面板缩放；
 减少动效（`reduce_motion` / `theme.motion = 0`）一律直达终态，不保留延迟感。
