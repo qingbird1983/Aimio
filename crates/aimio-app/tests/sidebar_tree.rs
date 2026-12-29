@@ -19,19 +19,32 @@ fn lum(rgb: u32) -> i32 {
     ((r * 3 + g * 6 + b) / 10) as i32
 }
 
-/// 行内图标最左墨迹列：要求相邻两列都有深色像素（1px 发丝竖线只有单列，被排除）。
-fn icon_left(snapshot: &cpui_render::Snapshot, width: f32, row: Rect) -> i32 {
+/// 行内图标墨迹中心的横坐标：自首个相邻两列深色的位置起连续扫（3px 空隙为止），
+/// 取区间中点（Q-233：工作区圆点/首字母徽标在 18px 图标槽内居中，以中心对齐）。
+fn icon_center(snapshot: &cpui_render::Snapshot, width: f32, row: Rect) -> i32 {
     let dark = |x: i32| {
         ((row.y + 4.) as i32..(row.y + row.h - 4.) as i32)
             .filter(|&y| lum(pixel(snapshot, width, x as f32, y as f32)) < 190)
             .count()
     };
-    for x in 20..(row.x + 120.) as i32 {
-        if dark(x) >= 2 && dark(x + 1) >= 2 {
-            return x;
+    let limit = (row.x + 120.) as i32;
+    let start = (20..limit)
+        .find(|&x| dark(x) >= 2 && dark(x + 1) >= 2)
+        .unwrap_or_else(|| panic!("no icon ink found in {row:?}"));
+    let mut end = start;
+    let mut gap = 0;
+    for x in start..limit {
+        if dark(x) >= 1 {
+            end = x;
+            gap = 0;
+        } else {
+            gap += 1;
+            if gap >= 3 {
+                break;
+            }
         }
     }
-    panic!("no icon ink found in {row:?}");
+    (start + end) / 2
 }
 
 #[test]
@@ -63,10 +76,10 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
         .rect();
     let workspace_name = harness.get(Role::TreeItem, &root_name).rect();
     let snapshot = harness.snapshot();
-    let library_icon_left = icon_left(snapshot, width, library);
-    let workspace_icon_left = icon_left(snapshot, width, workspace_name);
+    let library_icon_left = icon_center(snapshot, width, library);
+    let workspace_icon_left = icon_center(snapshot, width, workspace_name);
     assert!(
-        (library_icon_left - workspace_icon_left).abs() <= 1,
+        (library_icon_left - workspace_icon_left).abs() <= 2,
         "level 1/2 align without indent: library={library_icon_left} workspace={workspace_icon_left}"
     );
     assert!(
@@ -83,15 +96,15 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
     let a = harness.get(Role::TreeItem, "a.md").rect();
     let sub_depth2 = harness.get(Role::TreeItem, "sub").rect();
     let snapshot = harness.snapshot();
-    let ws_icon_left = icon_left(snapshot, width, workspace);
-    let a_icon_left = icon_left(snapshot, width, a);
-    let sub_icon_left = icon_left(snapshot, width, sub_depth2);
+    let ws_icon_left = icon_center(snapshot, width, workspace);
+    let a_icon_left = icon_center(snapshot, width, a);
+    let sub_icon_left = icon_center(snapshot, width, sub_depth2);
     assert!(
-        (library_icon_left - ws_icon_left).abs() <= 1,
+        (library_icon_left - ws_icon_left).abs() <= 2,
         "detail root row aligns with the section rows: library={library_icon_left} workspace={ws_icon_left}"
     );
     assert!(
-        (a_icon_left - ws_icon_left).abs() <= 1 && (a_icon_left - sub_icon_left).abs() <= 1,
+        (a_icon_left - ws_icon_left).abs() <= 2 && (a_icon_left - sub_icon_left).abs() <= 2,
         "detail root entries align with the workspace name without indent: workspace={ws_icon_left} a={a_icon_left} sub={sub_icon_left}"
     );
 
@@ -115,7 +128,7 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
 
     // 子目录条目再缩进 +16（与根目录层图标左缘差约 16）。
     let snapshot = harness.snapshot();
-    let b_icon_left = icon_left(snapshot, width, b);
+    let b_icon_left = icon_center(snapshot, width, b);
     assert!(
         b_icon_left - sub_icon_left >= 14,
         "subdirectory children indent from the root layer: sub={sub_icon_left} b={b_icon_left}"

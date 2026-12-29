@@ -358,7 +358,9 @@ pub(crate) fn normalize_and_save(app: &mut App) {
         .iter()
         .map(std::path::PathBuf::from)
         .collect();
-    let changed = crate::workspace::normalize_config_paths(&mut app.config);
+    let mut changed = crate::workspace::normalize_config_paths(&mut app.config);
+    // 已有工作区缺标识色（升级旧配置）时补齐并落盘（Q-233）。
+    changed |= aimio_workspace::workspace_color::ensure_workspace_colors(&mut app.config);
     // `App::new` 启动时从旧配置字段直接搬入运行时工作区列表；仅当运行时列表仍等于旧配置
     // （未经会话内改写，如离屏/测试注入）时同步为归一写法，避免把直接注入的工作区清空。
     let normalized: Vec<std::path::PathBuf> = app
@@ -448,6 +450,30 @@ mod tests {
             "relative workspace becomes absolute for session prefix matching"
         );
         assert_eq!(app.active_workspace.as_ref(), app.workspaces.first());
+    }
+
+    #[test]
+    fn normalize_and_save_fills_workspace_colors_once() {
+        let mut app = App::new(None, true, Config::default(), None, None, None);
+        app.config.workspaces = vec!["relative-a".to_owned(), "relative-b".to_owned()];
+        normalize_and_save(&mut app);
+        let first = app.config.workspace_colors.clone();
+        assert_eq!(
+            first.len(),
+            2,
+            "missing workspace colors are filled on boot"
+        );
+        assert!(
+            first
+                .values()
+                .all(|hex| hex.len() == 7 && hex.starts_with('#')),
+            "assigned colors are #rrggbb: {first:?}"
+        );
+        normalize_and_save(&mut app);
+        assert_eq!(
+            app.config.workspace_colors, first,
+            "colors stay stable across restarts"
+        );
     }
 
     /// 审计 39 Should 7：`--bridge` 校验抽成纯函数——白名单六动作全通过、

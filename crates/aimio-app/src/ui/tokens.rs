@@ -50,6 +50,20 @@ pub(crate) const RADIUS_ROW: f32 = 6.;
 pub(crate) const ICON_SM: f32 = 12.;
 pub(crate) const ICON_MD: f32 = 16.;
 
+/// 解析配置中的工作区标识色（`#rrggbb`）；格式非法回退中性灰（未知色）。
+pub(crate) fn workspace_color(hex: &str) -> Color {
+    let rgb = hex
+        .strip_prefix('#')
+        .filter(|digits| digits.len() == 6)
+        .and_then(|digits| u32::from_str_radix(digits, 16).ok());
+    Color::hex(rgb.unwrap_or(0x0073_7373))
+}
+
+/// 彩色首字母徽标上的墨色（白字；与 provider 品牌字块同口径）。
+pub(crate) fn badge_ink() -> Color {
+    Color::hex(0xffffff)
+}
+
 /// 设置内容列(原版 settings_widgets:最大宽 720,水平居中,内边距 24/40/60)。
 pub(crate) const SETTINGS_CONTENT_WIDTH: f32 = 720.;
 pub(crate) const SETTINGS_PAD_X: f32 = 24.;

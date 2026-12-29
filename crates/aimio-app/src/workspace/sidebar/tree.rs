@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use cpui::{Key, Ui};
+use cpui::{Align, Color, Key, Ui};
 
 use crate::app::{ActiveSurface, App};
 use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
@@ -119,6 +119,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let menu_state = MenuState {
         dir_count: app.dir_count(),
     };
+    // 工作区标识色表与切换面板候选（Q-233）：用 app.workspaces 顺序，颜色按配置（缺色回退）。
+    let workspaces = app.workspaces.clone();
+    let workspace_colors: Vec<(PathBuf, Color)> = workspaces
+        .iter()
+        .map(|ws| {
+            let hex = aimio_workspace::workspace_color::workspace_color_hex(&app.config, ws);
+            (ws.clone(), crate::ui::tokens::workspace_color(&hex))
+        })
+        .collect();
     let config = &app.config;
     let menus = &mut app.menu;
     let add_hint = crate::shell::shortcuts::tooltip(
@@ -137,6 +146,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         library_roots_selected,
         library_current,
         library_turn: library_share,
+        workspace_colors: &workspace_colors,
     };
     let row_height = ui.theme().row_height;
     // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `ui.spring` 追踪选中行顶部，
@@ -275,6 +285,29 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 crate::shell::menu::fill_entries(m, &items, config);
             }) {
                 actions.push(action);
+            }
+        }
+        // 工作区详情首行（Q-233）：点击/键盘激活展开工作区切换下拉，列出全部已添加工作区。
+        if let RowKind::WorkspaceDetailRoot { root, .. } = &row.kind {
+            let current_root = root.clone();
+            let chosen =
+                crate::ui::menu_system::dropdown(ui, menus, &response, Align::Start, |m| {
+                    for (index, ws) in workspaces.iter().enumerate() {
+                        let color = workspace_colors
+                            .get(index)
+                            .map(|(_, color)| *color)
+                            .unwrap_or_else(|| crate::ui::tokens::workspace_color(""));
+                        let item =
+                            crate::ui::menu_system::Item::new(aimio_workspace::root_label(ws))
+                                .dot(color);
+                        m.item(item, index);
+                    }
+                });
+            if let Some(index) = chosen
+                && let Some(ws) = workspaces.get(index)
+                && !crate::workspace::same_path(ws, &current_root)
+            {
+                clicks.push(RowClick::Workspace(ws.clone()));
             }
         }
     });

@@ -16,6 +16,7 @@ impl MenuSystem {
     ) -> OpenMenu {
         OpenMenu {
             key,
+            dropdown: false,
             anchor,
             point: None,
             align,
@@ -72,6 +73,8 @@ impl MenuSystem {
 
     pub(super) fn open_dropdown(&mut self, trigger: &Response, align: Align) {
         let return_focus = trigger.focused().then_some(*trigger);
-        self.open = Some(self.opened(trigger.id(), trigger.rect(), align, return_focus));
+        let mut open = self.opened(trigger.id(), trigger.rect(), align, return_focus);
+        open.dropdown = true;
+        self.open = Some(open);
     }
 }

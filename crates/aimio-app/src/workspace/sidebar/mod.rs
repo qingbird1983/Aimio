@@ -38,6 +38,8 @@ pub(crate) fn add_workspace(app: &mut App, root: PathBuf) {
     if !app.workspaces.contains(&root) {
         app.workspaces.push(root.clone());
         app.config.workspaces.push(root.display().to_string());
+        // 新工作区分配随机低饱和标识色（Q-233）；重新添加生成新色。
+        aimio_workspace::workspace_color::assign_workspace_color(&mut app.config, &root);
     }
     // 第一个工作区自动成为当前显示;新工作区默认展开到根。
     if app.active_workspace.is_none() {
@@ -61,6 +63,7 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     app.config
         .workspaces
         .retain(|entry| Path::new(entry) != root.as_path());
+    aimio_workspace::workspace_color::forget_workspace_color(&mut app.config, root);
     app.scanned.retain(|(entry, _)| entry != root.as_path());
     // 扫描树变了：可见树与派生缓存按代次重建（无后续 rescan 也要立即失效）；
     // 在途扫描作废（代次递增 + 丢通道），避免旧结果落地把已移除工作区写回。

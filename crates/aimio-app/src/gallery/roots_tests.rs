@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use aimio_config::GalleryView;
+use cpui::Key;
 use cpui_test::{Harness, Role, Setup};
 
 fn temp_root(tag: &str) -> PathBuf {
@@ -211,7 +212,10 @@ fn clicking_workspace_card_switches_sidebar_to_workspace_tree() {
     );
 
     // 工作区名行没有展开折叠功能：点击不动右栏/不收起根目录。
+    // Q-233 起点击详情首行还会展开工作区切换面板：先 Esc 关闭再继续操作文件树。
     harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    harness.key(Key::Escape);
     harness.settle();
     assert_eq!(
         harness.app.workspace_detail.as_deref(),

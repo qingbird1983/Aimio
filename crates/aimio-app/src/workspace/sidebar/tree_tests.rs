@@ -1,10 +1,14 @@
 use super::*;
+use crate::workspace::sidebar::paint::RowBadge;
 use aimio_workspace::{Row, RowKey, RowKind};
 use cpui::IconName;
 
 #[test]
 fn folder_icons_switch_to_open_when_expanded() {
     let (shown, selected) = (HashMap::new(), None);
+    let path = PathBuf::from("dir");
+    let dot = cpui::Color::hex(0x336699);
+    let colors = vec![(path.clone(), dot)];
     let ctx = PaintContext {
         shown: &shown,
         selected_path: &selected,
@@ -12,9 +16,9 @@ fn folder_icons_switch_to_open_when_expanded() {
         library_roots_selected: false,
         library_current: false,
         library_turn: 0.,
+        workspace_colors: &colors,
     };
-    let path = PathBuf::from("dir");
-    // 资料库列表的工作区行只是入口：固定 Folder 图标、无折叠三角。
+    // 资料库列表的工作区行只是入口：彩色小圆点、无折叠三角（Q-233）。
     let ws = Row {
         key: RowKey::Workspace(path.clone()),
         kind: RowKind::Workspace {
@@ -26,8 +30,28 @@ fn folder_icons_switch_to_open_when_expanded() {
         guides: Vec::new(),
     };
     let ws_paint = paint_row(&ws, &ctx);
-    assert_eq!(ws_paint.icon, Some(IconName::Folder));
+    assert!(ws_paint.icon.is_none());
+    assert!(matches!(&ws_paint.badge, Some(RowBadge::Dot(color)) if *color == dot));
     assert!(ws_paint.merge_turn.is_none());
+    // 工作区详情首行：首字母圆角彩色标（同色）+ 行尾下拉箭头。
+    let detail = Row {
+        key: RowKey::Workspace(path.clone()),
+        kind: RowKind::WorkspaceDetailRoot {
+            root: path.clone(),
+            label: "dir".into(),
+            truncated: false,
+        },
+        depth: 1,
+        scale: 1.,
+        guides: Vec::new(),
+    };
+    let detail_paint = paint_row(&detail, &ctx);
+    assert!(detail_paint.icon.is_none());
+    assert!(matches!(
+        &detail_paint.badge,
+        Some(RowBadge::Initial { text, color }) if text == "D" && *color == dot
+    ));
+    assert_eq!(detail_paint.trailing, Some(IconName::ChevronDown));
     for expanded in [false, true] {
         let expected = Some(if expanded {
             IconName::FolderOpen

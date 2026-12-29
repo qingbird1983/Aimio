@@ -25,6 +25,11 @@
 
 ### Added
 
+- **Q-233 工作区彩色标识与切换下拉（实现完成，待所有者实机验收；细节下一轮调）**：
+  - 工作区标识色：`Config.workspace_colors`（路径 → `#rrggbb`，`#[serde(default)]` 不升 FORMAT_VERSION）；添加工作区时随机生成低饱和彩色（H 0~360、S 0.38~0.52、L 0.42~0.52，`RandomState` 不新增依赖），启动 `normalize_and_save` 对旧配置缺色工作区补齐并写回，移除工作区清色（重新添加生成新色），路径移动/删除同步迁移/清理；查询按 `same_path` 容错，缺色渲染时按路径 FNV 确定性回退。纯逻辑 `aimio-workspace::workspace_color`（生成/补齐/清色/首字母），`Config::default` 外移到 `aimio-config/src/default.rs` 守 600 行。
+  - 侧栏标识：资料库展开后的工作区行前改为 8×8 彩色圆点（居中 18px 图标槽）；工作区详情首行前改为 18×18 圆角彩色标（radius 4）内白色首字母（首个字母数字转大写，空→`?`，11px），行尾 `ChevronDown`（`ICON_SM`）提示可展开；两处同色。
+  - 工作区切换下拉：点击/键盘激活详情首行，复用 `ui::menu_system::dropdown` 在行下方展开列出全部已添加工作区（`app.workspaces` 顺序），每项图标槽为同色 8×8 圆点 + 工作区名；选择另一工作区走 `open_workspace_detail` 切到该工作区详情页（左栏文件树 + 右栏宫格），同项仅关闭；外部点击/Esc 关闭、键盘上下游走/Enter/Space 选中沿用菜单系统。`Item` 新增 `MenuBadge::Dot`（`Item::dot(color)`）与圆点绘制；`OpenMenu.dropdown` 区分下拉与同一 trigger 上的右键菜单（避免互串）。
+  - 测试：`workspace_color` 3 条单测（低饱和 hex / ensure 稳定与失效 / 首字母）、`boot::normalize_and_save_fills_workspace_colors_once`、`workspace_switcher` Harness 像素与交互全流程（圆点/徽标同色、下拉列出并切换、同项/Esc/外部点击）、`sidebar_tree` 对齐改按图标墨迹中心与 `gallery/roots_tests` 详情首行点击后 Esc 关闭面板；`fmt` / `clippy` / 全工作区 **1396 passed / 1 failed / 1 ignored**（118 个 lib/集成/文档测试 target；唯一 failed 为 `aimio-workspace` path 别名用例的环境 temp 假设，系统 temp 下复跑 `aimio-workspace --lib` **89 passed**）/ `scripts/check-size` 通过（3 项既有提醒）/ `scripts/check-secrets` 通过（400 文件）。**not run**：安装版重建（待验收）、push/发布。方案：[q-233-workspace-color-badges-and-switcher.md](docs/design/plans/q-233-workspace-color-badges-and-switcher.md)。
 - **Q-232 左上导航按钮组与页面历史（实现完成，待所有者实机验收；细节下一轮调）**：
   - 左上固定按钮组排布改为 侧栏开关 / 主页 / 后退 / 前进（32×32 图标按钮，间距 4，左缘 12）：除设置页外任何页面常显（侧栏隐藏、只读查看器也显示）；侧栏收起时主区顶栏左侧内边距 52→160 为按钮组让位；设置页只保留侧栏开关（折叠设置导航），主页/后退/前进不显示（2026-12-29 所有者反馈修正）。
   - 按钮盒与悬停统一（2026-12-29 所有者反馈修正）：`toolbar_button`（32）/ `icon_button`（24）改走自绘盒（`icon_button_in`），与 `sidebar_toggle_button` 同盒同尺寸；悬停/按压底按 icon-system §2 用 `foreground` 6% / 10%（原官方 ghost 悬停 `muted` 在侧栏 muted 底与顶栏不可见，且 32 盒与自绘并存）；禁用态不上悬停底；同类图标按钮间距 4。

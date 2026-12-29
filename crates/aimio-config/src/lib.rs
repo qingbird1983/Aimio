@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 mod atomic;
 mod cancel;
+mod default;
 mod display;
 mod gallery;
 mod legacy;
@@ -249,6 +250,8 @@ pub struct Config {
     pub features: Features,
     /// 已添加的工作区文件夹（Q-012）。
     pub workspaces: Vec<String>,
+    /// 工作区标识色（路径 → `#rrggbb`，Q-233）：添加/首次启动随机生成低饱和彩色，跨重启稳定。
+    pub workspace_colors: BTreeMap<String, String>,
     /// 最近打开的文档，最新在前（Q-012；「启动时打开」与「最近访问」共用）。
     pub recent: Vec<RecentDocument>,
     /// 最近使用的工作区，最新在前（Phase-17；缺字段按空列表补齐）。
@@ -309,45 +312,6 @@ pub struct Config {
     pub gallery: GallerySettings,
     /// 按功能类的显示筛选设置（Q-156；缺字段按默认补齐，不升格式版本）。
     pub display: DisplaySettings,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            version: FORMAT_VERSION,
-            theme: Theme::default(),
-            language: LocaleChoice::default(),
-            providers: Vec::new(),
-            features: Features::default(),
-            workspaces: Vec::new(),
-            recent: Vec::new(),
-            recent_workspaces: Vec::new(),
-            startup: Startup::default(),
-            rail_glass: true,
-            rail_opacity: RAIL_OPACITY_DEFAULT,
-            default_layout: DefaultLayout::default(),
-            default_translation: DefaultTranslation::default(),
-            body_width: BodyWidth::default(),
-            reading_font_size: READING_FONT_SIZE_DEFAULT,
-            reading_line_height: READING_LINE_HEIGHT_DEFAULT,
-            reading_paragraph_spacing: READING_PARAGRAPH_SPACING_DEFAULT,
-            reading_font: None,
-            reading_code_font: None,
-            sidebar_width: SIDEBAR_WIDTH_DEFAULT,
-            outline_side: OutlineSide::default(),
-            shortcuts: BTreeMap::new(),
-            opened_file_hides_sidebar: true,
-            scroll_sync: None,
-            updates: UpdateSettings::default(),
-            proxy: ProxySettings::default(),
-            show_status_bar: false,
-            show_markup: false,
-            input_assist: true,
-            reduce_motion: false,
-            display: DisplaySettings::default(),
-            gallery: GallerySettings::default(),
-        }
-    }
 }
 
 /// 配置读写失败原因。

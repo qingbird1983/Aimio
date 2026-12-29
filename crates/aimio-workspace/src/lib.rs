@@ -18,6 +18,7 @@ mod sidebar;
 mod storage;
 mod trail;
 mod viewer;
+pub mod workspace_color;
 
 pub use aimio_translate::{normalized_path_text, same_path_resolved, same_spelling};
 pub use dir_view::{

@@ -15,7 +15,7 @@
 use std::fmt::Display;
 
 use cpui::accesskit::Role;
-use cpui::{Align, Font, IconName, Id, Key, Place, Rect, Response, Side, Sizing, Style, Ui};
+use cpui::{Align, Color, Font, IconName, Id, Key, Place, Rect, Response, Side, Sizing, Style, Ui};
 
 use crate::ui::menu_panel::{MenuPanelWidget, PanelState, panel_width};
 use crate::ui::menu_row::MenuRowWidget;
@@ -37,6 +37,8 @@ pub(crate) struct MenuSystem {
 
 struct OpenMenu {
     key: Id,
+    /// 由 [`dropdown`] 打开（区分同一触发器上的右键菜单，两者共用 trigger id 作 key）。
+    dropdown: bool,
     anchor: Rect,
     point: Option<(f32, f32)>,
     align: Align,
@@ -61,11 +63,18 @@ mod controls;
 #[path = "menu_system_render.rs"]
 mod render;
 
+/// 菜单项图标槽里的彩色标识（Q-233：工作区切换面板的小圆点）。
+#[derive(Clone, Debug)]
+pub(crate) enum MenuBadge {
+    Dot(Color),
+}
+
 /// 菜单项声明（构建期数据；渲染由菜单系统完成）。
 #[derive(Clone, Debug)]
 pub(crate) struct Item {
     pub(super) label: String,
     pub(super) icon: Option<IconName>,
+    pub(super) badge: Option<MenuBadge>,
     pub(super) shortcut: Option<String>,
     pub(super) danger: bool,
     pub(super) disabled: bool,
@@ -81,6 +90,7 @@ impl Item {
         Self {
             label: label.to_string(),
             icon: None,
+            badge: None,
             shortcut: None,
             danger: false,
             disabled: false,
@@ -92,6 +102,12 @@ impl Item {
 
     pub(crate) fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// 图标槽里的彩色圆点（优先于 `icon`）。
+    pub(crate) fn dot(mut self, color: Color) -> Self {
+        self.badge = Some(MenuBadge::Dot(color));
         self
     }
 
@@ -207,7 +223,10 @@ pub(crate) fn dropdown<'c, T>(
     body: impl FnOnce(&mut MenuBuilder<'c, T>),
 ) -> Option<T> {
     let key = trigger.id();
-    let ours = menus.open.as_ref().is_some_and(|open| open.key == key);
+    let ours = menus
+        .open
+        .as_ref()
+        .is_some_and(|open| open.key == key && open.dropdown);
     if ours {
         if let Some(open) = menus.open.as_mut()
             && !open.closing
@@ -230,7 +249,10 @@ pub(crate) fn dropdown<'c, T>(
 /// 右键菜单此刻是否会打开（供调用方跳过未打开时构建菜单项/文案）。
 pub(crate) fn context_would_open(menus: &MenuSystem, target: &Response) -> bool {
     let key = target.id();
-    menus.open.as_ref().is_some_and(|open| open.key == key)
+    menus
+        .open
+        .as_ref()
+        .is_some_and(|open| open.key == key && !open.dropdown)
         || (menus.open.as_ref().is_none_or(|open| open.closing) && target.secondary_clicked())
 }
 
@@ -245,7 +267,10 @@ pub(crate) fn context<'c, T>(
         return None;
     }
     let key = target.id();
-    let ours = menus.open.as_ref().is_some_and(|open| open.key == key);
+    let ours = menus
+        .open
+        .as_ref()
+        .is_some_and(|open| open.key == key && !open.dropdown);
     if !ours {
         if menus.open.as_ref().is_none_or(|open| open.closing) && target.secondary_clicked() {
             let rect = target.rect();
@@ -254,6 +279,7 @@ pub(crate) fn context<'c, T>(
                 .unwrap_or((rect.x + rect.w / 2.0, rect.y + rect.h / 2.0));
             menus.open = Some(OpenMenu {
                 key,
+                dropdown: false,
                 anchor: rect,
                 point: Some(at),
                 align: Align::Start,

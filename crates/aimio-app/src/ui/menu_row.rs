@@ -3,7 +3,7 @@
 use cpui::{Font, Key, Painter, Rect, Response, Ui, Widget};
 
 use crate::ui::icons;
-use crate::ui::menu_system::{ICON_GAP, Item, ROW_HEIGHT, ROW_PAD_X};
+use crate::ui::menu_system::{ICON_GAP, Item, MenuBadge, ROW_HEIGHT, ROW_PAD_X};
 
 const KEYS: &[Key] = &[
     Key::Up,
@@ -33,6 +33,7 @@ impl Widget for MenuRowWidget {
         let Item {
             label,
             icon,
+            badge,
             shortcut,
             danger,
             disabled,
@@ -81,7 +82,23 @@ impl Widget for MenuRowWidget {
                 };
                 let mut x = ROW_PAD_X;
                 if any_icon {
-                    if let Some(icon) = icon {
+                    if let Some(badge) = &badge {
+                        match badge {
+                            MenuBadge::Dot(color) => {
+                                let dot = 8.0;
+                                p.rounded(
+                                    Rect::new(
+                                        x + (icon_slot - dot) / 2.0,
+                                        (h - dot) / 2.0,
+                                        dot,
+                                        dot,
+                                    ),
+                                    dot / 2.0,
+                                    color.alpha(dim),
+                                );
+                            }
+                        }
+                    } else if let Some(icon) = icon {
                         let y = (h - icon_slot) / 2.0;
                         icons::paint(
                             p,

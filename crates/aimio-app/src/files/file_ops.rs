@@ -239,6 +239,18 @@ impl App {
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect();
+            // 工作区路径变更时同步标识色键（Q-233）。
+            self.config.workspace_colors = self
+                .config
+                .workspace_colors
+                .iter()
+                .map(|(key, color)| {
+                    let moved = map_path(Path::new(key), from, to)
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_else(|| key.clone());
+                    (moved, color.clone())
+                })
+                .collect();
         }
 
         let mut recent_changed = false;
@@ -279,6 +291,9 @@ impl App {
                 .iter()
                 .map(|path| path.display().to_string())
                 .collect();
+            self.config
+                .workspace_colors
+                .retain(|key, _| !hits(Path::new(key)));
             save_config(self);
         }
 

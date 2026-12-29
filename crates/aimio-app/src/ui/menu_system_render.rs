@@ -91,9 +91,9 @@ pub(super) fn render_open<'c, T>(
     let font = Font::ui(theme.font_size);
     let small = Font::ui(theme.font_size_sm);
     let icon_slot = crate::ui::tokens::nav_icon_slot(&theme);
-    let any_icon = entries
-        .iter()
-        .any(|entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some()));
+    let any_icon = entries.iter().any(
+        |entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some() || item.badge.is_some()),
+    );
     let max_row_w = panel_width(ui, &entries, font, small, icon_slot, any_icon);
     let panel_w = width.unwrap_or((max_row_w + 2.0 * PANEL_PAD).max(MENU_MIN_WIDTH));
     let inner_w = (panel_w - 2.0 * PANEL_PAD).max(0.0);
@@ -201,9 +201,9 @@ pub(super) fn render_open<'c, T>(
             .get_mut(index)
             .map(|(anchor, entries)| (*anchor, std::mem::take(entries)))
     }) {
-        let sub_any_icon = entries
-            .iter()
-            .any(|entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some()));
+        let sub_any_icon = entries.iter().any(
+            |entry| matches!(entry, Entry::Item(item, _) if item.icon.is_some() || item.badge.is_some()),
+        );
         let sub_w = (panel_width(ui, &entries, font, small, icon_slot, sub_any_icon)
             + 2.0 * PANEL_PAD)
             .max(MENU_MIN_WIDTH);

@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use cpui::{Color, Font, IconName, Key, Painter, Rect, Response, Ui, accesskit::Role};
 
-use crate::ui::tokens::{NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, nav_fill, nav_icon_slot};
+use crate::ui::tokens::{
+    ICON_SM, NAV_GAP, NAV_PAD_INNER, NAV_PAD_X, badge_ink, nav_fill, nav_icon_slot,
+};
 use crate::workspace::Kind;
 use crate::workspace::section::{self, SectionId};
 
@@ -88,12 +90,24 @@ pub(crate) struct PaintContext<'a> {
     pub(crate) library_roots_selected: bool,
     pub(crate) library_current: bool,
     pub(crate) library_turn: f32,
+    /// 工作区标识色表（与 `app.workspaces` 同序；按 `same_path` 匹配）。
+    pub(crate) workspace_colors: &'a [(PathBuf, Color)],
+}
+
+/// 行首图标槽的自定义徽标（Q-233）：工作区小圆点 / 首字母圆角彩色标。
+pub(crate) enum RowBadge {
+    Dot(Color),
+    Initial { text: String, color: Color },
 }
 
 pub(crate) struct PaintRow {
     pub(crate) label: String,
     pub(crate) truncated: bool,
     pub(crate) icon: Option<IconName>,
+    /// 非空时优先于 `icon` 绘制于图标槽（Q-233）。
+    pub(crate) badge: Option<RowBadge>,
+    /// 行尾指示图标（如工作区详情首行的下拉箭头）。
+    pub(crate) trailing: Option<IconName>,
     pub(crate) depth: usize,
     /// 一级资料库 / 目录：常态显示 icon，悬停换成旋转 turn 的三角。
     pub(crate) merge_turn: Option<f32>,
@@ -113,12 +127,22 @@ pub(crate) fn turn_of(shown: &HashMap<PathBuf, f32>, path: &Path, expanded: bool
         .clamp(0., 1.)
 }
 
+fn workspace_color(ctx: &PaintContext<'_>, root: &Path) -> Color {
+    ctx.workspace_colors
+        .iter()
+        .find(|(workspace, _)| crate::workspace::same_path(workspace, root))
+        .map(|(_, color)| *color)
+        .unwrap_or_else(|| crate::ui::tokens::workspace_color(""))
+}
+
 pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
     match &row.kind {
         RowKind::SectionLibrary => PaintRow {
             label: section::title(SectionId::Library).to_owned(),
             truncated: false,
             icon: Some(IconName::ShoppingBag),
+            badge: None,
+            trailing: None,
             depth: 0,
             merge_turn: Some(ctx.library_turn),
             guides: row.guides.clone(),
@@ -131,6 +155,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             label: t!("sidebar-library-empty").to_owned(),
             truncated: false,
             icon: None,
+            badge: None,
+            trailing: None,
             depth: row.depth,
             merge_turn: None,
             guides: row.guides.clone(),
@@ -143,6 +169,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             label: t!("sidebar-library-formats-empty").to_owned(),
             truncated: false,
             icon: None,
+            badge: None,
+            trailing: None,
             depth: row.depth,
             merge_turn: None,
             guides: row.guides.clone(),
@@ -154,7 +182,9 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
         RowKind::Workspace { root, label } => PaintRow {
             label: label.clone(),
             truncated: false,
-            icon: Some(IconName::Folder),
+            icon: None,
+            badge: Some(RowBadge::Dot(workspace_color(ctx, root))),
+            trailing: None,
             depth: row.depth,
             // 资料库列表里的工作区只是入口（点击进详情页），无文件树/无折叠三角。
             merge_turn: None,
@@ -171,7 +201,12 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
         } => PaintRow {
             label: label.clone(),
             truncated: *truncated,
-            icon: Some(IconName::FolderOpen),
+            icon: None,
+            badge: Some(RowBadge::Initial {
+                text: aimio_workspace::workspace_color::workspace_initial(label),
+                color: workspace_color(ctx, root),
+            }),
+            trailing: Some(IconName::ChevronDown),
             depth: row.depth,
             // 工作区名首行不可折叠：悬停也不换三角。
             merge_turn: None,
@@ -198,6 +233,8 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             } else {
                 crate::ui::icons::file_icon(name)
             }),
+            badge: None,
+            trailing: None,
             depth: row.depth,
             merge_turn: (*kind == Kind::Directory).then(|| turn_of(ctx.shown, path, *expanded)),
             guides: row.guides.clone(),
@@ -354,6 +391,39 @@ pub(crate) fn render_row(
                                                     icon_color,
                                                 );
                                             });
+                                    } else if let Some(badge) = &row.badge {
+                                        match badge {
+                                            RowBadge::Dot(color) => {
+                                                let color = *color;
+                                                let dot = 8.;
+                                                let inset = (icon_slot - dot) / 2.;
+                                                ui.canvas(icon_slot, icon_slot)
+                                                    .pointer_events_none()
+                                                    .paint(move |p| {
+                                                        p.rounded(
+                                                            Rect::new(inset, inset, dot, dot),
+                                                            dot / 2.,
+                                                            color,
+                                                        );
+                                                    });
+                                            }
+                                            RowBadge::Initial { text, color } => {
+                                                let color = *color;
+                                                ui.column()
+                                                    .w(icon_slot)
+                                                    .h(icon_slot)
+                                                    .rounded(4.)
+                                                    .bg(color)
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .children(|ui| {
+                                                        ui.text(text.as_str())
+                                                            .text_size(11.)
+                                                            .line_height(11.)
+                                                            .text_color(badge_ink());
+                                                    });
+                                            }
+                                        }
                                     } else if let Some(icon) = row.icon {
                                         crate::ui::icons::icon(ui, icon, icon_slot, icon_color);
                                     }
@@ -364,6 +434,9 @@ pub(crate) fn render_row(
                                 .line_height(theme.font_size + 3.)
                                 .w_fill()
                                 .truncate();
+                            if let Some(trailing) = row.trailing {
+                                crate::ui::icons::icon(ui, trailing, ICON_SM, icon_color);
+                            }
                             if row.truncated {
                                 ui.text(t!("workspace-scan-truncated"))
                                     .text_sm()
