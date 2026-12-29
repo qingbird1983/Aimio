@@ -1,12 +1,13 @@
 # 会话交接接口
 
-- 更新：2026-12-30 · 会话主题：**Q-238 预览 / 编辑体验修复批次（所有者点名 5 条；全部实现，待验收）** · 分支 `main`
-- 下一轮首项：**等所有者实机验收 Q-238（安装版已重建）**。
+- 更新：2026-12-30 · 会话主题：**Q-238 验收通过；发布 v0.1.3（推送 / tag / GitHub Release）** · 分支 `main`
+- 下一轮首项：**确认 v0.1.3 Release 成功并回填发布结果**（若本会话未完成：gh 查 release run，补 CHANGELOG/roadmap/CONTEXT）。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
-- 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
-- **Q-238 实现完成待验收（2026-12-30）**：[方案](docs/design/plans/q-238-preview-edit-bugfix.md)。
+- 治理：T2（标准），模板版本 v2.1；版本 **0.1.2 → 0.1.3 发布中**；仓库 `qingbird1983/Aimio`（public）。
+- **v0.1.3 发布（2026-12-30）**：Q-238 所有者验收通过；`Cargo.toml` / `Cargo.lock` 升 0.1.3；发布日志 `.github/release-notes/v0.1.3.md`；本地安装版 `dist\aimio-0.1.3-setup.exe` 8,535,430 B（01:25）。推送 / tag / Release 结果待补（代理 7897，HTTPS remote）。
+- **Q-238 已验收（2026-12-30）**：[方案](docs/design/plans/q-238-preview-edit-bugfix.md)。
   - ① 仅译文有序列表未回填：`aimio-translate::projection` 容器递归变化回写祖先 `origin_hash`（补回归）。
   - ③ 代码块语言栏与代码内容间距：`CodeSpec.body_pad_top` 12 → 4（卡顶 40；visual-baseline 同步）。
   - ④ 预览隐藏表格右侧悬停复制按钮（仅表格）：`UiState.hide_table_copy` 由阅读基座置 true；仅 `TableCopy` 在排版期不生成，代码块 / Mermaid 复制保留。
