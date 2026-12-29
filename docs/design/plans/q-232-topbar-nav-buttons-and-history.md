@@ -1,6 +1,6 @@
 # Q-232 左上导航按钮组（主页 / 后退 / 前进）与页面历史
 
-- 状态：实现完成，待所有者实机验收（细节下一轮调）
+- 状态：已验收（2026-12-29 所有者实机验收通过；安装版已随 Q-234 批次重建，0.1.2 未升）
 - 日期：2026-12-29
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 / §3 · [Phase-8 设计稿 00](../specs/phase-8/00-sidebar-sections.md) ·
   [action-standards](../ui/action-standards.md) · [component-standards](../ui/component-standards.md) ·

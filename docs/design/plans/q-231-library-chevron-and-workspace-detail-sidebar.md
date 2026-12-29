@@ -1,6 +1,6 @@
 # Q-231 资料库箭头热区收窄 + 工作区详情页左栏文件树
 
-- 状态：实现完成，待所有者实机验收（细节按所有者要求下一轮再调）
+- 状态：已验收（2026-12-29 所有者实机验收通过；安装版已随 Q-234 批次重建，0.1.2 未升）
 - 日期：2026-12-29
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1/§3 · [Phase-8 设计稿 00](../specs/phase-8/00-sidebar-sections.md) · [Phase-8 设计稿 01](../specs/phase-8/01-library-roots-and-reveal.md) · [ADR-0010](../adr/ADR-0010-sidebar-sections-and-custom-tree.md) · [ADR-0016](../adr/ADR-0016-ui-only-app-backend-core.md) · [ADR-0018](../adr/ADR-0018-gated-sidebar-sync-and-library-roots.md) · [component-standards](../ui/component-standards.md) · [standards/11](../standards/11-backend-first.md)
 - 何时读：改侧栏「资料库」分区头的展开/收叠命中、工作区详情页左栏模式、工作区文件树行模型之前

@@ -1,6 +1,6 @@
 # Q-233 工作区彩色标识（圆点 / 首字母圆角标）与工作区切换下拉面板
 
-- 状态：实现完成（待所有者实机验收；细节下一轮调）
+- 状态：已验收（2026-12-29 所有者实机验收通过；安装版已随 Q-234 批次重建，0.1.2 未升）
 - 日期：2026-12-29
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 / §3 · [Q-231](q-231-library-chevron-and-workspace-detail-sidebar.md) ·
   [Q-232](q-232-topbar-nav-buttons-and-history.md) · [component-standards](../ui/component-standards.md) ·
