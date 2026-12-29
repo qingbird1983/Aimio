@@ -33,12 +33,11 @@
 | Q-231 侧栏交互改造（资料库展开/收叠只认小三角热区；展开后只列工作区名、点击进工作区详情页；详情页左栏隐藏主页/资料库、显示当前工作区文件树：根行不可折叠 + 根目录铺开 + 子目录可展开收叠） | 实现完成，待所有者实机验收（细节下一轮调）；[方案](../plans/q-231-library-chevron-and-workspace-detail-sidebar.md) |
 | Q-232 左上导航按钮组（侧栏开关 / 主页 / 后退 / 前进；主页移出侧栏分区列表；后退/前进应用内页面历史；侧栏隐藏仍常显、设置页不显示） | 实现完成，待所有者实机验收（细节下一轮调）；[方案](../plans/q-232-topbar-nav-buttons-and-history.md) |
 | Q-233 工作区彩色标识与切换下拉（添加时随机低饱和色持久化；资料库列表圆点 / 详情首行首字母圆角彩色标同色；点详情首行下拉列全部工作区并切换） | 实现完成，待所有者实机验收（细节下一轮调）；[方案](../plans/q-233-workspace-color-badges-and-switcher.md) |
-| Q-234 工作区详情首行调整（胶囊底色按名字宽含小三角；切换面板对齐胶囊左缘且不列当前工作区；右侧工具区靠右对齐目录行高亮 = 刷新只扫当前工作区且扫描期间循环旋转 / 折叠所有目录 / 三点菜单〔左对齐三点按钮：新建文件/新建文件夹/复制当前目录路径/从资源管理器打开〕） | 实现完成，待所有者实机验收（细节下一轮调）；[方案](../plans/q-234-workspace-detail-header-pill-toolbar.md) |
-
 **已完成 / 已验收 · 近期（2026-12-21 ~ 29）**
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
+| Q-234 工作区详情首行调整（胶囊底色按名字宽含小三角；切换面板对齐胶囊左缘且不列当前工作区；右侧工具区靠右对齐目录行高亮 = 刷新只扫当前工作区且扫描期间循环旋转 / 折叠所有目录 / 三点菜单〔左对齐三点按钮：新建文件/新建文件夹/复制当前目录路径/从资源管理器打开〕） | ✅ 2026-12-29 所有者验收通过，安装版已重建（0.1.2 未升）；[方案](../plans/q-234-workspace-detail-header-pill-toolbar.md) |
 | Q-230 修复审计 40 全部 12 条编号发现（图片缩略内存预算、typeset 缩放基准统一、update 无代理直连超时、JPEG EXIF 方向、CLI in-place 判定与段距参数、扩展名表漂移锁等护栏测试、已开放格式相对链接判定） | ✅ 2026-12-29 所有者验收通过，随 v0.1.2 发布；[调研 40](../research/40-ponytail-audit-2026-12-29.md) |
 | v0.1.2 发布（版本 0.1.1→0.1.2；发布日志机制 `.github/release-notes/{tag}.md` 上线：存在时用作 Release body，按新增/修复/优化分节） | ✅ 2026-12-29 发布成功：main CI `52350886481` 全绿，tag `v0.1.2`（`f0b392f`）触发 Release `52353449424` 成功，[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)（正式版）资产 `aimio-0.1.2-setup.exe`（8,481,585 B，`sha256:e441e526…3c541`） |
 | Phase-28 多格式内容查看（Q-227 格式模型与多格式浏览面 / Q-228 文本·代码只读查看器 / Q-229 图片只读查看器） | ✅ 2026-12-29 所有者验收通过，安装版已重建（0.1.1 未升）；[方案](../plans/phase-28-multi-format-viewing.md) / [设计稿](../specs/phase-28/00-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) / [ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md) |
@@ -326,6 +325,7 @@
 | 2026-12-29 | **Phase-28 多格式内容查看验收通过并重建安装版**：所有者 2026-12-29 实机验收通过；Q-227~Q-229 全部落地（格式模型/设置显示弹窗/多格式浏览面与图片缩略图/文本·代码只读查看器/图片只读查看器/只读门控）；自动验证全绿（fmt/clippy/全量 117 targets 1357 passed/check-size/check-secrets/govern verify）；release 构建（3m55s）→ ISCC（4.229s）→ `dist\aimio-0.1.1-setup.exe` 8,497,720 B（0.1.1 未升；仅本地，未推送）；Phase-28 封存 | 所有者 2026-12-29 通知验收通过（指示不升版本、未要求推送） | [方案](../plans/phase-28-multi-format-viewing.md) / [报告](../specs/phase-28/report.md) |
 | 2026-12-28 | **v0.1.1 发布**：所有者要求推送并发布 v0.1.1；workspace 版本 0.1.0→0.1.1（`Cargo.toml`/`Cargo.lock`/exe 资源 0.1.1）；修复首轮 CI 暴露的 `aimio-workspace` 8.3 短名 TEMP 测试假设（`7a67e3d`，P-073）；main CI `52210815813` 全绿（默认并行 test 首验 Q-223）；tag `v0.1.1` 触发 Release `52212161375` 成功，发布 [Aimio v0.1.1](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)（正式版）资产 `aimio-0.1.1-setup.exe` 8,424,027 B，`sha256:ad0dd383…ba580d2e` | 所有者 2026-12-28 明确要求推送并发布 v0.1.1（版本号升级经所有者明确通知） | — |
 | 2026-12-29 | **v0.1.2 发布与发布日志机制上线**：所有者验收 Q-230 通过后要求推送、CI 绿后打 tag 发布 v0.1.2；workspace 版本 0.1.1→0.1.2（`Cargo.toml`/`Cargo.lock`/exe 资源 0.1.2）；**发布日志机制**（所有者要求：以后每版发布编写发布日志，新增项/修复项/优化项分节、按实际取舍）——`release.yml` 存在 `.github/release-notes/{tag}.md` 时用作 Release body、否则回落 `--generate-notes`；本地门禁全绿（1385 passed）+ 本地安装版 `dist\aimio-0.1.2-setup.exe` 8,501,318 B（0.1.2）；main CI `52350886481` 全绿；tag `v0.1.2`（`f0b392f`）触发 Release `52353449424` 成功（10m52s），发布 [Aimio v0.1.2](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)（正式版，body 为手写发布日志）资产 8,481,585 B，`sha256:e441e526…3c541`；推送经本机代理 7897（直连 reset） | 所有者 2026-12-29 通知 Q-230 验收通过并明确要求推送、CI 绿后打 tag 发布 v0.1.2（版本号升级经所有者明确通知） | — |
+| 2026-12-29 | **Q-234 验收通过并重建安装版**：所有者 2026-12-29 实机验收通过；release 构建 → ISCC → `dist\aimio-0.1.2-setup.exe` 8,528,690 B（0.1.2 未升；仅本地，未推送）；Q-234 封存 | 所有者 2026-12-29 通知验收通过 | [方案](../plans/q-234-workspace-detail-header-pill-toolbar.md) |
 
 ## 5. 风险登记簿（仅保留活跃风险）
 

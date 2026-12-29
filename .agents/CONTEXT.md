@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-29 · 会话主题：**Q-234 工作区详情首行调整（胶囊底色 / 切换面板对齐与过滤 / 刷新·折叠·更多菜单工具区，实现完成待验收）** · 分支 `main`
-- 下一轮首项：所有者实机验收 Q-234 与 Q-233（含 Q-231/Q-232 仍待验收）；开工照例清点债务（roadmap backlog §3.1 17 个 200~299 函数清理、PDF 格式独立评估等）。发布日志惯例沿用：每次发布打 tag 前写 `.github/release-notes/{tag}.md`。
+- 更新：2026-12-29 · 会话主题：**Q-234 工作区详情首行调整（胶囊底色 / 切换面板对齐与过滤 / 刷新·折叠·更多菜单工具区）已验收并重建安装版；tmp 归 AI 自管规则落盘** · 分支 `main`
+- 下一轮首项：Q-231 / Q-232 / Q-233 仍待所有者实机验收（Q-234 已验收）；开工照例清点债务（roadmap backlog §3.1 17 个 200~299 函数清理、PDF 格式独立评估等）。发布日志惯例沿用：每次发布打 tag 前写 `.github/release-notes/{tag}.md`。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
-- **Q-234（进行中 · 待验收）**：[方案](../docs/design/plans/q-234-workspace-detail-header-pill-toolbar.md)
+- **Q-234（已验收 2026-12-29 · 封存；安装版已重建 0.1.2 未升）**：[方案](../docs/design/plans/q-234-workspace-detail-header-pill-toolbar.md)
   - 详情首行工作区名胶囊：徽标 + 名字 + `ChevronDown` 小三角组成胶囊，悬停/选中底色宽按名字实测宽计算（上限 = 侧栏宽 − 28 − 8 − 工具区 76；名字截断），不再铺满整行；小三角紧跟名字后（间隔 4）；选中共享块段宽同步胶囊宽（`RowView.pill_width`）。
   - 切换面板：`menu_system::dropdown_anchored(ui, menus, trigger, anchor, align, body)`（`dropdown` 委托同实现）；anchor = `Rect::new(行左 + 14, 行顶, 胶囊宽, 行高)` → 面板左缘=胶囊左缘；面板过滤当前详情工作区；过滤后无其它工作区不展开。
   - 首行右侧工具区（24 盒 `icon_button` ×3、间距 2、**右缘 = 侧栏宽 − `NAV_PAD_X`(14)，与目录行高亮右缘右对齐**；`on_toolbar` 热区屏蔽行激活/切换面板）：① **刷新**（`buttons::refresh_button` 自绘 Refresh 图标；`sidebar::refresh_workspace(app, root)` 只重扫当前工作区根并合并回填：替换 `app.scanned` 目标根项、仅清该根下 `dir_cache`/`sidebar_loaded`/节点快照，其他工作区保留；在途扫描时 `scan_pending` 落地后全量补扫。旋转：`motion::spin(ui, active)` 基于 `ui.elapsed()/0.6s` 取小数圈，`active` 时每帧 `request_repaint` 循环不停；`active = app.scan_rx.is_some()` 经 `PaintContext.scanning` 传入；扫描结束停 0（静止刷新形状）；`reduce_motion` 不转）；② 折叠所有目录（`IconName::CollapseAll`，清 `app.expanded` 中当前工作区根及以下）；③ 三点菜单（`IconName::More`，`dropdown` 锚定按钮 `Align::Start` 左对齐三点：新建文件 / 新建文件夹 / 分隔线 / 复制当前目录路径 / 从资源管理器打开 → 复用 `MenuAction::NewDocument` / `NewFolder` / `CopyPath` / `Reveal`，落当前工作区根）。i18n 新增 `workspace-new-file` / `workspace-copy-dir-path` / `workspace-open-in-explorer` / `workspace-collapse-all`（zh/en）。
@@ -25,7 +25,9 @@
 
 - **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`aimio-app --lib` 406 passed（含 `sidebar::scan::tests` 2 条：单根刷新合并回填、扫描在途刷新按钮循环旋转并在断流后静止；`reveal_tests` 5 条；`tree_tests` 胶囊断言；`motion` 时长断言）；`workspace_switcher` 3 passed（颜色/徽标同色 + 面板过滤当前项/左缘 14/切换/关闭；长短名字胶囊宽度不同；工具区靠右对齐目录行高亮右缘、折叠、三点菜单左对齐三点且四项齐全、新建文件夹落盘、新建文件草稿保存、刷新重扫）；相关集成全过：`layout` 55 / `sidebar_standard` 3 / `sidebar_tree` 2 / `gallery_list_view` 6 / `editor_menu` 3 / `window_chrome` 1 / `title_bar_actions` 3 / `structure_guard` 16 / `display_filter` 3 / `input_and_dialogs` 3 / `phase17_home_quick_open` 11；全工作区 118 个 lib/集成/文档测试 target **1400 passed / 1 failed / 1 ignored**（failed 为既有环境假设项 `aimio-workspace` path 别名用例，系统 temp 下单独跑 `aimio-workspace --lib` **89 passed**）；`scripts/check-size` 通过（3 项既有提醒）；`scripts/check-secrets` 通过（401 文件，清理 `target-scratch` 后复跑确认）。
 - **环境绕行（非代码问题）**：本机全量测试把 `TEMP`/`TMP` 指到仓库根 `target-scratch`（勿提交，跑完清理；该目录会被 `check-secrets` 扫到，先清理再跑）。
-- **not run**：安装版重建（验收后按惯例 `cargo build --release -p aimio --locked` → ISCC → `dist\aimio-0.1.2-setup.exe`，0.1.2 未升）；git push / 发布；所有者实机 UI 走查（Q-234 与 Q-231/232/233 验收）；不自动启动任何 Aimio GUI/桌面脚本。
+- **passed（验收后，2026-12-29）**：所有者实机验收 Q-234 通过；本地安装版重建：release 构建（4m53s）→ ISCC（4.344s）→ `dist\aimio-0.1.2-setup.exe` 8,528,690 B（0.1.2 未升；仅本地，未推送；exe 版本 0.1.2）；重建前复跑 fmt / clippy `-D warnings` / 全量 118 targets **1400 passed / 1 failed（既有环境项）/ 1 ignored** / `aimio-workspace --lib`（系统 temp）89 passed / check-size（仅 briefs 1 项既有提醒）/ check-secrets（401 文件）。tmp 清理：521 文件 33.2 MB → 9 文件 1.3 MB（保留 `tmp/samples/` 与当日产物）。
+- **not run**：git push / 发布（未要求）；Q-231/232/233 验收（仍待所有者实机走查）；不自动启动任何 Aimio GUI/桌面脚本。
+- 规则落盘（提交 `2d9b338`）：`tmp/` 由 AI 自管清理（自行安排，check-size 提醒自行消化，不转给所有者）；`briefs/` 归所有者自管（不清理不提醒）——见 standards/08 §6 与 roadmap §3.5。
 
 ## 风险 / 待留意
 

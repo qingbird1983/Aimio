@@ -1,6 +1,6 @@
 # Q-234 工作区详情首行胶囊底色 / 切换面板对齐与过滤 / 首行工具区（刷新·折叠·更多菜单）
 
-- 状态：实现完成（待所有者实机验收；细节下一轮调）
+- 状态：已验收（2026-12-29 所有者实机验收通过；安装版已重建，0.1.2 未升）
 - 日期：2026-12-29
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 / §4 · [Q-233](q-233-workspace-color-badges-and-switcher.md) ·
   [Q-231](q-231-library-chevron-and-workspace-detail-sidebar.md) · [component-standards](../ui/component-standards.md) ·
@@ -75,4 +75,5 @@
 ## 5. 自验记录（2026-12-29）
 
 - **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`aimio-app --lib` 406 passed（含 `sidebar::scan::tests` 2 条、`reveal_tests` 5 条、`tree_tests` 胶囊断言、`motion` 时长断言）；`workspace_switcher` 3 passed；相关集成 `layout` 55 / `sidebar_standard` 3 / `sidebar_tree` 2 / `gallery_list_view` 6 / `editor_menu` 3 / `window_chrome` 1 / `title_bar_actions` 3 / `structure_guard` 16 / `display_filter` 3 / `input_and_dialogs` 3 / `phase17_home_quick_open` 11 全过；全工作区 118 个 lib/集成/文档测试 target **1400 passed / 1 failed / 1 ignored**（唯一 failed 为既有环境假设项 `aimio-workspace` path 别名用例；系统 temp 下 `aimio-workspace --lib` **89 passed**）；`scripts/check-size` 通过（3 项既有提醒）；`scripts/check-secrets` 通过（401 文件）。
-- **not run**：安装版重建（待验收后按惯例）、push/发布、所有者实机 UI 走查（不自动启动 GUI）。
+- **passed（验收后，2026-12-29）**：所有者实机验收通过；本地安装版重建——release 构建（4m53s）→ ISCC（4.344s）→ `dist\aimio-0.1.2-setup.exe` 8,528,690 B（0.1.2 未升；仅本地，未推送）；重建前门禁复跑：fmt / clippy `-D warnings` / 全量 118 targets **1400 passed / 1 failed（既有环境项） / 1 ignored**（系统 temp 下 `aimio-workspace --lib` 89 passed）/ check-size（仅 briefs 1 项既有提醒）/ check-secrets（401 文件）。
+- **not run**：push/发布（未要求）。
