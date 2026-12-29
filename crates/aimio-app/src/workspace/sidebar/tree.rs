@@ -32,7 +32,7 @@ enum RowClick {
     Empty,
     FormatEmpty,
     Workspace(PathBuf),
-    RefreshWorkspace,
+    RefreshWorkspace(PathBuf),
     CollapseAll(PathBuf),
     Entry { path: PathBuf, is_dir: bool },
 }
@@ -42,8 +42,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // `sync_to`(展开目标祖先链 + 收起本工作区其他展开项 + 选中);行号在
     // build_rows 后算,滚动在列表 Response 就绪后执行。
     let mut reveal_target = app.sidebar_reveal.take();
-    // 刷新按钮本帧重播旋转动效（Q-234）：取出后本帧详情首行归零动画。
-    let refresh_spin = std::mem::take(&mut app.refresh_spin_pending);
+    // 扫描在途时详情首行刷新按钮循环旋转，扫描结束即停（Q-234）。
+    let scanning = app.scan_rx.is_some();
     if let Some(target) = &reveal_target {
         let chain = crate::workspace::sidebar::chain_to_root(app, target);
         if let Some((root, _)) = &chain {
@@ -152,7 +152,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         library_current,
         library_turn: library_share,
         workspace_colors: &workspace_colors,
-        refresh_spin,
+        scanning,
     };
     let row_height = ui.theme().row_height;
     // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `ui.spring` 追踪选中行顶部，
@@ -222,7 +222,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
         if let RowKind::WorkspaceDetailRoot { root, .. } = &row.kind {
             if view.refresh_clicked {
-                clicks.push(RowClick::RefreshWorkspace);
+                clicks.push(RowClick::RefreshWorkspace(root.clone()));
             }
             if view.collapse_all_clicked {
                 clicks.push(RowClick::CollapseAll(root.clone()));
@@ -239,7 +239,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             && (view.refresh_clicked
                 || view.collapse_all_clicked
                 || more_response.is_some_and(|more| more.clicked())
-                || local_x.is_some_and(|x| x >= rect.w - NAV_RIGHT_INSET - DETAIL_TOOLBAR_WIDTH));
+                || local_x.is_some_and(|x| {
+                    x >= rect.w - crate::ui::tokens::NAV_PAD_X - DETAIL_TOOLBAR_WIDTH
+                }));
         // 资料库展开/收叠只认首列小三角热区（图标槽）；行本体只进资料库根视图。
         let on_chevron = is_library
             && !on_plus
@@ -354,7 +356,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 }
             }
             if let Some(more) = &more_response {
-                let picked = crate::ui::menu_system::dropdown(ui, menus, more, Align::End, |m| {
+                // 面板左缘对齐三点按钮左缘（Q-234）。
+                let picked = crate::ui::menu_system::dropdown(ui, menus, more, Align::Start, |m| {
                     m.item(
                         crate::ui::menu_system::Item::new(t!("workspace-new-file"))
                             .icon(IconName::FilePlus),
@@ -449,9 +452,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 app.settings_section = crate::settings::Section::Display;
             }
             RowClick::Workspace(root) => open_workspace_detail(app, root),
-            RowClick::RefreshWorkspace => {
-                crate::workspace::sidebar::rescan(app);
-                app.refresh_spin_pending = true;
+            RowClick::RefreshWorkspace(root) => {
+                crate::workspace::sidebar::refresh_workspace(app, root);
             }
             RowClick::CollapseAll(root) => {
                 app.expanded

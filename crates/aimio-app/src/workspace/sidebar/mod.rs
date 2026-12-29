@@ -7,7 +7,6 @@
 
 use aimio_i18n::t;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
 
 use cpui::IconName;
 
@@ -131,73 +130,8 @@ pub(crate) use dir_cache::{
 
 pub(crate) mod tree_change;
 pub(crate) use tree_change::{TreeChange, apply_tree_change};
-
-/// 全量重扫全部工作区（仅手动重扫 / 快速打开索引按需触发；日常进入目录不调用）。
-/// 一个工作线程扫全部，完成后一次回传；代次丢弃过期结果。
-pub(crate) fn rescan(app: &mut App) {
-    app.scan_generation += 1;
-    app.full_scan_done = true;
-    // 已有扫描在跑：只登记「落地后再扫一次」，避免连续文件操作叠加全量扫描。
-    if app.scan_rx.is_some() {
-        app.scan_pending = true;
-        return;
-    }
-    let generation = app.scan_generation;
-    let roots = app.workspaces.clone();
-    let (tx, rx) = mpsc::channel();
-    app.scan_rx = Some(rx);
-    std::thread::spawn(move || {
-        let trees: Vec<(PathBuf, workspace::ScanOutcome)> = roots
-            .into_iter()
-            .map(|root| {
-                let tree = workspace::scan(&root);
-                (root, tree)
-            })
-            .collect();
-        let _ = tx.send((generation, trees));
-    });
-}
-
-/// 每帧收割一次在途扫描;代次不匹配(期间又增删了工作区)则丢弃。
-pub(crate) fn poll_scan(app: &mut App) {
-    let Some(result) = app.scan_rx.as_ref().map(|rx| rx.try_recv()) else {
-        return;
-    };
-    let (generation, trees) = match result {
-        Ok(value) => value,
-        Err(std::sync::mpsc::TryRecvError::Empty) => return,
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-            // 线程异常退出：释放通道，别让后续重扫永远卡在「在途」。
-            app.scan_rx = None;
-            app.scan_pending = false;
-            return;
-        }
-    };
-    app.scan_rx = None;
-    if app.scan_pending {
-        // 在途期间工作区 / 文件又变了：旧结果作废，按当前工作区补扫一次。
-        app.scan_pending = false;
-        rescan(app);
-        return;
-    }
-    if generation == app.scan_generation {
-        // 落地前按当前工作区过滤，杜绝已移除工作区经在途扫描复活。
-        app.scanned = trees
-            .into_iter()
-            .filter(|(root, _)| app.workspaces.contains(root))
-            .collect();
-        // 全量重扫可能包含外部改动：两层目录缓存与节点文件整体作废，按需重读 live。
-        app.dir_cache.clear();
-        app.sidebar_loaded.clear();
-        if app.config_file.is_some()
-            && let Some(dir) = aimio_config::workspaces_data_dir()
-        {
-            let _ = aimio_workspace::clear_tree_snapshots(&dir);
-        }
-        // 新扫描树落地:文件夹卡的纸源缓存整体失效(gallery 按代次重建)。
-        app.scan_epoch += 1;
-    }
-}
+mod scan;
+pub(crate) use scan::{poll_scan, refresh_workspace, rescan};
 
 /// 侧栏:全高、纯色底分层;头部 + 工作区区(滚动)+ 底部设置。
 /// 右侧发丝线由 `title_bar::sidebar_split` 画在侧栏边界上(不在这里画,避免错位)。
@@ -280,6 +214,7 @@ pub(crate) fn clamp_width(width: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::app::App;
+    use std::sync::mpsc;
 
     #[test]
     fn sync_to_is_gated_by_library_expanded() {

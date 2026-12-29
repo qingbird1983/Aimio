@@ -22,8 +22,6 @@ pub(crate) const NAV_RIGHT_INSET: f32 = NAV_PAD_X + NAV_PAD_INNER;
 /// 详情首行右侧工具区宽：刷新 + 折叠所有目录 + 三点菜单（24 盒 ×3 + 间距 2 ×2，Q-234）。
 pub(crate) const DETAIL_TOOLBAR_WIDTH: f32 = 3. * 24. + 2. * 2.;
 const DETAIL_TOOLBAR_GAP: f32 = 2.; // 密集行按钮间距（icon-system §3）
-/// 刷新按钮旋转动画键（Q-234，须与 `tree.rs` 重播用键一致）。
-pub(crate) const REFRESH_SPIN_KEY: &str = "sidebar-workspace-refresh-spin";
 
 /// 单行尾部省略截断：按实测宽度二分字符数，避免半个字溢出。
 pub(crate) fn truncate_text(p: &Painter<'_>, font: Font, text: &str, max_width: f32) -> String {
@@ -97,8 +95,8 @@ pub(crate) struct PaintContext<'a> {
     pub(crate) library_turn: f32,
     /// 工作区标识色表（与 `app.workspaces` 同序；按 `same_path` 匹配）。
     pub(crate) workspace_colors: &'a [(PathBuf, Color)],
-    /// 刷新按钮刚被点击（Q-234）：本帧详情首行归零并重播旋转动效。
-    pub(crate) refresh_spin: bool,
+    /// 目录扫描在途（Q-234）：详情首行刷新按钮持续旋转直到扫描结束。
+    pub(crate) scanning: bool,
 }
 
 /// 行首图标槽的自定义徽标（Q-233）：工作区小圆点 / 首字母圆角彩色标。
@@ -126,8 +124,8 @@ pub(crate) struct PaintRow {
     pub(crate) empty: bool,
     /// 工作区详情首行：胶囊底色按名字宽、右侧带工具区（Q-234）。
     pub(crate) pill: bool,
-    /// 本帧重播刷新按钮旋转动效（Q-234）。
-    pub(crate) refresh_spin: bool,
+    /// 扫描在途：刷新按钮循环旋转（Q-234）。
+    pub(crate) scanning: bool,
 }
 
 pub(crate) fn turn_of(shown: &HashMap<PathBuf, f32>, path: &Path, expanded: bool) -> f32 {
@@ -162,7 +160,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: true,
             empty: false,
             pill: false,
-            refresh_spin: false,
+            scanning: false,
         },
         RowKind::LibraryEmpty => PaintRow {
             label: t!("sidebar-library-empty").to_owned(),
@@ -178,7 +176,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: true,
             pill: false,
-            refresh_spin: false,
+            scanning: false,
         },
         RowKind::LibraryFormatEmpty => PaintRow {
             label: t!("sidebar-library-formats-empty").to_owned(),
@@ -194,7 +192,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: true,
             pill: false,
-            refresh_spin: false,
+            scanning: false,
         },
         RowKind::Workspace { root, label } => PaintRow {
             label: label.clone(),
@@ -211,7 +209,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: false,
             pill: false,
-            refresh_spin: false,
+            scanning: false,
         },
         RowKind::WorkspaceDetailRoot {
             root,
@@ -235,7 +233,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: false,
             pill: true,
-            refresh_spin: ctx.refresh_spin,
+            scanning: ctx.scanning,
         },
         RowKind::Entry {
             path,
@@ -264,7 +262,7 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: false,
             pill: false,
-            refresh_spin: false,
+            scanning: false,
         },
     }
 }
@@ -324,15 +322,15 @@ pub(crate) fn render_row(
         };
         let chrome =
             NAV_PAD_INNER + shift + icon_slot + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
-        let max_w =
-            (width - 2. * NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH - NAV_PAD_INNER).max(0.);
+        let max_w = (width - 2. * NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH).max(0.);
         let pill = (chrome + text_w).min(max_w);
         let text = text_w.min((pill - chrome).max(0.));
         (Some(pill), Some(text))
     } else {
         (None, None)
     };
-    let toolbar_left = pill_width.map(|_| width - NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH);
+    // 工具区右对齐到目录行高亮的右缘（侧栏宽 − NAV_PAD_X）：三点按钮高亮右边与目录行右对齐（Q-234）。
+    let toolbar_left = pill_width.map(|_| width - NAV_PAD_X - DETAIL_TOOLBAR_WIDTH);
     let mut refresh_clicked = false;
     let mut collapse_all = false;
     let mut more_response: Option<Response> = None;
@@ -562,12 +560,7 @@ pub(crate) fn render_row(
                     .items_center()
                     .gap(DETAIL_TOOLBAR_GAP)
                     .children(|ui| {
-                        let spin = if row.refresh_spin {
-                            crate::ui::motion::snap(ui, REFRESH_SPIN_KEY, 0.0);
-                            crate::ui::motion::spin(ui, REFRESH_SPIN_KEY)
-                        } else {
-                            crate::ui::motion::spin(ui, REFRESH_SPIN_KEY)
-                        };
+                        let spin = crate::ui::motion::spin(ui, row.scanning);
                         if crate::ui::buttons::refresh_button(ui, t!("workspace-refresh"), spin)
                             .clicked()
                         {

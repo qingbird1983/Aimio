@@ -59,20 +59,6 @@ fn click_detail_button<A: cpui::App>(harness: &mut Harness<A>, label: &str) {
     harness.click_at((rect.x + rect.w / 2., rect.y + rect.h / 2.));
 }
 
-fn button_pixels(harness: &Harness<impl cpui::App>, rect: Rect) -> Vec<(u8, u8, u8)> {
-    let mut out = Vec::new();
-    let mut y = rect.y;
-    while y <= rect.y + rect.h {
-        let mut x = rect.x;
-        while x <= rect.x + rect.w {
-            out.push(common::rgb_at(harness, WIDTH, x, y));
-            x += 1.;
-        }
-        y += 1.;
-    }
-    out
-}
-
 /// 资料库列表工作区圆点与详情首行首字母徽标同色；切换面板不列当前工作区、
 /// 左缘与胶囊底色左对齐（14）；选择另一项切到其详情页；Esc/外部点击只关闭。
 #[test]
@@ -261,6 +247,16 @@ fn detail_header_toolbar_collapses_creates_and_refreshes() {
         detail_tool_button(&harness, label);
     }
 
+    // 工具区靠右：三点按钮高亮右边与下面目录行高亮右边右对齐（行宽 − 14）。
+    let detail_row = harness.get(Role::TreeItem, &name_a).rect();
+    let more = detail_tool_button(&harness, common::label("menu-more"));
+    assert!(
+        ((more.x + more.w) - (detail_row.x + detail_row.w - 14.)).abs() < 0.6,
+        "more button right aligns with the directory row highlight right: button right={} row right={}",
+        more.x + more.w,
+        detail_row.x + detail_row.w - 14.
+    );
+
     // 折叠所有目录：先展开 sub，再点折叠按钮 → 子文件消失、根文件仍在；不打开切换面板。
     harness.click(Role::TreeItem, "sub");
     harness.settle();
@@ -278,9 +274,18 @@ fn detail_header_toolbar_collapses_creates_and_refreshes() {
         "collapse button does not open the workspace switcher"
     );
 
-    // 三点菜单：四项常见动作都在。
+    // 三点菜单：面板左缘对齐三点按钮左缘；四项常见动作都在。
     click_detail_button(&mut harness, common::label("menu-more"));
     harness.settle();
+    let first_item = harness
+        .get(Role::MenuItem, common::label("workspace-new-file"))
+        .rect();
+    assert!(
+        ((first_item.x - PANEL_PAD) - more.x).abs() < 0.6,
+        "more menu panel left aligns with the more button: panel={} button={}",
+        first_item.x - PANEL_PAD,
+        more.x
+    );
     for key in [
         "workspace-new-file",
         "workspace-new-folder",
@@ -329,39 +334,4 @@ fn detail_header_toolbar_collapses_creates_and_refreshes() {
         "refresh rescans the workspace",
         |h| h.find(Role::TreeItem, "refreshed.md").is_some(),
     );
-}
-
-/// 刷新按钮点击后图标旋转一圈（开启动效），转动中像素不同于静止，结束后回到静止形状。
-#[test]
-fn refresh_button_spins_when_clicked() {
-    let (fixture, doc) = common::workspace("ws-spin");
-    let name = root_name(&fixture.root);
-    let setup = cpui_test::Setup::new()
-        .size(1100, 760)
-        .theme(aimio_app::theme(false))
-        .motion(true);
-    let mut harness = Harness::with(
-        setup,
-        aimio_app::offscreen("document", Some(doc), Some(fixture.root.clone()), false),
-    );
-    harness.ctx.set_keymap(aimio_app::default_keymap());
-    common::wait_idle(&mut harness, common::WAIT_MS);
-    harness.click(Role::TreeItem, &name);
-    common::wait_idle(&mut harness, common::WAIT_MS);
-
-    let btn = detail_tool_button(&harness, common::label("workspace-refresh"));
-    let center = (btn.x + btn.w / 2., btn.y + btn.h / 2.);
-    harness.move_to(center);
-    harness.settle();
-    let base = button_pixels(&harness, btn);
-
-    harness.click_at(center);
-    harness.frame();
-    harness.advance(std::time::Duration::from_millis(120));
-    let mid = button_pixels(&harness, btn);
-    assert_ne!(mid, base, "refresh icon rotates while spinning");
-
-    harness.settle();
-    let settled = button_pixels(&harness, btn);
-    assert_eq!(settled, base, "spin finishes at the resting refresh icon");
 }

@@ -17,7 +17,7 @@ fn folder_icons_switch_to_open_when_expanded() {
         library_current: false,
         library_turn: 0.,
         workspace_colors: &colors,
-        refresh_spin: false,
+        scanning: false,
     };
     // 资料库列表的工作区行只是入口：彩色小圆点、无折叠三角（Q-233）。
     let ws = Row {

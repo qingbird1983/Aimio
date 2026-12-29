@@ -102,13 +102,19 @@ pub(crate) fn snap(ui: &mut Ui<'_>, key: impl Hash, value: f32) {
     ui.animate_with(key, value, Motion::new(0.0));
 }
 
-/// 刷新按钮旋转一圈的时长（秒，Q-234）：配合 `snap(key, 0.0)` 重播，角度 = progress × 2π。
+/// 刷新按钮旋转一圈的时长（秒，Q-234）。
 const SPIN_SECONDS: f32 = 0.6;
 
-/// 刷新按钮旋转进度（0..1 一圈，Q-234）：首次见键停在 1（静止），
-/// 点击时调用 [`snap`] 归零后再从 0 缓动到 1（转一圈）；`reduce_motion` 直接到终态。
-pub(crate) fn spin(ui: &mut Ui<'_>, key: impl Hash) -> f32 {
-    ui.animate_with(key, 1.0, Motion::new(SPIN_SECONDS))
+/// 刷新按钮旋转进度（0..1 循环，每 [`SPIN_SECONDS`] 一圈，Q-234）：扫描在途 `active=true`
+/// 时每帧请求重绘持续旋转直到扫描结束；结束或 `reduce_motion`（theme.motion=0）停在 0
+/// （静止即官方刷新图标形状）。
+pub(crate) fn spin(ui: &mut Ui<'_>, active: bool) -> f32 {
+    if !active || ui.theme().motion <= 0.0 {
+        return 0.0;
+    }
+    ui.request_repaint();
+    let elapsed = ui.elapsed().as_secs_f32();
+    (elapsed / SPIN_SECONDS).fract()
 }
 
 /// 展开途中内容的不透明度:70% 之前不显示,之后平滑到 1,避免露出被裁掉的半个字。
