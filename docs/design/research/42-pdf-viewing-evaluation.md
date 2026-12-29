@@ -1,6 +1,6 @@
 # 42-PDF 内容查看渲染方案评估（Phase-28 拆出的下一轮独立评估）
 
-- 状态：定稿（供所有者裁决是否立项；本轮不动任何代码）
+- 状态：定稿（2026-12-29 所有者已阅，裁决「先记录着，向后缓一缓」——立项按所有者安排启动；本轮不动任何代码）
 - 日期：2026-12-29
 - 关联：[ADR-0025](../adr/ADR-0025-multi-format-viewing-content-categories.md)（首轮仅文本类 + 图片类，PDF 拆下一轮）·
   [roadmap](../roadmap/00-roadmap.md) §3.1 PDF 条目 · Phase-28 [方案](../plans/phase-28-multi-format-viewing.md) /

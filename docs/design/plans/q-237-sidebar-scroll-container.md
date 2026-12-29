@@ -1,6 +1,6 @@
 # Q-237 侧栏滚动容器化（分组头 / 详情根行固定）与树区头部留白 8px
 
-- 状态：进行中（实现完成待所有者实机验收）
+- 状态：已验收（2026-12-29 所有者实机验收通过；安装版已重建，0.1.2 未升）
 - 日期：2026-12-29
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 / §3.1 · [layout-standards](../ui/layout-standards.md) §1/§2 ·
   [Q-231](q-231-library-chevron-and-workspace-detail-sidebar.md) · [Q-234](q-234-workspace-detail-header-pill-toolbar.md) ·
