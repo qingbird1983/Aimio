@@ -163,21 +163,13 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: true,
         },
-        RowKind::Workspace {
-            root,
-            label,
-            expanded,
-            truncated,
-        } => PaintRow {
+        RowKind::Workspace { root, label } => PaintRow {
             label: label.clone(),
-            truncated: *truncated,
-            icon: Some(if *expanded {
-                IconName::FolderOpen
-            } else {
-                IconName::Folder
-            }),
+            truncated: false,
+            icon: Some(IconName::Folder),
             depth: row.depth,
-            merge_turn: Some(turn_of(ctx.shown, root, *expanded)),
+            // 资料库列表里的工作区只是入口（点击进详情页），无文件树/无折叠三角。
+            merge_turn: None,
             guides: row.guides.clone(),
             selected: ctx.library_context && ctx.selected_path.as_ref() == Some(root),
             current_section: false,

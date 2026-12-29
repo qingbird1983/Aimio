@@ -57,21 +57,36 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
     harness.ctx.set_keymap(aimio_app::default_keymap());
     harness.settle();
 
-    // 一级（顶部资料库分组）与二级（资料库条目）同左对齐不缩进，三级起才缩进。
+    // 资料库列表展开只列工作区名：与顶部资料库分组同左对齐不缩进，无文件树子项。
     let library = harness
         .get(Role::TreeItem, common::label("sidebar-section-library"))
         .rect();
+    let workspace_name = harness.get(Role::TreeItem, &root_name).rect();
+    let snapshot = harness.snapshot();
+    let library_icon_left = icon_left(snapshot, width, library);
+    let workspace_icon_left = icon_left(snapshot, width, workspace_name);
+    assert!(
+        (library_icon_left - workspace_icon_left).abs() <= 1,
+        "level 1/2 align without indent: library={library_icon_left} workspace={workspace_icon_left}"
+    );
+    assert!(
+        harness.find(Role::TreeItem, "a.md").is_none(),
+        "library list has no file tree rows"
+    );
+
+    // 点工作区名进入详情页：左栏切该工作区文件树（首行工作区名 + 根目录条目）。
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
     let workspace = harness.get(Role::TreeItem, &root_name).rect();
     let a = harness.get(Role::TreeItem, "a.md").rect();
     let sub_depth2 = harness.get(Role::TreeItem, "sub").rect();
     let snapshot = harness.snapshot();
-    let library_icon_left = icon_left(snapshot, width, library);
     let ws_icon_left = icon_left(snapshot, width, workspace);
     let a_icon_left = icon_left(snapshot, width, a);
     let sub_icon_left = icon_left(snapshot, width, sub_depth2);
     assert!(
         (library_icon_left - ws_icon_left).abs() <= 1,
-        "level 1/2 align without indent: library={library_icon_left} workspace={ws_icon_left}"
+        "detail root row aligns with the section rows: library={library_icon_left} workspace={ws_icon_left}"
     );
     assert!(
         a_icon_left - ws_icon_left >= 14 && (a_icon_left - sub_icon_left).abs() <= 1,
@@ -162,13 +177,8 @@ fn tree_row_icons_and_labels_align_vertically() {
         );
         harness.ctx.set_keymap(aimio_app::default_keymap());
         common::wait_idle(&mut harness, common::WAIT_MS);
-        let snapshot = harness.snapshot();
-        for (name, slot_left) in [
-            (common::label("sidebar-section-home"), 22.),
-            (common::label("sidebar-section-library"), 22.),
-            ("sub", 38.),
-            ("a.md", 38.),
-        ] {
+        let check = |harness: &Harness<aimio_app::Offscreen>, name: &str, slot_left: f32| {
+            let snapshot = harness.snapshot();
             let row = harness.get(Role::TreeItem, name).rect();
             let bg = pixel(snapshot, width, row.x + 200., row.y + row.h / 2.);
             let ink_mid = |x0: f32, x1: f32| -> f32 {
@@ -190,6 +200,21 @@ fn tree_row_icons_and_labels_align_vertically() {
                 (icon - text).abs() <= 1.5,
                 "dark={dark} {name}: icon mid={icon} label mid={text}"
             );
-        }
+        };
+        // 资料库列表：分区头与工作区名同列。
+        check(&harness, common::label("sidebar-section-home"), 22.);
+        check(&harness, common::label("sidebar-section-library"), 22.);
+        let root_name = fixture
+            .root
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        check(&harness, &root_name, 22.);
+        // 工作区详情侧栏：根目录条目缩进一列。
+        harness.click(Role::TreeItem, &root_name);
+        harness.settle();
+        check(&harness, "sub", 38.);
+        check(&harness, "a.md", 38.);
     }
 }

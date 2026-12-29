@@ -1,5 +1,5 @@
-//! 侧栏可见行扁平化：分组头、资料库条目（一级文件夹）、扫描文件树、空态行。
-//! 纯函数（不碰 UI），折叠的分组/工作区/目录子树不生成。
+//! 侧栏可见行扁平化：分组头、资料库工作区名列表（无文件树）、工作区详情页文件树、空态行。
+//! 纯函数（不碰 UI）：普通资料库展开后只列工作区名；文件树只在工作区详情页左栏生成。
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -29,11 +29,10 @@ pub enum RowKind {
     LibraryEmpty,
     /// 格式全不选时的资料库空态提示（点击进设置「显示」分区）。
     LibraryFormatEmpty,
+    /// 资料库列表里的一项工作区：只显示工作区名，点击进入该工作区详情页（无文件树/无折叠）。
     Workspace {
         root: PathBuf,
         label: String,
-        expanded: bool,
-        truncated: bool,
     },
     /// 工作区详情页左栏首行：当前工作区名，不折叠，下面直接铺开根目录条目。
     WorkspaceDetailRoot {
@@ -76,11 +75,8 @@ fn open_share(
 
 pub fn build_rows(
     workspaces: &[PathBuf],
-    scanned: &[(PathBuf, ScanOutcome)],
-    expanded: &BTreeSet<PathBuf>,
     library_expanded: bool,
     library_share: f32,
-    shown: &HashMap<PathBuf, f32>,
     formats_empty: bool,
 ) -> Vec<Row> {
     let mut rows = vec![
@@ -124,35 +120,17 @@ pub fn build_rows(
         return rows;
     }
     for root in workspaces {
-        let outcome = scanned.iter().find(|(dir, _)| dir == root);
-        let truncated = outcome.is_some_and(|(_, outcome)| outcome.truncated);
-        let (open, share) = open_share(root, expanded, shown);
+        // 只列工作区名（点击进详情页）；文件树不在此生成。
         rows.push(Row {
             key: RowKey::Workspace(root.clone()),
             kind: RowKind::Workspace {
                 root: root.clone(),
                 label: root_label(root),
-                expanded: open,
-                truncated,
             },
             depth: 1,
             scale: library_share,
             guides: Vec::new(),
         });
-        if (open || share > 0.001)
-            && let Some((_, outcome)) = outcome
-        {
-            let guides = [(1, share)];
-            push_entries(
-                &mut rows,
-                &outcome.entries,
-                2,
-                expanded,
-                shown,
-                library_share * share,
-                &guides,
-            );
-        }
     }
     rows
 }
@@ -279,105 +257,31 @@ mod tests {
     }
 
     #[test]
-    fn sections_and_workspace_visibility_follow_collapse_state() {
-        let root = PathBuf::from("ws");
-        let entry = dir("ws/sub", "sub", vec![file("ws/sub/b.md", "b.md")]);
-        let scanned = vec![(
-            root.clone(),
-            ScanOutcome {
-                entries: vec![file("ws/a.md", "a.md"), entry],
-                truncated: false,
-            },
-        )];
-        let expanded = BTreeSet::from([root.clone(), PathBuf::from("ws/sub")]);
-
-        let roots = std::slice::from_ref(&root);
-        let rows = build_rows(
-            roots,
-            &scanned,
-            &expanded,
-            false,
-            0.,
-            &HashMap::new(),
-            false,
-        );
+    fn library_lists_workspace_names_without_file_tree() {
+        let roots = [PathBuf::from("ws-a"), PathBuf::from("ws-b")];
+        let rows = build_rows(&roots, false, 0., false);
         assert_eq!(rows.len(), 2, "collapsed library shows only section rows");
         assert!(matches!(rows[0].kind, RowKind::SectionHome));
         assert!(matches!(rows[1].kind, RowKind::SectionLibrary));
 
-        let rows = build_rows(roots, &scanned, &expanded, true, 1., &HashMap::new(), false);
-        // 顺序：主页 / 资料库 / 资料库条目 / 文件 a.md / 目录 sub / sub 下的 b.md
-        assert_eq!(rows.len(), 6, "rows: {:?}", rows);
-        assert!(
-            matches!(&rows[2].kind, RowKind::Workspace { label, expanded, .. } if label == "ws" && *expanded)
-        );
+        let rows = build_rows(&roots, true, 1., false);
+        assert_eq!(rows.len(), 4, "rows: {rows:?}");
+        assert!(matches!(&rows[2].kind, RowKind::Workspace { label, .. } if label == "ws-a"));
+        assert!(matches!(&rows[3].kind, RowKind::Workspace { label, .. } if label == "ws-b"));
         assert_eq!(rows[2].depth, 1);
-        match &rows[3].kind {
-            RowKind::Entry {
-                name,
-                kind,
-                expanded,
-                ..
-            } => {
-                assert_eq!(name, "a.md");
-                assert_eq!(*kind, Kind::File);
-                assert!(!expanded);
-            }
-            other => panic!("expected a.md entry, got {other:?}"),
-        }
-        assert_eq!(rows[4].depth, 2);
-        match &rows[4].kind {
-            RowKind::Entry {
-                name,
-                kind,
-                expanded,
-                ..
-            } => {
-                assert_eq!(name, "sub");
-                assert_eq!(*kind, Kind::Directory);
-                assert!(expanded);
-            }
-            other => panic!("expected sub dir entry, got {other:?}"),
-        }
-        assert_eq!(rows[5].depth, 3);
+        assert!(
+            rows.iter()
+                .all(|row| !matches!(row.kind, RowKind::Entry { .. })),
+            "library list must not contain file tree rows"
+        );
     }
 
     #[test]
-    fn empty_library_has_hint_row_and_collapsed_workspace_hides_children() {
-        let rows = build_rows(&[], &[], &BTreeSet::new(), true, 1., &HashMap::new(), false);
+    fn empty_library_has_hint_row_and_workspace_list_has_no_children() {
+        let rows = build_rows(&[], true, 1., false);
         assert_eq!(rows.len(), 3);
         assert!(matches!(rows[2].kind, RowKind::LibraryEmpty));
         assert_eq!(rows[2].depth, 1);
-
-        let root = PathBuf::from("ws");
-        let scanned = vec![(
-            root.clone(),
-            ScanOutcome {
-                entries: vec![file("ws/a.md", "a.md")],
-                truncated: true,
-            },
-        )];
-        let rows = build_rows(
-            &[root],
-            &scanned,
-            &BTreeSet::new(),
-            true,
-            1.,
-            &HashMap::new(),
-            false,
-        );
-        assert_eq!(rows.len(), 3, "collapsed workspace hides children");
-        match &rows[2].kind {
-            RowKind::Workspace {
-                expanded,
-                truncated,
-                ..
-            } => {
-                assert!(!expanded);
-                assert!(truncated);
-            }
-            other => panic!("expected workspace row, got {other:?}"),
-        }
     }
 
     #[test]
@@ -392,11 +296,10 @@ mod tests {
             },
         )];
         // sub 已收起但折叠动画进行到一半（share=0.5）：子行保留、行高压缩，并带 guide。
-        let expanded = BTreeSet::from([root.clone()]);
-        let shown = HashMap::from([(root.clone(), 1.), (sub.clone(), 0.5)]);
-        let rows = build_rows(&[root], &scan, &expanded, true, 1., &shown, false);
-        assert_eq!(rows.len(), 5, "rows: {rows:?}");
-        let child = &rows[4];
+        let shown = HashMap::from([(sub.clone(), 0.5)]);
+        let rows = build_workspace_detail_rows(&root, &scan, &BTreeSet::new(), &shown, false);
+        assert_eq!(rows.len(), 3, "rows: {rows:?}");
+        let child = &rows[2];
         assert!(matches!(child.kind, RowKind::Entry { .. }));
         assert_eq!(child.depth, 3);
         assert!((child.scale - 0.5).abs() < 0.001);
@@ -471,36 +374,13 @@ mod tests {
     #[test]
     fn empty_format_selection_shows_hint_row_instead_of_workspaces() {
         let root = PathBuf::from("ws");
-        let scanned = vec![(
-            root.clone(),
-            ScanOutcome {
-                entries: vec![file("ws/a.md", "a.md")],
-                truncated: false,
-            },
-        )];
-        let rows = build_rows(
-            &[root],
-            &scanned,
-            &BTreeSet::new(),
-            true,
-            1.,
-            &HashMap::new(),
-            true,
-        );
+        let rows = build_rows(std::slice::from_ref(&root), true, 1., true);
         assert_eq!(rows.len(), 3, "sections + format hint only");
         assert!(matches!(rows[2].kind, RowKind::LibraryFormatEmpty));
         assert_eq!(rows[2].depth, 1);
 
         // 资料库折叠时提示行同其他子项一起隐藏。
-        let rows = build_rows(
-            &[PathBuf::from("ws")],
-            &scanned,
-            &BTreeSet::new(),
-            false,
-            0.,
-            &HashMap::new(),
-            true,
-        );
+        let rows = build_rows(&[root], false, 0., true);
         assert_eq!(rows.len(), 2);
     }
 }

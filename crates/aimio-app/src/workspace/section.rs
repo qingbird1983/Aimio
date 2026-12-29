@@ -39,7 +39,8 @@ impl App {
     /// 进入工作区详情页的左栏模式（左栏只显示该工作区文件树）。
     pub(crate) fn enter_workspace_detail(&mut self, root: std::path::PathBuf) {
         self.workspace_detail = Some(root.clone());
-        self.sidebar_selected = Some(root);
+        self.sidebar_selected = Some(root.clone());
+        self.active_workspace = Some(root);
     }
 
     /// 退出工作区详情页的左栏模式，恢复主页/资料库分区侧栏。

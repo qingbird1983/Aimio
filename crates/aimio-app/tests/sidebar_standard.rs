@@ -61,6 +61,17 @@ fn sidebar_rows_footer_and_back_follow_settings_nav_standard() {
             dark,
             (1100, 760),
         );
+        // 文件树在工作区详情侧栏：点工作区名进详情，再点文档行选中它。
+        let root_name = fixture
+            .root
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        rail.click(Role::TreeItem, &root_name);
+        rail.settle();
+        rail.click(Role::TreeItem, "a.md");
+        rail.settle();
         let selected = rail.get(Role::TreeItem, "a.md").rect();
         let settings_label = common::label("workspace-settings");
         let footer = rail.get(Role::Link, settings_label).rect();

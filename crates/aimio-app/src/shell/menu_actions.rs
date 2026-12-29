@@ -16,13 +16,9 @@ impl App {
             MenuAction::Rescan => crate::workspace::sidebar::rescan(self),
             MenuAction::Reveal(path) => reveal(&path),
             MenuAction::RevealInSidebar(path) => {
-                // 定位到侧栏(Q-188 / ADR-0018):开面板、展开资料库分组、登记请求
-                // (树渲染帧内消费:展开祖先链 + 选中 + 滚动到可见)。右栏不跳转。
+                // 定位到侧栏(Q-188 / ADR-0018):开面板、登记请求(树渲染帧内消费:
+                // 进入目标工作区详情侧栏 + 展开祖先链 + 选中 + 滚动到可见)。右栏不跳转。
                 self.sidebar_open = true;
-                // 工作区详情侧栏已可见：定位不改变资料库分组的展开状态。
-                if self.workspace_detail.is_none() {
-                    self.library_expanded = true;
-                }
                 self.sidebar_reveal = Some(path);
             }
             MenuAction::CopyPath(path) => {

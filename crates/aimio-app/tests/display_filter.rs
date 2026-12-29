@@ -73,10 +73,14 @@ fn settings_display_toggle_filters_tree_and_empty_state_returns_to_settings() {
     }
     close_picker(&mut harness);
 
-    // 回到资料库：只留含 .md 的目录与 .md 文件。
+    // 回到资料库：侧栏先列工作区名；点工作区名进详情页后左栏显示过滤后的文件树
+    // （只留含 .md 的目录与 .md 文件）。
     harness.click(Role::Link, common::label("settings-back"));
     harness.settle();
     harness.get(Role::TreeItem, &root_name);
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     harness.get(Role::TreeItem, "a.md");
     harness.get(Role::TreeItem, "sub");
     assert!(
@@ -213,6 +217,10 @@ fn display_picker_toggles_multi_formats_and_browses_text_and_images() {
     harness.settle();
     common::wait_idle(&mut harness, common::WAIT_MS);
 
+    // 点资料库列表的工作区名进入详情页：左栏切该工作区过滤后的文件树 + 右栏宫格。
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     // 已开放格式按勾选显示（md 去后缀、其它保留扩展名）；未开放格式不出现。
     for name in ["a.md", "notes.txt", "main.rs", "cover.png"] {
         harness.get(Role::TreeItem, name);
@@ -225,10 +233,7 @@ fn display_picker_toggles_multi_formats_and_browses_text_and_images() {
         harness.find(Role::TreeItem, "image.bmp").is_none(),
         "unsupported image format stays hidden"
     );
-    // 进入工作区宫格：文本/代码卡显示完整文件名，Markdown 卡仍去后缀。
-    harness.click(Role::Button, &root_name);
-    harness.settle();
-    common::wait_idle(&mut harness, common::WAIT_MS);
+    // 右栏工作区宫格：文本/代码卡显示完整文件名，Markdown 卡仍去后缀。
     harness.get(Role::Button, "a");
     harness.get(Role::Button, "notes.txt");
     harness.get(Role::Button, "main.rs");

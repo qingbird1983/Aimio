@@ -3,7 +3,6 @@
 //! CLI 只做参数解析、规格校验与序列化；扫描、侧栏行、路径与链接规则全部复用
 //! `aimio-workspace` 公开入口，不写盘、不改文件。
 
-use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use aimio_config::ContentFormat;
@@ -103,7 +102,6 @@ fn scan_action(input: &str) -> Result<Response, CliError> {
 
 struct RowsSpec {
     workspaces: Vec<PathBuf>,
-    expanded: BTreeSet<PathBuf>,
     library_expanded: bool,
     library_share: f32,
     formats: Option<Vec<ContentFormat>>,
@@ -113,11 +111,8 @@ fn parse_rows_spec(input: &str) -> Result<RowsSpec, CliError> {
     let path = Path::new(input);
     if input != "-" && path.is_dir() {
         let root = absolute(&native(path));
-        let mut expanded = BTreeSet::new();
-        expanded.insert(root.clone());
         return Ok(RowsSpec {
             workspaces: vec![root],
-            expanded,
             library_expanded: true,
             library_share: 1.0,
             formats: None,
@@ -158,28 +153,6 @@ fn parse_rows_spec(input: &str) -> Result<RowsSpec, CliError> {
                 })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let expanded = match object.get("expanded") {
-        None | Some(Value::Null) => BTreeSet::new(),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .map(|raw| absolute(&native(Path::new(raw))))
-                    .ok_or_else(|| {
-                        CliError::new(
-                            ErrorCode::InvalidInput,
-                            "workspace rows spec `expanded` must contain path strings",
-                        )
-                    })
-            })
-            .collect::<Result<BTreeSet<_>, _>>()?,
-        Some(_) => {
-            return Err(CliError::new(
-                ErrorCode::InvalidInput,
-                "workspace rows spec `expanded` must be an array of path strings",
-            ));
-        }
-    };
     let library_expanded = object
         .get("library_expanded")
         .and_then(Value::as_bool)
@@ -231,7 +204,6 @@ fn parse_rows_spec(input: &str) -> Result<RowsSpec, CliError> {
     };
     Ok(RowsSpec {
         workspaces,
-        expanded,
         library_expanded,
         library_share,
         formats,
@@ -256,17 +228,10 @@ fn row_kind_json(kind: &RowKind) -> Value {
         RowKind::SectionLibrary => json!({ "type": "section-library" }),
         RowKind::LibraryEmpty => json!({ "type": "library-empty" }),
         RowKind::LibraryFormatEmpty => json!({ "type": "library-format-empty" }),
-        RowKind::Workspace {
-            root,
-            label,
-            expanded,
-            truncated,
-        } => json!({
+        RowKind::Workspace { root, label } => json!({
             "type": "workspace",
             "root": root.to_string_lossy(),
-            "label": label,
-            "expanded": expanded,
-            "truncated": truncated
+            "label": label
         }),
         RowKind::WorkspaceDetailRoot {
             root,
@@ -336,11 +301,8 @@ fn rows_action(input: &str) -> Result<Response, CliError> {
         .collect();
     let rows = build_rows(
         &spec.workspaces,
-        &scanned,
-        &spec.expanded,
         spec.library_expanded,
         spec.library_share,
-        &HashMap::new(),
         formats_empty,
     );
     let mut text = Vec::new();

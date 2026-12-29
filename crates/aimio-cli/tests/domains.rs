@@ -311,16 +311,19 @@ fn workspace_rows_and_file_action_plans_work() {
         1
     );
     assert_eq!(kinds.iter().filter(|kind| *kind == "workspace").count(), 1);
-    assert!(entry_names(&rows).contains(&"a.md".to_owned()));
-    assert!(entry_names(&rows).contains(&"sub".to_owned()));
+    assert!(
+        entry_names(&rows).is_empty(),
+        "library list shows workspace names only, no file tree"
+    );
     let workspace_row = rows["data"]["rows"]
         .as_array()
         .unwrap()
         .iter()
         .find(|row| row["kind"]["type"] == "workspace")
         .unwrap();
-    assert_eq!(workspace_row["kind"]["truncated"], false);
-    assert_eq!(workspace_row["kind"]["expanded"], true);
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(workspace_row["kind"]["label"], root_name);
+    assert!(workspace_row["kind"].get("expanded").is_none());
 
     let spec_path = root.join("rows.json");
     let spec = json!({
@@ -339,7 +342,10 @@ fn workspace_rows_and_file_action_plans_work() {
         ],
         None,
     );
-    assert!(entry_names(&expanded).contains(&"b.md".to_owned()));
+    assert!(
+        entry_names(&expanded).is_empty(),
+        "expanded entries no longer produce a file tree in the library list"
+    );
 
     let empty_spec = root.join("rows-empty.json");
     fs::write(

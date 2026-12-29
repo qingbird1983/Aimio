@@ -48,8 +48,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 .as_deref()
                 .is_some_and(|detail| crate::workspace::same_path(detail, root));
             if !stays_in_detail {
-                app.leave_workspace_detail();
-                app.library_expanded = true;
+                // 资料库列表不再有文件树：定位到目标 = 进入该工作区详情侧栏并展开目标链。
+                app.enter_workspace_detail(crate::workspace::plain(root));
             }
             crate::workspace::sidebar::sync_to(app, target);
         } else {
@@ -75,11 +75,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         }
     }
     let library_share = motion::fold(ui, "sidebar-library-fold", app.library_expanded);
-    // 资料库分组未展开或侧栏不可见（收起动画中）时不加载/不扫描文件树数据：
-    // 文件树只在确实要显示分层目录时才按需读取（Q-211 / 规范 12）。
-    if (app.library_expanded || app.workspace_detail.is_some())
-        && app.sidebar_visible(ui.window_size().0)
-    {
+    // 文件树只在工作区详情侧栏且侧栏可见时按需加载（Q-211 / 规范 12）：
+    // 资料库列表只显示工作区名，不读盘。
+    if app.workspace_detail.is_some() && app.sidebar_visible(ui.window_size().0) {
         crate::workspace::filter::ensure_visible(app);
         crate::workspace::sidebar::ensure_expanded_loaded(app);
     }
@@ -96,11 +94,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     } else {
         model::build_rows(
             &app.workspaces,
-            &app.visibility.visible,
-            &app.expanded,
             app.library_expanded,
             library_share,
-            &shown,
             formats_empty,
         )
     };
@@ -351,7 +346,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 crate::gallery::snapshot::open_settings_with_transition(app, ui);
                 app.settings_section = crate::settings::Section::Display;
             }
-            RowClick::Workspace(root) => activate(app, root, true),
+            RowClick::Workspace(root) => open_workspace_detail(app, root),
             RowClick::Entry { path, is_dir } => activate(app, path, is_dir),
         }
     }
@@ -362,7 +357,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
 #[path = "tree_actions.rs"]
 mod tree_actions;
-use tree_actions::activate;
+use tree_actions::{activate, open_workspace_detail};
 
 #[cfg(test)]
 #[path = "tree_tests.rs"]

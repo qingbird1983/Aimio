@@ -56,9 +56,10 @@ fn revealing_a_card_from_the_gallery_opens_and_selects_it_in_the_sidebar() {
         harness.app.sidebar_open,
         "reveal must open the sidebar panel"
     );
-    assert!(
-        harness.app.library_expanded,
-        "reveal must expand the library group"
+    assert_eq!(
+        harness.app.workspace_detail.as_deref(),
+        Some(root.as_path()),
+        "reveal enters the workspace detail sidebar (file tree lives there)"
     );
     assert!(
         harness.app.expanded.contains(&sub) && harness.app.expanded.contains(&root),
@@ -127,13 +128,18 @@ fn revealed_row_paints_its_selection_while_in_the_roots_view() {
 
     // 定位前:目标行无选中底色(采样行尾空白区——避开文字/图标,只测底色)。
     let row = harness.get(Role::TreeItem, &root_name).rect();
-    let probe = (row.x + row.w - 20., row.y + row.h / 2.);
-    let background = pixel_at(&harness, probe);
+    let background = pixel_at(&harness, (row.x + row.w - 20., row.y + row.h / 2.));
     harness.app.sidebar_reveal = Some(root.clone());
     harness.settle();
+    assert_eq!(
+        harness.app.workspace_detail.as_deref(),
+        Some(root.as_path()),
+        "reveal enters the workspace detail sidebar"
+    );
 
-    // 定位后:同一采样点出现选中底色(前景混合,与侧栏纯底可区分)。
-    let highlighted = pixel_at(&harness, probe);
+    // 定位后:工作区名行（详情侧栏首行）出现选中底色(前景混合,与侧栏纯底可区分)。
+    let row = harness.get(Role::TreeItem, &root_name).rect();
+    let highlighted = pixel_at(&harness, (row.x + row.w - 20., row.y + row.h / 2.));
     assert_ne!(
         background, highlighted,
         "the revealed row must paint its selection in the roots view"
@@ -190,7 +196,7 @@ fn sidebar_tree_selection_highlight_glides_between_rows() {
     );
     crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.library_roots = true;
-    harness.app.library_expanded = true;
+    harness.app.workspace_detail = Some(root.clone());
     harness.app.expanded.insert(root.clone());
     harness.app.sidebar_selected = Some(root.clone());
     harness.settle();

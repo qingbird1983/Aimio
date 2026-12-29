@@ -74,7 +74,7 @@ fn right_pane_navigation_never_syncs_sidebar_even_when_group_is_expanded() {
 fn sidebar_operations_still_link_to_gallery_and_document() {
     let (root, mut harness) = open_gallery_list("sidebar-link");
     let sub = root.join("sub");
-    harness.app.library_expanded = true;
+    harness.app.workspace_detail = Some(root.clone());
     harness.settle();
 
     // 侧栏点目录：进入该目录宫格，并选中/展开侧栏行。
@@ -107,31 +107,40 @@ fn collapsed_library_or_hidden_sidebar_does_not_load_tree_dirs() {
     harness.app.expanded.clear();
     harness.app.expanded.insert(sub.clone());
 
-    // 资料库分组收起：即使工作区仍展开也不加载/不读侧栏树目录数据。
-    harness.app.library_expanded = false;
+    // 资料库列表展开（无详情侧栏）：只列工作区名，不加载/不读侧栏树目录数据。
+    harness.app.workspace_detail = None;
+    harness.app.library_expanded = true;
     harness.app.sidebar_open = true;
     harness.settle();
     assert!(
         !harness.app.sidebar_loaded.contains(&sub),
-        "collapsed library group must not load tree dirs"
+        "library list without tree must not load tree dirs"
     );
     assert!(
         !harness.app.dir_cache.contains_key(&sub),
-        "collapsed library group must not read dir listings for the tree"
+        "library list without tree must not read dir listings"
     );
 
-    // 侧栏收起（不可见）：资料库即使展开也不加载侧栏树数据。
-    harness.app.library_expanded = true;
+    // 详情侧栏但侧栏收起（不可见）：不加载侧栏树数据。
+    harness.app.workspace_detail = Some(root.clone());
     harness.app.sidebar_open = false;
     harness.settle();
+    assert!(
+        !harness.app.sidebar_loaded.contains(&root),
+        "hidden sidebar must not load tree dirs"
+    );
     assert!(
         !harness.app.sidebar_loaded.contains(&sub),
         "hidden sidebar must not load tree dirs"
     );
 
-    // 侧栏可见且资料库展开：才按需加载展开的目录。
+    // 详情侧栏可见：按需加载根层与展开的目录。
     harness.app.sidebar_open = true;
     harness.settle();
+    assert!(
+        harness.app.sidebar_loaded.contains(&root),
+        "visible detail sidebar loads the workspace root on demand"
+    );
     assert!(
         harness.app.sidebar_loaded.contains(&sub),
         "visible expanded tree loads the directory on demand"
@@ -154,14 +163,13 @@ fn sidebar_expanding_folder_reads_only_that_layer() {
     crate::boot_offscreen::wait_idle(&mut harness, 30_000);
     harness.app.config.gallery.view = GalleryView::List;
     harness.settle();
-    harness.app.library_expanded = true;
+    harness.app.workspace_detail = Some(root.clone());
     harness.app.sidebar_open = true;
     harness.app.dir_cache.clear();
     harness.app.dir_cache_used.clear();
     harness.app.sidebar_loaded.clear();
     harness.app.scanned.clear();
     harness.app.expanded.clear();
-    harness.app.expanded.insert(root.clone());
     harness.frame();
     harness.settle();
 
@@ -217,7 +225,8 @@ fn sidebar_expanding_folder_reads_only_that_layer() {
 fn sidebar_expansion_loads_a_directory_once() {
     let (root, mut harness) = open_gallery_list("expand-once");
     let sub = root.join("sub");
-    harness.app.library_expanded = true;
+    harness.app.workspace_detail = Some(root.clone());
+    harness.settle();
     harness.app.sidebar_loaded.clear();
     harness.app.dir_cache.remove(&sub);
     harness.settle();

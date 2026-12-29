@@ -453,28 +453,20 @@ pub(crate) fn forget_dir_cache_under(app: &mut App, path: &Path) {
 /// 侧栏展开的目录按需加载（点击展开/联动定位时才读该目录下面两层）。
 /// 宫格/列表导航不调用这里：侧栏保持静止，不刷新、不读盘；资料库分组收起时也不加载。
 pub(crate) fn ensure_expanded_loaded(app: &mut App) {
-    let detail = app.workspace_detail.clone();
-    if !app.library_expanded && detail.is_none() {
+    // 只有工作区详情侧栏有文件树；资料库列表只显示工作区名，不读盘。
+    let Some(root) = app.workspace_detail.clone() else {
         return;
-    }
-    // 详情侧栏模式：首行工作区根始终展开（不写 expanded），根层按需加载。
-    if let Some(root) = detail.as_deref()
-        && !app.sidebar_loaded.contains(root)
-    {
-        ensure_sidebar_dir_loaded(app, root);
-    }
-    let paths: Vec<PathBuf> = if app.library_expanded {
-        app.expanded.iter().cloned().collect()
-    } else {
-        let Some(root) = detail.as_deref() else {
-            return;
-        };
-        app.expanded
-            .iter()
-            .filter(|path| crate::workspace::path_starts_with(path, root))
-            .cloned()
-            .collect()
     };
+    // 首行工作区根始终展开（不写 expanded），根层按需加载。
+    if !app.sidebar_loaded.contains(&root) {
+        ensure_sidebar_dir_loaded(app, &root);
+    }
+    let paths: Vec<PathBuf> = app
+        .expanded
+        .iter()
+        .filter(|path| crate::workspace::path_starts_with(path, &root))
+        .cloned()
+        .collect();
     for path in paths {
         if app.sidebar_loaded.contains(&path) {
             continue;

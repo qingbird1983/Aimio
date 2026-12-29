@@ -230,8 +230,7 @@ fn recreating_deleted_directory_reloads_sidebar_children() {
         None,
     );
     app.workspaces = vec![base.clone()];
-    app.library_expanded = true;
-    app.expanded.insert(base.clone());
+    app.workspace_detail = Some(base.clone());
     app.expanded.insert(sub.clone());
     ensure_expanded_loaded(&mut app);
     assert!(app.sidebar_loaded.contains(&sub), "sub loaded first time");

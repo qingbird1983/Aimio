@@ -83,6 +83,9 @@ fn clicking_the_current_gallery_folder_in_sidebar_only_toggles_the_tree() {
         crate::boot::offscreen("gallery", Some(root.clone()), Some(root.clone()), false),
     );
     crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+    // 文件树只在工作区详情侧栏显示。
+    harness.app.workspace_detail = Some(root.clone());
+    harness.settle();
     // 宫格点进 sub：宫格页操作不联动侧栏（不自动展开 sub）。
     harness.click(cpui_test::Role::Button, "sub");
     harness.settle();

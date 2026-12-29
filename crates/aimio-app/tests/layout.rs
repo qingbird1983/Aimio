@@ -253,6 +253,11 @@ fn sidebar_row_menu_lists_all_actions() {
         ),
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
+    // 文件树在工作区详情侧栏：点工作区名进入详情页后目录行才可见。
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 右键目录行:整组菜单一次展开。
     harness.secondary_click(Role::TreeItem, "sub");
@@ -276,6 +281,11 @@ fn file_prompts_close_on_cancel_and_scrim() {
             false,
         ),
     );
+    common::wait_idle(&mut harness, common::WAIT_MS);
+    // 文件树在工作区详情侧栏：点工作区名进入详情页后目录行才可见。
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
     common::wait_idle(&mut harness, common::WAIT_MS);
 
     // 菜单里不再有「在宫格中打开」:宫格从侧栏树与面包屑进入。
@@ -327,10 +337,12 @@ fn file_prompts_close_on_cancel_and_scrim() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// 资料库列表展开只列工作区名（无文件树子项）；点工作区名进入该工作区详情页
+/// （左栏切该工作区文件树 + 右栏该工作区宫格），与根视图点工作区卡片同一逻辑。
 #[test]
-fn clicking_a_workspace_folds_the_other() {
-    let a = workspace("fold-a");
-    let b = workspace("fold-b");
+fn clicking_a_workspace_name_opens_its_detail_page() {
+    let a = workspace("detail-a");
+    let b = workspace("detail-b");
     fs::write(a.join("only-a.md"), "# A\n").unwrap();
     fs::write(b.join("only-b.md"), "# B\n").unwrap();
     let list = format!("{};{}", a.display(), b.display());
@@ -345,18 +357,31 @@ fn clicking_a_workspace_folds_the_other() {
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
     let bname = b.file_name().unwrap().to_string_lossy().into_owned();
-    // 初始两个工作区都展开:各自的子项都在。
-    harness.get(Role::TreeItem, "only-a.md");
-    harness.get(Role::TreeItem, "only-b.md");
+    // 资料库列表展开：只显示工作区名，不显示任何文件树子项。
+    harness.get(Role::TreeItem, &bname);
+    assert!(
+        harness.find(Role::TreeItem, "only-a.md").is_none(),
+        "library list must not show workspace file tree rows"
+    );
+    assert!(
+        harness.find(Role::TreeItem, "only-b.md").is_none(),
+        "library list must not show workspace file tree rows"
+    );
 
-    // 点第二个工作区根:它展开,第一个工作区收起(手风琴)。
+    // 点第二个工作区名：进入其详情页（左栏该工作区文件树、主页/资料库隐藏）。
     harness.click(Role::TreeItem, &bname);
     harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
+    assert!(harness.find(Role::TreeItem, "主页").is_none());
+    assert!(harness.find(Role::TreeItem, "资料库").is_none());
+    harness.get(Role::TreeItem, &bname);
     harness.get(Role::TreeItem, "only-b.md");
     assert!(
         harness.find(Role::TreeItem, "only-a.md").is_none(),
-        "clicking a workspace folds the other"
+        "detail sidebar shows only the current workspace tree"
     );
+    // 右栏进该工作区宫格（与点根视图工作区卡片同一跳转）。
+    harness.get(Role::Button, "only-b");
 
     let _ = fs::remove_dir_all(&a);
     let _ = fs::remove_dir_all(&b);
@@ -578,6 +603,11 @@ fn sidebar_folder_click_expands_and_opens_gallery() {
             false,
         ),
     );
+    common::wait_idle(&mut harness, common::WAIT_MS);
+    // 文件树在工作区详情侧栏：点工作区名进入详情页后目录行才可见。
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
     common::wait_idle(&mut harness, common::WAIT_MS);
     // 单击目录行:选中并进宫格,宫格出现 b 卡片,树展开该目录。
     harness.click(Role::TreeItem, "sub");
@@ -1833,20 +1863,19 @@ fn sidebar_folder_click_plays_incoming_transition_and_settles() {
         ),
     );
     common::wait_idle(&mut harness, common::WAIT_MS);
-    // 文档为根下 a.md,根工作区已展开,sub 目录行可见。
+    // 文件树在工作区详情侧栏：点工作区名进入详情页后 sub 目录行可见。
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    common::wait_idle(&mut harness, common::WAIT_MS);
     let row = harness.get(Role::TreeItem, "sub").rect();
     let center = (row.x + row.w / 2., row.y + row.h / 2.);
     harness.press_at(center);
     harness.frame();
-    std::thread::sleep(std::time::Duration::from_millis(10));
-    harness.frame();
-    harness.release_at(center);
-    harness.frame();
-    assert!(
-        harness.find(Role::Button, "b").is_none(),
-        "incoming gallery stays hidden as snapshot bitmap during the transition"
-    );
     harness.settle();
+    harness.release_at(center);
+    harness.settle();
+    // 详情侧栏已位于工作区宫格：旧画面可快照走 Live 旧画面淡出，新页实时渲染。
     harness.get(Role::Button, "b");
     let _ = fs::remove_dir_all(&root);
 }
@@ -2286,6 +2315,10 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.get(Role::TreeItem, &root_name);
     harness.get(Role::Button, &root_name);
+    assert!(
+        harness.find(Role::TreeItem, "a.md").is_none(),
+        "library list shows workspace names only, without the file tree"
+    );
 
     // 再点行本体仍不折叠；再点小三角才折叠分组。
     harness.click(Role::TreeItem, "资料库");
@@ -2305,17 +2338,38 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
     harness.settle();
     harness.click(Role::TreeItem, &root_name);
     harness.settle();
+    // 点工作区名进入其详情页：右栏该工作区宫格，左栏切该工作区文件树（主页/资料库隐藏）。
     assert!(
         harness
             .all(Role::Label)
             .iter()
             .any(|element| element.name() == Some(root_name.as_str()) && element.rect().x > 290.),
-        "selecting a library item shows its gallery in the main pane"
+        "entering a workspace shows its gallery in the main pane"
     );
     assert!(
-        harness.find(Role::Button, &root_name).is_none(),
-        "selecting a library item leaves the roots view"
+        harness.find(Role::TreeItem, "主页").is_none(),
+        "workspace detail sidebar hides the home section"
     );
+    assert!(
+        harness.find(Role::TreeItem, "资料库").is_none(),
+        "workspace detail sidebar hides the library section"
+    );
+    harness.get(Role::TreeItem, "a.md");
+    harness.get(Role::TreeItem, "sub");
+
+    // 面包屑「资料库」回根视图：退出详情侧栏，恢复主页/资料库分区。
+    let crumb = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some("资料库") && element.rect().y < 48.)
+        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+        .expect("breadcrumb library segment")
+        .rect();
+    harness.click_at((crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.));
+    harness.settle();
+    harness.get(Role::TreeItem, "主页");
+    harness.get(Role::TreeItem, "资料库");
+    harness.get(Role::Button, &root_name);
 
     // 主页切换回来后再点资料库：主页退出并回到根视图。
     harness.click(Role::TreeItem, "主页");

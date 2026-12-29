@@ -4,6 +4,14 @@ use std::path::PathBuf;
 
 use crate::app::{ActiveSurface, App};
 
+/// 资料库工作区名行点击：进入该工作区详情页（左栏切该工作区文件树 + 右栏工作区宫格），
+/// 与资料库根视图点击工作区卡片/列表行同一逻辑（gallery::open 进工作区根）。
+pub(super) fn open_workspace_detail(app: &mut App, root: PathBuf) {
+    app.enter_library_content();
+    app.enter_workspace_detail(root.clone());
+    crate::gallery::open(app, root);
+}
+
 /// 单击一行：目录选中并展开 / 再点收起（不靠双击），文件打开文档（沿用旧语义）。
 pub(super) fn activate(app: &mut App, path: PathBuf, is_dir: bool) {
     app.enter_library_content();
