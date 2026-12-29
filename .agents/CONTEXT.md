@@ -1,12 +1,12 @@
 # 会话交接接口
 
-- 更新：2026-12-30 · 会话主题：**Q-238 验收通过；发布 v0.1.3（推送 / tag / GitHub Release）** · 分支 `main`
-- 下一轮首项：**确认 v0.1.3 Release 成功并回填发布结果**（若本会话未完成：gh 查 release run，补 CHANGELOG/roadmap/CONTEXT）。
+- 更新：2026-12-30 · 会话主题：**v0.1.3 已发布（Q-238 验收通过；push / tag / GitHub Release 完成）** · 分支 `main`
+- 下一轮首项：**无进行中任务；从 roadmap §3 backlog 取新任务或等所有者指派**。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
-- 治理：T2（标准），模板版本 v2.1；版本 **0.1.2 → 0.1.3 发布中**；仓库 `qingbird1983/Aimio`（public）。
-- **v0.1.3 发布（2026-12-30）**：Q-238 所有者验收通过；`Cargo.toml` / `Cargo.lock` 升 0.1.3；发布日志 `.github/release-notes/v0.1.3.md`；本地安装版 `dist\aimio-0.1.3-setup.exe` 8,535,430 B（01:25）。推送 / tag / Release 结果待补（代理 7897，HTTPS remote）。
+- 治理：T2（标准），模板版本 v2.1；版本 **0.1.3（已发布）**；仓库 `qingbird1983/Aimio`（public）。
+- **v0.1.3 发布成功（2026-12-30）**：Q-238 所有者验收通过；`Cargo.toml` / `Cargo.lock` 升 0.1.3；发布日志 `.github/release-notes/v0.1.3.md`；本地安装版 `dist\aimio-0.1.3-setup.exe` 8,535,430 B（01:25，FileVersion 0.1.3）。main CI `52574671792` 全绿；tag `v0.1.3`（`17c3974`）触发 Release `52574699295` 成功（8m36s）：[Aimio v0.1.3](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.3)（正式版，非 prerelease，body 为手写发布日志），资产 `aimio-0.1.3-setup.exe` 8,530,248 B，digest `sha256:c93151016e0e49ae08026ea2b7f055bb238292462527bb563ac22f0cf318bf1c`；推送经本机代理 7897（HTTPS remote）。
 - **Q-238 已验收（2026-12-30）**：[方案](docs/design/plans/q-238-preview-edit-bugfix.md)。
   - ① 仅译文有序列表未回填：`aimio-translate::projection` 容器递归变化回写祖先 `origin_hash`（补回归）。
   - ③ 代码块语言栏与代码内容间距：`CodeSpec.body_pad_top` 12 → 4（卡顶 40；visual-baseline 同步）。
