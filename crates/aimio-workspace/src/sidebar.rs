@@ -165,6 +165,34 @@ pub fn build_workspace_detail_rows(
     rows
 }
 
+/// 侧栏分区拆分（Q-237）：固定行不随列表滚动，滚动只发生在 `scroll` 行列表容器内。
+#[derive(Clone, Debug)]
+pub struct SidebarSections {
+    /// 固定区行：根视图 = 「资料库」分组头；详情视图 = 当前工作区根行。None = 无固定行。
+    pub fixed: Option<Row>,
+    /// 滚动区行：工作区列表 / 文件树条目 / 空态行。
+    pub scroll: Vec<Row>,
+}
+
+/// 首行若为固定类行（`SectionLibrary` / `WorkspaceDetailRoot`）则拆出固定区，其余全进滚动区。
+/// 首行不是固定类行时整段保持滚动（防御式：行序异常不吞行）。
+pub fn split_sections(mut rows: Vec<Row>) -> SidebarSections {
+    let fixed = if rows.first().is_some_and(|row| {
+        matches!(
+            row.kind,
+            RowKind::SectionLibrary | RowKind::WorkspaceDetailRoot { .. }
+        )
+    }) {
+        Some(rows.remove(0))
+    } else {
+        None
+    };
+    SidebarSections {
+        fixed,
+        scroll: rows,
+    }
+}
+
 fn push_entries(
     rows: &mut Vec<Row>,
     entries: &[Entry],
@@ -215,6 +243,56 @@ fn push_entries(
 mod tests {
     use super::*;
     use crate::scan::ScanOutcome;
+
+    #[test]
+    fn split_sections_moves_leading_fixed_row_out_of_the_scroll_list() {
+        // 根视图:资料库分组头固定,工作区行进滚动区。
+        let roots = [PathBuf::from("ws-a"), PathBuf::from("ws-b")];
+        let sections = split_sections(build_rows(&roots, true, 1., false));
+        assert!(matches!(
+            sections.fixed.as_ref().map(|row| &row.kind),
+            Some(RowKind::SectionLibrary)
+        ));
+        assert_eq!(sections.scroll.len(), 2);
+        assert!(
+            sections
+                .scroll
+                .iter()
+                .all(|row| matches!(row.kind, RowKind::Workspace { .. }))
+        );
+
+        // 折叠态:只剩分组头,滚动区为空。
+        let sections = split_sections(build_rows(&roots, false, 0., false));
+        assert!(sections.fixed.is_some());
+        assert!(sections.scroll.is_empty());
+
+        // 详情视图:工作区根行固定,文件树条目进滚动区。
+        let scan = vec![(
+            PathBuf::from("ws"),
+            ScanOutcome {
+                entries: vec![dir("ws/sub", "sub", vec![file("ws/sub/a.md", "a.md")])],
+                truncated: false,
+            },
+        )];
+        let sections = split_sections(build_workspace_detail_rows(
+            Path::new("ws"),
+            &scan,
+            &BTreeSet::new(),
+            &HashMap::new(),
+            false,
+        ));
+        assert!(matches!(
+            sections.fixed.as_ref().map(|row| &row.kind),
+            Some(RowKind::WorkspaceDetailRoot { .. })
+        ));
+        assert!(!sections.scroll.is_empty());
+        assert!(
+            sections
+                .scroll
+                .iter()
+                .all(|row| !matches!(row.kind, RowKind::WorkspaceDetailRoot { .. }))
+        );
+    }
 
     fn dir(path: &str, name: &str, children: Vec<Entry>) -> Entry {
         Entry {

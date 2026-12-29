@@ -1,5 +1,6 @@
 use super::*;
-use crate::workspace::sidebar::paint::RowBadge;
+use crate::workspace::Kind;
+use crate::workspace::sidebar::paint::{PaintContext, RowBadge, paint_row};
 use aimio_workspace::{Row, RowKey, RowKind};
 use cpui::IconName;
 

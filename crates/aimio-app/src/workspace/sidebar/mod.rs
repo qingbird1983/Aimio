@@ -25,6 +25,8 @@ mod gate_tests;
 mod pill_tests;
 #[cfg(test)]
 mod reveal_tests;
+#[cfg(test)]
+mod scroll_tests;
 
 /// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。
 pub(crate) const SIDEBAR_WIDTH_MIN: f32 = aimio_config::SIDEBAR_WIDTH_MIN as f32;
@@ -135,11 +137,16 @@ pub(crate) use tree_change::{TreeChange, apply_tree_change};
 mod scan;
 pub(crate) use scan::{poll_scan, refresh_workspace, rescan};
 
-/// 侧栏:全高、纯色底分层;头部 + 工作区区(滚动)+ 底部设置。
+/// 树区首行与顶栏左上按钮组（主页图标）之间的留白（Q-237）：根视图「资料库」行
+/// 与详情页工作区根行一并下移，两种视图口径一致；留白属固定区，滚动时保持。
+pub(crate) const SIDEBAR_TOP_GAP: f32 = 8.;
+
+/// 侧栏:全高、纯色底分层;头部 + 留白 + 工作区区(滚动)+ 底部设置。
 /// 右侧发丝线由 `title_bar::sidebar_split` 画在侧栏边界上(不在这里画,避免错位)。
 pub(crate) fn render(app: &mut App, ui: &mut cpui::Ui<'_>) {
     ui.column().w_fill().h_fill().bg_muted().children(|ui| {
         render_header(ui);
+        ui.row().w_fill().h(SIDEBAR_TOP_GAP).children(|_| {});
         tree::render(app, ui);
         render_footer(app, ui);
     });

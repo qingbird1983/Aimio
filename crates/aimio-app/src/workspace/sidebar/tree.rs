@@ -1,46 +1,33 @@
-//! 自研侧栏树行：虚拟列表 + 自绘行（分组头、资料库条目、扫描树、空态）。
+//! 自研侧栏树行：固定区（分组头 / 详情根行）+ 滚动区虚拟列表（Q-237）。
 //!
-//! 只自研行层：虚拟列表/滚动/右键菜单浮层/主题由 cpui 提供；每行是一个
-//! 带无障碍 TreeItem 名称的 canvas，点击与右键语义按行类型分派。
+//! 只自研行层：虚拟列表/滚动/主题由 cpui 提供。行模型的固定区/滚动区拆分纯逻辑在
+//! `aimio-workspace::sidebar::split_sections`；单行渲染与交互收集在 [`tree_row`]；
+//! 本文件只做流程编排：折叠进度、行构建、选中高亮块坐标系（固定区行 + 滚动区行）、
+//! reveal 定位与点击/动作消费。
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use aimio_i18n::t;
-use cpui::{Align, Color, IconName, Key, Rect, Ui};
+use cpui::{Color, Ui};
 
 use crate::app::{ActiveSurface, App};
-use crate::shell::menu::{self, MenuAction, MenuState, MenuTarget};
+use crate::shell::menu::{MenuAction, MenuState};
 use crate::ui::motion;
 use crate::workspace::Kind;
 use crate::workspace::sidebar::model::{self, RowKey, RowKind};
-use crate::workspace::sidebar::paint::{
-    DETAIL_TOOLBAR_WIDTH, NAV_RIGHT_INSET, PaintContext, RowSelection, paint_row, render_row,
-};
+use crate::workspace::sidebar::paint::PaintContext;
 
-/// 行尾 `+` 点击热区宽度(从右缘算起,覆盖 24 图标盒与右侧内边距)。
-const PLUS_HIT_FROM_RIGHT: f32 = NAV_RIGHT_INSET + 24.;
+use self::tree_row::{RowClick, RowScope, render_one};
+
 /// 可展开路径候选集合（上一帧；驱动 `motion::fold` 折叠进度）。
 const FOLD_PATHS_KEY: &str = "sidebar-fold-paths";
-/// 各行上一帧的实际行高（选中高亮块的内容坐标前缀和用）。
+/// 滚动区各行上一帧的实际行高（选中高亮块的内容坐标前缀和用）。
 const ROW_HEIGHTS_KEY: &str = "sidebar-row-heights";
-
-enum RowClick {
-    LibraryHeader,
-    LibraryChevron,
-    AddFolder,
-    Empty,
-    FormatEmpty,
-    Workspace(PathBuf),
-    RefreshWorkspace(PathBuf),
-    CollapseAll(PathBuf),
-    Entry { path: PathBuf, is_dir: bool },
-}
 
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // 菜单「定位到侧栏」(Q-188 / ADR-0018):手风琴聚焦——分组置展开后直接走
     // `sync_to`(展开目标祖先链 + 收起本工作区其他展开项 + 选中);行号在
-    // build_rows 后算,滚动在列表 Response 就绪后执行。
+    // build 后算,滚动在列表 Response 就绪后执行。
     let mut reveal_target = app.sidebar_reveal.take();
     // 扫描在途时详情首行刷新按钮循环旋转，扫描结束即停（Q-234）。
     let scanning = app.scan_rx.is_some();
@@ -103,6 +90,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             formats_empty,
         )
     };
+    // 滚动容器化（Q-237）：分组头 / 详情根行拆出固定区，滚动只发生在滚动区列表内。
+    let sections = model::split_sections(rows);
+    let scroll_rows = &sections.scroll;
     let surface = app.active_surface();
     let library_roots_selected = surface == ActiveSurface::LibraryRoots;
     let library_current = matches!(
@@ -141,7 +131,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         },
     );
     let config = &app.config;
-    let menus = &mut app.menu;
     let add_hint = crate::shell::shortcuts::tooltip(
         config,
         "add-folder",
@@ -164,13 +153,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let row_height = ui.theme().row_height;
     // 选中高亮块跨行滑动（Q-204-J）：块在「内容坐标系」里由 `ui.spring` 追踪选中行顶部，
     // 每个可见行只画与本行相交的一段（文字之下、被行容器裁剪），随行一起滚动，
-    // 无需在滚轮里算补偿。行高用上一帧的实际值（折叠动画中相差一帧）。
+    // 无需在滚轮里算补偿。坐标系 = 固定区行 + 滚动区行（Q-237）：固定行恒 row_height
+    // 且为坐标第 0 行（游走从根行滑入滚动区保持连续），滚动段行高用上一帧的实际值
+    // （折叠动画中相差一帧）。
+    let fixed_height = if sections.fixed.is_some() {
+        row_height
+    } else {
+        0.
+    };
     let mut heights = ui.local_mut(ROW_HEIGHTS_KEY, Vec::<f32>::new, |heights| heights.clone());
-    if heights.len() != rows.len() {
-        heights = vec![row_height; rows.len()];
+    if heights.len() != scroll_rows.len() {
+        heights = vec![row_height; scroll_rows.len()];
     }
-    let mut prefix = Vec::with_capacity(rows.len() + 1);
-    prefix.push(0.);
+    // prefix[i] = 坐标系中滚动区第 i 行的顶（prefix[0] = 固定区高度）。
+    let mut prefix = Vec::with_capacity(scroll_rows.len() + 1);
+    prefix.push(fixed_height);
     for height in &heights {
         prefix.push(prefix.last().copied().unwrap_or(0.) + *height);
     }
@@ -179,42 +176,89 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let icon_slot = crate::ui::tokens::nav_icon_slot(&ui.theme());
     // 选中行号只由（行 kind 的 path, selected_path, library_context）决定：直接 path 比对，
     // 不再对每行构造完整 PaintRow（label/guides 克隆）（审计 41）。
+    // 坐标系行号：固定区行命中 → 0；滚动区行命中 → 1 + 滚动段行号。
     let selected_index = if library_context {
         selected_path.as_ref().and_then(|selected| {
-            rows.iter().position(|row| match &row.kind {
-                RowKind::Workspace { root, .. } | RowKind::WorkspaceDetailRoot { root, .. } => {
-                    root == selected
+            if let Some(fixed) = &sections.fixed
+                && match &fixed.kind {
+                    RowKind::Workspace { root, .. } | RowKind::WorkspaceDetailRoot { root, .. } => {
+                        root == selected
+                    }
+                    _ => false,
                 }
-                RowKind::Entry { path, .. } => path == selected,
-                _ => false,
-            })
+            {
+                return Some(0);
+            }
+            scroll_rows
+                .iter()
+                .position(|row| match &row.kind {
+                    RowKind::Workspace { root, .. } => root == selected,
+                    RowKind::Entry { path, .. } => path == selected,
+                    _ => false,
+                })
+                .map(|index| index + 1)
         })
     } else {
         None
     };
     let selection_block = selected_index.map(|index| {
-        let top = ui.spring("sidebar-selected-block", prefix[index] + 1.);
-        (index, top, (heights[index] - 2.).max(0.))
+        let row_top = if index == 0 { 0. } else { prefix[index - 1] };
+        let row_h = if index == 0 {
+            row_height
+        } else {
+            heights[index - 1]
+        };
+        let top = ui.spring("sidebar-selected-block", row_top + 1.);
+        (index, top, (row_h - 2.).max(0.))
     });
-    let mut touched = vec![false; rows.len()];
-    // 定位目标在可见行序列中的行号(滚动用;目标行在链展开后必在 rows 里)。
+    let mut touched = vec![false; scroll_rows.len()];
+    // 定位目标在滚动区可见行序列中的行号(滚动用;目标行在链展开后必在滚动区里)。
     let reveal_index = reveal_target.as_ref().and_then(|target| {
-        rows.iter().position(|row| match &row.key {
+        scroll_rows.iter().position(|row| match &row.key {
             RowKey::Workspace(path) | RowKey::Entry(path) => {
                 crate::workspace::same_path(path, target)
             }
             _ => false,
         })
     });
+    let mut scope = RowScope {
+        surface,
+        current_gallery_dir: current_gallery_dir.as_deref(),
+        menu_state,
+        menus: &mut app.menu,
+        config,
+        icon_slot,
+        row_height,
+        add_hint: &add_hint,
+        paint_ctx,
+        workspaces: &workspaces,
+        workspace_colors: &workspace_colors,
+        clicks: &mut clicks,
+        actions: &mut actions,
+        pressed_nav: &mut pressed_nav,
+    };
+    // 固定区（Q-237）：分组头 / 详情根行在列表上方渲染一次，不随滚动移动。
+    // 选中块坐标系里固定行为第 0 行：块（或其滑行中段）落在 [0, row_height) 内时传本行段。
+    if let Some(fixed) = &sections.fixed {
+        let selection = selection_block
+            .map(
+                |(_, block_top, block_height)| crate::workspace::sidebar::paint::RowSelection {
+                    top: block_top,
+                    height: block_height,
+                },
+            )
+            .filter(|sel| sel.top < row_height && sel.top + sel.height > 0.);
+        render_one(&mut scope, ui, fixed, row_height, selection);
+    }
     // 不预留额外滚动条槽:高亮左右各留 NAV_PAD_X(14) 已把滚动条让在右侧留白里,
     // 与设置页左导航同口径(高亮不被槽挤窄)。行高随展开/折叠进度伸缩（estimated 行高）。
     let list = ui
-        .list(rows.len())
+        .list(scroll_rows.len())
         .estimated_row_height(row_height)
         .fill()
-        .row_key(|index| rows[index].key.clone());
+        .row_key(|index| scroll_rows[index].key.clone());
     let list_response = list.show(|ui, index| {
-        let row = &rows[index];
+        let row = &scroll_rows[index];
         let row_h = (row_height * row.scale).clamp(0., row_height);
         if let Some(slot) = heights.get_mut(index) {
             *slot = row_h;
@@ -222,206 +266,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         if let Some(slot) = touched.get_mut(index) {
             *slot = true;
         }
-        let paint = paint_row(row, &paint_ctx);
-        let is_library = matches!(&row.kind, RowKind::SectionLibrary);
-        let is_detail_root = matches!(&row.kind, RowKind::WorkspaceDetailRoot { .. });
-        let selection = selection_block.map(|(_, block_top, block_height)| RowSelection {
-            top: block_top - prefix[index],
-            height: block_height,
+        let selection = selection_block.map(|(_, block_top, block_height)| {
+            crate::workspace::sidebar::paint::RowSelection {
+                top: block_top - prefix[index],
+                height: block_height,
+            }
         });
-        let view = render_row(ui, &paint, row_height, row_h, &add_hint, selection);
-        let response = view.response;
-        let pill_width = view.pill_width;
-        let more_response = view.more_response;
-        if view.plus_clicked {
-            clicks.push(RowClick::AddFolder);
-        }
-        if let RowKind::WorkspaceDetailRoot { root, .. } = &row.kind {
-            if view.refresh_clicked {
-                clicks.push(RowClick::RefreshWorkspace(root.clone()));
-            }
-            if view.collapse_all_clicked {
-                clicks.push(RowClick::CollapseAll(root.clone()));
-            }
-        }
-        let pointer = ui.pointer();
-        let rect = response.rect();
-        let local_x = pointer.map(|(x, _)| x - rect.x);
-        // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行按下/点击不重复触发。
-        let on_plus = view.plus_clicked
-            || (is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT));
-        // 详情首行右侧工具区（刷新 / 折叠所有目录 / 三点菜单）：点击按钮不激活行（Q-234）。
-        let on_toolbar = is_detail_root
-            && (view.refresh_clicked
-                || view.collapse_all_clicked
-                || more_response.is_some_and(|more| more.clicked())
-                || local_x.is_some_and(|x| {
-                    x >= rect.w - crate::ui::tokens::NAV_PAD_X - DETAIL_TOOLBAR_WIDTH
-                }));
-        // 资料库展开/收叠只认首列小三角热区（图标槽）；行本体只进资料库根视图。
-        let on_chevron = is_library
-            && !on_plus
-            && local_x.is_some_and(|x| {
-                let left = crate::workspace::sidebar::paint::NAV_ICON_LEFT;
-                (left..=left + icon_slot).contains(&x)
-            });
-        let chevron_clicked = is_library && !on_plus && on_chevron && response.clicked();
-        if !on_plus && !on_chevron && !on_toolbar && response.pressed() {
-            // 按下登记转场意图（帧首 poll 捕获旧画面）；点击导航后 start。
-            let snapshotable = match &row.kind {
-                RowKind::SectionLibrary => (surface != ActiveSurface::LibraryRoots).then_some(true),
-                RowKind::Workspace { .. } => Some(true),
-                RowKind::Entry { path, kind, .. } => {
-                    let is_current_gallery = *kind == Kind::Directory
-                        && current_gallery_dir
-                            .as_deref()
-                            .is_some_and(|current| crate::workspace::same_path(current, path));
-                    if is_current_gallery {
-                        None
-                    } else {
-                        Some(*kind == Kind::Directory)
-                    }
-                }
-                RowKind::LibraryEmpty
-                | RowKind::LibraryFormatEmpty
-                | RowKind::WorkspaceDetailRoot { .. } => None,
-            };
-            if let Some(snapshotable) = snapshotable {
-                pressed_nav = Some(snapshotable);
-            }
-        }
-        if chevron_clicked {
-            clicks.push(RowClick::LibraryChevron);
-        }
-        let activated = (response.clicked() && !on_chevron)
-            || ui.key_pressed_on(&response, Key::Enter)
-            || ui.key_pressed_on(&response, Key::Space);
-        if !on_plus && !on_toolbar && activated {
-            match &row.kind {
-                RowKind::SectionLibrary => clicks.push(RowClick::LibraryHeader),
-                RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
-                RowKind::LibraryFormatEmpty => clicks.push(RowClick::FormatEmpty),
-                RowKind::Workspace { root, .. } => clicks.push(RowClick::Workspace(root.clone())),
-                RowKind::WorkspaceDetailRoot { .. } => {}
-                RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
-                    path: path.clone(),
-                    is_dir: *kind == Kind::Directory,
-                }),
-            }
-        }
-        // 右键菜单目标（Q-236：详情首行不再弹右键菜单——内容已归一到行尾三点菜单，
-        // 资料库列表页工作区行保留右键）。
-        let target = match &row.kind {
-            RowKind::Workspace { root, .. } => Some(MenuTarget::Workspace(root.clone())),
-            RowKind::Entry { path, kind, .. } => Some(if *kind == Kind::Directory {
-                MenuTarget::Folder(path.clone())
-            } else {
-                MenuTarget::Document(path.clone())
-            }),
-            _ => None,
-        };
-        if let Some(target) = target {
-            let items = menu::menu_items(&target, &menu_state, menu::MenuOrigin::SidebarRow);
-            if let Some(action) = crate::ui::menu_system::context(ui, menus, &response, |m| {
-                crate::shell::menu::fill_entries(m, &items, config);
-            }) {
-                actions.push(action);
-            }
-        }
-        // 工作区详情首行（Q-233/Q-234）：胶囊点击展开切换面板（过滤当前工作区、锚定胶囊左缘）；
-        // 三点菜单单独挂在「更多」按钮上，列出常见文件动作。
-        if let RowKind::WorkspaceDetailRoot { root, .. } = &row.kind {
-            let current_root = root.clone();
-            let has_others = workspaces
-                .iter()
-                .any(|ws| !crate::workspace::same_path(ws, &current_root));
-            if !on_toolbar && has_others {
-                let anchor = Rect::new(
-                    rect.x + crate::ui::tokens::NAV_PAD_X,
-                    rect.y,
-                    pill_width.unwrap_or((rect.w - 2. * crate::ui::tokens::NAV_PAD_X).max(0.)),
-                    rect.h,
-                );
-                let chosen = crate::ui::menu_system::dropdown_anchored(
-                    ui,
-                    menus,
-                    &response,
-                    anchor,
-                    Align::Start,
-                    |m| {
-                        for (index, ws) in workspaces.iter().enumerate() {
-                            if crate::workspace::same_path(ws, &current_root) {
-                                continue;
-                            }
-                            let color = workspace_colors
-                                .get(index)
-                                .map(|(_, color)| *color)
-                                .unwrap_or_else(|| crate::ui::tokens::workspace_color(""));
-                            let item =
-                                crate::ui::menu_system::Item::new(aimio_workspace::root_label(ws))
-                                    .dot(color);
-                            m.item(item, index);
-                        }
-                    },
-                );
-                if let Some(index) = chosen
-                    && let Some(ws) = workspaces.get(index)
-                    && !crate::workspace::same_path(ws, &current_root)
-                {
-                    clicks.push(RowClick::Workspace(ws.clone()));
-                }
-            }
-            if let Some(more) = &more_response {
-                // 面板左缘对齐三点按钮左缘（Q-234）；Q-236 归一原右键菜单内容：
-                // 补刷新（单根）与移除工作区。
-                let picked = crate::ui::menu_system::dropdown(ui, menus, more, Align::Start, |m| {
-                    m.item(
-                        crate::ui::menu_system::Item::new(t!("workspace-refresh"))
-                            .icon(IconName::Refresh),
-                        0,
-                    );
-                    m.item(
-                        crate::ui::menu_system::Item::new(t!("workspace-new-file"))
-                            .icon(IconName::FilePlus),
-                        1,
-                    );
-                    m.item(
-                        crate::ui::menu_system::Item::new(t!("workspace-new-folder"))
-                            .icon(IconName::FolderPlus),
-                        2,
-                    );
-                    m.separator();
-                    m.item(
-                        crate::ui::menu_system::Item::new(t!("workspace-copy-dir-path"))
-                            .icon(IconName::Copy),
-                        3,
-                    );
-                    m.item(
-                        crate::ui::menu_system::Item::new(t!("workspace-open-in-explorer"))
-                            .icon(IconName::ExternalLink),
-                        4,
-                    );
-                    m.separator();
-                    m.item(
-                        crate::ui::menu_system::Item::new(t!("workspace-remove-workspace"))
-                            .icon(IconName::Close)
-                            .danger(),
-                        5,
-                    );
-                });
-                if let Some(picked) = picked {
-                    let action = match picked {
-                        0 => MenuAction::Rescan(current_root.clone()),
-                        1 => MenuAction::NewDocument(current_root.clone()),
-                        2 => MenuAction::NewFolder(current_root.clone()),
-                        3 => MenuAction::CopyPath(current_root.clone()),
-                        4 => MenuAction::Reveal(current_root.clone()),
-                        _ => MenuAction::RemoveWorkspace(current_root.clone()),
-                    };
-                    actions.push(action);
-                }
-            }
-        }
+        render_one(&mut scope, ui, row, row_h, selection);
     });
     // 本帧不可见的行按静止行高记（折叠动画中的不可见行在滚入视口时立即校正）。
     for (slot, seen) in heights.iter_mut().zip(touched.iter()) {
@@ -443,7 +294,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         );
     }
     // 下一帧候选：当前可见的可展开行 + 仍在动画中的路径（收起完成即退出候选）。
-    for row in &rows {
+    for row in scroll_rows {
         let path = match &row.kind {
             RowKind::Workspace { root, .. } => Some(root),
             RowKind::Entry {
@@ -497,6 +348,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.menu_action(action, ui);
     }
 }
+
+#[path = "tree_row.rs"]
+mod tree_row;
 
 #[path = "tree_actions.rs"]
 mod tree_actions;
