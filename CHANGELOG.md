@@ -41,7 +41,7 @@
 
 - **Q-238 预览 / 编辑体验修复批次（所有者点名 5 条；2026-12-30 实现完成，待所有者验收；②待复现）**：
   - **仅译文模式有序列表未回填**：`aimio-translate::projection::project_blocks` 递归容器（列表 / 引用 / callout / 脚注定义）后把子块变化通过 `semantic_hash(block)` 回写到祖先容器 `origin_hash`；此前顶层容器缓存键不变，`typeset` 排版缓存复用旧布局，仅译文视图显示原文（对照 / 分栏因宽度变化换缓存而正常）。补 `nested_list_translation_refreshes_container_origin_hash` 回归。
-  - **代码块空白缩小**：`CodeSpec.body_pad_top` 12 → 6（卡头 36 + 6 = 代码区起卡顶 42，随 `z` 等比缩放）；同步 `visual-baseline.md` 代码块规格。
+  - **代码块空白缩小**：`CodeSpec.body_pad_top` 12 → 4（标题栏语言胶囊行与下方代码内容间距；卡头 36 + 4 = 代码区起卡顶 40，随 `z` 等比缩放）；同步 `visual-baseline.md` 代码块规格。
   - **预览模式隐藏右侧悬停复制按钮**：核心 `UiState.hide_copy`（默认 false）；代码块 / Mermaid 顶栏复制胶囊与表格右上复制按钮在 `hide_copy` 时不生成（其余按钮贴右对齐），阅读基座（预览 / 译文 / 对照）置 true；编辑页保留复制与成功态反馈。
   - **编辑模式公式编辑统一为行内同款浮层**：`MathEdit` 目标扩展为行内 `DocPos` / 块 `BlockId`，块公式点击本体、键盘导航进入或按 Enter 打开同一公式浮层（TeX 输入 + 实时预览；块公式按 `display` 排版预览，锚定公式本体不重复叠加画布原点，补普通/滚动后浮层坐标回归；悬停不画媒体槽焦点环），提交经 `edit_source_block` 一步撤销写回并移出光标，Esc/外点取消；块公式不再登记源码卡 / 源码按钮 / 源码直改路径（`source_box` / `blocks` / `source_context`），核心新增 `query::block_math_at` / `block_math_rect`（含嵌套公式块定位），`normalize_caret` 允许块公式作为键盘停靠点；i18n 新增 `richtext-block-math-label`。
   - **宽表最右裁切（未复现）**：常规 GFM / HTML / callout / list 宽表在多窗口宽度、字号缩放与最大滚动位的边框像素均正常；待所有者提供复现样例或截图后继续定位。

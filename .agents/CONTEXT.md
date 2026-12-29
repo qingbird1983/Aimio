@@ -8,7 +8,7 @@
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
 - **Q-238 实现完成待验收（2026-12-30）**：[方案](docs/design/plans/q-238-preview-edit-bugfix.md)。
   - ① 仅译文有序列表未回填：`aimio-translate::projection` 容器递归变化回写祖先 `origin_hash`（补回归）。
-  - ③ 代码块空白：`CodeSpec.body_pad_top` 12 → 6（卡顶 42；visual-baseline 同步）。
+  - ③ 代码块语言栏与代码内容间距：`CodeSpec.body_pad_top` 12 → 4（卡顶 40；visual-baseline 同步）。
   - ④ 预览隐藏右侧悬停复制按钮：`UiState.hide_copy` 由阅读基座置 true；代码/Mermaid/表格复制在排版期不生成，编辑页保留。
   - ⑤ 块公式统一走行内同款公式浮层：`MathTarget::{Inline, Block}`；点击/键盘进入/Enter 打开（浮层锚定公式本体，补普通/滚动后坐标回归），提交 `edit_source_block` 写回并移出光标；块公式无源码卡/源码按钮/悬停焦点环，新增 `query::block_math_at/block_math_rect`、`richtext-block-math-label`。
   - ② 超宽表格横向滚到最右右边被裁：常规场景（多窗口宽/字号/GFM/HTML/callout/list/最大滚动位像素）未复现，**待所有者提供样例文件或截图（注：视图模式、窗口宽、DPI 缩放）**。

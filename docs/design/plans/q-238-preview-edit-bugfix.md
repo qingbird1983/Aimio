@@ -32,8 +32,9 @@
 
 ### ③ 代码块空白偏大
 
-- `render/typography.rs` `CodeSpec.body_pad_top` 12 → 6（卡头 36 + 6 = 代码区起卡顶 42；
-  对称缩放随 `z` 自动生效）；同步 [visual-baseline](../ui/visual-baseline.md) 代码块规格。
+- `render/typography.rs` `CodeSpec.body_pad_top` 12 → 4（标题栏语言胶囊行与下方代码内容间距；
+  卡头 36 + 4 = 代码区起卡顶 40，对称缩放随 `z` 自动生效）；同步
+  [visual-baseline](../ui/visual-baseline.md) 代码块规格。
 
 ### ④ 预览模式隐藏右侧悬停复制按钮
 
