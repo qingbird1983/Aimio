@@ -3,7 +3,7 @@
 //! 数值与行为规格见 [gallery-cards.md](docs/design/ui/gallery-cards.md)(§3.1 纸源);
 //! 缩略内容由 `gallery/thumb/` 模块以正文同管线实时矢量绘制(Phase-7,旧文本缩略已移除);
 //! 渲染在 `gallery.rs`(网格)与 `gallery/card.rs`(卡片)。
-//! Phase-16:排序规则对宫格与列表共用(经 `aimio-gallery::entries_under_sorted`)。
+//! Phase-16:排序规则对宫格与列表共用(经 `aimio-gallery::entries_from_listing` 与共用排序)。
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -86,7 +86,8 @@ pub(crate) fn roots_sort(app: &App) -> SortSpec {
 
 /// 首帧后台摘要的短暂等待上限：本地盘每工作区根一层 `read_dir` 通常 <5ms，等效同步；
 /// 映射盘/SMB 断连最多阻塞这么久后放手骨架先行，后台完成回填（审计 35·14）。
-const ROOTS_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+/// 上限不超过一帧预算 16.7ms（审计 43·26：100ms 等于每次固定丢 6 帧起步）。
+const ROOTS_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// 资料库根视图的工作区条目（Q-187；已按全局排序排好）。
 ///

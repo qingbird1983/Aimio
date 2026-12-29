@@ -32,7 +32,9 @@ pub struct InstallerAsset {
     pub url: String,
     /// 字节数（来自 assets.size，用于进度条与上限校验）。
     pub size: u64,
-    /// assets.digest（`sha256:hex`）的 hex 部分；API 未提供时为 None（跳过校验）。
+    /// assets.digest（`sha256:hex`）的 hex 部分；API 未提供时为 None——下载阶段
+    /// 见到 None 直接拒绝（`MissingDigest`，见 download），校验是强制的，不存在
+    /// 「缺失即跳过」路径（审计 43·9：注释须与行为一致，否则会误导维护者拆掉检查）。
     pub sha256: Option<String>,
 }
 
@@ -233,7 +235,10 @@ pub fn parse_release(raw: &Value) -> Result<ReleaseInfo, UpdateError> {
 }
 
 /// 是否安装包资产：按命名约定 `aimio-{version}-setup.exe` 匹配，版本段须可解析。
-pub fn is_installer(asset_name: &str) -> bool {
+/// 生产装配走 `is_installer_for`（tag 版本比对，审计 43·42：本函数仅测试
+/// 验证命名约定的宽容形态）。
+#[cfg(test)]
+pub(crate) fn is_installer(asset_name: &str) -> bool {
     let lower = asset_name.to_ascii_lowercase();
     let Some(stem) = lower.strip_suffix(INSTALLER_ASSET_SUFFIX) else {
         return false;

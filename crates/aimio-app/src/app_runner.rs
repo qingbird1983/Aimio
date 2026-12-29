@@ -37,6 +37,15 @@ impl cpui::App for App {
             &self.provider,
             ui,
         );
+        // 子会话发回的最近列表请求（审计 43·30）：合并进根会话并写盘。
+        let remembered = self.doc_windows.queue.take_remembers();
+        if !remembered.is_empty() {
+            for path in remembered {
+                aimio_workspace::remember_document(&mut self.config, &path);
+            }
+            crate::gallery::data::invalidate_recent_cache(self);
+            crate::settings::config_store::save_config(self);
+        }
     }
 
     /// 位图层（转场 / 编辑页图片）：`App::paint` 直通渲染器画像素（`custom_area` 的 tag 分发）。

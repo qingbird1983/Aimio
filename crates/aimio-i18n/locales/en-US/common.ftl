@@ -4,6 +4,7 @@ common-title-read-failed =  (read failed)
 common-no-document-name = No document
 common-saved = Saved
 common-save-failed = Save failed: { $error }
+common-save-target-gone = The file was deleted externally; save cancelled. Use Save As to confirm.
 common-save-external-change = The file was modified on disk by another program; saving now would overwrite it. Use Save As or reopen the file.
 common-save-target-exists = The target file already exists; it was not overwritten.
 common-save-draft-exists = A file already exists at the draft's save target (created by another program or a sync drive); use Save As to avoid overwriting it.

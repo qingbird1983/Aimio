@@ -15,9 +15,11 @@ use std::path::Path;
 use std::rc::Rc;
 
 use crate::document::meta::{DocMeta, doc_meta};
+
+use super::cache_support::cached_block_bytes;
 use crate::document::{BlockId, RichDoc};
 use crate::media::MediaEnv;
-use crate::ports::{Localizer, RasterCodec, TextEngine};
+use crate::ports::TextEngine;
 use crate::render::highlight::HighlightCache;
 use crate::scene::Align;
 use crate::semantic::source::LayoutGroup;
@@ -30,25 +32,15 @@ use window::{SkeletonKey, SkeletonRow, WindowKey, doc_signature, placeholder_for
 
 use super::blocks::block_spacing;
 use super::cache_estimate::estimate_group;
+use super::cache_support::LayoutEnv;
 use super::layout::{BlockEnv, Ctx, layout_group_top};
-use super::style::RenderStyle;
 use super::types::{BlockUiState, DisplayKey, DisplayOptions, LaidBlock, LaidDoc, UiState};
 
 const CACHE_LIMIT: usize = 4096;
+/// 块缓存字节高水位（审计 43·38，参照 ImageCache 的高水位口径）：条数上限
+/// 之外的量级兜底，淘汰轮与条数上限共用「保留本帧在用」策略。
+const CACHE_BYTES_HIGH_WATER: usize = 64 * 1024 * 1024;
 const WINDOW_OVERSCAN: f32 = 800.0;
-
-/// 一次排版的输入（样式/端口/宽度/环境）；覆盖层交互状态与视口另行传入。
-pub struct LayoutEnv<'a> {
-    pub style: &'a RenderStyle,
-    pub text: &'a dyn TextEngine,
-    /// 位图字节解码端口（PNG/JPEG/WebP → 核心 RGBA）；公式/图表/图片缓存由 `LayoutCache` 持有。
-    pub codec: &'a dyn RasterCodec,
-    pub localizer: &'a dyn Localizer,
-    pub width: f32,
-    pub options: DisplayOptions,
-    pub base_path: Option<&'a Path>,
-    pub scale_factor: f32,
-}
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 struct BlockCacheKey {
@@ -128,6 +120,8 @@ struct CachedBlock {
     laid: Rc<LaidBlock>,
     before: f32,
     after: f32,
+    /// 本条目的近似内存占用（见 `cached_block_bytes`）。
+    bytes: usize,
 }
 
 struct EstimateEntry {
@@ -141,6 +135,8 @@ struct EstimateEntry {
 /// 核心块级排版缓存（跨帧保留；覆盖层不持有第二份高度表）。
 pub struct LayoutCache {
     entries: HashMap<BlockCacheKey, CachedBlock>,
+    /// 全部条目的近似字节总量（审计 43·38：条数之外按量级兜底）。
+    bytes: usize,
     estimates: HashMap<EstimateKey, EstimateEntry>,
     highlight: RefCell<HighlightCache>,
     source_cards: RefCell<super::media_card::SourceCardCache>,
@@ -162,6 +158,7 @@ impl Default for LayoutCache {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
+            bytes: 0,
             estimates: HashMap::new(),
             highlight: RefCell::new(HighlightCache::default()),
             source_cards: RefCell::new(super::media_card::SourceCardCache::default()),
@@ -491,12 +488,15 @@ impl LayoutCache {
                         )
                     });
                     let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
+                    let bytes = cached_block_bytes(&laid);
+                    self.bytes += bytes;
                     self.entries.insert(
                         key.clone(),
                         CachedBlock {
                             laid: Rc::clone(&laid),
                             before,
                             after,
+                            bytes,
                         },
                     );
                     // 实排高度回写估算表，避免重宽/媒体注入后滚动高度反复跳变（审计 27·3）
@@ -516,12 +516,15 @@ impl LayoutCache {
                 self.last_misses += 1;
                 let normalized = group.take().expect("group normalized");
                 let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
+                let bytes = cached_block_bytes(&laid);
+                self.bytes += bytes;
                 self.entries.insert(
                     key.clone(),
                     CachedBlock {
                         laid: Rc::clone(&laid),
                         before,
                         after,
+                        bytes,
                     },
                 );
                 self.estimates.insert(
@@ -552,8 +555,11 @@ impl LayoutCache {
             previous_after = after;
             visible_index += 1;
         }
-        if self.entries.len() > CACHE_LIMIT {
+        if self.entries.len() > CACHE_LIMIT || self.bytes > CACHE_BYTES_HIGH_WATER {
+            // 条数上限之外再按字节量级兜底（审计 43·38）：超大块 × 4096 条理论上
+            // 可达 GB 级。本帧在用的块保留，其余淘汰——不在屏的块下次按需重排。
             self.entries.retain(|key, _| used.contains(key));
+            self.bytes = self.entries.values().map(|entry| entry.bytes).sum();
         }
         if self.estimates.len() > CACHE_LIMIT * 2 {
             self.estimates.clear();

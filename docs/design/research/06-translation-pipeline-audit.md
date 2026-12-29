@@ -7,7 +7,7 @@
 
 ## 1. 文件映射
 
-| 原版(`F:\Warehouse\Aimio`) | 本仓 | 职责 |
+| 原版(`原版Aimio`) | 本仓 | 职责 |
 |---|---|---|
 | `aimio-translate` crate | `crates/aimio-translate` | 切分 / 缓存 / provider / 视图 Markdown(`render_blocks`) / 导出 |
 | `translate.rs` | `crates/aimio-app/src/translate.rs` | 单元重建、目标选取、入口 |

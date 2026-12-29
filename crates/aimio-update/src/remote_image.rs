@@ -395,10 +395,11 @@ fn is_public_ip(ip: IpAddr) -> bool {
             if let Some(v4) = v6.to_ipv4_mapped() {
                 return is_public_ip(IpAddr::V4(v4));
             }
-            // NAT64 `64:ff9b::/96`、6to4 `2002::/16`、Teredo `2001:0::/32`：地址段
-            // 可嵌入 IPv4 地址并被特殊网络环境路由，图片 URL 一律拒绝。
+            // NAT64 `64:ff9b::/96` 与 RFC 8215 变体 `64:ff9b:1::/48`、6to4
+            // `2002::/16`、Teredo `2001:0::/32`：地址段可嵌入 IPv4 地址并被特殊
+            // 网络环境路由，图片 URL 一律拒绝（审计 43·40：变体前缀同样拒绝）。
             let o = v6.octets();
-            if o[..2] == [0x00, 0x64] && o[2..4] == [0xff, 0x9b] && o[4..12] == [0; 8] {
+            if o[..2] == [0x00, 0x64] && o[2..4] == [0xff, 0x9b] {
                 return false;
             }
             if o[0] == 0x20 && o[1] == 0x02 {

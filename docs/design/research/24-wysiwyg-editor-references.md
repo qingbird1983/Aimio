@@ -98,7 +98,7 @@ roadmap §3.3 把「富编辑器（所见即所得 WYSIWYG，非源码模式）�
 
 ## 补充（2026-12-18）：quiet-md（Rust + GPUI，MIT）
 
-所有者补充参考 `F:\Warehouse\Github\quiet-md`（路径见 `local/paths.md`）。只读核对 `docs/ARCHITECTURE.md`、
+所有者补充参考 `quiet-md参考`（路径见 `local/paths.md`）。只读核对 `docs/ARCHITECTURE.md`、
 `crates/core/Cargo.toml`、`crates/core/src/{model.rs,markdown.rs,editor/core.rs,editor/fuzz_tests.rs}` 与
 `src/editor/` 文件规模；未运行构建/测试。按本地纪律「学风格不搬代码」，以下只记架构与思路。
 

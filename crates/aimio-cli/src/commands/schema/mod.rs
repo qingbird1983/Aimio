@@ -111,6 +111,7 @@ pub const COMMAND_DOCS: &[CommandDoc] = &[
             "--width",
             "--font-size",
             "--line-height",
+            "--paragraph-spacing",
             "--dark",
             "--editing",
             "--metrics",
@@ -124,6 +125,7 @@ pub const COMMAND_DOCS: &[CommandDoc] = &[
             "--width",
             "--font-size",
             "--line-height",
+            "--paragraph-spacing",
             "--dark",
             "--editing",
             "--metrics",
@@ -171,7 +173,7 @@ Commands:
   outline          Headings outline (--input)
   links            Links/images/references/definitions (--input)
   footnotes        Footnote definitions/references (--input)
-  layout           Headless layout summary (--input, --width, --font-size, --line-height, --dark, --editing, --metrics)
+  layout           Headless layout summary (--input, --width, --font-size, --line-height, --paragraph-spacing, --dark, --editing, --metrics)
   scene            Headless scene summary (same as layout + --viewport <top,bottom>)
   validate         Parse/model/roundtrip diagnostics (--input, --strict)
   version          Version and schema version

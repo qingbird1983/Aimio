@@ -82,7 +82,7 @@ fn render_options(args: &ParsedArgs) -> Result<RenderOptions, CliError> {
             let value = parse_positive_f32("--paragraph-spacing", raw)?;
             if !(READING_PARAGRAPH_SPACING_MIN..=READING_PARAGRAPH_SPACING_MAX).contains(&value) {
                 return Err(CliError::invalid_argument(format!(
-                    "--paragraph-spacing must be within                      {READING_PARAGRAPH_SPACING_MIN}..={READING_PARAGRAPH_SPACING_MAX}"
+                    "--paragraph-spacing must be within {READING_PARAGRAPH_SPACING_MIN}..={READING_PARAGRAPH_SPACING_MAX}"
                 )));
             }
             value

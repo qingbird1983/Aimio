@@ -30,13 +30,16 @@ pub fn load_catalog(path: Option<&Path>) -> Catalog {
 }
 
 /// 拉取 models.dev 目录并写回缓存文件。
+///
+/// 缓存写盘失败会上抛（审计 43·7，`CatalogError::Save`）：吞掉会让 UI 误报
+/// 「目录已更新」，重启后回退旧缓存且无任何诊断线索。
 pub fn refresh_catalog(proxy: Option<&str>, path: Option<&Path>) -> Result<Catalog, CatalogError> {
     let (catalog, raw, _) = catalog::fetch(proxy)?;
     if let Some(path) = path {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = catalog::save_cache(path, &catalog, &raw);
+        catalog::save_cache(path, &catalog, &raw).map_err(|error| match error {
+            CatalogError::Io(io) => CatalogError::Save(io),
+            other => other,
+        })?;
     }
     Ok(catalog)
 }

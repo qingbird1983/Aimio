@@ -20,7 +20,7 @@
 
 ## 方法与来源
 
-- 对比文件：本机 `F:\Warehouse\Github\ArcMD\README.md` 与 `briefs/222` 三张截图。
+- 对比文件：本机 `ArcMD参考\README.md` 与 `briefs/222` 三张截图。
 - 采样远程 SVG（2026-12-23，PowerShell `Invoke-WebRequest` 下载到临时目录，仅作结构统计）：
   `img.shields.io/badge/version-0.9.5-F21158`、`img.shields.io/badge/built%20with-Go%20%2B%20MyGo-00ADD8?logo=go`、
   `awesomemygo.dev/badge.svg`、`trendshift.io/api/badge/...`、`api.hellogithub.com/.../recommend.svg`、
@@ -28,7 +28,7 @@
   `api.star-history.com/chart?repos=ciao1019/arcmd&type=date&legend=top-left`。
 - 我方源码：`crates/aimio-markdown/src/media/image/svg/**`（约 1.9k 行）、
   `crates/aimio-app/src/preview/svg_paint.rs`、`crates/aimio-app/src/md_base/paint.rs`。
-- plinth 源码：`E:\Warehouse\Github\plinth\crates\plinth-preview\src\svg.rs` 及 `svg/**`（只读思路）、
+- plinth 源码：`plinth上游\crates\plinth-preview\src\svg.rs` 及 `svg/**`（只读思路）、
   `plinth-preview/src/image.rs`、`plinth-app/src/app/preview/markdown/images.rs`。
 - 历史口径：[调研 30](30-plinth-markdown-research.md) §2.3 已记录 plinth SVG 为 6,816 行 / 18 文件的完整自研引擎。
 

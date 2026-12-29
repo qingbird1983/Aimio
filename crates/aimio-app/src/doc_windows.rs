@@ -26,6 +26,9 @@ struct PendingDoc {
 struct QueueState {
     next_id: u64,
     pending: Vec<PendingDoc>,
+    /// 子会话发回根的最近列表请求（审计 43·30）：子会话不写配置（config_file=None
+    /// 避免与主窗口并发写），remember 请求经共享队列发回根合并写盘。
+    remembers: Vec<PathBuf>,
 }
 
 /// 文档窗口请求的跨会话共享队列（根与全部子会话指向同一份；开窗与挂会话仍只由根做）。
@@ -59,6 +62,24 @@ impl DocWindowQueue {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         std::mem::take(&mut state.pending)
+    }
+
+    /// 子会话发回一条「记入最近打开」请求（由根会话收割合并）。
+    pub(crate) fn push_remember(&self, path: PathBuf) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.remembers.push(path);
+    }
+
+    /// 根会话取走全部 remember 请求。
+    pub(crate) fn take_remembers(&self) -> Vec<PathBuf> {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        std::mem::take(&mut state.remembers)
     }
 }
 

@@ -30,7 +30,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| （暂无——下一项从 §3 backlog 取，或等所有者指派） | — |
+| Q-239 修复审计 43 全部 44 条编号发现（Must 3：resolve_link 路径拒绝矩阵+UNC/盘符/`..` 测试、表格 cell 对象 `\|` 转义+roundtrip 测试、TeX `^/_/'` 长链深度钳制+测试；Should 17：侧栏扫描 waker、设置页清缓存后台化、Google 免费源多段聚合、refresh_catalog 上抛写盘错误、legacy 译文缓存复活、update digest 注释失真、重命名 Unicode 大小写折叠、IPC 读超时、管道名会话限定+创建失败诊断、lenient_enum 类型宽容、check-secrets 补 rs/iss 与盘符泛化、release.yml tag↔exe 版本比对、宫格旧 scan 树管线死代码约 150 行、CLI 契约补 `--paragraph-spacing`、mark_pending 字节记账、LayoutCache 键语言/主题维度、create_document 死代码；Nice 24：CP_UTF8、source_box char_boundary、CI action pin SHA、下载层 mock 测试、NAT64 前缀、代理探测 204 验证、保留设备名、edit_block 族与 update 死 API 删除等，详见[调研 43](../research/43-ponytail-audit-2026-12-30.md)） | 🔧 2026-12-30 实施完成（44/44 全部落地；Must ①②③、IPC overlapped 重写、宫格旧管线约 200 行删除、check-secrets 扫描面扩充含存量改写）；自验全绿：fmt / clippy -D warnings / **1420 passed / 0 failed**（基线 1412 + 净增 8）/ check-size（6 个超限文件按 tests/类型组拆分达标）/ check-secrets（1280 文件 × 8+3 模式）；**待所有者验收** |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 30）**
 
@@ -233,7 +233,7 @@
 | 日期 | 决策 | 理由 |
 |---|---|---|
 | 2026-12-29 | **图标体系改造路线分两步**（所有者选定，Q-235 立项）：第一步（Q-235，cpui 官方图标修执行）统一三态色板 / 悬停图标变色 / 尺寸收敛 / 自绘收编；第二步（§3.1 backlog）打包 MingCute Icons 双变体上「智能填充」。现状盘点：尺寸 7 档并存、颜色两派分裂（按钮族静息 foreground 与标准漂移）、悬停反馈三种口径且无按钮悬停变色、自绘 6 处分散 4 文件（More 两份公式） | 先治「乱」（执行漂移是主要矛盾）再上观感升级；图标入口留变体参数位，第二步换数据源时调用点不动 |
-| 2026-12-29 | **plinth 参考边界降级为与 Winc 同级（GPL 只读禁抄）**：本机 `E:\Warehouse\Github\plinth` 许可证已从 Apache-2.0 改为 GPL-3.0-or-later（v0.0.8 后换证，NOTICE 载明；且 plinth 本身是 Winc 衍生）；AGENTS.md 红线与 `local/paths.md` 已同步修正；`THIRD-PARTY-NOTICES.md` 保留历史版本 Apache-2.0 声明并加注。例外：plinth 打包的 MingCute Icons v1.60 图标资产本身 Apache-2.0 独立许可，可取用（保留声明）；plinth 22 个自创图标随仓库许可不可取 | 许可证事实变化属「明显失真」，从严修正；调研发现于图标路线决策轮 |
+| 2026-12-29 | **plinth 参考边界降级为与 Winc 同级（GPL 只读禁抄）**：本机 `plinth上游` 许可证已从 Apache-2.0 改为 GPL-3.0-or-later（v0.0.8 后换证，NOTICE 载明；且 plinth 本身是 Winc 衍生）；AGENTS.md 红线与 `local/paths.md` 已同步修正；`THIRD-PARTY-NOTICES.md` 保留历史版本 Apache-2.0 声明并加注。例外：plinth 打包的 MingCute Icons v1.60 图标资产本身 Apache-2.0 独立许可，可取用（保留声明）；plinth 22 个自创图标随仓库许可不可取 | 许可证事实变化属「明显失真」，从严修正；调研发现于图标路线决策轮 |
 |---|---|---|
 | 2026-12-29 | **Q-234 工作区详情首行调整**（所有者走查反馈 + 多次补充，[方案](../plans/q-234-workspace-detail-header-pill-toolbar.md)）：详情首行工作区名胶囊（含小三角）悬停/选中底色缩到名字后按实测文字宽；切换面板左缘对齐胶囊左缘、过滤当前工作区（单工作区不弹空面板）；首行右侧工具区右对齐到目录行高亮右缘 = 刷新（`sidebar::refresh_workspace` 只扫当前工作区并合并回填，扫描在途期间 `motion::spin` 循环旋转、完成停）/ 折叠所有目录（清当前工作区根下 `expanded` 到平铺根）/ 三点菜单（面板左缘对齐三点按钮：新建文件 / 新建文件夹 / 复制当前目录路径 / 从资源管理器打开，落当前工作区根，复用 `MenuAction`） | 所有者 2026-12-29 实机走查要求；旋转动效统一走 `ui::motion` 新增 `spin` 预设（扫描期间循环；`reduce_motion` 不转）；`dropdown_anchored` 支持锚定胶囊；单根刷新在 `sidebar/scan.rs` 合并回填并只清目标根缓存 |
 | 2026-12-29 | **Q-233 工作区彩色标识与切换下拉**（所有者要求，[方案](../plans/q-233-workspace-color-badges-and-switcher.md)）：颜色在添加工作区时随机生成低饱和彩色并存入 `Config.workspace_colors`（旧配置启动补色，移除/重新添加清色换新）；资料库工作区行前 8px 圆点、工作区详情首行 18px 圆角方块 + 白色首字母（同色）；点击详情首行下拉列出全部已添加工作区（每项同色圆点），选择后切到该工作区详情页，同项/外部点击/Esc 只关闭 | 所有者 2026-12-29 要求（参考 VS Code 项目下拉）；颜色/首字母纯逻辑归 `aimio-workspace::workspace_color`（ADR-0016）；面板复用 `ui::menu_system` 并由 `OpenMenu.dropdown` 与右键菜单区分 |

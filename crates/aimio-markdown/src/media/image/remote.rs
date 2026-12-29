@@ -154,6 +154,12 @@ impl RemoteImageService {
     }
 
     pub fn mark_pending(&mut self, url: &str) {
+        // 覆盖 Ready 条目时按 mark_failed 同款口径扣减旧字节记账（审计 43·19）：
+        // 变宽升级链路重新 mark_pending 时若不扣减，`self.bytes` 计着已非 Ready
+        // 条目的字节，预算虚高会让其他在屏图片被提前淘汰、反复重载。
+        if let Some(Entry::Ready(old)) = self.entries.remove(url) {
+            self.bytes = self.bytes.saturating_sub(old.bytes);
+        }
         self.entries.insert(url.to_owned(), Entry::Pending);
     }
 
@@ -313,6 +319,25 @@ mod tests {
         assert!(!service.needs_upgrade("x", 80));
         service.clear();
         assert!(matches!(service.lookup("x"), RemoteLookup::Missing));
+    }
+
+    #[test]
+    fn mark_pending_releases_bytes_of_the_replaced_ready_entry() {
+        // 审计 43·19：变宽升级链路重新 mark_pending 时必须扣减旧 Ready 字节，
+        // 否则预算虚高，其他在屏图片被提前淘汰、反复重载。
+        let mut service = RemoteImageService {
+            budget: 100,
+            ..RemoteImageService::default()
+        };
+        service.insert_ready_with_budget("a", Rc::new(content(60)), 10, 100);
+        assert_eq!(service.bytes(), 60);
+        service.mark_pending("a");
+        assert_eq!(
+            service.bytes(),
+            0,
+            "replaced Ready entry must release bytes"
+        );
+        assert!(matches!(service.lookup("a"), RemoteLookup::Pending));
     }
 
     #[test]

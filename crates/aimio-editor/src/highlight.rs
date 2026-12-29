@@ -47,10 +47,6 @@ impl Highlights {
         self.tokens.get(line).map(Vec::as_slice).unwrap_or(&[])
     }
 
-    pub fn sync(&mut self, text: &str, index: &LineIndex, rev: u64) {
-        self.sync_for(text, index, rev, "markdown");
-    }
-
     /// 按 `language`（语言名或扩展名；未知语言按纯文本）同步词法缓存。
     pub fn sync_for(&mut self, text: &str, index: &LineIndex, rev: u64, language: &str) {
         if self.synced && self.rev == rev && self.language == language {
@@ -160,10 +156,10 @@ mod tests {
             "# Title\n\nSome **bold** and `code`.\n\n```rust\nfn main() { let x = 1; }\n```\n";
         let index = LineIndex::new(text);
         let mut cache = Highlights::default();
-        cache.sync(text, &index, 1);
+        cache.sync_for(text, &index, 1, "markdown");
         assert_matches(text, &cache);
         // 同 rev 不再算（结果一致）
-        cache.sync(text, &index, 1);
+        cache.sync_for(text, &index, 1, "markdown");
         assert_matches(text, &cache);
     }
 
@@ -171,9 +167,9 @@ mod tests {
     fn editing_middle_line_recomputes_and_keeps_other_lines() {
         let mut text = "# A\nintro\n\n```rust\nfn a() {}\n```\n\nend\n".to_owned();
         let mut cache = Highlights::default();
-        cache.sync(&text, &LineIndex::new(&text), 1);
+        cache.sync_for(&text, &LineIndex::new(&text), 1, "markdown");
         text = text.replace("intro", "intro **changed**");
-        cache.sync(&text, &LineIndex::new(&text), 2);
+        cache.sync_for(&text, &LineIndex::new(&text), 2, "markdown");
         assert_matches(&text, &cache);
     }
 
@@ -181,14 +177,14 @@ mod tests {
     fn opening_a_fence_rehighlights_following_lines() {
         let mut text = "para one\npara two\npara three\n".to_owned();
         let mut cache = Highlights::default();
-        cache.sync(&text, &LineIndex::new(&text), 1);
+        cache.sync_for(&text, &LineIndex::new(&text), 1, "markdown");
         text = text.replace("para one", "```rust\nfn x() {}\n```");
         // 行数变了：原 3 行 → 5 行
-        cache.sync(&text, &LineIndex::new(&text), 2);
+        cache.sync_for(&text, &LineIndex::new(&text), 2, "markdown");
         assert_matches(&text, &cache);
 
         let text = "para one\npara two\n".to_owned();
-        cache.sync(&text, &LineIndex::new(&text), 3);
+        cache.sync_for(&text, &LineIndex::new(&text), 3, "markdown");
         assert_matches(&text, &cache);
     }
 
@@ -196,13 +192,13 @@ mod tests {
     fn deleting_a_line_and_appending_reuse_tail() {
         let mut text = "plain\n# head\nbody text\n".to_owned();
         let mut cache = Highlights::default();
-        cache.sync(&text, &LineIndex::new(&text), 1);
+        cache.sync_for(&text, &LineIndex::new(&text), 1, "markdown");
         text = text.replace("plain\n", "");
-        cache.sync(&text, &LineIndex::new(&text), 2);
+        cache.sync_for(&text, &LineIndex::new(&text), 2, "markdown");
         assert_matches(&text, &cache);
 
         text.push_str("more body\n");
-        cache.sync(&text, &LineIndex::new(&text), 3);
+        cache.sync_for(&text, &LineIndex::new(&text), 3, "markdown");
         assert_matches(&text, &cache);
     }
 
@@ -211,12 +207,12 @@ mod tests {
         let big = "a".repeat(HIGHLIGHT_LIMIT + 1);
         let index = LineIndex::new(&big);
         let mut cache = Highlights::default();
-        cache.sync(&big, &index, 1);
+        cache.sync_for(&big, &index, 1, "markdown");
         assert!(cache.is_disabled());
         assert!(cache.line_tokens(0).is_empty());
 
         let small = "# ok";
-        cache.sync(small, &LineIndex::new(small), 2);
+        cache.sync_for(small, &LineIndex::new(small), 2, "markdown");
         assert!(!cache.is_disabled());
         assert_matches(small, &cache);
     }
@@ -224,7 +220,7 @@ mod tests {
     #[test]
     fn empty_text_has_one_empty_line() {
         let mut cache = Highlights::default();
-        cache.sync("", &LineIndex::new(""), 1);
+        cache.sync_for("", &LineIndex::new(""), 1, "markdown");
         assert!(cache.line_tokens(0).is_empty());
         assert_matches("", &cache);
     }

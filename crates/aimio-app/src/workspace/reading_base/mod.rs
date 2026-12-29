@@ -69,6 +69,13 @@ impl ReadingBase {
         self.reset_doc();
     }
 
+    /// 只清排版缓存、保留文档交互态（审计 43·20：界面语言 / 明暗主题切换时
+    /// 调用——块键不含语言与高亮主题维度，已排块的本地化文本与代码配色会
+    /// 按旧值继续绘制，直到该块因内容变化重排）。
+    pub(crate) fn invalidate_typeset_cache(&mut self) {
+        self.cache.clear_all();
+    }
+
     /// 离开文档页：释放上一帧排版几何、观察表与不在屏的排版/图片缓存（文档模型保留，
     /// 返回时按当前视口懒回填；Q-211 内存回收）。
     pub(crate) fn release_view_cache(&mut self) {

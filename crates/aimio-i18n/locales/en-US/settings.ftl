@@ -68,6 +68,7 @@ settings-editor-selection-code = Inline code
 settings-editor-selection-link = Insert link
 settings-translate-selection = Translate selection
 settings-translate-selection-empty = Select the text to translate first.
+settings-translate-selection-running = Translating selection…
 settings-translate-selection-done = Translation inserted.
 settings-outline-side-left = Left
 settings-outline-side-right = Right

@@ -409,3 +409,90 @@ fn invalid_edit_is_rejected_without_mutating_doc() {
     assert!(doc.edit_block(9, |_| {}).is_err());
     assert_eq!(doc.source, before_source);
 }
+
+#[test]
+fn table_cell_objects_with_pipe_serialize_escaped_and_stay_tables() {
+    // 审计 43·2：cell 内图片 alt / 链接 url·title / 行内公式 tex / 行内 HTML
+    // 含 `|` 时重序列化必须转义——任一 cell 编辑都触发整块 serialize_block，
+    // 裸 `|` 会让重导入多列并把表格塌成段落，数据行整行消失。
+    let object_cell = |object: InlineObject| -> RichText {
+        let mut text = RichText::default();
+        text.push(
+            &OBJECT_CHAR.to_string(),
+            Marks {
+                inline: Some(object),
+                ..Marks::default()
+            },
+        );
+        text
+    };
+    let mut doc = import("| 甲 | 乙 | 丙 | 丁 |\n| - | - | - | - |\n| a | b | c | d |\n").unwrap();
+    let BlockKind::Table { rows, .. } = &mut doc.blocks[0].kind else {
+        panic!("expected table");
+    };
+    rows[0][0] = object_cell(InlineObject::Image {
+        url: "u.png".to_owned(),
+        alt: "管|道".to_owned(),
+        title: None,
+    });
+    rows[0][1] = object_cell(InlineObject::Math("x|y".to_owned()));
+    rows[0][2] = object_cell(InlineObject::RawHtml {
+        raw: r#"<img src="s|t.png">"#.to_owned(),
+    });
+    rows[0][3] = {
+        let mut text = RichText::default();
+        text.push(
+            "链",
+            Marks {
+                link: Some(LinkTarget::Inline {
+                    url: "https://e.com/a|b".to_owned(),
+                    title: Some("题|注".to_owned()),
+                }),
+                ..Marks::default()
+            },
+        );
+        text
+    };
+
+    let markdown = serialize_block(&doc.blocks[0], Eol::Lf).unwrap();
+    for escaped in [
+        "管\\|道",
+        "x\\vert y",
+        "s&#124;t.png",
+        "e.com/a\\|b",
+        "题\\|注",
+    ] {
+        assert!(
+            markdown.contains(escaped),
+            "cell object pipe must be escaped: {markdown:?}"
+        );
+    }
+
+    // 重导入：仍是 4 列表格、数据行不丢；alt / url / title 还原为原始 `|`。
+    let round = import(&format!("{markdown}\n")).unwrap();
+    let BlockKind::Table { header, rows, .. } = &round.blocks[0].kind else {
+        panic!("table collapsed after reserialization: {markdown:?}");
+    };
+    assert_eq!(header.len(), 4, "column count preserved: {markdown:?}");
+    assert_eq!(rows.len(), 1, "data row preserved: {markdown:?}");
+    let cells = &rows[0];
+    assert_eq!(cells[0].text, OBJECT_CHAR.to_string());
+    assert!(
+        matches!(
+            &cells[0].runs[0].marks.inline,
+            Some(InlineObject::Image { alt, url, .. }) if alt == "管|道" && url == "u.png"
+        ),
+        "alt round-trips: {markdown:?}"
+    );
+    assert!(
+        matches!(
+            &cells[3].runs[0].marks.link,
+            Some(LinkTarget::Inline { url, title }) if url == "https://e.com/a|b" && title.as_deref() == Some("题|注")
+        ),
+        "link url/title round-trip: {markdown:?}"
+    );
+
+    // 规范序列化稳定：`\vert` 化的 tex 第二轮不再变化。
+    let again = serialize_block(&round.blocks[0], Eol::Lf).unwrap();
+    assert_eq!(again, markdown);
+}

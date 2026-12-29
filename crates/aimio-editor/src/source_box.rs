@@ -88,11 +88,16 @@ pub fn source_backspace(ctx: &SourceContext) -> Option<(String, usize)> {
     if let Some((lo, hi)) = ctx.selection
         && lo < hi
     {
+        // 与 `source_insert` 同款边界校验（审计 43·22）：调用方传入的偏移
+        // 必须落在字符边界，越界/半字符直接拒绝而非 panic。
+        if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
+            return None;
+        }
         let mut next = ctx.text.clone();
         next.replace_range(lo..hi, "");
         return Some((next, lo));
     }
-    if ctx.caret == 0 {
+    if ctx.caret == 0 || !ctx.text.is_char_boundary(ctx.caret) {
         return None;
     }
     let mut prev = ctx.caret - 1;
@@ -109,11 +114,14 @@ pub fn source_delete(ctx: &SourceContext) -> Option<(String, usize)> {
     if let Some((lo, hi)) = ctx.selection
         && lo < hi
     {
+        if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
+            return None;
+        }
         let mut next = ctx.text.clone();
         next.replace_range(lo..hi, "");
         return Some((next, lo));
     }
-    if ctx.caret >= ctx.text.len() {
+    if ctx.caret >= ctx.text.len() || !ctx.text.is_char_boundary(ctx.caret) {
         return None;
     }
     let mut next = ctx.caret + 1;
@@ -128,7 +136,7 @@ pub fn source_delete(ctx: &SourceContext) -> Option<(String, usize)> {
 /// 源码框内剪切选区：无选区返回 None（交普通剪贴板路径处理）。
 pub fn source_cut_selection(ctx: &SourceContext) -> Option<(String, usize)> {
     let (lo, hi) = ctx.selection?;
-    if lo >= hi {
+    if lo >= hi || !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
         return None;
     }
     let mut next = ctx.text.clone();

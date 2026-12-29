@@ -10,9 +10,8 @@ mod thumb;
 mod workspace_view;
 
 pub use index::{
-    Card, FolderDoc, GalleryEntry, ListRow, card_data, display_name, entries_from,
-    entries_from_listing, entries_from_sorted, entries_under, entries_under_sorted, list_rows,
-    list_rows_from_listing, same_path, subtree_for, workspace_entry_from_listing,
+    Card, FolderDoc, GalleryEntry, ListRow, card_data, display_name, entries_from_listing,
+    list_rows, list_rows_from_listing, same_path, workspace_entry_from_listing,
     workspace_entry_from_root_summary,
 };
 pub use scale::{thumb_content_width, thumb_ratio};
@@ -25,6 +24,4 @@ pub use thumb::{
     estimate_doc_bytes, folder_paths_in_rows, plan_tasks, thumb_keep_tasks_in_rows,
     thumb_tasks_in_rows,
 };
-pub use workspace_view::{
-    workspace_entries, workspace_entries_from_listings, workspace_entries_from_root_summaries,
-};
+pub use workspace_view::workspace_entries_from_root_summaries;

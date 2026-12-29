@@ -37,19 +37,34 @@ impl GoogleFree {
             return Err(status_error(response, code));
         }
         let payload: Value = super::read_json_limited(response, super::MAX_FREE_RESPONSE_BYTES)?;
-        let item = payload
-            .as_array()
-            .and_then(|items| items.first())
-            .ok_or_else(|| ProviderError::Protocol("google returned no translation".into()))?;
-        // 常见格式 `[["译文","en"]]`；兼容纯字符串与扁平数组。
-        let translated = item
+        parse_translation(&payload)
+    }
+}
+
+/// 解析 `translate_a/t` 响应：`[["译文","en"]]`（兼容纯字符串与扁平数组）。
+///
+/// 多句输入会按段返回数组（审计 43·6）：逐元素提取拼接，只取第一段会静默
+/// 截断并把缺句「译文」固化进缓存；取不到文本的元素按协议错误拒绝写缓存。
+fn parse_translation(payload: &Value) -> Result<String, ProviderError> {
+    let items = payload
+        .as_array()
+        .ok_or_else(|| ProviderError::Protocol("google returned no translation".into()))?;
+    let mut parts = Vec::with_capacity(items.len());
+    for item in items {
+        let text = item
             .as_array()
             .and_then(|pair| pair.first())
             .and_then(Value::as_str)
             .or_else(|| item.as_str())
             .ok_or_else(|| ProviderError::Protocol("google returned no text".into()))?;
-        Ok(translated.to_owned())
+        if !text.is_empty() {
+            parts.push(text.to_owned());
+        }
     }
+    if parts.is_empty() {
+        return Err(ProviderError::Protocol("google returned no text".into()));
+    }
+    Ok(parts.join(""))
 }
 
 impl Default for GoogleFree {
@@ -123,5 +138,24 @@ mod tests {
         let restored = prepared.restore(&owned).expect("restore");
         assert_eq!(restored, text);
         assert_eq!(restored.chars().count(), 600);
+    }
+
+    #[test]
+    fn parses_single_multi_and_flat_segment_responses() {
+        // 审计 43·6：多段响应逐元素拼接，缺文本元素拒绝（不写缓存）。
+        let single = serde_json::json!([["你好", "en"]]);
+        assert_eq!(parse_translation(&single).unwrap(), "你好");
+        let multi = serde_json::json!([["你好", "en"], ["，世界", "en"]]);
+        assert_eq!(parse_translation(&multi).unwrap(), "你好，世界");
+        let flat = serde_json::json!(["你好", "世界"]);
+        assert_eq!(parse_translation(&flat).unwrap(), "你好世界");
+        let with_empty = serde_json::json!([["你好", "en"], ["", "en"]]);
+        assert_eq!(parse_translation(&with_empty).unwrap(), "你好");
+        assert!(parse_translation(&serde_json::json!([])).is_err());
+        assert!(parse_translation(&serde_json::json!("你好")).is_err());
+        assert!(
+            parse_translation(&serde_json::json!([[123], ["好", "en"]])).is_err(),
+            "non-string element is a protocol error, not silent truncation"
+        );
     }
 }

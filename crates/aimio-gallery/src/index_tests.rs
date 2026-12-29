@@ -1,6 +1,7 @@
 //! index 单元测试（宫格条目/卡片/摘要占位与根摘要装配）。
 
 use super::*;
+use aimio_workspace::same_spelling;
 
 #[test]
 fn same_path_matches_case_and_prefix_variants_without_io() {
@@ -54,116 +55,6 @@ fn same_spelling_restores_unc_prefix_and_folds_spelling() {
             Path::new("f:/docs/notes")
         ));
     }
-}
-
-#[test]
-fn folder_front_is_first_direct_markdown_by_order_and_layers_cap_at_three() {
-    let root = std::env::temp_dir().join(format!(
-        "aimio-folder-front-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(root.join("sub/deep")).expect("temp tree");
-    for name in ["a.md", "b.md", "c.md", "z.md"] {
-        std::fs::write(root.join("sub").join(name), "# doc\n").expect("write");
-    }
-    std::fs::write(root.join("sub/deep/only.md"), "# Deep\n").expect("write");
-    std::fs::create_dir_all(root.join("onlydeep/deep")).expect("temp tree");
-    std::fs::write(root.join("onlydeep/deep/only.md"), "# Deep\n").expect("write");
-
-    let tree = aimio_workspace::scan(&root).entries;
-    let sub = tree
-        .iter()
-        .find(|entry| entry.name == "sub")
-        .expect("sub entry");
-    let sub_card = GalleryEntry::from(sub);
-    let front = sub_card.front.expect("direct markdown front");
-    assert!(
-        front.path.ends_with("sub/a.md"),
-        "front must be the first direct markdown in current order, got {:?}",
-        front.path
-    );
-    assert_eq!(front.title, "a");
-    assert_eq!(sub_card.layers, 3);
-    assert_eq!(
-        sub_card.child_count, 4,
-        "direct support-format file count only"
-    );
-
-    let only_deep = tree
-        .iter()
-        .find(|entry| entry.name == "onlydeep")
-        .expect("onlydeep entry");
-    let deep_card = GalleryEntry::from(only_deep);
-    assert!(deep_card.front.is_none());
-    assert_eq!(deep_card.layers, 0);
-    assert_eq!(
-        deep_card.child_count, 0,
-        "no direct file: deeper docs are not counted"
-    );
-
-    std::fs::remove_dir_all(&root).ok();
-}
-
-#[test]
-fn entries_under_prefers_directory_rows_and_finds_nested_dirs() {
-    let root = std::env::temp_dir().join(format!(
-        "aimio-entries-under-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("time")
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(root.join("sub")).expect("temp tree");
-    std::fs::write(root.join("z.md"), "").expect("write");
-    std::fs::write(root.join("sub/a.md"), "").expect("write");
-    let dir_entry = Entry {
-        path: root.join("sub"),
-        name: "sub".into(),
-        kind: Kind::Directory,
-        children: vec![Entry {
-            path: root.join("sub/a.md"),
-            name: "a.md".into(),
-            kind: Kind::File,
-            children: Vec::new(),
-            modified: None,
-            created: None,
-            unloaded: false,
-        }],
-        modified: None,
-        created: None,
-        unloaded: false,
-    };
-    let file_entry = Entry {
-        path: root.join("z.md"),
-        name: "z.md".into(),
-        kind: Kind::File,
-        children: Vec::new(),
-        modified: None,
-        created: None,
-        unloaded: false,
-    };
-    let visible = vec![(
-        root.clone(),
-        ScanOutcome {
-            entries: vec![file_entry, dir_entry],
-            truncated: false,
-        },
-    )];
-    let entries = entries_under(&visible, &root).expect("root entries");
-    assert_eq!(entries.len(), 2);
-    assert!(matches!(entries[0].kind, Kind::Directory));
-    assert!(matches!(entries[1].kind, Kind::File));
-
-    let nested = entries_under(&visible, &root.join("sub")).expect("nested entries");
-    assert_eq!(nested.len(), 1);
-    assert_eq!(nested[0].name, "a.md");
-    assert!(entries_under(&visible, &root.join("missing")).is_none());
-    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]

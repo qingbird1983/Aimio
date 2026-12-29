@@ -35,9 +35,9 @@ pub use document::{
 };
 pub use file_kind::{FileKind, file_kind};
 pub use files::{
-    FileError, create_document, create_folder, delete, delete_with, dir_count, drop_cache_files,
-    duplicate, is_cross_device, markdown_targets, migrate_caches_in, move_targets, move_to,
-    next_path, rename, rename_case_only_with, valid_component,
+    FileError, create_folder, delete, delete_with, dir_count, drop_cache_files, duplicate,
+    is_cross_device, markdown_targets, migrate_caches_in, move_targets, move_to, next_path, rename,
+    rename_case_only_with, valid_component,
 };
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
 pub use links::{

@@ -48,6 +48,13 @@ impl App {
             self.message = Some(t!("common-save-draft-exists").to_string());
             return false;
         }
+        // 目标被外部删除（审计 43·33）：非草稿的原路径保存不静默重建——用户
+        // 以为在覆盖既有文件，实际「复活」出内容完整的同名文件，行为意外；
+        // 提示改用另存为确认。草稿（首次落盘）目标本就不存在，不受此限。
+        if !was_draft && !path.exists() {
+            self.message = Some(t!("common-save-target-gone").to_string());
+            return false;
+        }
         // 外部修改检测（审计 18·3）：磁盘 mtime 与载入基线不一致时拒绝覆盖——
         // 外部编辑器在同一文件上的改动被无警告覆盖是数据损失；用户可另存为
         // 或关闭后重开。保存成功 / 另存成功都会刷新基线。

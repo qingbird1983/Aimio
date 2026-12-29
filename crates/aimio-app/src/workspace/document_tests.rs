@@ -127,10 +127,14 @@ fn external_open_hides_sidebar_but_in_app_open_keeps_it() {
         "external document must not join the library"
     );
     assert!(app.config.workspaces.is_empty());
+    // config_file=None 的会话（测试 / 子窗口）把 remember 经共享队列发回根
+    // 会话合并写盘（审计 43·30），本地 config.recent 不直接更新。
     assert_eq!(
         app.config.recent.first().map(|item| item.path.clone()),
-        Some(first.display().to_string())
+        None,
+        "remember is queued for the root session instead of a local update"
     );
+    assert_eq!(app.doc_windows.queue.take_remembers().len(), 1);
 
     app.sidebar_open = true;
     app.open_document(second.clone());

@@ -176,7 +176,8 @@ fn trim_dir_cache(app: &mut App) {
 
 /// 首帧后台加载的短暂等待上限：本地盘一层 `read_dir` 通常 <5ms，等效同步；
 /// 映射盘/SMB 断连最多阻塞这么久后放手骨架先行，后续帧收割回填（审计 35·14）。
-const DIR_LOAD_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+/// 上限不超过一帧预算 16.7ms（审计 43·26：100ms 等于每次固定丢 6 帧起步）。
+const DIR_LOAD_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// 目录视图后台加载的在途通道与登记（审计 35·14）。
 pub(crate) struct DirLoadInflight {

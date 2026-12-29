@@ -166,10 +166,16 @@ impl Parser {
                         primes.push('′');
                     }
                     let base = nodes.pop().unwrap_or_else(Node::empty);
-                    nodes.push(Node::Row(vec![
-                        base,
-                        Node::Sym(primes, Class::Ord, Font::Roman),
-                    ]));
+                    // 连续上标链平铺进既有 Row（审计 43·3）：逐层包 Row 会让树深
+                    // 随 `x''''…` 线性增长，排版递归与递归 Drop 都会栈溢出进程崩溃。
+                    let node = match base {
+                        Node::Row(mut items) => {
+                            items.push(Node::Sym(primes, Class::Ord, Font::Roman));
+                            Node::Row(items)
+                        }
+                        base => Node::Row(vec![base, Node::Sym(primes, Class::Ord, Font::Roman)]),
+                    };
+                    nodes.push(node);
                 }
                 '\\' => {
                     let name = self.command();
@@ -367,8 +373,15 @@ fn attach(nodes: &mut Vec<Node>, sup: bool, arg: Node) {
 }
 
 fn merge(old: Option<Box<Node>>, new: Node) -> Box<Node> {
-    Box::new(match old {
-        Some(old) => Node::Row(vec![*old, new]),
-        None => new,
-    })
+    // 连续上/下标链平铺进既有 Row（审计 43·3）：逐层包 Row 会让树深随
+    // `x^^^^…` 线性增长，排版递归与递归 Drop 都会栈溢出进程崩溃
+    //（MAX_DEPTH 只护 `{}` 嵌套入口，不覆盖上/下标链）。
+    if let Some(mut boxed) = old {
+        if let Node::Row(items) = &mut *boxed {
+            items.push(new);
+            return boxed;
+        }
+        return Box::new(Node::Row(vec![*boxed, new]));
+    }
+    Box::new(new)
 }

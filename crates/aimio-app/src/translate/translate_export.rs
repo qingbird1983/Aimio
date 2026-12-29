@@ -51,20 +51,22 @@ impl App {
 
     /// 删除用户数据目录里的全部译文缓存,并清空内存缓存(当前视图回到未翻译)。
     pub(crate) fn clear_translation_cache(&mut self) {
-        // legacy 文件(文档目录的 `<doc>.zh.cache.json`)在哪个分支都要删:留着的话
-        // `load_cache` 在新位置为空时回读它,旧译文在下次打开文档时全部「复活」,
-        // 清除功能名不副实(审计 18·6)。NotFound 视为没有 legacy。
-        let legacy = match &self.document_path {
-            Some(document) => std::fs::remove_file(aimio_translate::legacy_cache_path(document))
-                .or_else(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
-                        Ok(())
-                    } else {
-                        Err(error)
-                    }
-                }),
-            None => Ok(()),
-        };
+        // legacy 文件(文档目录的 `<doc>.zh.cache.json`)尽力而为地删(审计 43·8):
+        // `load_cache` 已不回读 legacy,残留只是死数据;按最近文档列表批量删 +
+        // 当前文档兜底,释放空间。NotFound 视为没有 legacy。
+        let recent_paths: Vec<PathBuf> = self
+            .config
+            .recent
+            .iter()
+            .map(|recent| PathBuf::from(&recent.path))
+            .collect();
+        let mut legacy = self.delete_legacy_cache_for(&self.document_path.clone());
+        for path in recent_paths {
+            let result = self.delete_legacy_cache_for(&Some(path));
+            if legacy.is_ok() {
+                legacy = result;
+            }
+        }
         let result = match aimio_config::cache_dir() {
             Some(dir) if dir.exists() => aimio_translate::clear_cache_directory(&dir).and(legacy),
             Some(_) => legacy,
@@ -88,6 +90,21 @@ impl App {
                 self.message =
                     Some(t!("commands-clear-cache-failed", error = error.to_string()).to_string());
             }
+        }
+    }
+
+    /// 删除一个文档的 legacy 译文缓存文件(`NotFound` 视为没有)。
+    fn delete_legacy_cache_for(&self, document: &Option<PathBuf>) -> std::io::Result<()> {
+        match document {
+            Some(document) => std::fs::remove_file(aimio_translate::legacy_cache_path(document))
+                .or_else(|error| {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        Ok(())
+                    } else {
+                        Err(error)
+                    }
+                }),
+            None => Ok(()),
         }
     }
 

@@ -1,7 +1,7 @@
 # P-023 cpui rich_text 的 run 共享段落字号且无基线/边框/圆角覆写
 
 - 场景：Phase-6 W0 调研 ArcMD 行内排版（行内代码 0.875em、`==高亮==` 圆角 2、`kbd` 键帽、
-  `sub`/`sup` 0.72em + 基线偏移）时核对 `F:\Warehouse\Github\cpui\crates\cpui\src\rich.rs` /
+  `sub`/`sup` 0.72em + 基线偏移）时核对 `cpui上游\crates\cpui\src\rich.rs` /
   `ui/rich_text.rs`。
 - 根因：
   1. `rich.rs` 每个段落 runs 共享同一字号，行的行高/步进按段落字号算；`look()` 给 `Code`
@@ -13,6 +13,6 @@
   1. Phase-6 W1/W4 按 `docs/design/specs/phase-6/00-w0-foundation.md` §5 给 cpui 加本地小补丁：
      run 级字号比例、基线偏移、背景圆角/pad、run 边框；改完在 ADR-0007「本地补丁清单」登记。
   2. 在补丁到位前不要用 `t.code()` 冒充最终行内码样式，也不要假定 `text_size` 能按 run 生效。
-- 参考：`F:\Warehouse\Github\cpui\crates\cpui\src\rich.rs`、`crates\cpui\src\ui\rich_text.rs`、
+- 参考：`cpui上游\crates\cpui\src\rich.rs`、`crates\cpui\src\ui\rich_text.rs`、
   `docs/design/specs/phase-6/00-w0-foundation.md` §2.3 / §5。
 - 发生日期：2026-12-16。

@@ -178,10 +178,14 @@ impl App {
         let content_snapshot = self.editor.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         self.selection_rx = Some(rx);
+        // 取消句柄挂 App（审计 43·28）：在途任务有可追踪的状态句柄，不再只等超时。
+        let cancel = aimio_translate::CancelToken::new();
+        self.selection_cancel = Some(cancel.clone());
+        // 在途反馈（审计 43·28）：原来点完没有任何提示，用户不知道在途。
+        self.message = Some(aimio_i18n::t!("settings-translate-selection-running").to_string());
         let waker = ui.waker();
         std::thread::spawn(move || {
             let request = aimio_translate::TranslationRequest::to_chinese(text);
-            let cancel = aimio_translate::CancelToken::new();
             let result = provider
                 .translate(&request, &cancel, &mut |_| {})
                 .map_err(|error| crate::i18n::provider_error(&error));

@@ -5,6 +5,9 @@
 
 use crate::document::model::*;
 
+mod inline_objects;
+use inline_objects::{write_code_span, write_link_close, write_object};
+
 pub(crate) fn table_cell(cell: &RichText, eol: Eol) -> String {
     let render = |html_tags: bool| {
         render_inline(cell, eol, html_tags, true)
@@ -313,12 +316,12 @@ fn close_wrapper(wrapper: &Wrapper, writer: &mut InlineWriter, html_tags: bool) 
     }
 }
 
-struct InlineWriter {
-    out: String,
+pub(super) struct InlineWriter {
+    pub(super) out: String,
     eol: Eol,
-    line_start: bool,
-    digits: bool,
-    table_cell: bool,
+    pub(super) line_start: bool,
+    pub(super) digits: bool,
+    pub(super) table_cell: bool,
 }
 
 impl InlineWriter {
@@ -332,18 +335,18 @@ impl InlineWriter {
         }
     }
 
-    fn finish(self) -> String {
+    pub(super) fn finish(self) -> String {
         self.out
     }
 
-    fn newline(&mut self) {
+    pub(super) fn newline(&mut self) {
         self.out.push_str(self.eol.as_str());
         self.line_start = true;
         self.digits = false;
     }
 
     /// 原样写入（定界符/URL/原始 HTML）：不转义，跟踪行首状态。
-    fn raw(&mut self, text: &str) {
+    pub(super) fn raw(&mut self, text: &str) {
         for ch in text.chars() {
             if ch == '\n' {
                 self.newline();
@@ -355,7 +358,7 @@ impl InlineWriter {
         }
     }
 
-    fn entity(&mut self, entity: &str) {
+    pub(super) fn entity(&mut self, entity: &str) {
         self.out.push_str(entity);
         self.line_start = false;
         self.digits = false;
@@ -436,131 +439,5 @@ fn escapes_gfm_autolink(text: &str, at: usize, ch: char) -> bool {
                 .is_some_and(|next| next.is_ascii_alphanumeric())
         }
         _ => false,
-    }
-}
-
-fn write_link_close(link: &LinkTarget, writer: &mut InlineWriter) {
-    match link {
-        LinkTarget::Inline { url, title } => {
-            writer.raw("](");
-            write_link_dest(url, title.as_deref(), writer);
-            writer.raw(")");
-        }
-        LinkTarget::Ref { identifier, label } => {
-            writer.raw("][");
-            writer.raw(label.as_deref().unwrap_or(identifier));
-            writer.raw("]");
-        }
-    }
-}
-
-fn write_code_span(text: &str, writer: &mut InlineWriter) {
-    let mut max_run = 0usize;
-    let mut run = 0usize;
-    for ch in text.chars() {
-        if ch == '`' {
-            run += 1;
-            max_run = max_run.max(run);
-        } else {
-            run = 0;
-        }
-    }
-    let fence = "`".repeat(max_run + 1);
-    let all_spaces = !text.is_empty() && text.chars().all(|ch| ch == ' ');
-    let needs_pad = !all_spaces && (text.starts_with(['`', ' ']) || text.ends_with(['`', ' ']));
-    writer.raw(&fence);
-    if needs_pad {
-        writer.raw(" ");
-    }
-    if writer.table_cell {
-        writer.raw(&text.replace('|', "\\|"));
-    } else {
-        writer.raw(text);
-    }
-    if needs_pad {
-        writer.raw(" ");
-    }
-    writer.raw(&fence);
-}
-
-fn write_link_dest(url: &str, title: Option<&str>, writer: &mut InlineWriter) {
-    if !url.is_empty() {
-        if url
-            .chars()
-            .any(|ch| matches!(ch, ' ' | '(' | ')' | '<' | '>'))
-        {
-            writer.raw("<");
-            writer.raw(&url.replace('<', "\\<").replace('>', "\\>"));
-            writer.raw(">");
-        } else {
-            writer.raw(url);
-        }
-    }
-    if let Some(title) = title {
-        writer.raw(" \"");
-        writer.raw(&title.replace('\\', "\\\\").replace('"', "\\\""));
-        writer.raw("\"");
-    }
-}
-
-fn write_alt(alt: &str, writer: &mut InlineWriter) {
-    for ch in alt.chars() {
-        if matches!(ch, '[' | ']' | '\\') {
-            writer.out.push('\\');
-        }
-        writer.out.push(ch);
-        // alt 内换行同样推进行首状态（审计 27·20）：否则后续文本的
-        // 行首转义/数字序判定沿用旧状态。
-        if ch == '\n' {
-            writer.line_start = true;
-            writer.digits = false;
-        } else {
-            writer.line_start = false;
-            writer.digits = false;
-        }
-    }
-}
-
-fn write_object(object: &InlineObject, writer: &mut InlineWriter) {
-    match object {
-        InlineObject::Math(tex) => {
-            writer.raw("$");
-            writer.raw(tex);
-            writer.raw("$");
-        }
-        InlineObject::Image { url, alt, title } => {
-            writer.raw("![");
-            write_alt(alt, writer);
-            writer.raw("](");
-            write_link_dest(url, title.as_deref(), writer);
-            writer.raw(")");
-        }
-        InlineObject::ImageRef {
-            identifier,
-            label,
-            alt,
-        } => {
-            writer.raw("![");
-            write_alt(alt, writer);
-            writer.raw("][");
-            writer.raw(label.as_deref().unwrap_or(identifier));
-            writer.raw("]");
-        }
-        InlineObject::FootnoteRef { identifier, label } => {
-            writer.raw("[^");
-            writer.raw(label.as_deref().unwrap_or(identifier));
-            writer.raw("]");
-        }
-        InlineObject::RawHtml { raw } => writer.raw(raw),
-        InlineObject::Break { hard } => {
-            if writer.table_cell {
-                writer.raw("<br>");
-            } else {
-                if *hard {
-                    writer.raw("  ");
-                }
-                writer.newline();
-            }
-        }
     }
 }

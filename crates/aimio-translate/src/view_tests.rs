@@ -213,24 +213,11 @@ fn version_mismatched_cache_file_is_quarantined_as_bad() {
 }
 
 #[test]
-fn corrupt_legacy_cache_file_is_quarantined_as_bad() {
-    let dir = temp_dir("legacy");
-    let document = dir.join("doc.md");
-    let cache_dir = dir.join("cache");
-    let legacy = legacy_cache_path(&document);
-    std::fs::write(&legacy, "truncated{").expect("seed");
-
-    let (cache, _) = load_cache(&cache_dir, LOOSE_BUCKET, DOMAIN_MODEL, &document);
-    assert!(cache.is_empty());
-    assert!(legacy.with_extension("json.bad").exists());
-    assert!(!legacy.exists());
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn load_cache_prefers_new_location_and_falls_back_to_legacy() {
+fn load_cache_ignores_legacy_location_so_cleared_caches_stay_cleared() {
+    // 审计 43·8：移除 legacy 回读——「清空全部译文缓存」后，未打开文档的
+    // 旧版缓存不得在下次打开时复活；残留文件由清理面按最近列表删除。
     let dir = std::env::temp_dir().join(format!(
-        "aimio-cache-move-{}-{}",
+        "aimio-cache-legacy-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -248,7 +235,7 @@ fn load_cache_prefers_new_location_and_falls_back_to_legacy() {
         .expect("save legacy");
 
     let (cache, path) = load_cache(&cache_dir, LOOSE_BUCKET, DOMAIN_MODEL, &document);
-    assert_eq!(cache.get("k"), Some("旧译文"));
+    assert!(cache.is_empty(), "legacy cache must not be read back");
     assert_eq!(
         path,
         cache_path(&cache_dir, LOOSE_BUCKET, DOMAIN_MODEL, &document)

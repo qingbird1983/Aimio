@@ -61,9 +61,13 @@ pub fn detect_local_proxy() -> Option<DetectedProxy> {
             source: ProxySource::Env,
         });
     }
-    probe_common_ports().map(|url| DetectedProxy {
-        url,
-        source: ProxySource::LocalPort,
+    probe_common_ports().and_then(|url| {
+        // 握手通过后再做一次真实外网连通验证（审计 43·41）：坏上游被选中后
+        // 全功能失败且无诊断；验证失败不选，回退无代理直连路径。
+        test_proxy(&url).ok().map(|_| DetectedProxy {
+            url,
+            source: ProxySource::LocalPort,
+        })
     })
 }
 

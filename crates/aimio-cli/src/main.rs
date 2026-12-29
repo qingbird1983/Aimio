@@ -97,6 +97,16 @@ fn run() -> i32 {
 }
 
 fn main() {
+    // 中文错误/帮助消息在 GBK conhost 乱码：启动设 UTF-8 输出码页（审计 43·21；
+    // 管道消费不受影响，这里只救直接终端显示）。
+    #[cfg(windows)]
+    unsafe {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn SetConsoleOutputCP(code_page: u32);
+        }
+        SetConsoleOutputCP(65001);
+    }
     let code = std::panic::catch_unwind(run).unwrap_or_else(|_| {
         let error = CliError::internal("panic caught at command boundary");
         emit_error("unknown", error)

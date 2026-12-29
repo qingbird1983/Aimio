@@ -20,6 +20,9 @@ pub const MAX_CATALOG_BYTES: usize = 8 * 1024 * 1024;
 #[derive(Debug)]
 pub enum CatalogError {
     Io(std::io::Error),
+    /// 目录已拉取成功，但缓存写盘失败（审计 43·7）：单独标记供 UI 明示
+    /// 「拉取成功但未落地」，否则表现为「拉取老是不生效」且无诊断线索。
+    Save(std::io::Error),
     Http(String),
     Json(serde_json::Error),
     TooLarge,
@@ -30,6 +33,7 @@ impl std::fmt::Display for CatalogError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(error) => write!(f, "catalog io error: {error}"),
+            Self::Save(error) => write!(f, "catalog fetched but cache save failed: {error}"),
             Self::Http(detail) => write!(f, "catalog fetch failed: {detail}"),
             Self::Json(error) => write!(f, "catalog json error: {error}"),
             Self::TooLarge => write!(f, "catalog response exceeds {MAX_CATALOG_BYTES} bytes"),
@@ -277,6 +281,11 @@ fn hosts_match(user_url: &str, entry_url: &str) -> bool {
     let host = |url: &str| -> String {
         let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
         let authority = rest.split('/').next().unwrap_or_default();
+        // IPv6 字面量的 bracket 内冒号不能按端口切（审计 43·44：`rsplit_once(':')`
+        // 会把 `[::1]:11434` 切出带 bracket 的 host，与无括号形态永不匹配）。
+        if let Some((inner, _)) = authority.strip_prefix('[').and_then(|r| r.split_once(']')) {
+            return inner.to_ascii_lowercase();
+        }
         authority
             .rsplit_once(':')
             .map(|(host, _)| host)

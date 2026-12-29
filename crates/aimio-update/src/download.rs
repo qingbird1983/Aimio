@@ -175,8 +175,10 @@ fn pump<R: Read, W: Write>(
     }
 }
 
-/// 校验下载文件的实际 sha256 与期望一致（供“已下载”状态复核用）。
-pub fn verify_file_sha256(path: &Path, expected_hex: &str) -> Result<(), UpdateError> {
+/// 校验下载文件的实际 sha256 与期望一致（下载流水线内部强校验的独立复核
+/// 口径；生产零调用，仅供测试直接验证哈希语义——审计 43·42）。
+#[cfg(test)]
+pub(crate) fn verify_file_sha256(path: &Path, expected_hex: &str) -> Result<(), UpdateError> {
     let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let cancel = CancelToken::new();
@@ -302,5 +304,172 @@ mod tests {
             Err(UpdateError::DigestMismatch { .. })
         ));
         std::fs::remove_file(&path).ok();
+    }
+
+    // ── HTTP 交互层端到端（审计 43·43：mock 服务器，与 remote_image_tests 同款）──
+
+    /// 单响应 mock：accept 一次连接、回一段预置字节后关闭。
+    fn serve_once(response: Vec<u8>) -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 4096];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(&response);
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}/aimio-0.0.0-setup.exe")
+    }
+
+    fn status_response(code: u16) -> Vec<u8> {
+        format!("HTTP/1.1 {code} NOPE\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .into_bytes()
+    }
+
+    fn ok_response(headers: &str, body: &[u8]) -> Vec<u8> {
+        let mut response =
+            format!("HTTP/1.1 200 OK\r\n{headers}Connection: close\r\n\r\n").into_bytes();
+        response.extend_from_slice(body);
+        response
+    }
+
+    fn asset(url: &str, size: u64, sha: Option<String>) -> github::InstallerAsset {
+        github::InstallerAsset {
+            name: "aimio-0.0.0-setup.exe".to_owned(),
+            url: url.to_owned(),
+            size,
+            sha256: sha,
+        }
+    }
+
+    fn no_leftover(dir: &std::path::Path) -> bool {
+        std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .all(|entry| !entry.file_name().to_string_lossy().contains(".part-"))
+            })
+            .unwrap_or(true)
+    }
+
+    #[test]
+    fn download_rejects_non_success_status_and_leaves_no_part() {
+        let url = serve_once(status_response(404));
+        let dir = std::env::temp_dir().join(format!("aimio-dl-404-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cancel = CancelToken::new();
+        let result = download(
+            &asset(&url, PAYLOAD.len() as u64, Some(sha256_hex(PAYLOAD))),
+            &dir,
+            None,
+            &cancel,
+            |_| {},
+        );
+        assert!(matches!(result, Err(UpdateError::HttpStatus(404))));
+        assert!(no_leftover(&dir), "no part file survives a failed request");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn download_writes_payload_and_reports_progress_on_success() {
+        let url = serve_once(ok_response(
+            &format!("Content-Length: {}\r\n", PAYLOAD.len()),
+            PAYLOAD,
+        ));
+        let dir = std::env::temp_dir().join(format!("aimio-dl-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cancel = CancelToken::new();
+        let mut last_progress = None;
+        let result = download(
+            &asset(&url, PAYLOAD.len() as u64, Some(sha256_hex(PAYLOAD))),
+            &dir,
+            None,
+            &cancel,
+            |progress| last_progress = Some(progress),
+        );
+        let dest = result.expect("download succeeds");
+        assert_eq!(std::fs::read(&dest).unwrap(), PAYLOAD);
+        assert_eq!(
+            last_progress,
+            Some((PAYLOAD.len() as u64, PAYLOAD.len() as u64)),
+            "final progress reports full amount"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn download_rejects_digest_mismatch_and_cleans_temp() {
+        let body = b"tampered payload";
+        let url = serve_once(ok_response(
+            &format!("Content-Length: {}\r\n", body.len()),
+            body,
+        ));
+        let dir = std::env::temp_dir().join(format!("aimio-dl-digest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cancel = CancelToken::new();
+        let result = download(
+            &asset(&url, body.len() as u64, Some(sha256_hex(PAYLOAD))),
+            &dir,
+            None,
+            &cancel,
+            |_| {},
+        );
+        assert!(matches!(result, Err(UpdateError::DigestMismatch { .. })));
+        assert!(no_leftover(&dir), "mismatched temp file is removed");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn download_rejects_size_mismatch_and_cleans_temp() {
+        // 声明 10 字节、实际只发 5 字节：EOF 提前，size mismatch 拒绝落盘。
+        let url = serve_once(ok_response("Content-Length: 10\r\n", b"12345"));
+        let dir = std::env::temp_dir().join(format!("aimio-dl-size-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cancel = CancelToken::new();
+        let result = download(
+            &asset(&url, 10, Some(sha256_hex(b"12345"))),
+            &dir,
+            None,
+            &cancel,
+            |_| {},
+        );
+        assert!(
+            matches!(
+                &result,
+                // 提前 EOF 在 ureq 读层报 Io(UnexpectedEof)；报文完整但字节不足
+                // 时走 size mismatch——两者都必须拒绝落盘。
+                Err(UpdateError::Io(_)) | Err(UpdateError::Http(_))
+            ),
+            "short body must be rejected: {result:?}"
+        );
+        assert!(no_leftover(&dir));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn download_rejects_missing_digest_and_bad_asset_name() {
+        let dir = std::env::temp_dir().join(format!("aimio-dl-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cancel = CancelToken::new();
+        // digest 缺失：下载阶段直接拒绝（校验强制，审计 43·9）。
+        let no_digest = github::InstallerAsset {
+            sha256: None,
+            ..asset("http://127.0.0.1:1/x", PAYLOAD.len() as u64, None)
+        };
+        assert!(matches!(
+            download(&no_digest, &dir, None, &cancel, |_| {}),
+            Err(UpdateError::MissingDigest)
+        ));
+        // 资产名带路径分隔符：拒绝写出下载目录。
+        let mut traversal = asset("http://127.0.0.1:1/x", 1, Some(sha256_hex(PAYLOAD)));
+        traversal.name = "../escape.exe".to_owned();
+        assert!(matches!(
+            download(&traversal, &dir, None, &cancel, |_| {}),
+            Err(UpdateError::Http(_))
+        ));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

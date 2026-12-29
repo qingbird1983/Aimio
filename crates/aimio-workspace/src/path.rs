@@ -10,6 +10,10 @@ use aimio_translate::folded_path;
 ///
 /// 工作区根可能来自配置文件（正斜杠），而扫描拼出的子路径是原生分隔符；不统一的话
 /// 同一路径在窗口标题里会一半正斜杠一半反斜杠。
+///
+/// 取舍留档（审计 43·36）：`to_string_lossy` 对未配对代理字符会产生替换符，
+/// 路径随之漂移——需要特殊工具才能构造此类文件名，Windows 自身也难以消费，
+/// 单用户桌面场景不处理。
 pub fn native(path: &Path) -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(path.to_string_lossy().replace('/', "\\"))
@@ -247,11 +251,14 @@ pub fn relative_under(path: &Path, root: &Path) -> Option<PathBuf> {
 /// 与 [`workspace_root_for`] 的区别：不做 `canonicalize`，供首帧/侧栏缓存等
 /// 不能触发文件系统 IO 的路径使用。
 pub fn workspace_root_for_normalized(path: &Path, workspaces: &[PathBuf]) -> Option<PathBuf> {
+    // 排序 key 与 [`workspace_root_for`] 同一口径（审计 43·35）：两个根匹配
+    // 入口的 key 函数不同（plain vs 折叠文本）时，极端 Unicode 写法下可能把
+    // 同一组工作区判给不同根；长度比较对斜杠形态不敏感，统一用 plain。
     longest_root(
         path,
         workspaces,
         |path| path.to_path_buf(),
-        |root| aimio_translate::normalized_path_text(root).len(),
+        |root| plain(root).as_os_str().len(),
     )
 }
 

@@ -350,6 +350,12 @@ impl RichDoc {
 
     /// 就地编辑顶层块：规范化序列化后用源区间补丁写回，其余字节不变。
     /// 序列化失败/为空时拒绝并保持文档不变。
+    ///
+    /// 定位登记（审计 43·37）：GUI 生产编辑走 `edit` 模块的编辑事务
+    /// （`finish_plan` → `resync_diff`），本入口生产零调用，保留为
+    /// 往返保真测试（W0 语料的「编辑块 → 邻块字节不变」护栏）的唯一公共
+    /// 入口与未来 CLI 块级编辑的公共面；`shift_range` 与 `sync.rs` 的重复
+    /// 在合并两者时一并消除。
     pub fn edit_block<F>(&mut self, index: usize, edit: F) -> Result<(), ExportError>
     where
         F: FnOnce(&mut Block),

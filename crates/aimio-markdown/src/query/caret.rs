@@ -124,7 +124,14 @@ fn locate_display(doc: &LaidDoc, pos: &DocPos) -> Option<(usize, usize)> {
 }
 
 fn model_forward(block: &LaidBlock, at: usize) -> Option<DocPos> {
-    for span in &block.spans {
+    model_forward_from(block, 0, at)
+}
+
+/// [`model_forward`] 的游标版：`at` 单调递增的调用方（`move_horizontal` 向右）
+/// 从上次进展的 span 索引继续，不逐字符从头线性扫（审计 43·39：5 万字符块
+/// 单键数万次 O(spans) 查找降为摊销 O(1)，结果与从头扫完全一致）。
+fn model_forward_from(block: &LaidBlock, start: usize, at: usize) -> Option<DocPos> {
+    for span in block.spans[start.min(block.spans.len())..].iter() {
         if span.range.end <= at {
             continue;
         }
@@ -156,7 +163,13 @@ fn model_forward(block: &LaidBlock, at: usize) -> Option<DocPos> {
 }
 
 fn model_backward(block: &LaidBlock, at: usize) -> Option<DocPos> {
-    for span in block.spans.iter().rev() {
+    model_backward_from(block, block.spans.len(), at)
+}
+
+/// [`model_backward`] 的游标版：`at` 单调递减时只扫 `spans[..end]`（尾部
+/// span 已被调用方的游标排除），结果与全量反扫一致（审计 43·39）。
+fn model_backward_from(block: &LaidBlock, end: usize, at: usize) -> Option<DocPos> {
+    for span in block.spans[..end.min(block.spans.len())].iter().rev() {
         if span.range.start > at {
             continue;
         }
@@ -282,9 +295,14 @@ pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool)
     let block = &doc.blocks[index];
     if right {
         let mut at = offset;
+        // 游标指向第一个 `range.end > at` 的 span，随 at 单调推进。
+        let mut cursor = 0usize;
         while let Some(next) = next_char_boundary(&block.text, at) {
             at = next;
-            if let Some(target) = model_forward(block, at)
+            while cursor < block.spans.len() && block.spans[cursor].range.end <= at {
+                cursor += 1;
+            }
+            if let Some(target) = model_forward_from(block, cursor, at)
                 && target != *pos
                 && editable_pos(rich, &target)
             {
@@ -298,9 +316,14 @@ pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool)
         }
     } else {
         let mut at = offset;
+        // 反向游标：`spans[cursor..]` 的 `range.start` 全部 `> at`，随 at 递减收缩。
+        let mut cursor = block.spans.len();
         while let Some(prev) = prev_char_boundary(&block.text, at) {
             at = prev;
-            if let Some(target) = model_backward(block, at)
+            while cursor > 0 && block.spans[cursor - 1].range.start > at {
+                cursor -= 1;
+            }
+            if let Some(target) = model_backward_from(block, cursor, at)
                 && target != *pos
                 && editable_pos(rich, &target)
             {

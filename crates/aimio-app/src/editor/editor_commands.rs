@@ -56,10 +56,12 @@ impl App {
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.selection_rx = None;
+                self.selection_cancel = None;
                 return;
             }
         };
         self.selection_rx = None;
+        self.selection_cancel = None;
         match result {
             Ok(translation) => {
                 // 等待期间文档编辑过(含等长编辑)、全文翻译进入只读冻结，或已进入解锁编辑页

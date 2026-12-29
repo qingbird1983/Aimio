@@ -36,14 +36,24 @@ pub(crate) struct StorageUi {
     pub(crate) pending: Option<StorageClear>,
     /// 占用统计的在途通道（审计 35·14：递归扫整个缓存目录不能卡设置页首帧）。
     pub(crate) inflight: Option<std::sync::mpsc::Receiver<aimio_workspace::StorageUsage>>,
+    /// 磁盘清理的在途通道（审计 43·5：递归删除可达数 GB，不能在渲染帧内同步做）。
+    pub(crate) clear_inflight: Option<ClearInflight>,
 }
 
-/// 发起后首帧的短暂等待上限：本地盘统计通常 <50ms，等效同步；慢盘/断连盘超时后
-/// 显示 0 并后台回填（线程完成后 wake 重绘，下一帧收割）。
-const STORAGE_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+/// 后台磁盘清理的归属与结果通道（收割帧按 action 与结果提示）。
+pub(crate) struct ClearInflight {
+    pub(crate) action: StorageClear,
+    pub(crate) rx: std::sync::mpsc::Receiver<std::io::Result<()>>,
+}
+
+/// 发起后首帧的短暂等待上限：本地盘统计通常 <16ms，等效同步；慢盘/断连盘
+/// 超时后显示 0 并后台回填（线程完成后 wake 重绘，下一帧收割）。一帧的预算
+/// 是 16.7ms，等待上限不能超过它（审计 43·26）。
+const STORAGE_SYNC_WAIT: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// 存储与清理分组（设置 › 通用页底部）。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
+    harvest_clear(app);
     if app.storage.usage.is_none() {
         match app.storage.inflight.as_ref() {
             None => {
@@ -195,7 +205,7 @@ pub(crate) fn render_dialog(app: &mut App, ui: &mut Ui<'_>) {
     }
     if confirmed {
         app.storage.pending = None;
-        execute_clear(app, action);
+        execute_clear(app, action, ui);
     }
 }
 
@@ -218,18 +228,57 @@ fn clear_paths(
     }
 }
 
-fn execute_clear(app: &mut App, action: StorageClear) {
+/// 收割后台磁盘清理结果（审计 43·5）：删除在后台线程完成，这里只收结果并提示。
+fn harvest_clear(app: &mut App) {
+    let Some(inflight) = app.storage.clear_inflight.as_ref() else {
+        return;
+    };
+    let result = inflight.rx.try_recv().map(|disk| (inflight.action, disk));
+    match result {
+        Ok((_, Ok(()))) => {
+            app.storage.clear_inflight = None;
+            app.storage.usage = None;
+            // 在途统计通道一并作废：清完后强制按新磁盘状态重新统计（审计 35·14）。
+            app.storage.inflight = None;
+            app.message = Some(t!("settings-storage-cleared").to_string());
+        }
+        Ok((_, Err(error))) => {
+            app.storage.clear_inflight = None;
+            app.message =
+                Some(t!("commands-clear-cache-failed", error = error.to_string()).to_string());
+        }
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            app.storage.clear_inflight = None;
+        }
+        Err(std::sync::mpsc::TryRecvError::Empty) => {}
+    }
+}
+
+fn execute_clear(app: &mut App, action: StorageClear, ui: &mut Ui<'_>) {
     let (Some(cache), Some(data)) = (aimio_config::cache_dir(), aimio_config::data_dir()) else {
         app.message =
             Some(t!("commands-clear-cache-failed", error = "dir unavailable").to_string());
         return;
     };
+    // 内存态立即清（确认帧）：清除意图已确认，内存与磁盘的短暂不一致无害。
     if matches!(action, StorageClear::RemoteImages | StorageClear::All) {
         app.remote_images.clear();
         app.base_reading.clear_remote_images();
     }
     if action == StorageClear::All {
         reset_in_memory_translation(app);
+    } else if matches!(
+        action,
+        StorageClear::TranslationFree | StorageClear::TranslationModel
+    ) {
+        let domain = if action == StorageClear::TranslationFree {
+            aimio_translate::DOMAIN_FREE
+        } else {
+            aimio_translate::DOMAIN_MODEL
+        };
+        if app.translation_domain().as_str() == domain {
+            reset_in_memory_translation(app);
+        }
     }
     if matches!(action, StorageClear::TreeSnapshots | StorageClear::All) {
         app.dir_cache.clear();
@@ -237,31 +286,17 @@ fn execute_clear(app: &mut App, action: StorageClear) {
         app.sidebar_loaded.clear();
         app.scan_epoch += 1;
     }
-    match clear_paths(action, &cache, &data) {
-        Ok(()) => {
-            if matches!(
-                action,
-                StorageClear::TranslationFree | StorageClear::TranslationModel
-            ) {
-                let domain = if action == StorageClear::TranslationFree {
-                    aimio_translate::DOMAIN_FREE
-                } else {
-                    aimio_translate::DOMAIN_MODEL
-                };
-                if app.translation_domain().as_str() == domain {
-                    reset_in_memory_translation(app);
-                }
-            }
-            app.storage.usage = None;
-            // 在途通道一并作废：清完后强制按新磁盘状态重新统计（审计 35·14）。
-            app.storage.inflight = None;
-            app.message = Some(t!("settings-storage-cleared").to_string());
-        }
-        Err(error) => {
-            app.message =
-                Some(t!("commands-clear-cache-failed", error = error.to_string()).to_string());
-        }
-    }
+    // 磁盘删除后台化（审计 43·5）：递归删除可达数 GB，渲染帧内同步做会冻结
+    // 全窗口数秒（子窗口共享进程，可能被系统判无响应）；与占用统计同款
+    // 线程 + 通道 + waker，结果收割后提示。
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.storage.clear_inflight = Some(ClearInflight { action, rx });
+    let waker = ui.waker();
+    std::thread::spawn(move || {
+        let result = clear_paths(action, &cache, &data);
+        let _ = tx.send(result);
+        waker.wake();
+    });
 }
 
 /// 清除当前引擎域后，内存中的译文也回到未译（与设置页「清除译文缓存」同口径）。

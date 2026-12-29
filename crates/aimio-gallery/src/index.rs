@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 
 use aimio_config::ContentFormat;
 use aimio_i18n::t;
-use aimio_workspace::{
-    DirListing, Entry, Kind, RootSummary, ScanOutcome, ShallowDoc, markdown_stem, same_spelling,
-};
+use aimio_workspace::{DirListing, Kind, RootSummary, ShallowDoc, markdown_stem};
 
 use crate::sort::{RecentLookup, SortSpec, compare_two, sort_entries};
 
@@ -32,48 +30,6 @@ pub struct GalleryEntry {
     pub summary_loaded: bool,
 }
 
-impl GalleryEntry {
-    fn base(entry: &Entry, recent: RecentLookup<'_>) -> Self {
-        Self {
-            path: entry.path.clone(),
-            name: entry.name.clone(),
-            kind: entry.kind,
-            child_count: entry
-                .children
-                .iter()
-                .filter(|child| matches!(child.kind, Kind::File))
-                .count(),
-            front: None,
-            layers: 0,
-            modified: entry.modified,
-            created: entry.created,
-            accessed: recent(&entry.path),
-            summary_loaded: true,
-        }
-    }
-}
-
-impl From<&Entry> for GalleryEntry {
-    fn from(entry: &Entry) -> Self {
-        let none = |_: &Path| None;
-        entry_with_front(entry, SortSpec::default(), &none)
-    }
-}
-
-/// 构造条目并按当前排序计算目录前纸/层数（只读直接子项，不递归）。
-///
-/// 前纸 = 单遍扫出当前排序下最小的直接 `.md`：不再克隆全部子项做全排序
-/// （审计 28·8——排序语义只需要最小元素，千子项目录省下整份克隆与 O(n log n) 比较）。
-fn entry_with_front(entry: &Entry, sort: SortSpec, recent: RecentLookup<'_>) -> GalleryEntry {
-    let mut item = GalleryEntry::base(entry, recent);
-    if matches!(entry.kind, Kind::Directory) {
-        let (front, layers) = front_paper(&entry.children, sort, recent);
-        item.front = front;
-        item.layers = layers;
-    }
-    item
-}
-
 /// 文件名是否为 Markdown（纸源只取 `.md`）。
 fn is_markdown_name(name: &str) -> bool {
     markdown_stem(name).len() < name.len()
@@ -86,37 +42,6 @@ pub fn file_display_name(name: &str) -> String {
     } else {
         name.to_owned()
     }
-}
-
-/// 一组直接子项的前纸与纸叠层数（Q-187 工作区卡与目录卡同一算法；Phase-28 纸源仍只取 `.md`）：
-/// 前纸 = 当前排序下最小的直接 `.md`；层数 = 直接 `.md` 数（≤3，一份/两份/三份以上）。
-pub(crate) fn front_paper(
-    children: &[Entry],
-    sort: SortSpec,
-    recent: RecentLookup<'_>,
-) -> (Option<FolderDoc>, u8) {
-    let mut best: Option<GalleryEntry> = None;
-    let mut layers: usize = 0;
-    for child in children {
-        let candidate = GalleryEntry::base(child, recent);
-        if !matches!(candidate.kind, Kind::File) || !is_markdown_name(&child.name) {
-            continue;
-        }
-        layers += 1;
-        let better = best.as_ref().is_none_or(|current| {
-            crate::sort::compare_two(&candidate, current, sort) == Ordering::Less
-        });
-        if better {
-            best = Some(candidate);
-        }
-    }
-    (
-        best.map(|child| FolderDoc {
-            path: child.path.clone(),
-            title: markdown_stem(&child.name).to_owned(),
-        }),
-        layers.min(3) as u8,
-    )
 }
 
 /// 文件夹卡前纸。
@@ -142,34 +67,6 @@ pub struct Card {
     pub layers: u8,
 }
 
-/// 指定目录的直接子项（按排序规则；`None` = 扫描树里没有这个目录）。
-///
-/// 返回 `None` 用于面包屑返回转场的锚点定位（定位不出就回退主区中心）。
-pub fn entries_under_sorted(
-    visible: &[(PathBuf, ScanOutcome)],
-    dir: &Path,
-    sort: SortSpec,
-    recent: RecentLookup<'_>,
-) -> Option<Vec<GalleryEntry>> {
-    for (root, outcome) in visible {
-        // 宫格根 = 工作区根:扫描树的顶层就是它的子项。
-        if same_path(root, dir) {
-            return Some(entries_from_sorted(&outcome.entries, sort, recent));
-        }
-        if let Some(children) = subtree_for(&outcome.entries, dir) {
-            return Some(entries_from_sorted(children, sort, recent));
-        }
-    }
-    None
-}
-
-/// 指定目录的直接子项（默认排序；兼容旧调用方）。
-pub fn entries_under(visible: &[(PathBuf, ScanOutcome)], dir: &Path) -> Option<Vec<GalleryEntry>> {
-    let none = |_: &Path| None;
-    entries_under_sorted(visible, dir, SortSpec::default(), &none)
-}
-
-/// 某目录的两层目录视图 → 宫格/列表条目（按当前排序；免费手指/文件夹前纸与层数）。
 ///
 /// `keep` = 仍要保留的目录例外（本会话新建目录 + 定位链；审计 35·5）：摘要回填
 /// 把它们判成空目录跳过的话，卡片会"出现几秒后消失"，回归 Q-052
@@ -368,27 +265,6 @@ pub fn workspace_entry_from_root_summary(
     }
 }
 
-/// 一组条目 → 默认排序（标题升序 + 文件夹优先）的条目。
-pub fn entries_from(entries: &[Entry]) -> Vec<GalleryEntry> {
-    let none = |_: &Path| None;
-    entries_from_sorted(entries, SortSpec::default(), &none)
-}
-
-/// 一组条目 → 按排序规则重排的条目；宫格与列表共用唯一排序入口。
-pub fn entries_from_sorted(
-    entries: &[Entry],
-    sort: SortSpec,
-    recent: RecentLookup<'_>,
-) -> Vec<GalleryEntry> {
-    let mut items: Vec<GalleryEntry> = entries
-        .iter()
-        .map(|entry| entry_with_front(entry, sort, recent))
-        .collect();
-    sort_entries(&mut items, sort);
-    items
-}
-
-/// 列表视图一行（直接映射已排序条目，不再排序）。
 #[derive(Clone, PartialEq)]
 pub struct ListRow {
     pub path: PathBuf,
@@ -477,32 +353,6 @@ pub fn list_rows_from_listing(
 /// `aimio_workspace::same_path_resolved`）。
 pub fn same_path(a: &Path, b: &Path) -> bool {
     aimio_workspace::same_path_resolved(a, b)
-}
-
-/// 在扫描树里找 `dir` 的直接子项。
-///
-/// 两段式:先按写法归一比较扫一遍(零系统调用,常态命中);找不到再按
-/// [`same_path`] 的完整语义兜底扫一遍(同目录不同写法的边缘场景)。
-pub fn subtree_for<'a>(entries: &'a [Entry], dir: &Path) -> Option<&'a Vec<Entry>> {
-    subtree_by(entries, dir, &same_spelling).or_else(|| subtree_by(entries, dir, &same_path))
-}
-
-/// 按 `same` 判等在扫描树里递归找 `dir` 的直接子项。
-fn subtree_by<'a, F>(entries: &'a [Entry], dir: &Path, same: &F) -> Option<&'a Vec<Entry>>
-where
-    F: Fn(&Path, &Path) -> bool,
-{
-    for entry in entries {
-        if same(&entry.path, dir) {
-            return Some(&entry.children);
-        }
-        if matches!(entry.kind, Kind::Directory)
-            && let Some(found) = subtree_by(&entry.children, dir, same)
-        {
-            return Some(found);
-        }
-    }
-    None
 }
 
 /// 抓一张卡的数据;文件夹卡前纸/层数已由扫描树派生，无文件系统 I/O。

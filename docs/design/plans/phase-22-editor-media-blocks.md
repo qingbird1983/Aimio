@@ -77,7 +77,7 @@
   编辑链接「移除链接」同底色、预览代码块 / 表格复制钮悬停卡顿修复。
 - **三轮修订（2026-12-25，验收反馈）**：取消点击图片 / 引用图的顶部裸态编辑条；源码卡无发丝分隔线、
   距媒体视觉框 8px（当时暂不排编辑态 alt 题注；八轮已恢复为与阅读态同排，源码卡按统一卡位在块内容下 8px）；源码框点击激活蓝环。
-- **四轮（ArcMD README 逐块案例）**：按 `F:\Warehouse\Github\ArcMD\README.md` 逐块实现；先做 Block 1（HTML 图片
+- **四轮（ArcMD README 逐块案例）**：按 `ArcMD参考\README.md` 逐块实现；先做 Block 1（HTML 图片
   块：行悬停右侧源码钮展开完整 raw、图片悬停按钮旁源码钮展开解析后 `<img>` 标签）与 Block 2（HTML 属性文本块：
   默认渲染居中粗体，块行悬停右侧源码钮展开完整 raw 可编辑）；所有源码卡默认折叠，点击渲染文本不自动展开。
 
@@ -245,7 +245,7 @@
 
 ## 10. 四轮修订记录（2026-12-25，ArcMD README 逐块案例：Block 1 / Block 2）
 
-所有者改为案例驱动逐块实现：以 `F:\Warehouse\Github\ArcMD\README.md` 为验收样本，先实现前两块（源码第 1、3 行，
+所有者改为案例驱动逐块实现：以 `ArcMD参考\README.md` 为验收样本，先实现前两块（源码第 1、3 行，
 第 2 行空行），验收后再续块。
 
 1. **块级源码统一走 HTML 组**：`layout_html_group` 删除编辑态整块替换源码框；编辑态始终按渲染外观，记录
@@ -347,7 +347,7 @@
 ## 15. 九轮修订记录（2026-12-25，两页同坐标 + 默认对齐跟随文档）
 
 1. **编辑页不再整体下移（P-062）**：所有者反馈预览 / 编辑切换高度不一致——五轮为避免首块焦点环被裁，在 `LayoutCache::layout` 给编辑态 `running_y` 加 `top_inset = 8z`（阅读态 0）。实际焦点环上溢在共用 `page.top = 48px` 内且 cpui 画布不裁剪自身矩形（P-015），顶留多余。修复：删除 `media_card::top_inset` 与 `cache.rs` 的编辑态顶留，两态 `running_y` 都从 0 起，共用 `tops`/`total_height`；`phase22_source_card::editing_top_inset_keeps_first_image_focus_ring_unclipped` 改为 `editing_and_reading_share_same_top_without_ring_inset`（两态顶为 0、总高相等、`ring_rect.y < 0` 仍可外溢）。
-2. **图片 / 徽标默认对齐跟随文档（P-063）**：所有者反馈无 align 文档（`F:\Warehouse\Github\gpui-kit\README.md` 第 9 行徽标）徽标被统一居中；根因是 `layout_flow.rs` 段落图片流 `flow_align`、`layout_html_group` 连续 HTML 图片组、`layout.rs` / `source_box.rs` 独占 `ImageBlock` 共五处 `unwrap_or(Align::Center)` 覆盖了文档默认 `env.align`（Left）。修复：全部改 `block.align.unwrap_or(env.align)`（段落图片流直接用已算出的 `align`）；`layout_image_block` 的 alt 题注也跟随 `align` 不再硬编码居中；显式 `<div align="center">` / `<p align="center">` / `<center>` 继承仍居中且闭合后不泄漏。
+2. **图片 / 徽标默认对齐跟随文档（P-063）**：所有者反馈无 align 文档（`gpui-kit上游\README.md` 第 9 行徽标）徽标被统一居中；根因是 `layout_flow.rs` 段落图片流 `flow_align`、`layout_html_group` 连续 HTML 图片组、`layout.rs` / `source_box.rs` 独占 `ImageBlock` 共五处 `unwrap_or(Align::Center)` 覆盖了文档默认 `env.align`（Left）。修复：全部改 `block.align.unwrap_or(env.align)`（段落图片流直接用已算出的 `align`）；`layout_image_block` 的 alt 题注也跟随 `align` 不再硬编码居中；显式 `<div align="center">` / `<p align="center">` / `<center>` 继承仍居中且闭合后不泄漏。
 3. **测试**：新增 `tests/phase22_align.rs` 4 条（无 align 文档：段落徽标行 / 独占徽标 / HTML 徽标行左对齐；`<div align=center>` 居中；`<p align=center>` 居中且不泄漏到后续 Markdown；**统一基座守卫** `editing_and_reading_share_block_heights_for_baseline_blocks`：段落/标题/列表/引用/代码/GFM 表格（含空行）/HTML 块/公式/Mermaid/HTML 图/独占图/链接包图徽标/callout/任务/脚注定义逐块断言编辑态与阅读态 `height`、`top`、`total_height` 一致）；`m3_image_pipeline::paragraph_mixed_images_share_single_wrapping_flow` 的段落图片流居中断言改为左对齐；`phase22_source_card` 两条题注/顶留测试同步。
 4. **记坑**：`.agents/pitfalls/P-062-editing-reading-must-share-layout-coordinates.md`（含守卫测试）、`P-063-default-alignment-follows-document-not-hardcoded-center.md`。
 5. **统一基座边界复查**：确认八轮 `layout_image_editing` 覆盖 `show_caption=false` 与九轮编辑态 `top_inset` 是两处编辑页专用破口，均已收敛；其余 `editing` 分支只加命中区/模型映射（callout 标题、代码语言胶囊、空段/空单元格零宽锚点、`keep_trailing`）或走同一阅读媒体函数；`show_markup` 默认关，开启后仅光标所在元素 Smart 显示标记（既有编辑功能）。

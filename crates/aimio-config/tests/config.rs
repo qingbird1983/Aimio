@@ -513,12 +513,15 @@ fn a_bad_enum_value_degrades_that_field_instead_of_the_whole_config() {
     good.remember_document("F:/docs/doc.md", 1700000000);
     std::fs::write(&path, serde_json::to_string(&good).unwrap()).unwrap();
 
-    // 逐个注入手改笔误:大写枚举、未知枚举、u8 溢出。每轮从干净基线重新生成,
-    // 笔误之间互不污染。
+    // 逐个注入手改笔误:大写枚举、未知枚举、类型写错的枚举值、u8 溢出。
+    // 每轮从干净基线重新生成,笔误之间互不污染。
     let baseline = serde_json::to_string(&good).unwrap();
     for broken in [
         r#""theme": "Dark""#,
         r#""theme": "midnight""#,
+        // 审计 43·14:非字符串枚举值只降级该字段,不再报废整份配置。
+        r#""theme": 5"#,
+        r#""theme": null"#,
         r#""rail_opacity": 300"#,
     ] {
         let patched = match broken {

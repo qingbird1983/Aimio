@@ -2,7 +2,7 @@
 
 - 状态:定稿
 - 日期:2026-12-12
-- 关联:[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [03 UI 差距审计](03-ui-gap-audit-2026-12-12.md) · cpui 源码 `F:\Warehouse\Github\cpui`(路径见 `local/paths.md`)
+- 关联:[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [03 UI 差距审计](03-ui-gap-audit-2026-12-12.md) · cpui 源码 `cpui上游`(路径见 `local/paths.md`)
 - 何时读:写 UI 层代码前;遇到「原版有而 cpui 没有」的能力判断时;查 cpui API 正确用法时
 
 ## 1. 能力清单(实测过、可在本仓直接用)

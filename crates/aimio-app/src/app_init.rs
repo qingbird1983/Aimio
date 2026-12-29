@@ -166,6 +166,7 @@ impl App {
             document_generation: 0,
             load_rx: None,
             selection_rx: None,
+            selection_cancel: None,
             cache: TranslationCache::new(),
             cache_file: None,
             translation_on: false,

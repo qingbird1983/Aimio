@@ -502,45 +502,18 @@ impl App {
 
     /// 记入最近打开并写回配置(「启动时打开」与「最近访问」共用这份数据)。
     pub(crate) fn remember_document(&mut self, path: &Path) {
+        if self.config_file.is_none() {
+            // 子窗口会话不写配置(config_file=None 避免与主窗口并发写)：remember
+            // 请求经共享队列发回根会话合并写盘（审计 43·30），子会话不再留
+            // 「只在自己内存里」的最近列表。
+            self.doc_windows.queue.push_remember(path.to_path_buf());
+            return;
+        }
         aimio_workspace::remember_document(&mut self.config, path);
         // 访问记录变了要失效宫格/列表缓存：键不含 recent，不清则「最近访问」排序
         // 在「打开文档 → 返回」后不更新（审计 28·2）。
         crate::gallery::data::invalidate_recent_cache(self);
         save_config(self);
-    }
-
-    /// 缓存作用域:免费源/模型作用域规则在 `aimio-workspace::document::cache_scope`。
-    pub(crate) fn cache_scope(&self) -> String {
-        let env_model = std::env::var(aimio_translate::ENV_MODEL)
-            .ok()
-            .filter(|value| !value.is_empty());
-        aimio_workspace::cache_scope(&self.config, self.mock, env_model.as_deref())
-    }
-
-    /// 迁移前的旧作用域,只读回退(规则在 `aimio-workspace::document::legacy_cache_scopes`)。
-    pub(crate) fn legacy_cache_scopes(&self) -> Vec<String> {
-        aimio_workspace::legacy_cache_scopes(&self.config, self.mock)
-    }
-
-    /// 按当前翻译引擎 / 模型重设缓存作用域(启动、切文档、切换配置后调用)。
-    pub(crate) fn apply_cache_scope(&mut self) {
-        self.cache.set_scope(self.cache_scope());
-        self.cache.set_fallback_scopes(self.legacy_cache_scopes());
-    }
-
-    /// 当前翻译引擎的缓存域（免费源 / 大模型）。
-    pub(crate) fn translation_domain(&self) -> aimio_workspace::TranslationDomain {
-        aimio_workspace::translation_domain(&self.config, self.mock)
-    }
-
-    /// 文档在当前工作区与引擎域下的译文缓存文件路径。
-    pub(crate) fn translation_cache_file(&self, path: &Path) -> PathBuf {
-        aimio_workspace::translation_cache_path(
-            &cache_dir_for(path),
-            path,
-            &self.workspaces,
-            self.translation_domain(),
-        )
     }
 }
 

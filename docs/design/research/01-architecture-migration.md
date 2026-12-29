@@ -2,7 +2,7 @@
 
 - 状态:定稿
 - 日期:2026-12-12
-- 关联:[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [02 cpui 能力矩阵](02-cpui-capability.md) · 原工程 `F:\Warehouse\Aimio`(路径见 `local/paths.md`)
+- 关联:[ADR-0001](../adr/ADR-0001-cpui-replatform.md) · [02 cpui 能力矩阵](02-cpui-capability.md) · 原工程 `原版Aimio`(路径见 `local/paths.md`)
 - 何时读:接手任何逻辑层 crate、怀疑行为与原版不一致、或需要回查原版实现口径时
 
 ## 1. 原版分层与体量(2026-12-12 审计)

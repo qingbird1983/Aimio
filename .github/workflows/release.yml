@@ -14,12 +14,12 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: 工具链(Rust)
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable 2026-12-30
       - name: 缓存
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
 
       - name: 构建 release
         run: cargo build --release -p aimio --locked
@@ -41,6 +41,18 @@ jobs:
           if (-not $iscc) { throw "Inno Setup 6 not found" }
           & $iscc installer\aimio.iss
           Get-ChildItem dist\aimio-*-setup.exe
+
+      - name: 校验 tag 与 exe 版本一致
+        shell: pwsh
+        run: |
+          $expected = ($env:GITHUB_REF_NAME) -replace '^v',''
+          $actual = (Get-Item target\release\aimio.exe).VersionInfo.FileVersion
+          # FileVersion 通常为四段(x.y.z.0)，取前三段与 tag 比对。
+          $short = ($actual -split '\.')[0..2] -join '.'
+          if ($short -ne $expected) {
+            throw "tag v$expected does not match exe version $actual; bump the Cargo version before tagging (AGENTS.md: 版本号升级须所有者明确通知)"
+          }
+          Write-Host "exe version $actual matches tag v$expected"
 
       - name: 发布 GitHub Release
         shell: bash

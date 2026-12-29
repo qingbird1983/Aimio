@@ -242,12 +242,51 @@ pub fn resolve_link(raw: &str, current_document: &Path) -> LinkTarget {
             .unwrap_or(LinkTarget::Unsupported);
     }
     let path_part = percent_decode(path_part);
+    // 文档内容不可信（审计 43·1）：与 resolve_local_file 同款拒绝矩阵——
+    // 拒盘符 / UNC / 绝对路径 / 前导分隔符（百分号编码可绕过 open_target 的
+    // scheme 检查；UNC 目标会让 is_file 触发 SMB 连接、外泄 NTLM 凭据）。
+    if path_part.contains(':') {
+        return LinkTarget::Unsupported;
+    }
+    let relative = Path::new(&path_part);
+    if relative.is_absolute()
+        || relative.has_root()
+        || path_part.starts_with(['/', '\\'])
+        || relative.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::Prefix(_) | std::path::Component::RootDir
+            )
+        })
+    {
+        return LinkTarget::Unsupported;
+    }
     let base = current_document
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    let target = base.join(&path_part);
+    let target = base.join(relative);
     if !target.is_file() {
+        return LinkTarget::Unsupported;
+    }
+    // `..` / symlink 逃出文档目录同样拒绝（canonicalize 后前缀校验，
+    // 与 resolve_local_file 同口径）。
+    let base_canonical = if base.as_os_str().is_empty() {
+        match std::env::current_dir() {
+            Ok(dir) => dir,
+            Err(_) => return LinkTarget::Unsupported,
+        }
+    } else {
+        match base.canonicalize() {
+            Ok(dir) => dir,
+            Err(_) => return LinkTarget::Unsupported,
+        }
+    };
+    let target_canonical = match target.canonicalize() {
+        Ok(path) => path,
+        Err(_) => return LinkTarget::Unsupported,
+    };
+    if crate::path::strip_path_prefix(&target_canonical, &base_canonical).is_none() {
         return LinkTarget::Unsupported;
     }
     // Phase-28 后应用内可打开的格式（Markdown 编辑 / 文本·代码·图片只读查看器）
@@ -268,299 +307,5 @@ pub fn resolve_link(raw: &str, current_document: &Path) -> LinkTarget {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn outline(titles: &[&str]) -> Vec<Heading> {
-        titles
-            .iter()
-            .map(|title| Heading {
-                depth: 1,
-                text: (*title).to_owned(),
-                range: 0..0,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn slugs_follow_github_rules_and_dedupe() {
-        let slugs = heading_slugs(&outline(&[
-            "Hello, World!",
-            "中文 标题",
-            "Hello, World!",
-            "A  B",
-            "snake_case-name",
-        ]));
-        assert_eq!(
-            slugs,
-            vec![
-                "hello-world",
-                "中文-标题",
-                "hello-world-1",
-                "a--b",
-                "snake_case-name"
-            ]
-        );
-        assert_eq!(percent_decode("%E4%B8%AD%E6%96%87"), "中文");
-    }
-
-    #[test]
-    fn resolve_link_handles_anchors_relative_docs_and_rejections() {
-        let base = std::env::temp_dir().join(format!("aimio-resolve-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(base.join("sub")).unwrap();
-        let doc = base.join("doc.md");
-        let other = base.join("sub").join("other.md");
-        std::fs::write(&doc, "# hi").unwrap();
-        std::fs::write(&other, "# hi").unwrap();
-
-        assert_eq!(
-            resolve_link(" #Hello World ", &doc),
-            LinkTarget::Anchor("hello world".into())
-        );
-        assert_eq!(
-            resolve_link("#%E4%B8%AD", &doc),
-            LinkTarget::Anchor("中".into())
-        );
-        assert_eq!(
-            resolve_link("sub/other.md#Target", &doc),
-            LinkTarget::Document {
-                path: other.clone(),
-                anchor: Some("target".into())
-            }
-        );
-        assert_eq!(
-            resolve_link("sub/other.md", &doc),
-            LinkTarget::Document {
-                path: other.clone(),
-                anchor: None
-            }
-        );
-        assert_eq!(resolve_link("#", &doc), LinkTarget::Unsupported);
-        assert_eq!(resolve_link("", &doc), LinkTarget::Unsupported);
-        assert_eq!(resolve_link("missing.md", &doc), LinkTarget::Unsupported);
-        // other.txt 不存在 → Unsupported；存在时（下方新断言）走应用内打开。
-        assert_eq!(resolve_link("sub/other.txt", &doc), LinkTarget::Unsupported);
-        assert_eq!(resolve_link("doc.md", &doc), LinkTarget::Unsupported);
-        assert_eq!(
-            resolve_link("doc.md#hi", &doc),
-            LinkTarget::Anchor("hi".into())
-        );
-        // 审计 40·11：应用内已开放格式（文本/图片只读查看器）走应用内 Document，
-        // 未开放格式（pdf）仍走系统默认程序（LocalFile 由 open_target 兜底）。
-        let note = base.join("sub").join("other.txt");
-        std::fs::write(&note, "hello").unwrap();
-        let photo = base.join("photo.png");
-        std::fs::write(&photo, b"png").unwrap();
-        assert_eq!(
-            resolve_link("sub/other.txt", &doc),
-            LinkTarget::Document {
-                path: note.clone(),
-                anchor: None
-            }
-        );
-        assert_eq!(
-            resolve_link("photo.png", &doc),
-            LinkTarget::Document {
-                path: photo.clone(),
-                anchor: None
-            }
-        );
-        let unopened = base.join("paper.pdf");
-        std::fs::write(&unopened, b"pdf").unwrap();
-        assert_eq!(resolve_link("paper.pdf", &doc), LinkTarget::Unsupported);
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn open_target_classifies_urls_markdown_and_local_files() {
-        let base = std::env::temp_dir().join(format!("aimio-open-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(base.join("sub")).unwrap();
-        let doc = base.join("doc.md");
-        let other = base.join("sub").join("other.md");
-        let pdf = base.join("sub").join("report 1.pdf");
-        let missing = base.join("missing.pdf");
-        std::fs::write(&doc, "# hi").unwrap();
-        std::fs::write(&other, "# hi").unwrap();
-        std::fs::write(&pdf, "%PDF").unwrap();
-        let _ = missing;
-
-        assert_eq!(
-            open_target("https://example.com/a?b=1", Some(&doc)),
-            OpenTarget::Url("https://example.com/a?b=1".into())
-        );
-        assert_eq!(
-            open_target("mailto:a@example.com", Some(&doc)),
-            OpenTarget::Url("mailto:a@example.com".into())
-        );
-        assert_eq!(
-            open_target("javascript:alert(1)", Some(&doc)),
-            OpenTarget::Ignored
-        );
-        assert_eq!(
-            open_target("file:///C:/Windows/win.ini", Some(&doc)),
-            OpenTarget::Ignored
-        );
-        assert_eq!(
-            open_target("#Hello World", Some(&doc)),
-            OpenTarget::Anchor("hello world".into())
-        );
-        assert_eq!(
-            open_target("sub/other.md#Target", Some(&doc)),
-            OpenTarget::Document {
-                path: other.clone(),
-                anchor: Some("target".into())
-            }
-        );
-        assert_eq!(
-            open_target("sub/report%201.pdf#page=2", Some(&doc)),
-            OpenTarget::LocalFile(pdf.clone())
-        );
-        assert_eq!(
-            open_target("sub/missing.pdf", Some(&doc)),
-            OpenTarget::Ignored
-        );
-        assert_eq!(open_target("missing.md", Some(&doc)), OpenTarget::Ignored);
-        assert_eq!(
-            open_target("C:\\temp\\report.pdf", Some(&doc)),
-            OpenTarget::Ignored
-        );
-        assert_eq!(open_target("sub/other.md", None), OpenTarget::Ignored);
-        assert_eq!(
-            open_target("https://example.com", None),
-            OpenTarget::Url("https://example.com".into())
-        );
-        assert_eq!(open_target("  ", Some(&doc)), OpenTarget::Ignored);
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn open_target_restricts_local_files_to_safe_extensions_inside_doc_dir() {
-        let base = std::env::temp_dir().join(format!("aimio-open-safe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let docs = base.join("docs");
-        let outside = base.join("outside");
-        std::fs::create_dir_all(docs.join("sub")).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
-        let doc = docs.join("doc.md");
-        std::fs::write(&doc, "# hi").unwrap();
-        for name in [
-            "sub/ok.pdf",
-            "sub/pic.PNG",
-            "notes.txt",
-            "data.json",
-            "diagram.svg",
-        ] {
-            let path = docs.join(name);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "x").unwrap();
-        }
-        let outside_pdf = outside.join("secret.pdf");
-        std::fs::write(&outside_pdf, "%PDF").unwrap();
-        for name in [
-            "notes.exe",
-            "run.bat",
-            "run.cmd",
-            "script.ps1",
-            "x.vbs",
-            "x.js",
-            "shortcut.lnk",
-            "inst.msi",
-            "x.scr",
-            "x.reg",
-            "x.com",
-            "x.hta",
-        ] {
-            std::fs::write(docs.join(name), "x").unwrap();
-        }
-
-        // 未开放格式（pdf）与旧口径一致走系统默认程序；应用内已开放格式
-        // （png/txt/json/svg，审计 40·11）升级为应用内 Document。
-        for (safe, expected) in [
-            ("sub/ok.pdf", OpenTarget::LocalFile(docs.join("sub/ok.pdf"))),
-            (
-                "sub/pic.PNG",
-                OpenTarget::Document {
-                    path: docs.join("sub/pic.PNG"),
-                    anchor: None,
-                },
-            ),
-            (
-                "notes.txt",
-                OpenTarget::Document {
-                    path: docs.join("notes.txt"),
-                    anchor: None,
-                },
-            ),
-            (
-                "data.json",
-                OpenTarget::Document {
-                    path: docs.join("data.json"),
-                    anchor: None,
-                },
-            ),
-            (
-                "diagram.svg",
-                OpenTarget::Document {
-                    path: docs.join("diagram.svg"),
-                    anchor: None,
-                },
-            ),
-        ] {
-            assert_eq!(
-                open_target(safe, Some(&doc)),
-                expected,
-                "{safe} should stay openable inside the document directory"
-            );
-        }
-        // 安全不变量（审计 40·11 修订）：恶意/可执行目标绝不进入 LocalFile（系统
-        // 默认程序）。应用内已开放格式的脚本（bat/cmd/ps1/js，Phase-28 代码类）
-        // 降险为只读查看器 Document——显示内容、从不执行；不在格式表的可执行类
-        // （exe/msi/lnk/scr/com/reg/vbs/hta）保持 Ignored。
-        for raw in ["run.bat", "run.cmd", "script.ps1", "x.js"] {
-            assert!(
-                matches!(open_target(raw, Some(&doc)), OpenTarget::Document { .. }),
-                "{raw} de-escalates to the in-app read-only viewer"
-            );
-        }
-        for raw in [
-            "notes.exe",
-            "x.vbs",
-            "shortcut.lnk",
-            "inst.msi",
-            "x.scr",
-            "x.reg",
-            "x.com",
-            "x.hta",
-        ] {
-            assert_eq!(
-                open_target(raw, Some(&doc)),
-                OpenTarget::Ignored,
-                "{raw} must be rejected"
-            );
-        }
-        for raw in [
-            "../outside/secret.pdf",
-            r"..\outside\secret.pdf",
-            "sub/../../outside/secret.pdf",
-            "%2e%2e/outside/secret.pdf",
-            r"\\server\share\run.pdf",
-            "//server/share/run.pdf",
-            "%43:%5Cdocs%5Csub%5Cok.pdf",
-        ] {
-            assert_eq!(
-                open_target(raw, Some(&doc)),
-                OpenTarget::Ignored,
-                "{raw} must be rejected"
-            );
-        }
-        let absolute = docs.join("sub").join("ok.pdf");
-        assert_eq!(
-            open_target(absolute.to_str().unwrap(), Some(&doc)),
-            OpenTarget::Ignored,
-            "absolute local paths are rejected"
-        );
-        let _ = std::fs::remove_dir_all(&base);
-    }
-}
+#[path = "links_tests.rs"]
+mod tests;

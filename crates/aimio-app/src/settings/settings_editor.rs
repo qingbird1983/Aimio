@@ -473,13 +473,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
 
     // 取消:关闭即丢弃;保存:校验通过才 upsert,否则展开高级设置等待修正。
-    let valid = !edit.name.trim().is_empty()
-        && !app.config.name_taken(edit.name.trim(), edit.id.as_deref())
-        && (edit.base_url.trim().starts_with("https://")
-            || edit.base_url.trim().starts_with("http://"))
-        && (!edit.resolved_key().is_empty()
-            || aimio_translate::is_local_endpoint(edit.base_url.trim()));
+    // 校验只在保存点击帧做(审计 43·29):每帧跑 resolved_key(克隆 key/读环境变量)
+    // 属多余敏感串复制。
     if save {
+        let valid = !edit.name.trim().is_empty()
+            && !app.config.name_taken(edit.name.trim(), edit.id.as_deref())
+            && (edit.base_url.trim().starts_with("https://")
+                || edit.base_url.trim().starts_with("http://"))
+            && (!edit.resolved_key().is_empty()
+                || aimio_translate::is_local_endpoint(edit.base_url.trim()));
         if valid {
             commit(app, edit);
             ui.close_dialog("provider-edit");

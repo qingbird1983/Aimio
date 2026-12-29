@@ -28,6 +28,7 @@ mod table_layout;
 mod table_width;
 
 pub mod cache;
+mod cache_support;
 pub mod callout;
 pub mod footnote;
 pub mod image;
@@ -41,7 +42,8 @@ pub mod text;
 pub mod types;
 pub mod wrap;
 
-pub use cache::{LayoutCache, LayoutEnv};
+pub use cache::LayoutCache;
+pub use cache_support::LayoutEnv;
 pub use layout::layout_doc;
 pub use style::RenderStyle;
 pub use text::TextEngineExt;

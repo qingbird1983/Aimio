@@ -86,5 +86,5 @@
    - lightbox：缩过的本地图打开后请求高清、关闭释放；
 3. 离屏探针对比（临时 `mem_probe`，收尾不入库）：同场景复测私下内存 / 首帧耗时；
 4. `cargo fmt --check`、`clippy --workspace --all-targets -- -D warnings`、`check-size`、`check-secrets`；
-5. 所有者实机：同工作区（`F:\Warehouse\Github\cpui`）看内存与卡顿；打开 README.zh-CN.md / 宫格 /
+5. 所有者实机：同工作区（`cpui上游`）看内存与卡顿；打开 README.zh-CN.md / 宫格 /
    lightbox 3× 缩放。

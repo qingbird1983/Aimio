@@ -68,6 +68,7 @@ settings-editor-selection-code = 行内代码
 settings-editor-selection-link = 插入链接
 settings-translate-selection = 翻译选区
 settings-translate-selection-empty = 先选中要翻译的文本。
+settings-translate-selection-running = 选区翻译中…
 settings-translate-selection-done = 译文已插入。
 settings-outline-side-left = 左侧
 settings-outline-side-right = 右侧

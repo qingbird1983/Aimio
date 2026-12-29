@@ -207,6 +207,8 @@ pub(crate) struct App {
     pub(crate) load_rx: Option<std::sync::mpsc::Receiver<crate::workspace::document::DocumentLoad>>,
     /// 选区翻译在途结果:(选区尾, 发起时内容字节数, 译文或失败原因);内容快照防旧偏移插入。
     pub(crate) selection_rx: Option<crate::editor::editor_commands::SelectionReceiver>,
+    /// 选区翻译在途取消句柄(审计 43·28):与结果通道同生命周期,关闭文档时一并作废。
+    pub(crate) selection_cancel: Option<aimio_translate::CancelToken>,
     /// 译文缓存与当前文档的缓存文件(配置目录按文档路径哈希)。
     pub(crate) cache: TranslationCache,
     pub(crate) cache_file: Option<PathBuf>,

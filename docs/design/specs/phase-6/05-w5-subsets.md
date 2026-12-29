@@ -29,7 +29,7 @@
 
 ### 1.3 LaTeX（`preview/math/tex/`、`math/layout/`）
 
-- 对照 plinth 上游（`local/paths.md`：`F:\Warehouse\Github\plinth`，`plinth-markdown/src/math.rs`、
+- 对照 plinth 上游（`local/paths.md`：`plinth上游`，`plinth-markdown/src/math.rs`、
   `math/table.rs`、`math/tests.rs` 与 `plinth-typeset/src/math.rs`）确认本地命令/符号表已逐项对齐后继续扩充：
   - 新增符号约 200 项（`tex/table.rs`）：希腊变体（`\varkappa`、`\digamma`、`\varTheta`、`\varGamma`～`\varOmega` 等）、
     普通符号（`\imath/\jmath/\Bbbk/\eth/\mho/\Finv/\Game/\square/\Box/\Diamond`、牌花色、`\dag/\ddag/\bigcirc`）、

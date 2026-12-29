@@ -251,6 +251,9 @@ fn render_general(app: &mut App, ui: &mut Ui<'_>) {
                     app.locale = locale;
                     // 框架内建文案（对话框、编辑菜单）一起切换。
                     ui.set_locale(crate::i18n::cpui_locale(locale));
+                    // 排版缓存失效（审计 43·20）：块键不含语言维度，已排块的
+                    // 本地化文本（公式失败文案、媒体占位等）会按旧语言继续绘制。
+                    app.base_reading.invalidate_typeset_cache();
                     save_config(app);
                 }
             },
@@ -318,6 +321,9 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
             if theme != app.config.theme {
                 app.config.theme = theme;
                 ui.set_appearance(crate::ui::tokens::appearance(theme));
+                // 排版缓存失效（审计 43·20）：块键只含 dark 布尔但缓存在切换前
+                // 已排的块不会自动失效，代码高亮配色按旧模式继续绘制。
+                app.base_reading.invalidate_typeset_cache();
                 save_config(app);
             }
         });

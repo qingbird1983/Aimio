@@ -3,7 +3,7 @@
 - 状态：已实施（待所有者实机验收）
 - 日期：2026-12-24
 - 关联：[本仓 AGENTS.md](../../../AGENTS.md) · [phase-20 设计稿](../specs/phase-20/00-editor-strengthening.md) ·
-  [standards/11](../standards/11-backend-first.md) · 参考实现 `F:\Warehouse\Github\ArcMD\AGENTS.md`
+  [standards/11](../standards/11-backend-first.md) · 参考实现 `ArcMD参考\AGENTS.md`
   「编辑器」小节与 `internal/editor/{autopair,livecompile,liveinline,input}.go`（只参考编辑流程逻辑，不搬 UI/页面文案）
 - 何时读：改编辑页输入辅助、光标/选区几何、编辑↔阅读切换、新建文档载入前
 

@@ -23,7 +23,7 @@
   （`editor/find_replace.rs`，应用层实现，`highlight` 背景高亮当前匹配）；右键菜单四项；dirty =
   `editor != saved_text`；保存/另存为/外部修改检查（`files/save.rs`）；分栏滚动同步（按滚动进度，
   `workspace/scroll_sync.rs` 用 `ui.scroll_metrics`/`set_scroll_offset` 读 `editor_response`）。
-- 原版 Aimio 基线（`F:\Warehouse\Aimio`）：GPUI 编辑器 `EditorState.language(Markdown)
+- 原版 Aimio 基线（`原版Aimio`）：GPUI 编辑器 `EditorState.language(Markdown)
   .line_number(true).searchable(true)`，只读冻结 `running`，右键菜单同四项。
 - cpui `textarea` 限制（查 cpui 源码）：文本整篇单一前景色，`highlight(range, color)` 仅画在字后
   的背景高亮；无行号/当前行/gutter；`unframed` 时内边距为 0（滚动条无法贴页边，roadmap 顺延项）；

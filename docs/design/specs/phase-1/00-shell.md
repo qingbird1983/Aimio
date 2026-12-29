@@ -3,7 +3,7 @@
 - 状态：草稿（待所有者确认后照此实现）
 - 日期：2026-12-13
 - 关联：[phase-1-ui-rebuild](../../plans/phase-1-ui-rebuild.md)、[ADR-0001](../../adr/ADR-0001-cpui-replatform.md)
-- 依据：原版源码 `F:\Warehouse\Aimio\crates\aimio-app\src\{app,rail,title_bar,settings_view}.rs` + briefs/111 截图。
+- 依据：原版源码 `原版Aimio\crates\aimio-app\src\{app,rail,title_bar,settings_view}.rs` + briefs/111 截图。
   尺寸与可见性条件以源码为准；截图只用于核对观感。
 
 ## 背景

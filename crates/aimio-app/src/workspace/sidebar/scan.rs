@@ -38,6 +38,7 @@ fn start_scan(app: &mut App, roots: Vec<PathBuf>, full: bool) {
     app.scan_full = full;
     let (tx, rx) = mpsc::channel();
     app.scan_rx = Some(rx);
+    let waker = app.ui_waker.clone();
     std::thread::spawn(move || {
         let trees: Vec<(PathBuf, workspace::ScanOutcome)> = roots
             .into_iter()
@@ -47,6 +48,12 @@ fn start_scan(app: &mut App, roots: Vec<PathBuf>, full: bool) {
             })
             .collect();
         let _ = tx.send((generation, trees));
+        // 完成即唤醒 UI 请求新帧（审计 43·4）：immediate-mode 只在有事件时跑帧，
+        // 不唤醒的话大库扫描结果要等下一次输入事件才落地（最小化时延迟更久）；
+        // 与 gallery/data.rs 等其余 spawn 点同款。
+        if let Some(waker) = waker {
+            waker.wake();
+        }
     });
 }
 

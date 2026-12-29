@@ -2,7 +2,7 @@
 
 ## 现象
 
-打开无 align 的文档（`F:\Warehouse\Github\gpui-kit\README.md` 第 9 行 Markdown 徽标行），所有徽标被统一居中；只有外层有 `<div align="center">` 的文档（如 ArcMD README）才应该居中。所有者 2026-12-25 反馈。
+打开无 align 的文档（`gpui-kit上游\README.md` 第 9 行 Markdown 徽标行），所有徽标被统一居中；只有外层有 `<div align="center">` 的文档（如 ArcMD README）才应该居中。所有者 2026-12-25 反馈。
 
 ## 根因
 

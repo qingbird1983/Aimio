@@ -246,8 +246,13 @@ fn load_cache_file(path: &Path) -> TranslationCache {
     }
 }
 
-/// 载入文档缓存：优先新位置；新位置没有时读一次旧位置（旧版本留下的文件）。
-/// 返回缓存与**新**缓存文件路径——保存总是写新位置。
+/// 载入文档缓存（保存总是写新位置）。返回缓存与**新**缓存文件路径。
+///
+/// 旧版布局（文档同目录 `<doc>.zh.cache.json`）不再回读（审计 43·8）：新位置
+/// 为空时回读 legacy，会让「清空全部译文缓存」后未打开文档的旧译文在下次
+/// 打开时复活，清除功能名不副实。legacy 布局只存在于公开发布（v0.1.0）前的
+/// 开发期版本；残留文件由「清空译文缓存」按最近文档列表尽力删除释放空间
+/// （`legacy_cache_path` 仅供清理面使用）。
 pub fn load_cache(
     cache_dir: &Path,
     bucket: &str,
@@ -255,15 +260,8 @@ pub fn load_cache(
     document: &Path,
 ) -> (TranslationCache, PathBuf) {
     let path = cache_path(cache_dir, bucket, domain, document);
-    let new = load_cache_file(&path);
-    if !new.is_empty() {
-        return (new, path);
-    }
-    let legacy = load_cache_file(&legacy_cache_path(document));
-    if !legacy.is_empty() {
-        return (legacy, path);
-    }
-    (TranslationCache::default(), path)
+    let cache = load_cache_file(&path);
+    (cache, path)
 }
 
 fn push_quote(out: &mut String, text: &str) {

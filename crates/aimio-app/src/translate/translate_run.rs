@@ -15,7 +15,7 @@
 //! `session_generation` 不匹配的结果整体作废。
 
 use aimio_i18n::t;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use aimio_translate::{
@@ -52,7 +52,10 @@ impl App {
         self.running = true;
         self.progress = Some((0, targets.len()));
         self.failures.clear();
-        self.streamed.store(0, Ordering::Relaxed);
+        // 每批换新计数 Arc（审计 43·27）：取消即重启时旧 worker 还持有旧 Arc，
+        // 共用同一个 Arc 会让旧批次的 fetch_add 污染新批次的流式计数。
+        self.streamed = Arc::new(AtomicUsize::new(0));
+        let streamed = self.streamed.clone();
         self.commit_queue = OrderedCommitter::new();
         self.stream_units.clear();
         self.stream_drawn = 0;
@@ -68,7 +71,6 @@ impl App {
 
         // 后台会话:N 个 worker 动态领取,全部退出发 Finished 并唤醒 UI 线程。
         let workers = self.config.translation_concurrency() as usize;
-        let streamed = self.streamed.clone();
         let waker = ui.waker();
         aimio_translate::spawn_session(
             provider,

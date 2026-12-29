@@ -1,6 +1,6 @@
 //! 宫格 / 列表共用排序规则与列表时间显示格式（Phase-16；零 UI）。
 //!
-//! 排序对宫格卡片与列表行同时生效：`entries_from_sorted` 是唯一排序入口。
+//! 排序对宫格卡片与列表行同时生效：`entries_from_listing`（懒加载管线）经 `sort_entries` 排序。
 //! 默认 `标题 + 升序 + 文件夹优先`，与 Phase-16 之前的宫格顺序一致。
 
 use std::cmp::Ordering;
@@ -80,6 +80,9 @@ pub type RecentLookup<'a> = &'a dyn Fn(&Path) -> Option<u64>;
 /// 按排序规则原地重排条目（宫格与列表共用）。
 pub(crate) fn sort_entries(entries: &mut [GalleryEntry], sort: SortSpec) {
     // 预计算小写名，避免比较阶段反复分配（千项目录切目录时排序一次）。
+    // 取舍留档（审计 43·25）：整表 clone 进 keyed 约 1ms/万条，当前可接受；
+    // 未来大目录换 `sort_by_cached_key`（键只算一次、零克隆）需先把 compare
+    // 的多维度（字段/方向/文件夹优先）折进键类型，届时一并做。
     let mut keyed: Vec<(String, GalleryEntry)> = entries
         .iter()
         .map(|entry| (entry.name.to_lowercase(), entry.clone()))

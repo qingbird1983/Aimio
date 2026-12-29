@@ -94,7 +94,9 @@ mod tests {
     #[test]
     fn config_dir_branches_agree_on_empty_and_missing_env() {
         // 发现 18a：两条分支对「环境变量为空」的行为必须一致——视同缺失，绝不产生相对路径。
-        let appdata = std::ffi::OsString::from(r"C:\Users\u\AppData\Roaming");
+        // 盘符避开 C:：值只做拼接不触盘，非 C: 形态同样有效，且不命中
+        // check-secrets 的个人路径模式（审计 43·15 扫描面覆盖 rs）。
+        let appdata = std::ffi::OsString::from(r"Q:\Users\u\AppData\Roaming");
         let home = std::ffi::OsString::from(r"/home/u");
 
         // Windows 分支：缺失 / 空值 → None；有值 → 基址 + Aimio。

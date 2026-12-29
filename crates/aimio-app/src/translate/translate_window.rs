@@ -146,16 +146,18 @@ impl App {
         select_window_targets(&self.units, &self.cache, span)
     }
 
-    /// 滚动轮询节拍:进入译文期间每 400ms 醒一次;可见窗口变了才续译(原版同)。
+    /// 滚动轮询节拍:翻译批次进行中挂 400ms 节拍;可见窗口变了才续译(原版同)。
     pub(crate) fn poll_scroll_window(&mut self, ui: &mut cpui::Ui<'_>) {
         if !self.translation_on {
             return;
         }
-        ui.request_repaint_after(SCROLL_WATCH);
         if self.running {
+            ui.request_repaint_after(SCROLL_WATCH);
             return;
         }
-        // 窗口没变就不重扫单元(每帧扫一遍 units 对长文档是白费)。
+        // 静止阅读不挂节拍（审计 43·31）：可见窗口由输入/动画帧写入并在本帧
+        // 检查，滚动停止后的最后一帧已 pump 完毕；原常驻节拍让 CPU 在静止
+        // 阅读时每秒空醒 2.5 次。
         if self.visible_blocks == self.pumped_window {
             return;
         }

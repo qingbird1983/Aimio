@@ -119,11 +119,6 @@ fn row(
     let title = provider.name.clone();
     let enabled = provider.is_enabled();
     let id = provider.id.clone();
-    let test_target = (
-        id.clone(),
-        provider.base_url.clone(),
-        provider.effective_api_key(),
-    );
     ui.row()
         .w_fill()
         .min_h(SETTINGS_ROW_MIN_H)
@@ -204,7 +199,15 @@ fn row(
                 });
             match chosen {
                 Some(ProviderMenu::Edit) => *edit = Some(id.clone()),
-                Some(ProviderMenu::Test) => *test = Some(test_target.clone()),
+                Some(ProviderMenu::Test) => {
+                    // key 获取移进点击分支（审计 43·29）：每帧读环境变量并克隆
+                    // key 是多余的敏感串复制。
+                    *test = Some((
+                        id.clone(),
+                        provider.base_url.clone(),
+                        provider.effective_api_key(),
+                    ));
+                }
                 Some(ProviderMenu::Delete) => *remove = Some(id.clone()),
                 None => {}
             }

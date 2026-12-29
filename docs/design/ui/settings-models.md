@@ -4,7 +4,7 @@
 - 何时读：改「设置 › 模型」页、添加服务 / 编辑模型商对话框、翻译页「翻译源 / 模型商」
   下拉，或新增提供商品牌标识时。
 - 参考实物：`briefs/444` 原项目截图（本地不入库）+ 原项目代码
-  `F:\Warehouse\Aimio\crates\aimio-app\{src/provider_logo.rs, src/settings_models*, assets/provider-logos}`。
+  `原版Aimio\crates\aimio-app\{src/provider_logo.rs, src/settings_models*, assets/provider-logos}`。
 - 关联：[pages.md](pages.md)（设置页等级）、[icon-system.md](icon-system.md)（按钮盒）、
   [visual-baseline.md](visual-baseline.md)（视觉基准）。
 
@@ -37,7 +37,7 @@
 ```bash
 # 任意临时目录（不入库）
 npm i @resvg/resvg-js
-node -e "const{Resvg}=require('@resvg/resvg-js');const fs=require('fs');const s='F:/Warehouse/Aimio/crates/aimio-app/assets/provider-logos';const d='crates/aimio-app/assets/provider-logos';for(const f of fs.readdirSync(s).filter(f=>f.endsWith('.svg'))){const r=new Resvg(fs.readFileSync(s+'/'+f,'utf8'),{fitTo:{mode:'width',value:128},background:'rgba(0,0,0,0)'});fs.writeFileSync(d+'/'+f.replace(/\.svg$/,'.png'),r.render().asPng())}"
+node -e "const{Resvg}=require('@resvg/resvg-js');const fs=require('fs');const s='原版Aimio/crates/aimio-app/assets/provider-logos';const d='crates/aimio-app/assets/provider-logos';for(const f of fs.readdirSync(s).filter(f=>f.endsWith('.svg'))){const r=new Resvg(fs.readFileSync(s+'/'+f,'utf8'),{fitTo:{mode:'width',value:128},background:'rgba(0,0,0,0)'});fs.writeFileSync(d+'/'+f.replace(/\.svg$/,'.png'),r.render().asPng())}"
 ```
 
 - 21 个 slug：`alibabacloud anthropic baidu bytedance cloudflare deepseek google

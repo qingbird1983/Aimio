@@ -13,7 +13,7 @@ use crate::typeset::types::{BlockUiState, DisplayKey, LaidBlock, LaidDoc, UiStat
 
 use super::{
     BlockCacheKey, BlockEnv, CACHE_LIMIT, CachedBlock, Ctx, EstimateEntry, EstimateKey,
-    LayoutCache, LayoutEnv, WINDOW_OVERSCAN, layout_group_top,
+    LayoutCache, LayoutEnv, WINDOW_OVERSCAN, cached_block_bytes, layout_group_top,
 };
 
 /// 窗口化排版输入签名：同一文档/风格/交互/视口未变时整篇复用上一帧结果。
@@ -223,12 +223,15 @@ impl LayoutCache {
                     env.options.editing,
                 );
                 let laid_block = Rc::new(layout_group_top(&ctx, &normalized, block_env));
+                let bytes = cached_block_bytes(&laid_block);
+                self.bytes += bytes;
                 self.entries.insert(
                     key,
                     CachedBlock {
                         laid: Rc::clone(&laid_block),
                         before,
                         after,
+                        bytes,
                     },
                 );
                 laid.blocks[idx] = laid_block;

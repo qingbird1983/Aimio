@@ -15,8 +15,12 @@ macro_rules! lenient_enum {
             where
                 D: serde::Deserializer<'de>,
             {
-                let raw = String::deserialize(deserializer)?;
-                Ok(match raw.as_str() {
+                // 先取 Value 再比对（审计 43·14，与 lenient_u8 同口径）：直接
+                // `String::deserialize` 会让类型写错（如 `"theme": 5`）报废整份
+                // 配置；非字符串值回 Default 只降级本字段。
+                let value = serde_json::Value::deserialize(deserializer)?;
+                let raw = value.as_str().unwrap_or_default();
+                Ok(match raw {
                     $($($literal)|+ => $ctor,)+
                     _ => <$name as Default>::default(),
                 })

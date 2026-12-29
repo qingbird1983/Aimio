@@ -230,3 +230,19 @@ fn symbol_commands_and_spacing_parse() {
     assert!(matches!(&nodes[5], Node::Space(18)));
     assert!(matches!(&nodes[6], Node::Space(3)));
 }
+
+#[test]
+fn long_script_chains_parse_without_stack_overflow() {
+    // 审计 43·3：上/下标与 prime 长链曾逐层包节点，树深随输入线性增长，
+    // 排版递归与递归 Drop 都会栈溢出（MAX_DEPTH 不覆盖 script 链）；
+    // 平铺进既有 Row 后深度恒定。
+    let sup = format!("x{}", "^".repeat(5000));
+    assert!(parse(&sup).is_ok());
+    let sub = format!("x{}", "_".repeat(5000));
+    assert!(parse(&sub).is_ok());
+    let primes = format!("x{}", "'".repeat(5000));
+    assert!(parse(&primes).is_ok());
+    // 混合交替链同样安全。
+    let mixed = "x".to_owned() + &"^a_b".repeat(2000);
+    assert!(parse(&mixed).is_ok());
+}
