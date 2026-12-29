@@ -299,12 +299,11 @@ pub(crate) fn render_row(
 ) -> RowView {
     let theme = ui.theme();
     let icon_slot = nav_icon_slot(&theme);
-    // 详情首行彩标放大到高亮 −2（Q-236：高亮 = 行高 − 2），该行图标槽随之加宽。
-    let badge_size = (theme.row_height - 2.).max(icon_slot) - 2.;
-    let slot_w = match row.badge {
-        Some(RowBadge::Initial { .. }) => badge_size,
-        _ => icon_slot,
-    };
+    // 详情首行彩标 24（高亮−4）、左缘=高亮+2（Q-236 二轮），行缩进随之 2；其余行槽 18、缩进 8。
+    let badge_size = (theme.row_height - 2.).max(icon_slot) - 4.;
+    let initial = matches!(row.badge, Some(RowBadge::Initial { .. }));
+    let slot_w = if initial { badge_size } else { icon_slot };
+    let row_pad = if initial { 2. } else { NAV_PAD_INNER };
     let row_h = row_h.clamp(0., full_height);
     let width = ui.available_width();
     let label = row.label.clone();
@@ -326,8 +325,7 @@ pub(crate) fn render_row(
         } else {
             0.
         };
-        let chrome =
-            NAV_PAD_INNER + shift + slot_w + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
+        let chrome = row_pad + shift + slot_w + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
         let max_w = (width - 2. * NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH).max(0.);
         let pill = (chrome + text_w).min(max_w);
         let text = text_w.min((pill - chrome).max(0.));
@@ -436,7 +434,7 @@ pub(crate) fn render_row(
                         .w_fill()
                         .h_fill()
                         .items_center()
-                        .pl(NAV_PAD_INNER + shift)
+                        .pl(row_pad + shift)
                         .pr(NAV_PAD_INNER)
                         .children(|ui| {
                             // 图标槽：悬停换旋转三角（局部 canvas），否则官方图标；首行槽宽=彩标（Q-236）。

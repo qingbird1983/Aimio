@@ -16,7 +16,7 @@
 ## 关键实现事实（下一轮排查/续作用）
 
 - **测试顶栏分界**：集成测试（layout.rs / title_bar_actions.rs / gallery_list_view.rs / workspace_switcher.rs）以 `y < 44` 分界顶栏；窗控像素采样 y=21/22/23 三行容差（44 高中心 22）。
-- `nav_icon_slot` = 字号+5 = **18**（字号 13）；树行图标槽中心 x = NAV_ICON_LEFT(22)+9 = **31**；nav_buttons left = 15（盒 32 中心 31 对齐）。详情彩标 badge = row_height(30)−4 = 26，槽中心 22+13=35。
+- `nav_icon_slot` = 字号+5 = **18**（字号 13）；树行图标槽中心 x = NAV_ICON_LEFT(22)+9 = **31**；nav_buttons left = 15（盒 32 中心 31 对齐）。详情彩标 badge=24（高亮28−4）左缘=高亮+2=16、行缩进 2、槽中心 28；滑动高亮测试采样 x=+42（避开彩标 16..40）、icon_center 扫描窗从 14 起。
 - 菜单 trigger 隐式 id：顶栏动作序列随布局分支变化（源码分支无锁/翻译），跨布局切换菜单自动关闭（more_menu 测试里重新点「更多」再断言）。
 - cpui 机制（上轮实证仍有效）：passive 画布 `hovered()` 恒 false；`Canvas::decoration()` app 层不可用；被动画布悬停走指针几何判定（`button_glyphs::hover_button_ink`）。
 - 集成测试（tests/）不能访问 `crate::shell` 私有模块与 `harness.app.config`——按钮名断言用 `common::label(id)`（= `aimio_i18n::tr`）文本匹配。
