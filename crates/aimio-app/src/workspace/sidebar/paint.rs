@@ -184,6 +184,23 @@ pub(crate) fn paint_row(row: &Row, ctx: &PaintContext<'_>) -> PaintRow {
             plus: false,
             empty: false,
         },
+        RowKind::WorkspaceDetailRoot {
+            root,
+            label,
+            truncated,
+        } => PaintRow {
+            label: label.clone(),
+            truncated: *truncated,
+            icon: Some(IconName::FolderOpen),
+            depth: row.depth,
+            // 工作区名首行不可折叠：悬停也不换三角。
+            merge_turn: None,
+            guides: row.guides.clone(),
+            selected: ctx.library_context && ctx.selected_path.as_ref() == Some(root),
+            current_section: false,
+            plus: false,
+            empty: false,
+        },
         RowKind::Entry {
             path,
             name,

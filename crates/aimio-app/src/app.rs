@@ -256,6 +256,9 @@ pub(crate) struct App {
     pub(crate) active_section: crate::workspace::section::SectionId,
     pub(crate) library_roots: bool,
     pub(crate) library_expanded: bool,
+    /// 工作区详情页的侧栏模式：Some(工作区根) 时左栏隐藏主页/资料库，只显示该工作区文件树。
+    /// 仅 UI 瞬态，不持久化。
+    pub(crate) workspace_detail: Option<PathBuf>,
     /// 菜单「定位到侧栏」的待处理请求(Q-188);树渲染帧内消费(展开祖先链 +
     /// 选中 + 滚动到可见),消费即清空。
     pub(crate) sidebar_reveal: Option<PathBuf>,

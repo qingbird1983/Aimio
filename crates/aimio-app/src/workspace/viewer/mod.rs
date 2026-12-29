@@ -111,8 +111,16 @@ impl App {
             self.active_workspace = Some(root.clone());
             aimio_workspace::remember_workspace(&mut self.config, &root);
         }
+        if let Some(detail) = self.workspace_detail.clone() {
+            let inside = workspace_root
+                .as_deref()
+                .is_some_and(|root| crate::workspace::same_path(root, &detail));
+            if !inside {
+                self.leave_workspace_detail();
+            }
+        }
         let follow_sidebar = !std::mem::take(&mut self.suppress_sidebar_sync);
-        if follow_sidebar && self.library_expanded {
+        if follow_sidebar && (self.library_expanded || self.workspace_detail.is_some()) {
             self.sidebar_selected = Some(path.clone());
             if let Some(root) = workspace_root {
                 let mut ancestor = path.parent();

@@ -78,6 +78,8 @@ pub(crate) fn poll_access_save(app: &mut App) {
 
 /// 进入某个目录的宫格:栈从工作区根起逐级到该目录(面包屑完整,原版 open_gallery_to)。
 pub(crate) fn open(app: &mut App, dir: PathBuf) {
+    // 从资料库根视图的工作区卡片/行进入 = 进入该工作区的详情页（左栏切工作区文件树）。
+    let from_roots = app.active_surface() == ActiveSurface::LibraryRoots;
     // 统一成去掉 `\\?\` 的绝对路径:宫格栈与侧栏树用同一种写法。
     let dir = crate::workspace::plain(&dir);
     app.gallery_stack.clear();
@@ -118,6 +120,16 @@ pub(crate) fn open(app: &mut App, dir: PathBuf) {
         aimio_workspace::remember_workspace(&mut app.config, root);
     }
     let top = app.gallery_stack.last().cloned().unwrap_or(dir);
+    if from_roots {
+        match matched_root.as_ref() {
+            Some(root) => app.enter_workspace_detail(crate::workspace::plain(root)),
+            None => app.leave_workspace_detail(),
+        }
+    } else if let Some(detail) = app.workspace_detail.clone()
+        && !crate::workspace::path_starts_with(&top, &detail)
+    {
+        app.leave_workspace_detail();
+    }
     remember_access(app, &top);
     crate::gallery::transition::start(app);
 }

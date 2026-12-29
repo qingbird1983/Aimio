@@ -72,6 +72,7 @@ impl App {
             active_section: crate::workspace::section::SectionId::Home,
             library_roots: false,
             library_expanded: false,
+            workspace_detail: None,
             sidebar_reveal: None,
             settings_return: MainView::Document,
             settings_nav_width: aimio_config::SIDEBAR_WIDTH_DEFAULT as f32,

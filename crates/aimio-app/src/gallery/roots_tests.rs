@@ -186,6 +186,72 @@ fn gallery_breadcrumb_keeps_the_library_title_font_size() {
     std::fs::remove_dir_all(&root).ok();
 }
 
+/// 点击资料库根视图的工作区卡片进入工作区详情页：左栏隐藏主页/资料库分区头，
+/// 只显示当前工作区名（不可折叠）+ 根目录树；子目录可展开/收叠；面包屑回根视图退出。
+#[test]
+fn clicking_workspace_card_switches_sidebar_to_workspace_tree() {
+    let (root, mut harness) = open_gallery("detail-tree");
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    enter_roots(&mut harness);
+    harness.click(Role::Button, &root_name);
+    harness.settle();
+    assert_eq!(
+        harness.app.workspace_detail.as_deref(),
+        Some(root.as_path())
+    );
+    // 主页/资料库按钮全部隐藏；首行工作区名 + 根目录条目直接铺开。
+    assert!(harness.find(Role::TreeItem, "主页").is_none());
+    assert!(harness.find(Role::TreeItem, "资料库").is_none());
+    harness.get(Role::TreeItem, &root_name);
+    harness.get(Role::TreeItem, "a.md");
+    harness.get(Role::TreeItem, "sub");
+    assert!(
+        harness.find(Role::TreeItem, "one.md").is_none(),
+        "nested entries stay collapsed until their directory is expanded"
+    );
+
+    // 工作区名行没有展开折叠功能：点击不动右栏/不收起根目录。
+    harness.click(Role::TreeItem, &root_name);
+    harness.settle();
+    assert_eq!(
+        harness.app.workspace_detail.as_deref(),
+        Some(root.as_path())
+    );
+    harness.get(Role::TreeItem, "a.md");
+
+    // 点击子目录行：展开并进入该目录宫格。
+    harness.click(Role::TreeItem, "sub");
+    harness.settle();
+    assert_eq!(
+        harness.app.gallery_stack.last().cloned(),
+        Some(root.join("sub"))
+    );
+    assert!(harness.app.expanded.contains(&root.join("sub")));
+    harness.get(Role::TreeItem, "one.md");
+
+    // 再点同一目录行（右栏已是该目录）：只收叠子层。
+    harness.click(Role::TreeItem, "sub");
+    harness.settle();
+    assert!(!harness.app.expanded.contains(&root.join("sub")));
+    assert!(harness.find(Role::TreeItem, "one.md").is_none());
+
+    // 从子目录面包屑点回「资料库」：退出详情侧栏模式，恢复主页/资料库分区。
+    let crumb = harness
+        .all(Role::Label)
+        .into_iter()
+        .filter(|element| element.name() == Some("资料库") && element.rect().y < 48.)
+        .min_by(|a, b| a.rect().x.total_cmp(&b.rect().x))
+        .expect("breadcrumb library segment")
+        .rect();
+    harness.click_at((crumb.x + crumb.w / 2., crumb.y + crumb.h / 2.));
+    harness.settle();
+    assert!(harness.app.workspace_detail.is_none());
+    assert!(harness.app.library_roots);
+    harness.get(Role::TreeItem, "主页");
+    harness.get(Role::TreeItem, "资料库");
+    std::fs::remove_dir_all(&root).ok();
+}
+
 /// 审计 36 Nice：慢盘目录读盘超时后渲染骨架（加载态），不能误画成空目录提示。
 #[test]
 fn slow_directory_load_renders_skeleton_instead_of_empty_state() {

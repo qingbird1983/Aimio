@@ -35,6 +35,12 @@ pub enum RowKind {
         expanded: bool,
         truncated: bool,
     },
+    /// 工作区详情页左栏首行：当前工作区名，不折叠，下面直接铺开根目录条目。
+    WorkspaceDetailRoot {
+        root: PathBuf,
+        label: String,
+        truncated: bool,
+    },
     Entry {
         path: PathBuf,
         name: String,
@@ -147,6 +153,52 @@ pub fn build_rows(
                 &guides,
             );
         }
+    }
+    rows
+}
+
+/// 工作区详情页侧栏行：无主页/资料库分区头；首行当前工作区名不可折叠，
+/// 根目录条目强制铺开（不依赖 `expanded` 里的根），子目录仍按 `expanded` 展开/收叠。
+pub fn build_workspace_detail_rows(
+    root: &Path,
+    scanned: &[(PathBuf, ScanOutcome)],
+    expanded: &BTreeSet<PathBuf>,
+    shown: &HashMap<PathBuf, f32>,
+    formats_empty: bool,
+) -> Vec<Row> {
+    let outcome = scanned.iter().find(|(dir, _)| dir == root);
+    let truncated = outcome.is_some_and(|(_, outcome)| outcome.truncated);
+    let mut rows = vec![Row {
+        key: RowKey::Workspace(root.to_path_buf()),
+        kind: RowKind::WorkspaceDetailRoot {
+            root: root.to_path_buf(),
+            label: root_label(root),
+            truncated,
+        },
+        depth: 1,
+        scale: 1.,
+        guides: Vec::new(),
+    }];
+    if formats_empty {
+        rows.push(Row {
+            key: RowKey::LibraryEmpty,
+            kind: RowKind::LibraryFormatEmpty,
+            depth: 2,
+            scale: 1.,
+            guides: vec![(1, 1.)],
+        });
+        return rows;
+    }
+    if let Some((_, outcome)) = outcome {
+        push_entries(
+            &mut rows,
+            &outcome.entries,
+            2,
+            expanded,
+            shown,
+            1.,
+            &[(1, 1.)],
+        );
     }
     rows
 }
@@ -349,6 +401,71 @@ mod tests {
         assert_eq!(child.depth, 3);
         assert!((child.scale - 0.5).abs() < 0.001);
         assert_eq!(child.guides, vec![(1, 1.), (2, 0.5)]);
+    }
+
+    #[test]
+    fn workspace_detail_rows_hide_sections_and_force_root_open() {
+        let root = PathBuf::from("ws");
+        let sub = PathBuf::from("ws/sub");
+        let scan = vec![(
+            root.clone(),
+            ScanOutcome {
+                entries: vec![
+                    file("ws/a.md", "a.md"),
+                    dir("ws/sub", "sub", vec![file("ws/sub/b.md", "b.md")]),
+                ],
+                truncated: false,
+            },
+        )];
+        let rows =
+            build_workspace_detail_rows(&root, &scan, &BTreeSet::new(), &HashMap::new(), false);
+        // 首行工作区名（不可折叠）+ 根目录条目直接铺开；无主页/资料库分区头。
+        assert_eq!(rows.len(), 3, "rows: {rows:?}");
+        assert!(matches!(
+            &rows[0].kind,
+            RowKind::WorkspaceDetailRoot { label, .. } if label == "ws"
+        ));
+        assert_eq!(rows[0].depth, 1);
+        assert!(matches!(&rows[1].kind, RowKind::Entry { name, .. } if name == "a.md"));
+        assert!(matches!(
+            &rows[2].kind,
+            RowKind::Entry { name, kind: Kind::Directory, expanded: false, .. } if name == "sub"
+        ));
+        assert!(
+            !rows
+                .iter()
+                .any(|row| matches!(row.kind, RowKind::SectionHome | RowKind::SectionLibrary))
+        );
+
+        // 子目录按 expanded 展开/收叠。
+        let expanded = BTreeSet::from([sub.clone()]);
+        let rows = build_workspace_detail_rows(&root, &scan, &expanded, &HashMap::new(), false);
+        assert_eq!(rows.len(), 4, "rows: {rows:?}");
+        assert!(matches!(&rows[3].kind, RowKind::Entry { name, .. } if name == "b.md"));
+        assert_eq!(rows[3].depth, 3);
+    }
+
+    #[test]
+    fn workspace_detail_rows_show_format_hint_when_formats_are_empty() {
+        let root = PathBuf::from("ws");
+        let scan = vec![(
+            root.clone(),
+            ScanOutcome {
+                entries: vec![file("ws/a.md", "a.md")],
+                truncated: true,
+            },
+        )];
+        let rows =
+            build_workspace_detail_rows(&root, &scan, &BTreeSet::new(), &HashMap::new(), true);
+        assert_eq!(rows.len(), 2);
+        assert!(matches!(
+            &rows[0].kind,
+            RowKind::WorkspaceDetailRoot {
+                truncated: true,
+                ..
+            }
+        ));
+        assert!(matches!(&rows[1].kind, RowKind::LibraryFormatEmpty));
     }
 
     #[test]

@@ -59,7 +59,7 @@ pub use scan::{
     Entry, Kind, SCAN_MAX_DEPTH, SCAN_MAX_ENTRIES, ScanOutcome, is_markdown, markdown_stem,
     root_label, scan,
 };
-pub use sidebar::{Row, RowKey, RowKind, SectionId, build_rows};
+pub use sidebar::{Row, RowKey, RowKind, SectionId, build_rows, build_workspace_detail_rows};
 pub use storage::{
     StorageUsage, TRANSLATION_MAX_AGE_SECS, TRANSLATION_MAX_BYTES,
     cleanup_legacy_translation_cache, clear_all_caches, clear_remote_images,

@@ -36,9 +36,21 @@ impl App {
         ActiveSurface::LibraryContent
     }
 
+    /// 进入工作区详情页的左栏模式（左栏只显示该工作区文件树）。
+    pub(crate) fn enter_workspace_detail(&mut self, root: std::path::PathBuf) {
+        self.workspace_detail = Some(root.clone());
+        self.sidebar_selected = Some(root);
+    }
+
+    /// 退出工作区详情页的左栏模式，恢复主页/资料库分区侧栏。
+    pub(crate) fn leave_workspace_detail(&mut self) {
+        self.workspace_detail = None;
+    }
+
     /// 切到主页分组(不破坏资料库内容状态;转场由调用方的 press/start 驱动)。
     pub(crate) fn enter_home(&mut self) {
         self.active_section = SectionId::Home;
+        self.leave_workspace_detail();
         // 目录跟随动画挂在 App 上跨帧存在,离开文档表面后 cpui 动画条目会被
         // prune——带着残留状态切回来会瞬跳过期目标(审计 33·9)。
         self.outline_follow = None;
@@ -48,6 +60,9 @@ impl App {
     /// 切到资料库根视图(点击资料库分组头):右栏显示工作区文件夹卡片宫格/列表
     /// (Q-187);不改展开状态,不动内容层状态。
     pub(crate) fn enter_library_roots(&mut self) {
+        if self.workspace_detail.take().is_some() {
+            self.sidebar_selected = None;
+        }
         self.active_section = SectionId::Library;
         self.library_roots = true;
         // 根视图与工作区宫格共用 gallery_scroll:进入/返回根视图时滚动复位。

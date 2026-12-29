@@ -2270,22 +2270,38 @@ fn fresh_start_shows_home_and_collapses_the_tree() {
         "roots view top bar keeps the sidebar toggle and the view switch"
     );
 
-    // 第二次点资料库：展开分组，展示二级条目；右栏保持根视图。
+    // 第二次点资料库行本体：仍在根视图，不展开分组（展开只认小三角）。
     harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(Role::Button, &root_name);
+    assert!(
+        harness.find(Role::TreeItem, &root_name).is_none(),
+        "clicking the library row body must not expand the tree"
+    );
+
+    // 点首列小三角：展开分组展示二级条目；右栏保持根视图。
+    let row = harness.get(Role::TreeItem, "资料库").rect();
+    let chevron = (row.x + 31., row.y + row.h / 2.);
+    harness.click_at(chevron);
     harness.settle();
     harness.get(Role::TreeItem, &root_name);
     harness.get(Role::Button, &root_name);
 
-    // 第三次点资料库：折叠分组。
+    // 再点行本体仍不折叠；再点小三角才折叠分组。
     harness.click(Role::TreeItem, "资料库");
+    harness.settle();
+    harness.get(Role::TreeItem, &root_name);
+    let row = harness.get(Role::TreeItem, "资料库").rect();
+    harness.click_at((row.x + 31., row.y + row.h / 2.));
     harness.settle();
     assert!(
         harness.find(Role::TreeItem, &root_name).is_none(),
-        "third library click folds the tree"
+        "only the chevron folds the tree"
     );
 
     // 展开后点击二级条目：进入资料库内容层（宫格）。
-    harness.click(Role::TreeItem, "资料库");
+    let row = harness.get(Role::TreeItem, "资料库").rect();
+    harness.click_at((row.x + 31., row.y + row.h / 2.));
     harness.settle();
     harness.click(Role::TreeItem, &root_name);
     harness.settle();

@@ -71,6 +71,13 @@ pub(crate) fn remove_workspace(app: &mut App, root: &PathBuf) {
     if app.active_workspace.as_ref() == Some(root) {
         app.active_workspace = app.workspaces.first().cloned();
     }
+    if app
+        .workspace_detail
+        .as_deref()
+        .is_some_and(|detail| crate::workspace::same_path(detail, root))
+    {
+        app.leave_workspace_detail();
+    }
     app.gallery_stack.clear();
     // 栈清空:宫格卡片缓存全部不再可见,一并回收。
     crate::gallery::data::invalidate_recent_cache(app);
@@ -232,7 +239,7 @@ pub(crate) fn chain_to_root(app: &App, path: &Path) -> Option<(PathBuf, Vec<Path
 /// 联动分档(ADR-0018):资料库分组收起时右栏导航不联动侧栏——不展开、不收起、
 /// 不改选中;分组展开(用户主动点开或菜单定位)时保持原同步规则。
 pub(crate) fn sync_to(app: &mut App, dir: &Path) {
-    if !app.library_expanded {
+    if !app.library_expanded && app.workspace_detail.is_none() {
         return;
     }
     let Some((root, path)) = chain_to_root(app, dir) else {

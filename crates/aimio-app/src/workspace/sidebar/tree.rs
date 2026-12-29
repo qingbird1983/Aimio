@@ -27,6 +27,7 @@ const ROW_HEIGHTS_KEY: &str = "sidebar-row-heights";
 enum RowClick {
     Home,
     LibraryHeader,
+    LibraryChevron,
     AddFolder,
     Empty,
     FormatEmpty,
@@ -41,8 +42,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let mut reveal_target = app.sidebar_reveal.take();
     if let Some(target) = &reveal_target {
         let chain = crate::workspace::sidebar::chain_to_root(app, target);
-        if chain.is_some() {
-            app.library_expanded = true;
+        if let Some((root, _)) = &chain {
+            let stays_in_detail = app
+                .workspace_detail
+                .as_deref()
+                .is_some_and(|detail| crate::workspace::same_path(detail, root));
+            if !stays_in_detail {
+                app.leave_workspace_detail();
+                app.library_expanded = true;
+            }
             crate::workspace::sidebar::sync_to(app, target);
         } else {
             // 目标不在任何工作区内:忽略请求。
@@ -69,20 +77,33 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let library_share = motion::fold(ui, "sidebar-library-fold", app.library_expanded);
     // 资料库分组未展开或侧栏不可见（收起动画中）时不加载/不扫描文件树数据：
     // 文件树只在确实要显示分层目录时才按需读取（Q-211 / 规范 12）。
-    if app.library_expanded && app.sidebar_visible(ui.window_size().0) {
+    if (app.library_expanded || app.workspace_detail.is_some())
+        && app.sidebar_visible(ui.window_size().0)
+    {
         crate::workspace::filter::ensure_visible(app);
         crate::workspace::sidebar::ensure_expanded_loaded(app);
     }
     let formats_empty = app.config.display.library.formats.is_empty();
-    let rows = model::build_rows(
-        &app.workspaces,
-        &app.visibility.visible,
-        &app.expanded,
-        app.library_expanded,
-        library_share,
-        &shown,
-        formats_empty,
-    );
+    let rows = if let Some(root) = app.workspace_detail.clone() {
+        // 工作区详情页左栏：隐藏主页/资料库分区头，只显示工作区名 + 根目录树。
+        model::build_workspace_detail_rows(
+            &root,
+            &app.visibility.visible,
+            &app.expanded,
+            &shown,
+            formats_empty,
+        )
+    } else {
+        model::build_rows(
+            &app.workspaces,
+            &app.visibility.visible,
+            &app.expanded,
+            app.library_expanded,
+            library_share,
+            &shown,
+            formats_empty,
+        )
+    };
     let surface = app.active_surface();
     let home_selected = surface == ActiveSurface::Home;
     let library_roots_selected = surface == ActiveSurface::LibraryRoots;
@@ -140,9 +161,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     // 共享高亮块只追踪文件树行（工作区/条目）；分组头（主页/资料库）的当前分组底色
     // 仍由行内即时绘制，否则根视图下「资料库」头先于树行命中，块会落在分组头。
+    let icon_slot = crate::ui::tokens::nav_icon_slot(&ui.theme());
     let selected_index = rows.iter().position(|row| {
-        matches!(&row.kind, RowKind::Workspace { .. } | RowKind::Entry { .. })
-            && paint_row(row, &paint_ctx).selected
+        matches!(
+            &row.kind,
+            RowKind::Workspace { .. } | RowKind::WorkspaceDetailRoot { .. } | RowKind::Entry { .. }
+        ) && paint_row(row, &paint_ctx).selected
     });
     let selection_block = selected_index.map(|index| {
         let top = ui.spring("sidebar-selected-block", prefix[index] + 1.);
@@ -191,7 +215,15 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         // 资料库行尾的 + 由独立按钮处理（悬停气泡/点击打开文件夹），行按下/点击不重复触发。
         let on_plus = view.plus_clicked
             || (is_library && local_x.is_some_and(|x| x >= rect.w - PLUS_HIT_FROM_RIGHT));
-        if !on_plus && response.pressed() {
+        // 资料库展开/收叠只认首列小三角热区（图标槽）；行本体只进资料库根视图。
+        let on_chevron = is_library
+            && !on_plus
+            && local_x.is_some_and(|x| {
+                let left = crate::workspace::sidebar::paint::NAV_ICON_LEFT;
+                (left..=left + icon_slot).contains(&x)
+            });
+        let chevron_clicked = is_library && !on_plus && on_chevron && response.clicked();
+        if !on_plus && !on_chevron && response.pressed() {
             // 按下登记转场意图（帧首 poll 捕获旧画面）；点击导航后 start。
             let snapshotable = match &row.kind {
                 RowKind::SectionHome => (surface != ActiveSurface::Home).then_some(true),
@@ -208,13 +240,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                         Some(*kind == Kind::Directory)
                     }
                 }
-                RowKind::LibraryEmpty | RowKind::LibraryFormatEmpty => None,
+                RowKind::LibraryEmpty
+                | RowKind::LibraryFormatEmpty
+                | RowKind::WorkspaceDetailRoot { .. } => None,
             };
             if let Some(snapshotable) = snapshotable {
                 pressed_nav = Some(snapshotable);
             }
         }
-        let activated = response.clicked()
+        if chevron_clicked {
+            clicks.push(RowClick::LibraryChevron);
+        }
+        let activated = (response.clicked() && !on_chevron)
             || ui.key_pressed_on(&response, Key::Enter)
             || ui.key_pressed_on(&response, Key::Space);
         if !on_plus && activated {
@@ -224,6 +261,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 RowKind::LibraryEmpty => clicks.push(RowClick::Empty),
                 RowKind::LibraryFormatEmpty => clicks.push(RowClick::FormatEmpty),
                 RowKind::Workspace { root, .. } => clicks.push(RowClick::Workspace(root.clone())),
+                RowKind::WorkspaceDetailRoot { .. } => {}
                 RowKind::Entry { path, kind, .. } => clicks.push(RowClick::Entry {
                     path: path.clone(),
                     is_dir: *kind == Kind::Directory,
@@ -231,7 +269,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             }
         }
         let target = match &row.kind {
-            RowKind::Workspace { root, .. } => Some(MenuTarget::Workspace(root.clone())),
+            RowKind::Workspace { root, .. } | RowKind::WorkspaceDetailRoot { root, .. } => {
+                Some(MenuTarget::Workspace(root.clone()))
+            }
             RowKind::Entry { path, kind, .. } => Some(if *kind == Kind::Directory {
                 MenuTarget::Folder(path.clone())
             } else {
@@ -290,10 +330,12 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                 app.enter_home();
                 crate::gallery::transition::start(app);
             }
+            RowClick::LibraryChevron => {
+                app.library_expanded = !app.library_expanded;
+            }
             RowClick::LibraryHeader => {
-                if app.active_surface() == ActiveSurface::LibraryRoots {
-                    app.library_expanded = !app.library_expanded;
-                } else {
+                // 行本体只进资料库根视图；展开/收叠只走小三角（不在此 toggle）。
+                if app.active_surface() != ActiveSurface::LibraryRoots {
                     app.enter_library_roots();
                     crate::gallery::transition::start(app);
                 }

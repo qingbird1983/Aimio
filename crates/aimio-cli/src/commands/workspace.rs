@@ -268,6 +268,16 @@ fn row_kind_json(kind: &RowKind) -> Value {
             "expanded": expanded,
             "truncated": truncated
         }),
+        RowKind::WorkspaceDetailRoot {
+            root,
+            label,
+            truncated,
+        } => json!({
+            "type": "workspace-detail-root",
+            "root": root.to_string_lossy(),
+            "label": label,
+            "truncated": truncated
+        }),
         RowKind::Entry {
             path,
             name,
@@ -288,7 +298,9 @@ fn row_text(kind: &RowKind) -> String {
         RowKind::SectionHome => "Home".to_owned(),
         RowKind::SectionLibrary => "Library".to_owned(),
         RowKind::LibraryEmpty | RowKind::LibraryFormatEmpty => "(empty)".to_owned(),
-        RowKind::Workspace { label, .. } => label.clone(),
+        RowKind::Workspace { label, .. } | RowKind::WorkspaceDetailRoot { label, .. } => {
+            label.clone()
+        }
         RowKind::Entry { name, .. } => name.clone(),
     }
 }

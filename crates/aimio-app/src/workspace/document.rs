@@ -255,10 +255,19 @@ impl App {
             // 打开工作区下的文档也刷新该工作区的最近使用（Phase-17；落盘由下方 remember_document 触发）。
             aimio_workspace::remember_workspace(&mut self.config, &root);
         }
-        // 侧栏联动分档(ADR-0018):资料库分组展开时才高亮该文件并展开父链(文件树
-        // reveal);收起时打开文档不惊动侧栏。宫格/列表页操作不联动侧栏（Phase-21）。
+        // 详情侧栏模式绑定当前工作区：打开其他工作区的文档即退出详情模式。
+        if let Some(detail) = self.workspace_detail.clone() {
+            let inside = workspace_root
+                .as_deref()
+                .is_some_and(|root| crate::workspace::same_path(root, &detail));
+            if !inside {
+                self.leave_workspace_detail();
+            }
+        }
+        // 侧栏联动分档(ADR-0018):资料库分组展开（或工作区详情树可见）时才高亮该文件
+        // 并展开父链(文件树 reveal);收起时打开文档不惊动侧栏。宫格/列表页操作不联动侧栏（Phase-21）。
         let follow_sidebar = !std::mem::take(&mut self.suppress_sidebar_sync);
-        if follow_sidebar && self.library_expanded {
+        if follow_sidebar && (self.library_expanded || self.workspace_detail.is_some()) {
             self.sidebar_selected = Some(path.clone());
             if let Some(root) = workspace_root {
                 let mut ancestor = path.parent();
