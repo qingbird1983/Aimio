@@ -22,6 +22,8 @@ pub(crate) mod tree;
 #[cfg(test)]
 mod gate_tests;
 #[cfg(test)]
+mod pill_tests;
+#[cfg(test)]
 mod reveal_tests;
 
 /// 侧栏宽度范围：值来自配置层（同一真源），这里只转成界面用的 f32。

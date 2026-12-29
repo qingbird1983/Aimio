@@ -327,8 +327,11 @@ pub(crate) fn render_row(
         };
         let chrome = row_pad + shift + slot_w + NAV_GAP + truncated_w + trailing_w + NAV_PAD_INNER;
         let max_w = (width - 2. * NAV_PAD_X - NAV_PAD_INNER - DETAIL_TOOLBAR_WIDTH).max(0.);
-        let pill = (chrome + text_w).min(max_w);
-        let text = text_w.min((pill - chrome).max(0.));
+        // measure 与实际渲染有 ~4px 字距差:胶囊比测量宽多留 6px 余量、文本直接填
+        // 胶囊剩余空间——拉宽侧栏时压线的名字不再被误截(Q-236 三轮:宽则完整,窄才截断)。
+        const PILL_TEXT_SLACK: f32 = 6.;
+        let pill = (chrome + text_w + PILL_TEXT_SLACK).min(max_w);
+        let text = (pill - chrome).max(0.);
         (Some(pill), Some(text))
     } else {
         (None, None)

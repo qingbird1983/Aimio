@@ -15,6 +15,8 @@
 
 ## 关键实现事实（下一轮排查/续作用）
 
+- **胶囊测量偏差（Q-236 三轮实证）**：`font_system().measure(Font::ui(size), text)` 比实际渲染窄 ~4px（55 字符 350.4 vs 渲染 ~354）——任何「按测量宽给文本盒」的压线场景都要留余量；详情首行胶囊已修（pill = chrome + text_w + 6，文本填剩余空间，`paint.rs` PILL_TEXT_SLACK）。新测试 `sidebar/pill_tests.rs`（长名宽 800 完整 / 窄 240 截断，宽态截图写 `tmp/shots/pill-wide.png`）。
+
 - **测试顶栏分界**：集成测试（layout.rs / title_bar_actions.rs / gallery_list_view.rs / workspace_switcher.rs）以 `y < 44` 分界顶栏；窗控像素采样 y=21/22/23 三行容差（44 高中心 22）。
 - `nav_icon_slot` = 字号+5 = **18**（字号 13）；树行图标槽中心 x = NAV_ICON_LEFT(22)+9 = **31**；nav_buttons left = 15（盒 32 中心 31 对齐）。详情彩标 badge=24（高亮28−4）左缘=高亮+2=16、行缩进 2、槽中心 28；滑动高亮测试采样 x=+42（避开彩标 16..40）、icon_center 扫描窗从 14 起。
 - 菜单 trigger 隐式 id：顶栏动作序列随布局分支变化（源码分支无锁/翻译），跨布局切换菜单自动关闭（more_menu 测试里重新点「更多」再断言）。
