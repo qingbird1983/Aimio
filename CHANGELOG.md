@@ -39,14 +39,14 @@
 
 ### Fixed
 
-- **Q-238 预览 / 编辑体验修复批次（所有者点名 5 条；2026-12-30 实现完成，待所有者验收；②待复现）**：
+- **Q-238 预览 / 编辑体验修复批次（所有者点名 5 条；2026-12-30 全部实现完成，待所有者验收）**：
   - **仅译文模式有序列表未回填**：`aimio-translate::projection::project_blocks` 递归容器（列表 / 引用 / callout / 脚注定义）后把子块变化通过 `semantic_hash(block)` 回写到祖先容器 `origin_hash`；此前顶层容器缓存键不变，`typeset` 排版缓存复用旧布局，仅译文视图显示原文（对照 / 分栏因宽度变化换缓存而正常）。补 `nested_list_translation_refreshes_container_origin_hash` 回归。
   - **代码块空白缩小**：`CodeSpec.body_pad_top` 12 → 4（标题栏语言胶囊行与下方代码内容间距；卡头 36 + 4 = 代码区起卡顶 40，随 `z` 等比缩放）；同步 `visual-baseline.md` 代码块规格。
-  - **预览模式隐藏右侧悬停复制按钮**：核心 `UiState.hide_copy`（默认 false）；代码块 / Mermaid 顶栏复制胶囊与表格右上复制按钮在 `hide_copy` 时不生成（其余按钮贴右对齐），阅读基座（预览 / 译文 / 对照）置 true；编辑页保留复制与成功态反馈。
-  - **编辑模式公式编辑统一为行内同款浮层**：`MathEdit` 目标扩展为行内 `DocPos` / 块 `BlockId`，块公式点击本体、键盘导航进入或按 Enter 打开同一公式浮层（TeX 输入 + 实时预览；块公式按 `display` 排版预览，锚定公式本体不重复叠加画布原点，补普通/滚动后浮层坐标回归；悬停不画媒体槽焦点环），提交经 `edit_source_block` 一步撤销写回并移出光标，Esc/外点取消；块公式不再登记源码卡 / 源码按钮 / 源码直改路径（`source_box` / `blocks` / `source_context`），核心新增 `query::block_math_at` / `block_math_rect`（含嵌套公式块定位），`normalize_caret` 允许块公式作为键盘停靠点；i18n 新增 `richtext-block-math-label`。
-  - **宽表最右裁切（未复现）**：常规 GFM / HTML / callout / list 宽表在多窗口宽度、字号缩放与最大滚动位的边框像素均正常；待所有者提供复现样例或截图后继续定位。
+  - **预览模式隐藏表格右侧悬停复制按钮（仅表格）**：核心 `UiState.hide_table_copy`（默认 false）；仅表格右上复制按钮在排版期不生成，代码块 / Mermaid 顶栏复制按钮保留（含成功态反馈）；阅读基座（预览 / 译文 / 对照）置 true，编辑页默认 false。
+  - **编辑模式公式编辑统一为行内同款浮层**：`MathEdit` 目标扩展为行内 `DocPos` / 块 `BlockId`，块公式点击本体、键盘导航进入或按 Enter 打开同一公式浮层（TeX 输入 + 实时预览；块公式按 `display` 排版预览，锚定公式本体不重复叠加画布原点，补普通/滚动后浮层坐标回归；悬停不画媒体槽焦点环）；输入框 `TextField` 新增 `multiline` / `max_rows`，浮层输入框 `multiline(1).max_rows(6)` 随超长 TeX 折行增高、超过 6 行内部滚动，Enter 仍提交（IME 组合期间交给输入法），补长公式折行回归；提交经 `edit_source_block` 一步撤销写回并移出光标，Esc/外点取消；块公式不再登记源码卡 / 源码按钮 / 源码直改路径（`source_box` / `blocks` / `source_context`），核心新增 `query::block_math_at` / `block_math_rect`（含嵌套公式块定位），`normalize_caret` 允许块公式作为键盘停靠点；i18n 新增 `richtext-block-math-label`。
+  - **超宽表格（>5 列横滚）右边线缺失**：横滚表外框 `Item::Border` 改为固定可视区宽度（此前按总宽绘制，初始右线落在列宽外被裁；滚动后外框又随内容平移/裁剪）；`scroll_clip::apply` 对宽恰等于滚动区的视口框 `Border` 不平移不裁剪，内部列线/表头背景仍随内容滚动；补回归 `wide_table_viewport_frame_keeps_left_and_right_borders`（初始与滚到最右左右边框像素均在）。
   - 文档：[方案](docs/design/plans/q-238-preview-edit-bugfix.md)、[visual-baseline](docs/design/ui/visual-baseline.md)、[editing-flow-checklist](docs/design/ui/editing-flow-checklist.md) D06、architecture 概览与模块表同步。
-  - 自验（2026-12-30）：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1410 passed / 0 failed / 1 ignored**（基线 1408 + 新增 projection 回归 1、块公式滚动后浮层锚点回归 1；相关旧测试按新口径更新：预览隐藏复制、块公式浮层与无源码卡、公式源码卡测试改用 HTML/Mermaid 载体）；`scripts/check-size`（1 项活文档软上限提醒）、`scripts/check-secrets` 通过。**not run**：安装版重建（待所有者验收）、push。
+  - 自验（2026-12-30）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1412 passed / 0 failed / 1 ignored**（基线 1408 + 新增 projection 回归 1、块公式滚动后浮层锚点回归 1、宽表视口框边线回归 1、长公式浮层输入折行回归 1；相关旧测试按新口径更新：仅表格预览隐藏复制、块公式浮层与无源码卡、公式源码卡测试改用 HTML/Mermaid 载体）；`scripts/check-size`（1 项活文档软上限提醒）、`scripts/check-secrets` 通过。**not run**：安装版重建（待所有者验收）、push。
 - **译文缓存写失败弹窗修复（Q-232 轮）**：
   - 关窗时缓存写失败弹窗显示原始 key `cmd-cache-write-failed`：补 zh-CN/en-US `commands.ftl` 文案（「写入译文缓存失败：{ $error }」），`files/save.rs`、`workspace/document.rs`、`translate/translate_run.rs` 三处调用统一走同一条带 `$error` 的消息。
   - 错误文本附路径：`save_cache` 失败时 `<path>: cache io error: ...`；`save_config` 失败时通知带配置文件完整路径（附图：关窗缓存写失败 `...\cache\translation\ws-997ca3d8995e0beb\model\c20d8db24a7f14ec.json` 目录当时未创建；运行中 dev exe 配置写入失败通知 `配置写入失败：读写配置文件失败：拒绝访问。 (os error 5)`）。

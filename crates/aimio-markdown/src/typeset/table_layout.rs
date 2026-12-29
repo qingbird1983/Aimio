@@ -130,8 +130,10 @@ pub(super) fn layout_table(
         }
     }
     let table_h = y - origin_y;
+    // 横滚表外框固定为可视区宽度（左右边线始终在视口内），内部列线/背景随内容滚动。
+    let border_w = if scroll { width } else { total };
     out.items.push(Item::Border {
-        rect: Rect::new(origin_x, origin_y, total, table_h),
+        rect: Rect::new(origin_x, origin_y, border_w, table_h),
         color: colors.table_line,
         width: spec.border,
         radius: spec.radius,
@@ -417,7 +419,7 @@ fn push_table_copy_chrome(
     width: f32,
     row_limit: usize,
 ) {
-    if ctx.ui.hide_copy {
+    if ctx.ui.hide_table_copy {
         return;
     }
     let typo = &ctx.style.typo;

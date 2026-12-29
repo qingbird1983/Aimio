@@ -9,7 +9,7 @@ use cpui_test::{Harness, Setup};
 use super::tests::{block_height, block_point, open_doc, wait_loaded, write_doc};
 
 #[test]
-fn base_code_fold_animates_and_collapses() {
+fn base_code_fold_animates_collapses_and_copies_full_source() {
     let markdown = "# Code\n\n```rust\nfn main() {\n    let n = 1;\n}\n```\n\nAfter\n";
     let (root, path) = write_doc("code-fold-motion", markdown);
     let setup = Setup::new()
@@ -77,14 +77,16 @@ fn base_code_fold_animates_and_collapses() {
     assert!(harness.app.base_reading.code_collapsed.contains(&code_id));
     assert!(harness.find(Role::Label, "fn main() {").is_none());
     assert!(harness.find(Role::Label, "Rust").is_some());
-    // 预览模式折叠态同样隐藏复制按钮。
+    // 折叠态复制仍复制完整源码。
     let lang = harness.get(Role::Label, "Rust").rect();
     harness.move_to((lang.x + lang.w * 0.5, lang.y + lang.h * 0.5));
     harness.settle();
     let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
-    assert!(
-        harness.find(Role::Button, &copy_label).is_none(),
-        "preview hides code copy button even when collapsed"
+    let out = harness.click(Role::Button, &copy_label);
+    assert_eq!(
+        out.clipboard.as_deref(),
+        Some("fn main() {\n    let n = 1;\n}"),
+        "collapsed copy still takes full code"
     );
     let unfold_label = aimio_i18n::t!("preview-code-unfold").to_string();
     harness.click(Role::Button, &unfold_label);
@@ -119,7 +121,7 @@ fn base_code_fold_is_immediate_under_reduce_motion() {
 }
 
 #[test]
-fn base_mermaid_preview_hover_buttons_zoom_and_fold() {
+fn base_mermaid_preview_hover_buttons_zoom_copy_and_fold() {
     let markdown = "```mermaid\ngraph TD\nA-->B\n```\n";
     let (mut harness, root) = open_doc("mermaid-card", markdown, 800, 600);
     let is_code = |k: &BlockKind| matches!(k, BlockKind::CodeBlock { .. });
@@ -131,9 +133,13 @@ fn base_mermaid_preview_hover_buttons_zoom_and_fold() {
     let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
     let fold_label = aimio_i18n::t!("preview-code-fold").to_string();
     assert!(harness.find(Role::Button, &zoom_label).is_some());
+    assert!(harness.find(Role::Button, &copy_label).is_some());
+    let out = harness.click(Role::Button, &copy_label);
     assert!(
-        harness.find(Role::Button, &copy_label).is_none(),
-        "preview hides mermaid copy button"
+        out.clipboard
+            .as_deref()
+            .is_some_and(|text| text.contains("graph TD")),
+        "mermaid copy takes source"
     );
     harness.move_to(pt);
     harness.settle();

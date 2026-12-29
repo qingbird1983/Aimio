@@ -202,7 +202,10 @@ pub(crate) fn render_math_panel(
     let Some(mut edit) = app.rich_editor.math_edit.take() else {
         return;
     };
+    let composing = !ui.input().preedit.is_empty();
     let escape = ui.take_key(Key::Escape);
+    // 多行输入框 Enter 默认换行；公式浮层保持 Enter 提交（输入法组合期间交给 IME）。
+    let enter = !composing && ui.take_key(Key::Enter);
     let fonts = ui.font_system().clone();
     let theme = ui.theme();
     let dark = theme.is_dark();
@@ -229,7 +232,18 @@ pub(crate) fn render_math_panel(
     let (win_w, win_h) = ui.window_size();
     let width = 320.0f32.min((win_w - 8.0).max(160.0));
     let inner_w = (width - 16.0).max(80.0);
-    let input_h = 30.0;
+    // 输入框随超长公式自动换行增长（最多 6 行，超过内部滚动）；高度用于定位翻转。
+    let engine = crate::md_base::CpuiText(&fonts);
+    let input_font = aimio_markdown::scene::FontSpec::ui(theme.font_size);
+    let text_avail = (inner_w - 16.0).max(40.0);
+    let mut input_rows = 1u32;
+    for line in edit.tex.split('\n') {
+        let w = aimio_markdown::ports::TextEngine::measure(&engine, line, &input_font);
+        input_rows += ((w / text_avail).ceil().max(1.0) as u32).saturating_sub(1);
+    }
+    let input_rows = input_rows.clamp(1, 6);
+    let input_line_h = theme.font_size * 1.45;
+    let input_h = 30.0 + (input_rows - 1) as f32 * input_line_h;
     let button_h = 26.0;
     let gap = 6.0;
     let card_h = 8.0 + input_h + gap + preview_h + gap + button_h + 8.0;
@@ -257,7 +271,7 @@ pub(crate) fn render_math_panel(
     let apply_label = t!("richtext-link-apply");
     let cancel_label = t!("workspace-cancel");
     let error_label = t!("richtext-inline-math-error");
-    let mut submit = false;
+    let mut submit = enter;
     let mut cancel = escape;
     // 全屏透明遮罩接住外部点击（按取消处理，不误提交）。
     let mut outside = false;
@@ -297,6 +311,8 @@ pub(crate) fn render_math_panel(
                 .placeholder(placeholder)
                 .aria_label(label)
                 .w(inner_w)
+                .multiline(1)
+                .max_rows(6)
                 .autofocus();
             if ui.add(input).submitted() {
                 submit = true;

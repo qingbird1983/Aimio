@@ -47,6 +47,8 @@ pub(crate) struct TextField<'a> {
     password: bool,
     revealable: bool,
     frameless: bool,
+    rows: Option<u32>,
+    max_rows: Option<u32>,
 }
 
 impl<'a> TextField<'a> {
@@ -60,6 +62,8 @@ impl<'a> TextField<'a> {
             password: false,
             revealable: false,
             frameless: false,
+            rows: None,
+            max_rows: None,
         }
     }
 
@@ -103,6 +107,18 @@ impl<'a> TextField<'a> {
         self.frameless = true;
         self
     }
+
+    /// 多行自动换行输入（最少 `rows` 行；Enter 由调用方自行处理）。
+    pub(crate) fn multiline(mut self, rows: u32) -> Self {
+        self.rows = Some(rows.max(1));
+        self
+    }
+
+    /// 多行输入随内容增长的上限行数，超过后内部滚动。
+    pub(crate) fn max_rows(mut self, rows: u32) -> Self {
+        self.max_rows = Some(rows.max(1));
+        self
+    }
 }
 
 impl Widget for TextField<'_> {
@@ -116,10 +132,18 @@ impl Widget for TextField<'_> {
             password,
             revealable,
             frameless,
+            rows,
+            max_rows,
         } = self;
         let mut rendered: Option<Response> = None;
         let build = |ui: &mut Ui<'_>| {
             let mut input = ui.text_input(value);
+            if let Some(rows) = rows {
+                input = input.multiline(rows);
+            }
+            if let Some(rows) = max_rows {
+                input = input.max_rows(rows);
+            }
             if let Some(text) = placeholder {
                 input = input.placeholder(text);
             }

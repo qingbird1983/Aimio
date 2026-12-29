@@ -210,9 +210,18 @@ pub(super) fn apply(
                         None => false,
                     }
                 }
-                Item::Fill { rect, .. }
-                | Item::FillCorners { rect, .. }
-                | Item::Border { rect, .. } => {
+                Item::Fill { rect, .. } | Item::FillCorners { rect, .. } => {
+                    move_rect(rect, dx);
+                    clip_rect(rect, min_x, max_x)
+                }
+                // 视口框（横滚表/卡片外框，宽恰等于滚动区）不随内容平移，否则右边线滚丢。
+                Item::Border { rect, .. }
+                    if (rect.x - min_x).abs() < 0.5
+                        && (rect.width - (max_x - min_x)).abs() < 0.5 =>
+                {
+                    true
+                }
+                Item::Border { rect, .. } => {
                     move_rect(rect, dx);
                     clip_rect(rect, min_x, max_x)
                 }

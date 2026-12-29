@@ -1,6 +1,6 @@
 # Q-238 预览 / 编辑体验修复批次（所有者点名 5 条）
 
-- 状态：进行中（2026-12-30；①③④⑤已实现待验收，②待所有者提供复现样例/截图）
+- 状态：进行中（2026-12-30；①~⑤已实现待验收；⑤含浮层输入框多行自动换行）
 - 日期：2026-12-30
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 · [visual-baseline](../ui/visual-baseline.md) ·
   [editing-flow-checklist](../ui/editing-flow-checklist.md) D06 · [ADR-0017](../adr/ADR-0017-editor-display-uses-base.md) ·
@@ -23,12 +23,15 @@
   排版缓存键 `typeset/cache_window.rs::doc_signature` 只看顶层块 `origin_hash`，复用旧布局。
 - 修复：递归返回 `changed`，容器有子块变化时用 `semantic_hash(block)` 重算并继续向上传播。
 
-### ② 超宽表格横向滚动到最右右边被裁（未复现，挂起）
+### ② 超宽表格（>5 列横滚）右边线缺失
 
-- 已验证：常规 GFM 宽表（6/7/8/12/16 列）、HTML 宽表、callout / list 内嵌宽表、不同窗口宽度与
-  字体缩放、最大滚动位边框像素与 `scroll_x == content_w - width` 均正常；`scroll_clip` 裁剪外框
-  始终保留在可视区右缘。
-- 待所有者提供复现文件或截图（含视图：预览/编辑/对照、窗口宽度与 DPI 缩放），再定位根因。
+- 根因：>5 列固定最小列宽进入横向滚动，表格总宽大于列宽；外框 `Item::Border` 按总宽绘制，
+  初始视图右边线落在列宽之外被画布裁掉（左边线可见）；滚动后 `scroll_clip` 又把外框平移/裁剪，
+  外框行为随滚动偏移漂移。
+- 修复：横滚表外框固定为可视区宽度（`table_layout` 中 `scroll` 表 `Border` 宽 = 列宽），
+  `scroll_clip::apply` 对「宽恰等于滚动区」的 `Item::Border`（横滚表/卡片视口框）不平移不裁剪，
+  内部列线/表头背景仍随内容滚动；补回归 `wide_table_viewport_frame_keeps_left_and_right_borders`
+  （初始与滚到最右左右边框像素均在）。
 
 ### ③ 代码块空白偏大
 
@@ -36,12 +39,12 @@
   卡头 36 + 4 = 代码区起卡顶 40，对称缩放随 `z` 自动生效）；同步
   [visual-baseline](../ui/visual-baseline.md) 代码块规格。
 
-### ④ 预览模式隐藏右侧悬停复制按钮
+### ④ 预览模式隐藏表格右侧悬停复制按钮（仅表格）
 
-- 核心 `UiState` 新增 `hide_copy: bool`（默认 false）；代码块 / Mermaid 顶栏复制按钮与表格右上
-  复制按钮在 `hide_copy` 时排版期不生成（其他按钮贴右对齐，不留空位）。
+- 核心 `UiState` 新增 `hide_table_copy: bool`（默认 false）；仅表格右上复制按钮在排版期不生成。
+  代码块 / Mermaid 顶栏复制按钮保留（含成功态反馈）。
 - 阅读基座 `workspace/reading_base/mod.rs::render_document` 构造 `UiState` 时置 `true`——预览、
-  译文、对照共用；编辑页走 `richtext` 自己的 `UiState`（默认 false）保留复制与成功态反馈。
+  译文、对照共用；编辑页走 `richtext` 自己的 `UiState`（默认 false）。
 
 ### ⑤ 编辑模式公式编辑统一为行内同款公式浮层
 
@@ -59,6 +62,9 @@
   `aimio-editor::source_box::source_context` 移除 MathBlock 直改源码路径；`normalize_caret` 允许
   块公式作为键盘停靠点（无源码行文本）。
 - i18n 新增 `richtext-block-math-label`（公式块 / Block formula）。
+- 输入框多行自动换行：`ui::input::TextField` 增 `multiline` / `max_rows`；公式浮层输入框
+  `multiline(1).max_rows(6)` 随超长 TeX 折行增高、超过 6 行内部滚动；Enter 仍提交（IME 组合期间
+  交给输入法），定位按估算行数翻转。补回归 `long_math_tex_wraps_inside_popup_input`。
 
 ## 3. 自验
 

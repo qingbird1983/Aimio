@@ -100,9 +100,8 @@ fn math_edits_in_inline_style_popup_without_source_card() {
         .as_ref()
         .expect("math popup");
     assert_eq!(math_edit.tex, "E = mc^2");
-    assert_eq!(harness.all(Role::TextInput).len(), 1);
     let input = harness
-        .get(Role::TextInput, tr("richtext-block-math-label"))
+        .get(Role::MultilineTextInput, tr("richtext-block-math-label"))
         .rect();
     assert!(
         (input.x + input.w * 0.5 - formula_cx).abs() <= 2.0,
@@ -195,7 +194,7 @@ fn block_formula_popup_stays_anchored_when_scrolled() {
     harness.settle();
     assert!(harness.app.rich_editor.math_edit.is_some());
     let input = harness
-        .get(Role::TextInput, tr("richtext-block-math-label"))
+        .get(Role::MultilineTextInput, tr("richtext-block-math-label"))
         .rect();
     assert!(
         (input.x + input.w * 0.5 - formula_cx).abs() <= 2.0,
@@ -574,5 +573,28 @@ fn scrolled_media_zoom_keeps_scroll() {
     harness.key(Key::Escape);
     harness.settle();
     assert!(!harness.app.lightbox.is_open());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn long_math_tex_wraps_inside_popup_input() {
+    let long = format!("{}a+b", "x_{1}+".repeat(30));
+    let markdown = format!("$$\n{long}\n$$\n\nTail\n");
+    let (mut harness, root) = open_document("phase22-math-wrap", &markdown);
+    unlock(&mut harness);
+    let media = media_points(&harness);
+    harness.click_at(media[0]);
+    harness.settle();
+    let input = harness
+        .get(Role::MultilineTextInput, tr("richtext-block-math-label"))
+        .rect();
+    assert!(input.h > 50.0, "long formula wraps inside input: {input:?}");
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.math_edit.is_none(),
+        "Enter still submits multiline input"
+    );
+    assert!(harness.app.editor.contains(&long), "long formula committed");
     let _ = std::fs::remove_dir_all(&root);
 }

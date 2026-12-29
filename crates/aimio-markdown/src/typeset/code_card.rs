@@ -289,33 +289,31 @@ fn push_header_buttons(
             icon_only: false,
         });
     }
-    if !ctx.ui.hide_copy {
-        let (icon, text, ink, visible) = if copied {
-            (
-                IconName::Check,
-                ctx.localizer.text("preview-code-copied"),
-                colors.code_copied_ink,
-                true,
-            )
-        } else {
-            (
-                IconName::Copy,
-                ctx.localizer.text("preview-code-copy"),
-                colors.code_header_ink,
-                false,
-            )
-        };
-        buttons.push(Button {
-            kind: ActionKind::CodeCopy,
-            icon,
-            text,
-            payload: value.to_owned(),
-            hover_fill,
-            ink,
-            visible,
-            icon_only: false,
-        });
-    }
+    let (icon, text, ink, visible) = if copied {
+        (
+            IconName::Check,
+            ctx.localizer.text("preview-code-copied"),
+            colors.code_copied_ink,
+            true,
+        )
+    } else {
+        (
+            IconName::Copy,
+            ctx.localizer.text("preview-code-copy"),
+            colors.code_header_ink,
+            false,
+        )
+    };
+    buttons.push(Button {
+        kind: ActionKind::CodeCopy,
+        icon,
+        text,
+        payload: value.to_owned(),
+        hover_fill,
+        ink,
+        visible,
+        icon_only: false,
+    });
     if extras.zoom {
         buttons.push(Button {
             kind: ActionKind::CodeZoom,

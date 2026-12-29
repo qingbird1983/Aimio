@@ -1,7 +1,8 @@
-//! 代码块交互布局测试（W1）：语言标签 / 行号 / 预览隐藏悬停复制 / 折行↔横滚按块记忆。
+//! 代码块交互布局测试（W1）：语言标签 / 行号 / 悬停复制 / 折行↔横滚按块记忆。
 
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use cpui_test::{Harness, Role, Setup};
 
@@ -17,7 +18,7 @@ fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
 }
 
 #[test]
-fn multi_line_code_block_has_label_line_numbers_and_preview_hides_copy_action() {
+fn multi_line_code_block_has_label_line_numbers_and_copy_action() {
     let markdown = "# Code\n\n```rust\nfn main() {\n    let x = 1;\n}\n```\n";
     let (root, file) = write_doc("multi", markdown);
     let mut harness = Harness::with(
@@ -46,15 +47,33 @@ fn multi_line_code_block_has_label_line_numbers_and_preview_hides_copy_action() 
 
     let copy = aimio_i18n::t!("preview-code-copy");
     let copied = aimio_i18n::t!("preview-code-copied");
-    assert!(harness.find(Role::Button, copy).is_none());
-
-    // 预览模式悬停标题栏也不显示复制 pill（编辑页保留复制）。
-    let header = harness.get(Role::Label, "Rust").rect();
-    harness.move_to((header.x + 4., header.y + header.h / 2.));
-    harness.settle();
     assert!(
         harness.find(Role::Button, copy).is_none(),
-        "preview hides code copy pill on hover"
+        "copy is revealed on hover"
+    );
+
+    // 悬停标题栏：复制 pill 出现在右侧。
+    let header = harness.get(Role::Label, "Rust").rect();
+    harness.move_to((header.x + 4., header.y + header.h / 2.));
+    harness.frame();
+    let copy_button = harness.get(Role::Button, copy).rect();
+    assert!(copy_button.x > header.x, "copy pill sits at the right");
+
+    let frame = harness.click(Role::Button, copy);
+    assert_eq!(
+        frame.clipboard.as_deref(),
+        Some("fn main() {\n    let x = 1;\n}"),
+        "copy takes plain code without fences or line numbers"
+    );
+    harness.frame();
+    assert!(
+        harness.find(Role::Button, copied).is_some(),
+        "copied state shows a check"
+    );
+    harness.advance(Duration::from_millis(1600));
+    assert!(
+        harness.find(Role::Button, copy).is_some(),
+        "copy label returns after the feedback window"
     );
     assert!(harness.find(Role::Button, copied).is_none());
     let _ = fs::remove_dir_all(&root);

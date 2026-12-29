@@ -180,13 +180,11 @@ fn base_code_and_table_actions_work() {
         "hovering code must reuse cached layout (ephemeral chrome)"
     );
     harness.settle();
-    // 预览模式隐藏右侧悬停复制按钮（代码/表格同样不生成复制 chrome）。
     let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
-    assert!(
-        harness.find(Role::Button, &copy_label).is_none(),
-        "preview hides code copy button"
-    );
     let wrap_label = aimio_i18n::t!("preview-code-wrap").to_string();
+    let out = harness.click(Role::Button, &copy_label);
+    let copied = out.clipboard.unwrap_or_default();
+    assert!(copied.contains("fn main"), "code copy: {copied:?}");
     // 切换不折行：默认自动换行态点击「自动换行」，块高变小并出现横向滚动区（激活态「横向滚动」常显）。
     harness.move_to(code_pt);
     harness.settle();
@@ -197,7 +195,7 @@ fn base_code_and_table_actions_work() {
         height_unwrapped < height_wrapped,
         "unwrapped should be shorter: {height_unwrapped} vs {height_wrapped}"
     );
-    // 表格悬停同样无复制按钮。
+    // 预览模式表格隐藏右上悬停复制按钮（代码块复制保留）。
     let is_table = |k: &BlockKind| matches!(k, BlockKind::Table { .. });
     let table_pt = block_point(&harness, is_table).expect("table block");
     harness.move_to(table_pt);
@@ -213,15 +211,18 @@ fn base_code_and_table_actions_work() {
     );
     let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
     assert!(
-        !laid
-            .blocks
+        !laid.blocks.iter().any(|block| block
+            .chrome
             .iter()
-            .any(|block| block.chrome.iter().any(|chrome| matches!(
-                chrome.kind,
-                aimio_markdown::scene::ActionKind::CodeCopy
-                    | aimio_markdown::scene::ActionKind::TableCopy
-            ))),
-        "preview layout has no copy chrome"
+            .any(|chrome| chrome.kind == aimio_markdown::scene::ActionKind::TableCopy)),
+        "preview layout has no TableCopy chrome"
+    );
+    assert!(
+        laid.blocks.iter().any(|block| block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == aimio_markdown::scene::ActionKind::CodeCopy)),
+        "preview keeps code copy chrome"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -238,14 +239,6 @@ fn base_html_table_hides_copy_icon_in_reading() {
     assert!(
         harness.find(Role::Button, &table_copy).is_none(),
         "reading HTML table hides copy button"
-    );
-    let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
-    assert!(
-        !laid.blocks.iter().any(|block| block
-            .chrome
-            .iter()
-            .any(|chrome| chrome.kind == aimio_markdown::scene::ActionKind::TableCopy)),
-        "reading HTML table has no TableCopy chrome"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -307,15 +300,15 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
         .expect("code block");
     harness.move_to(code_point);
     harness.settle();
-    let fold_label = aimio_i18n::t!("preview-code-fold").to_string();
-    let fold = harness.get(Role::Button, &fold_label).rect();
-    harness.move_to((fold.x + fold.w * 0.5, fold.y + fold.h * 0.5));
+    let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
+    let copy = harness.get(Role::Button, &copy_label).rect();
+    harness.move_to((copy.x + copy.w * 0.5, copy.y + copy.h * 0.5));
     harness.settle();
     let expected = aimio_markdown::render::colors::colors(false).code_pill_hover;
     // 悬停胶囊为静态 chrome：排版期算好几何/hover_fill，悬停瞬时换色由场景消费（不重排）。
     assert_eq!(
         harness.app.base_reading.action_hover.map(|(_, kind)| kind),
-        Some(aimio_markdown::scene::ActionKind::CodeFold),
+        Some(aimio_markdown::scene::ActionKind::CodeCopy),
         "button hover state captured"
     );
     let laid = harness
@@ -326,13 +319,13 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
         .expect("layout");
     let hovered = laid.blocks.iter().any(|block| {
         block.chrome.iter().any(|chrome| {
-            chrome.kind == aimio_markdown::scene::ActionKind::CodeFold
+            chrome.kind == aimio_markdown::scene::ActionKind::CodeCopy
                 && chrome.hover_fill == Some(expected)
         })
     });
     assert!(
         hovered,
-        "code fold chrome should carry code_pill_hover fill"
+        "code copy chrome should carry code_pill_hover fill"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -431,5 +424,59 @@ fn base_footnote_jump_task_lock_and_image_lightbox() {
     harness.click_at((ir.x + ir.w * 0.5, ir.y + ir.h * 0.5));
     harness.settle();
     assert!(harness.app.lightbox.is_open(), "image click opens lightbox");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn wide_table_viewport_frame_keeps_left_and_right_borders() {
+    let markdown = "| a | b | c | d | e | f | g |\n| - | - | - | - | - | - | - |\n| 1111 | 2222 | 3333 | 4444 | 5555 | 6666 | 7777 |\n";
+    let (mut harness, root) = open_doc("wide-frame", markdown, 1280, 700);
+    let origin = harness.app.base_reading.last_origin.expect("origin");
+    let check_borders = |harness: &Harness<crate::app::App>, tag: &str| {
+        let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
+        let block = &laid.blocks[0];
+        let region = block
+            .scrolls
+            .first()
+            .expect("wide table scroll region")
+            .rect;
+        assert!(
+            block.items.iter().any(|item| matches!(
+                item,
+                crate::md_base::Item::Border { rect, .. }
+                    if (rect.x - region.x).abs() < 0.5 && (rect.width - region.width).abs() < 0.5
+            )),
+            "{tag}: wide table border must span the viewport"
+        );
+        let snap = harness.snapshot();
+        let (w, h) = (snap.width as usize, snap.height as usize);
+        let y = ((origin.1 + laid.tops[0] + region.y + 30.0) as usize).min(h - 2);
+        let left = (origin.0 + region.x) as usize;
+        let right = (origin.0 + region.x + region.width) as usize - 1;
+        let px = |x: usize| snap.pixels[y * w + x] & 0x00ff_ffff;
+        assert_ne!(px(left), px(left - 1), "{tag}: left viewport border drawn");
+        assert_ne!(
+            px(right),
+            px(right - 1),
+            "{tag}: right viewport border drawn"
+        );
+    };
+    check_borders(&harness, "initial");
+    let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
+    let region = laid.blocks[0].scrolls.first().unwrap().rect;
+    let point = (
+        origin.0 + region.x + 40.0,
+        origin.1 + laid.tops[0] + region.y + 20.0,
+    );
+    for _ in 0..30 {
+        harness.scroll_at(point, 200.0, 0.0);
+        harness.frame();
+    }
+    harness.settle();
+    assert!(
+        harness.app.base_reading.scroll_x.values().any(|&x| x > 0),
+        "wide table scrolled"
+    );
+    check_borders(&harness, "scrolled");
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -252,7 +252,7 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
         harness.app.rich_editor.math_edit.is_some(),
         "clicking math hit opens popup"
     );
-    assert_eq!(harness.all(Role::TextInput).len(), 1, "math popup input");
+    harness.get(Role::MultilineTextInput, tr("richtext-inline-math-label"));
     harness.shortcut(Shortcut::command('a'));
     harness.settle();
     harness.type_text("a+b");

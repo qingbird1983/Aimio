@@ -93,8 +93,8 @@ pub struct UiState {
     pub block_hover_action: Option<(BlockId, ActionKind)>,
     /// 代码块语言名悬停（悬停底色；不入缓存键）。
     pub lang_hover: Option<BlockId>,
-    /// 预览模式隐藏右侧悬停复制按钮（代码块 / 表格）。阅读与编辑各用独立排版缓存，同缓存内不变。
-    pub hide_copy: bool,
+    /// 预览模式隐藏表格右上悬停复制按钮（代码块 / Mermaid 复制保留）。阅读与编辑各用独立排版缓存，同缓存内不变。
+    pub hide_table_copy: bool,
 }
 
 impl UiState {
