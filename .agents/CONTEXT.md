@@ -24,11 +24,12 @@
 - Q-237 既有速查仍有效：侧栏行模型只在 `aimio-workspace::sidebar`；`tree.rs`/`tree_row.rs` 分工；ISCC 用绝对正斜杠路径；调研编号已到 42；测试并行偶发竞争见风险。
 - 既有速查：`cargo test` temp PermissionDenied 时 TEMP/TMP 指仓库内 `target-scratch`；但 `aimio-workspace` 路径别名用例须系统 temp 单跑，全量默认 temp 可过；**不要**自动启动 Aimio GUI 或桌面 bat。
 
-## 自验（2026-12-30，Q-238）
+## 自验（2026-12-30，v0.1.3 发布）
 
-- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace` **1412 passed / 0 failed / 1 ignored**；`scripts/check-size`（1 项活文档软上限 162>150 提醒）；`scripts/check-secrets`（406 文件通过）。
-- 安装版已重建待验收：`dist\aimio-0.1.2-setup.exe` 8,535,380 B（2026-12-30 01:14，0.1.2 未升）。
-- **not run**：push。
+- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace` **1412 passed / 0 failed / 1 ignored**；`scripts/check-size`（1 项活文档软上限 162>150 提醒）；`scripts/check-secrets`（407 文件通过）。
+- 本地安装版：`dist\aimio-0.1.3-setup.exe` 8,535,430 B（2026-12-30 01:25，FileVersion/ProductVersion 0.1.3）。
+- 发布：main CI `52574671792` 全绿（9m16s）；tag `v0.1.3`（`17c3974`）触发 Release `52574699295` 成功（8m36s）：[Aimio v0.1.3](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.3)（正式版，非 prerelease；body 为手写发布日志）；资产 `aimio-0.1.3-setup.exe` 8,530,248 B，digest `sha256:c93151016e0e49ae08026ea2b7f055bb238292462527bb563ac22f0cf318bf1c`。
+- **not run**：无（push / tag / Release 均完成）。
 
 ## 风险 / 待留意
 
