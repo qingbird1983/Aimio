@@ -1,42 +1,65 @@
 # 会话交接接口
 
-- 更新：2026-12-29 · 会话主题：**Q-231~Q-234 四轮（侧栏详情/导航按钮组/工作区彩标/详情首行工具区）全部验收通过并重建安装版；tmp 归 AI 自管规则落盘** · 分支 `main`
-- 下一轮首项：看板无进行中任务，从 roadmap §3 backlog 取下一项（开工照例清点债务：§3.1 17 个 200~299 函数清理、PDF 格式独立评估等）。发布日志惯例沿用：每次发布打 tag 前写 `.github/release-notes/{tag}.md`。
+- 更新：2026-12-29 · 会话主题：**图标体系调研与 Q-235 立项（第一步方案 A，标准先行）；plinth 许可边界修正（GPL）** · 分支 `main`
+- 下一轮首项：**Q-235 代码实施**——按修订后的 [icon-system](../docs/design/ui/icon-system.md) 修执行
+  （三态色板 / 按钮族悬停图标变色 / 尺寸收敛 / 自绘收编），实现要点见下「Q-235 实现备忘」。
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.2（已发布）**；仓库 `qingbird1983/Aimio`（public）。
-- **Q-234（已验收 2026-12-29 · 封存；安装版已重建 0.1.2 未升）**：[方案](../docs/design/plans/q-234-workspace-detail-header-pill-toolbar.md)
-  - 详情首行工作区名胶囊：徽标 + 名字 + `ChevronDown` 小三角组成胶囊，悬停/选中底色宽按名字实测宽计算（上限 = 侧栏宽 − 28 − 8 − 工具区 76；名字截断），不再铺满整行；小三角紧跟名字后（间隔 4）；选中共享块段宽同步胶囊宽（`RowView.pill_width`）。
-  - 切换面板：`menu_system::dropdown_anchored(ui, menus, trigger, anchor, align, body)`（`dropdown` 委托同实现）；anchor = `Rect::new(行左 + 14, 行顶, 胶囊宽, 行高)` → 面板左缘=胶囊左缘；面板过滤当前详情工作区；过滤后无其它工作区不展开。
-  - 首行右侧工具区（24 盒 `icon_button` ×3、间距 2、**右缘 = 侧栏宽 − `NAV_PAD_X`(14)，与目录行高亮右缘右对齐**；`on_toolbar` 热区屏蔽行激活/切换面板）：① **刷新**（`buttons::refresh_button` 自绘 Refresh 图标；`sidebar::refresh_workspace(app, root)` 只重扫当前工作区根并合并回填：替换 `app.scanned` 目标根项、仅清该根下 `dir_cache`/`sidebar_loaded`/节点快照，其他工作区保留；在途扫描时 `scan_pending` 落地后全量补扫。旋转：`motion::spin(ui, active)` 基于 `ui.elapsed()/0.6s` 取小数圈，`active` 时每帧 `request_repaint` 循环不停；`active = app.scan_rx.is_some()` 经 `PaintContext.scanning` 传入；扫描结束停 0（静止刷新形状）；`reduce_motion` 不转）；② 折叠所有目录（`IconName::CollapseAll`，清 `app.expanded` 中当前工作区根及以下）；③ 三点菜单（`IconName::More`，`dropdown` 锚定按钮 `Align::Start` 左对齐三点：新建文件 / 新建文件夹 / 分隔线 / 复制当前目录路径 / 从资源管理器打开 → 复用 `MenuAction::NewDocument` / `NewFolder` / `CopyPath` / `Reveal`，落当前工作区根）。i18n 新增 `workspace-new-file` / `workspace-copy-dir-path` / `workspace-open-in-explorer` / `workspace-collapse-all`（zh/en）。
-  - 扫描调度已拆 `crates/aimio-app/src/workspace/sidebar/scan.rs`（`rescan`/`refresh_workspace`/`start_scan`/`poll_scan` + 2 条单测；`App.scan_full` 区分全量/单根回填）；`sidebar/mod.rs` 456 行。
-- **Q-233（已验收 2026-12-29 · 封存；安装版已随 Q-234 批次重建）**：[方案](../docs/design/plans/q-233-workspace-color-badges-and-switcher.md)
-  - 颜色：`Config.workspace_colors: BTreeMap<String,String>`（路径→`#rrggbb`，serde default，不升 FORMAT_VERSION）；添加工作区随机生成低饱和彩色（H 0~360 / S 0.38~0.52 / L 0.42~0.52）；启动 `normalize_and_save` 补旧配置缺色并写回；移除清色；`file_ops` 路径移动/删除同步迁移/清理颜色键。纯逻辑 `crates/aimio-workspace/src/workspace_color.rs`；`Config::default` 外移 `crates/aimio-config/src/default.rs`。
-  - 侧栏：资料库工作区行前 8×8 彩色圆点；详情首行前 18×18 圆角彩色标 + 白字 11px 首字母；`Item.badge = MenuBadge::Dot(Color)`（菜单项圆点）；`OpenMenu.dropdown` 区分下拉与同一 trigger 的右键菜单。
-- **Q-232（已验收 2026-12-29 · 封存；安装版已随 Q-234 批次重建）**：[方案](../docs/design/plans/q-232-topbar-nav-buttons-and-history.md)
-  - 左上固定按钮组 = 侧栏开关 / 主页 / 后退 / 前进（32×32 同盒，左 12，gap 4）；除设置页外常显；设置页只保留侧栏开关；侧栏收起时主区顶栏左侧 pad 52→160；`ui/buttons.rs` 自绘盒悬停/按压前景 6%/10%。
-  - 主页移出侧栏分区列表（`RowKind::SectionHome` 删除；CLI `workspace rows` 同步）；页面历史 `workspace/history.rs`（UI 瞬态，每帧末尾 `sync_nav_history` 自动 observe，未保存确认挂起 pending）；动作 `nav-home`/`nav-back`/`nav-forward`（App 组、默认空、GuiOnly、Global）。
-- **译文缓存写失败弹窗修复（随 Q-232 轮，已提交）**：缺 `cmd-cache-write-failed` 文案补齐（zh/en）；错误带路径；`aimio_config::write_atomic` Windows `PermissionDenied` 重试 ≈2.5s。
-- **Q-231（已验收 2026-12-29 · 封存；安装版已随 Q-234 批次重建）**：[方案](../docs/design/plans/q-231-library-chevron-and-workspace-detail-sidebar.md)：资料库展开/收叠只认首列小三角热区；展开后只列工作区名；详情页左栏隐藏主页/资料库、根目录铺开、子目录每级 +16；面包屑回资料库根、切主页/跨工作区/移除时退出，设置往返保留。
-- 最近已完成：Q-230 审计 40 全部 12 条 + v0.1.2 发布（2026-12-29，细节在 CHANGELOG / roadmap §1.1 / 基线 `f0b392f`）。
+- **Q-235（进行中，2026-12-29 立项）**：图标体系统一·第一步（方案 A，cpui 官方图标修执行）。
+  范围 = 三态色板全量对齐（静息 muted / 悬停 foreground+底 / 激活 accent）、按钮族悬停图标变色
+  统一进 `ui/buttons.rs`、尺寸收敛（砍 11px）、6 处自绘收编白名单、入口契约对齐。**标准已修订**
+  （icon-system.md §1/§2/§3.2/§5/§6）；代码实施待下一轮。
+- **图标第二步（方案 B，§3.1 backlog 未立项）**：MingCute Icons 双变体「智能填充」——打包
+  MingCute（Apache-2.0，2263 图标 × regular/filled，24 网格）+ 应用层 SVG→路径渲染（cpui
+  `fill_path`/`stroke_path` 已确认可行）+ 图标入口变体参数；机制口径参考 plinth `IconStyle::Smart`
+  （常态线性 + `with_emphasized` 激活态切 filled + 状态标识恒填充；**非悬停触发、是激活/选中态保持**）。
+  触发：Q-235 验收后评估；替换面约 257 处引用。
+- **plinth 许可边界（2026-12-29 修正）**：本机 `E:\Warehouse\Github\plinth`（原 F 盘旧路径已废）新版
+  **GPL-3.0-or-later**（v0.0.8 后换证；本身是 Winc 衍生）——参考边界与 Winc 同级只读禁抄；已复制的
+  2026-12-15 快照（syntax/math/mermaid）仍按 Apache-2.0 保留（`THIRD-PARTY-NOTICES.md` 已加注）；
+  其打包的 **MingCute Icons v1.60 图标资产独立 Apache-2.0 可用**（保留声明），plinth 自创 22 图标不可取。
+  AGENTS.md（索引表/红线 4/一轮工作）、aimio-app/AGENTS.md、`local/paths.md`、`THIRD-PARTY-NOTICES.md`
+  均已同步；ADR-0001/0011/0012 与 pitfalls P-043 为历史记录未改。
+- 上轮（Q-231~Q-234 四轮）已验收封存，细节见 roadmap §1.1 / CHANGELOG。
 
-## 自验（2026-12-29，Q-234 轮，证据分级）
+## Q-235 实现备忘（下一轮直接用）
 
-- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets --locked --offline -- -D warnings`；`aimio-app --lib` 406 passed（含 `sidebar::scan::tests` 2 条：单根刷新合并回填、扫描在途刷新按钮循环旋转并在断流后静止；`reveal_tests` 5 条；`tree_tests` 胶囊断言；`motion` 时长断言）；`workspace_switcher` 3 passed（颜色/徽标同色 + 面板过滤当前项/左缘 14/切换/关闭；长短名字胶囊宽度不同；工具区靠右对齐目录行高亮右缘、折叠、三点菜单左对齐三点且四项齐全、新建文件夹落盘、新建文件草稿保存、刷新重扫）；相关集成全过：`layout` 55 / `sidebar_standard` 3 / `sidebar_tree` 2 / `gallery_list_view` 6 / `editor_menu` 3 / `window_chrome` 1 / `title_bar_actions` 3 / `structure_guard` 16 / `display_filter` 3 / `input_and_dialogs` 3 / `phase17_home_quick_open` 11；全工作区 118 个 lib/集成/文档测试 target **1400 passed / 1 failed / 1 ignored**（failed 为既有环境假设项 `aimio-workspace` path 别名用例，系统 temp 下单独跑 `aimio-workspace --lib` **89 passed**）；`scripts/check-size` 通过（3 项既有提醒）；`scripts/check-secrets` 通过（401 文件，清理 `target-scratch` 后复跑确认）。
-- **环境绕行（非代码问题）**：本机全量测试把 `TEMP`/`TMP` 指到仓库根 `target-scratch`（勿提交，跑完清理；该目录会被 `check-secrets` 扫到，先清理再跑）。
-- **passed（验收后，2026-12-29）**：所有者实机验收 Q-234 通过；本地安装版重建：release 构建（4m53s）→ ISCC（4.344s）→ `dist\aimio-0.1.2-setup.exe` 8,528,690 B（0.1.2 未升；仅本地，未推送；exe 版本 0.1.2）；重建前复跑 fmt / clippy `-D warnings` / 全量 118 targets **1400 passed / 1 failed（既有环境项）/ 1 ignored** / `aimio-workspace --lib`（系统 temp）89 passed / check-size（仅 briefs 1 项既有提醒）/ check-secrets（401 文件）。tmp 清理：521 文件 33.2 MB → 9 文件 1.3 MB（保留 `tmp/samples/` 与当日产物）。
-- **验收（2026-12-29）**：Q-231 / Q-232 / Q-233 / Q-234 四轮均获所有者实机验收通过（同批封存；安装版 `dist\aimio-0.1.2-setup.exe` 8,528,690 B 已含全部四轮改动，0.1.2 未升）。
-- **not run**：git push / 发布（未要求）；不自动启动任何 Aimio GUI/桌面脚本。
-- 规则落盘（提交 `2d9b338`）：`tmp/` 由 AI 自管清理（自行安排，check-size 提醒自行消化，不转给所有者）；`briefs/` 归所有者自管（不清理不提醒）——见 standards/08 §6 与 roadmap §3.5。
+- **漂移点清单**（盘点实证，2026-12-29）：
+  - `ui/buttons.rs:253-306` `icon_button_in`：图标色恒 `theme.foreground`（违反标准静息 muted），
+    悬停只有前景 6% 底（`:268`）——本 Q 改为 muted → hover foreground + 底色同时变化；
+    图标色不外露参数，在按钮族内部用 `Painter::response().hovered()` 分支。
+  - `ui/buttons.rs:152` `lock_button` 悬停底用 `theme.muted`，与其余按钮的 6% 前景不一致——统一。
+  - `gallery/card/mod.rs:268`（图标 11px，全仓唯一值）与 `:286-295`（第二份三点公式）——归 13 小档、
+    三点合一进 `buttons.rs::paint_more`。
+  - 顶栏导航/文档/宫格按钮组全走 `toolbar_button`（`shell/nav_buttons.rs`、`shell/title_bar.rs`），
+    修按钮族即修顶栏悬停反馈；窗口控制 `title_bar.rs:506-545`（14px、danger 变色）为唯一例外不动。
+  - 已有正确实现可对照：侧栏树行（`workspace/sidebar/paint.rs:362-366`）、`nav_row`
+    （`components.rs:268-272`）、菜单行（`menu_row.rs:76-87`）。
+- **框架约束**：cpui 容器 `.hover()` 只能改 Style 背景边框、改不了图标色；图标变色必须
+  `p.response().hovered()` 手绘分支（`components.rs:31-32` 注释），Q-235 后该分支只允许存在于
+  `ui/buttons.rs` 与既有的行绘制处，调用点禁止散写。
+- **范围边界**：官方组件内部图标（约 70 处 `Item::new().icon` / `ui.button().icon`，cpui 默认色/尺寸）
+  第一步不动（与标准 §1「官方控件内部图标保持官方默认」一致）；只动 app 层自绘/封装路径
+  （`icons::icon` 14 处 / `icons::paint` 12 处 / 直调 `p.icon` 4 处 / buttons.rs 全族）。
+- 测试按 standards/07 §6-§7：按钮悬停变色行为补 Harness 断言（hover 前后像素/色差），视觉跑 `shot` 自查。
+
+## 自验（2026-12-29，本轮纯文档 + 立项）
+
+- **passed**：文档自查（icon-system.md 与 roadmap 增改后通读核对；plinth 许可四处现行文件同步核对）；
+  `scripts/check-size` 与 `scripts/check-secrets`（见收尾记录）。
+- **not run**：cargo 测试 / fmt / clippy（本轮零 Rust 代码改动）；`shot`（无视觉产物）。
+- 证据分级按 standards/08：本轮无行为交付，Q-235 代码轮补全部门禁。
 
 ## 风险 / 待留意
 
-- 测试环境：跑 `cargo test` 若遇 temp `PermissionDenied`，将全量 test 的 `TEMP`/`TMP` 指到仓库内 `target-scratch` 一类目录（勿用仓库 `tmp/`）；`aimio-workspace` 路径别名用例须在系统 temp 下单独跑；`check-secrets` 前先清理 `target-scratch`。
-- Q-234：刷新单根合并回填在 `sidebar/scan.rs`（`App.scan_full` 区分全量/单根；在途扫描时 `scan_pending` 落地后全量补扫）；旋转动效 `motion::spin(ui, active)` 基于 `ui.elapsed()` + `request_repaint`，扫描在途期间持续请求重绘——测试在扫描未完成时不要 `settle()`（会触发“spinner moves without end”超时），应注入/断流 `scan_rx` 或用 `frame/advance`；`paint.rs` 600 行贴顶，后续加代码需先拆；三点菜单锚定 `Align::Start`（按钮左缘）。
-- Q-233：`Config.workspace_colors` 键按原路径写法存，查询/清理用 `same_path`；菜单下拉与右键共用 trigger id，由 `OpenMenu.dropdown` 区分。
-- Q-232：`sync_nav_history` 每帧末尾观察页面快照；`nav_home/nav_back/nav_forward` 默认无快捷键；设置页屏蔽导航动作且左上按钮不渲染。
-- 本机完整性标签坑（2026-12-29 实证）：仓库根 `E:\Warehouse\AIwork\Aimio-MD` 曾被注入 Low 完整性标签 + Everyone DENY；已修复（根 ACL/标签、删旧 target 重建，exe Medium）。若再出现写 APPDATA/temp 被拒，先 `icacls <仓库>` 查是否复发，不要先怀疑代码。**不要**自动启动 Aimio GUI 或桌面 bat。
-- 发布链路依赖代理 7897 可用；若失效按当轮环境探测本地代理端口（不进仓库）。
+- 测试环境：跑 `cargo test` 若遇 temp `PermissionDenied`，将全量 test 的 `TEMP`/`TMP` 指到仓库内
+  `target-scratch` 一类目录（勿用仓库 `tmp/`，跑完清理再跑 check-secrets）；`aimio-workspace` 路径别名
+  用例须在系统 temp 下单独跑。
+- 本机完整性标签坑（2026-12-29 实证）：仓库根曾被注入 Low 完整性标签 + Everyone DENY，已修复；若再出现
+  写 APPDATA/temp 被拒，先 `icacls <仓库>` 查是否复发，不要先怀疑代码。**不要**自动启动 Aimio GUI 或桌面 bat。
+- 发布链路依赖代理 7897 可用；git/gh 直连 github.com 常 reset；访问 GitHub 原始内容 curl 走 `127.0.0.1:7897`。
 - typeset `z()` 是装饰常量唯一基准；`ImageThumbs` 预算常量在 `gallery/thumb/image.rs`；EXIF 5/7 不支持留档。
-- 既有教训：P-072 / P-073（Windows 8.3 短名）/ P-010/P-049（剪贴板）/ P-070（唯一活文档）/ P-074（代理下 GitHub API 匿名限流）；cpui 快照补丁累计 13 文件/两组，升级按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放。
+- 既有教训：P-072 / P-073（Windows 8.3 短名）/ P-010/P-049（剪贴板）/ P-070（唯一活文档）/ P-074（代理下
+  GitHub API 匿名限流）；cpui 快照补丁累计 13 文件/两组，升级按 `third_party/cpui/AIMIO-MD-SNAPSHOT.md` 重放。

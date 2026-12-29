@@ -31,7 +31,7 @@
 | 写码纪律(写代码时的默认工作方式) | [.agents/skills/ponytail/](.agents/skills/ponytail/SKILL.md)——最小完整改动(MIT,vendored,语言无关) |
 | 查术语 | [docs/glossary.md](docs/glossary.md) |
 | 读所有者的参考/建议材料 | [briefs/](briefs/README.md)——本地输入区(不入库);对齐后结论必须沉淀进 `docs/` 对应区域 |
-| 查参考实现 / 同类技术先例（Winc · plinth） | `local/paths.md`（本机路径表，不入库）——**每轮设计前主动查** Winc / plinth 对应功能怎么做（文件对话框、设置大面板、菜单、滚动、弹层等），它们是技术实现思路的先例与样板，不要闭门造车、不要等所有者提醒；Winc（GPL-3.0）只读思路禁抄代码，plinth（Apache-2.0）可参考并保留声明 |
+| 查参考实现 / 同类技术先例（Winc · plinth） | `local/paths.md`（本机路径表，不入库）——**每轮设计前主动查** Winc / plinth 对应功能怎么做（文件对话框、设置大面板、菜单、滚动、弹层等），它们是技术实现思路的先例与样板，不要闭门造车、不要等所有者提醒；Winc（GPL-3.0）与 plinth（2026-12 起 GPL-3.0）只读思路禁抄代码 |
 
 ## 仓库地图(区域路由)
 
@@ -66,9 +66,10 @@
 2. **异步**:禁 tokio 运行时。后台工作 = `std::thread` + `mpsc` + `ui.waker()`(cpui 官方后台模式)。
 3. **身份**:应用名 / 配置目录 / exe 产物 = **Aimio**(`%APPDATA%\Aimio`;XDG `aimio`);
    env 前缀 `AIMIO_*`;crate 名沿用原工程命名(`aimio-*`),bin 产物 `aimio.exe`。
-4. **参考边界**:原 Aimio 逻辑层可迁入;`cpui`(Apache-2.0)path 依赖;`plinth`(Apache-2.0)可复制须保留版权声明;
-   `Winc`(**GPL-3.0**)只读禁止复制任何代码;`quiet-md`(MIT)学风格不搬代码、Nucleo 图标禁提取。
-   路径见 `local/paths.md`。
+4. **参考边界**:原 Aimio 逻辑层可迁入;`cpui`(Apache-2.0)path 依赖;`Winc`(**GPL-3.0**)与
+   `plinth`(2026-12 起 **GPL-3.0**,历史快照的既有复制仍按 Apache-2.0 保留)只读禁止复制任何代码;
+   `quiet-md`(MIT)学风格不搬代码、Nucleo 图标禁提取;MingCute Icons(Apache-2.0)图标资产可用须保留声明。
+   路径见 `local/paths.md`;细节见 `THIRD-PARTY-NOTICES.md`。
 5. **原文边界**:原文仅由「保存」动作写回;翻译/导出只产出派生文件(译文缓存 / `.zh.md`)。
 6. **后端优先**:新功能/能力先判能否独立成后端核心逻辑块并暴露公开入口;除必须 UI 接管的呈现/交互/
    平台界面适配外,纯逻辑一律归后端分组,`aimio-app` 零业务/算法/IO/文档几何逻辑,混合文件先拆接缝;
@@ -88,7 +89,7 @@
   布局 / 主题 / 自定义组件 / 无障碍 / 输入法 等;查官方全部入口、推荐写法与同类实现 `local/paths.md`),
   不只看一个 API 就断定"框架限制"(P-043);
   **设计前还要主动查 Winc / plinth 的同类实现**(`local/paths.md`;它们是技术实现思路的先例与样板,不要闭门造车、
-  不要等所有者提醒;Winc GPL 只读思路禁抄代码,plinth Apache-2.0 可参考保留声明);
+  不要等所有者提醒;Winc GPL 与 plinth 2026-12 起 GPL 只读思路禁抄代码);
   官方优先顺序:官方现成组件 → 官方另一种机制 → 应用层按自定义组件指南组合/自绘 → 最后才最小快照补丁并登记上游候选。
   新功能/能力先按 [standards/11](docs/design/standards/11-backend-first.md) 做后端归属判定(能否独立成后端
   核心逻辑块;除必须 UI 接管外一律归后端分组并暴露公开入口,App 零纯逻辑),判定写入任务单/设计稿后再实现;
