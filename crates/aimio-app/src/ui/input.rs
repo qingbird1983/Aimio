@@ -135,6 +135,7 @@ impl Widget for TextField<'_> {
             rows,
             max_rows,
         } = self;
+        let multiline = rows.is_some();
         let mut rendered: Option<Response> = None;
         let build = |ui: &mut Ui<'_>| {
             let mut input = ui.text_input(value);
@@ -164,6 +165,30 @@ impl Widget for TextField<'_> {
         };
         if frameless {
             build(ui);
+        } else if multiline {
+            // 多行输入框高度随内容增长，不能套单行定高 frame（否则内容溢出与下方重叠）。
+            let theme = ui.theme();
+            let (edge, strong, accent, radius, surface) = (
+                theme.border,
+                theme.border_strong,
+                theme.accent,
+                theme.radius,
+                theme.surface,
+            );
+            let mut boxed = ui
+                .column()
+                .px(8.)
+                .py(4.)
+                .rounded(radius)
+                .bg(surface)
+                .border(1, edge)
+                .hover(move |s| s.border(1, strong))
+                .focus_within(move |s| s.border(1, accent));
+            boxed = match width {
+                Some(width) => boxed.w(width),
+                None => boxed.w_fill(),
+            };
+            boxed.children(build);
         } else {
             frame(ui, width, build);
         }

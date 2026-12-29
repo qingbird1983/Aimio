@@ -348,3 +348,38 @@ fn inline_image_click_no_longer_opens_bare_edit_bar() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn long_math_tex_wraps_and_popup_fits_rendered_formula() {
+    let long = format!("{}a+b", "x_{1}+".repeat(100));
+    let markdown = format!("$$\n{long}\n$$\n\nTail\n");
+    let (mut harness, root) = open_document("m1b-math-wrap", &markdown);
+    unlock(&mut harness);
+    let math_y = super::phase22::media_points(&harness)[0].1;
+    harness.click_at((editor_rect(&harness).x + 20.0, math_y));
+    harness.settle();
+    let input = harness
+        .get(Role::MultilineTextInput, tr("richtext-block-math-label"))
+        .rect();
+    let preview = harness
+        .get(Role::Image, tr("richtext-inline-math-preview"))
+        .rect();
+    assert!(input.h > 50.0, "long formula wraps: {input:?}");
+    assert!(
+        preview.w > 600.0,
+        "popup widens for wide formula: {preview:?}"
+    );
+    assert!(
+        input.y + input.h <= preview.y + 1.0,
+        "input overlaps preview"
+    );
+    assert!(
+        preview.x >= 0.0 && preview.x + preview.w <= 1300.0,
+        "preview fits window: {preview:?}"
+    );
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(harness.app.rich_editor.math_edit.is_none(), "Enter submits");
+    assert!(harness.app.editor.contains(&long));
+    let _ = std::fs::remove_dir_all(&root);
+}

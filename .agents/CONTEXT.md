@@ -10,7 +10,7 @@
   - ① 仅译文有序列表未回填：`aimio-translate::projection` 容器递归变化回写祖先 `origin_hash`（补回归）。
   - ③ 代码块语言栏与代码内容间距：`CodeSpec.body_pad_top` 12 → 4（卡顶 40；visual-baseline 同步）。
   - ④ 预览隐藏表格右侧悬停复制按钮（仅表格）：`UiState.hide_table_copy` 由阅读基座置 true；仅 `TableCopy` 在排版期不生成，代码块 / Mermaid 复制保留。
-  - ⑤ 块公式统一走行内同款公式浮层：`MathTarget::{Inline, Block}`；点击/键盘进入/Enter 打开（浮层锚定公式本体，补普通/滚动后坐标回归），输入框 `TextField.multiline(1).max_rows(6)` 超长 TeX 自动折行增高、Enter 仍提交；提交 `edit_source_block` 写回并移出光标；块公式无源码卡/源码按钮/悬停焦点环，新增 `query::block_math_at/block_math_rect`、`richtext-block-math-label`。
+  - ⑤ 块公式统一走行内同款公式浮层：`MathTarget::{Inline, Block}`；点击/键盘进入/Enter 打开（浮层锚定公式本体，补普通/滚动后坐标回归），输入框 `TextField.multiline(1).max_rows(6)` 超长 TeX 自动折行增高（多行走自适应外框不套定高 frame）、面板宽随渲染公式自适应（超宽等比缩放 `paint_math_box(..., scale)`）、Enter 仍提交；提交 `edit_source_block` 写回并移出光标；块公式无源码卡/源码按钮/悬停焦点环，新增 `query::block_math_at/block_math_rect`、`richtext-block-math-label`。
   - ② 超宽表格（>5 列横滚）右边线缺失：横滚表外框 `Border` 固定可视区宽度，`scroll_clip::apply` 对视口框 `Border` 不平移不裁剪（补初始+滚到最右边线回归）。
 - 既有封存：Q-237 侧栏滚动容器化与树区留白 8px（验收通过，安装版已重建）、调研 42 PDF（延期立项）。
 - 测试基线 **1412**（+ projection 容器 origin_hash 1、块公式滚动锚点 1、宽表视口框边线 1、长公式折行 1）。

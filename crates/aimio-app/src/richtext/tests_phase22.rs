@@ -12,7 +12,7 @@ use crate::app::App;
 
 use super::{editor_rect, open_document, unlock};
 
-fn media_points(harness: &Harness<App>) -> Vec<(f32, f32)> {
+pub(super) fn media_points(harness: &Harness<App>) -> Vec<(f32, f32)> {
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
     let origin = editor_rect(harness);
     let mut points = Vec::new();
@@ -573,28 +573,5 @@ fn scrolled_media_zoom_keeps_scroll() {
     harness.key(Key::Escape);
     harness.settle();
     assert!(!harness.app.lightbox.is_open());
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn long_math_tex_wraps_inside_popup_input() {
-    let long = format!("{}a+b", "x_{1}+".repeat(30));
-    let markdown = format!("$$\n{long}\n$$\n\nTail\n");
-    let (mut harness, root) = open_document("phase22-math-wrap", &markdown);
-    unlock(&mut harness);
-    let media = media_points(&harness);
-    harness.click_at(media[0]);
-    harness.settle();
-    let input = harness
-        .get(Role::MultilineTextInput, tr("richtext-block-math-label"))
-        .rect();
-    assert!(input.h > 50.0, "long formula wraps inside input: {input:?}");
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness.app.rich_editor.math_edit.is_none(),
-        "Enter still submits multiline input"
-    );
-    assert!(harness.app.editor.contains(&long), "long formula committed");
     let _ = std::fs::remove_dir_all(&root);
 }

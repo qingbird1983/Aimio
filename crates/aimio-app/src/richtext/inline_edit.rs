@@ -220,18 +220,26 @@ pub(crate) fn render_math_panel(
             .cache
             .layout_math(edit.tex.trim(), display, math_size, color, &fonts);
     let pad = 8.0f32;
-    let preview_h = match &math {
-        Some(math) => (math.asc + math.desc + pad * 2.0).max(36.0),
-        None => 36.0,
-    };
     let rect = canvas.rect();
     let anchor = match &edit.target {
         MathTarget::Inline(pos) => object_hit_rect(scene, pos),
         MathTarget::Block(block) => block_math_anchor(app, *block),
     };
     let (win_w, win_h) = ui.window_size();
-    let width = 320.0f32.min((win_w - 8.0).max(160.0));
+    // 面板宽随渲染公式自适应（大公式不裁切），上限窗口宽；超窗口宽公式等比缩放预览。
+    let width = math
+        .as_ref()
+        .map_or(320.0, |math| math.w + 24.0)
+        .max(320.0)
+        .min((win_w - 8.0).max(160.0));
     let inner_w = (width - 16.0).max(80.0);
+    let fit = math
+        .as_ref()
+        .map_or(1.0, |math| ((inner_w - 8.0) / math.w.max(1.0)).min(1.0));
+    let preview_h = match &math {
+        Some(math) => ((math.asc + math.desc) * fit + pad * 2.0).max(36.0),
+        None => 36.0,
+    };
     // 输入框随超长公式自动换行增长（最多 6 行，超过内部滚动）；高度用于定位翻转。
     let engine = crate::md_base::CpuiText(&fonts);
     let input_font = aimio_markdown::scene::FontSpec::ui(theme.font_size);
@@ -327,10 +335,11 @@ pub(crate) fn render_math_panel(
                         p.text(font, (4.0, 8.0), error_label, muted);
                         return;
                     };
-                    let ox = ((inner_w - math.w) * 0.5).max(0.0);
-                    let baseline =
-                        pad + (preview_h - pad * 2.0 - math.asc - math.desc) * 0.5 + math.asc;
-                    crate::md_base::paint_math_box(p, math, ox, baseline, &fonts_for_paint);
+                    let ox = ((inner_w - math.w * fit) * 0.5).max(0.0);
+                    let baseline = pad
+                        + (preview_h - pad * 2.0 - (math.asc + math.desc) * fit) * 0.5
+                        + math.asc * fit;
+                    crate::md_base::paint_math_box(p, math, ox, baseline, &fonts_for_paint, fit);
                 });
             ui.row().gap(6).children(|ui| {
                 if ui.button(apply_label).small().clicked() {

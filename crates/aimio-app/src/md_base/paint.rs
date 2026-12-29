@@ -524,7 +524,20 @@ pub(crate) fn paint_math_box(
     origin_x: f32,
     baseline_y: f32,
     fonts: &FontSystem,
+    scale: f32,
 ) {
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
     let asset = aimio_markdown::media::math::to_vector_asset(math);
-    paint_vector_asset(p, fonts, &asset, origin_x, baseline_y - asset.baseline, 1.0);
+    paint_vector_asset(
+        p,
+        fonts,
+        &asset,
+        origin_x,
+        baseline_y - asset.baseline * scale,
+        scale,
+    );
 }

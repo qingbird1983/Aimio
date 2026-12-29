@@ -62,9 +62,12 @@
   `aimio-editor::source_box::source_context` 移除 MathBlock 直改源码路径；`normalize_caret` 允许
   块公式作为键盘停靠点（无源码行文本）。
 - i18n 新增 `richtext-block-math-label`（公式块 / Block formula）。
-- 输入框多行自动换行：`ui::input::TextField` 增 `multiline` / `max_rows`；公式浮层输入框
-  `multiline(1).max_rows(6)` 随超长 TeX 折行增高、超过 6 行内部滚动；Enter 仍提交（IME 组合期间
-  交给输入法），定位按估算行数翻转。补回归 `long_math_tex_wraps_inside_popup_input`。
+- 输入框多行自动换行与面板自适应：`ui::input::TextField` 增 `multiline` / `max_rows`（多行走自适应
+  高度外框，不套单行定高 `frame`，否则内容溢出压到下方预览）；公式浮层输入框 `multiline(1).max_rows(6)`
+  随超长 TeX 折行增高、超过 6 行内部滚动；Enter 仍提交（IME 组合期间交给输入法），定位按估算行数翻转。
+  面板宽随渲染公式自适应（`math.w + 24`，下限 320、上限窗口宽 - 8），超窗口宽公式预览等比缩放
+  （`paint_math_box` 增 `scale` 参数）；补回归 `long_math_tex_wraps_and_popup_fits_rendered_formula`
+  （折行 + 不重叠 + 面板放宽 + 预览不超窗口 + Enter 提交），并 shot 自查长公式浮层截图。
 
 ## 3. 自验
 
