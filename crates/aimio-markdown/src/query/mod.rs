@@ -5,13 +5,13 @@
 
 use std::ops::Range;
 
-use crate::document::{BlockId, BlockKind, DocPos, DocSelection, RichDoc};
+use crate::document::{BlockId, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
 use crate::ports::TextEngine;
 use crate::scene::{HitPayload, HitRegion, Point, Rect, Scene};
 use crate::typeset::inline::{self, InlineLine};
 use crate::typeset::inline_query;
 use crate::typeset::text::TextEngineExt;
-use crate::typeset::types::{Item, LaidDoc, LaidLine};
+use crate::typeset::types::{Item, LaidDoc, LaidLine, MediaKind};
 
 pub use crate::typeset::types::Hit;
 
@@ -346,6 +346,57 @@ pub fn selection_text(doc: &LaidDoc, anchor: (BlockId, usize), caret: (BlockId, 
         }
     }
     out
+}
+
+/// 内容坐标点命中的块级公式（编辑态媒体槽）：返回公式块自身 id（含嵌套子块）。
+pub fn block_math_at(doc: &LaidDoc, rich: &RichDoc, point: Point) -> Option<BlockId> {
+    math_block_slot(doc, rich, None, Some(point)).map(|(block, _)| block)
+}
+
+/// 块级公式媒体本体的内容坐标矩形（公式浮层锚点）。
+pub fn block_math_rect(doc: &LaidDoc, rich: &RichDoc, block: BlockId) -> Option<Rect> {
+    math_block_slot(doc, rich, Some(block), None).map(|(_, rect)| rect)
+}
+
+fn math_block_slot(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+    want: Option<BlockId>,
+    point: Option<Point>,
+) -> Option<(BlockId, Rect)> {
+    for (index, laid) in doc.blocks.iter().enumerate() {
+        let top = doc.tops.get(index).copied().unwrap_or(0.0);
+        for slot in &laid.media {
+            if slot.kind != MediaKind::Math {
+                continue;
+            }
+            let rect = Rect::new(
+                slot.rect.x,
+                top + slot.rect.y,
+                slot.rect.width,
+                slot.rect.height,
+            );
+            if point.is_some_and(|p| !rect.contains(p)) {
+                continue;
+            }
+            let path = slot.source_path.clone().unwrap_or(PlacePath::Text);
+            let pos = DocPos {
+                block: laid.id,
+                path,
+                offset: 0,
+            };
+            let Some(block) = caret::resolve_block(rich, &pos) else {
+                continue;
+            };
+            if !matches!(block.kind, BlockKind::MathBlock { .. }) {
+                continue;
+            }
+            if want.is_none_or(|id| id == block.id) {
+                return Some((block.id, rect));
+            }
+        }
+    }
+    None
 }
 
 /// 内容坐标点命中的链接 URL（块内绘制项的矩形 + 块上缘 top 还原到内容坐标）。

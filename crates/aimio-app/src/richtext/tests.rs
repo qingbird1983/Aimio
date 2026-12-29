@@ -465,7 +465,7 @@ fn base_blocks_render_in_editing_page_and_code_blocks_edit() {
 }
 
 #[test]
-fn image_renders_like_preview_and_formula_source_stays_editable() {
+fn image_renders_like_preview_and_formula_edits_in_popup() {
     let markdown = "![Alt text](pic.png)\n\n$$\nE = mc^2\n$$\n";
     let (mut harness, root) = open_document("image-formula", markdown);
     unlock(&mut harness);
@@ -503,43 +503,41 @@ fn image_renders_like_preview_and_formula_source_stays_editable() {
         "image keeps preview accessibility/caption semantics"
     );
 
-    // 公式默认折叠源码，展开后源码卡可编辑。
-    reveal_source_containing(&mut harness, "E = mc^2");
-    let laid = harness
-        .app
-        .rich_editor
-        .laid
-        .as_ref()
-        .expect("base layout")
-        .clone();
-    let (bi, math_block) = laid
+    // 块公式点击打开与行内公式同一浮层，提交后写回 tex。
+    let laid = harness.app.rich_editor.laid.clone().expect("base layout");
+    let (bi, math) = laid
         .blocks
         .iter()
         .enumerate()
-        .find(|(_, block)| block.text.contains("E = mc^2"))
-        .expect("math source block");
-    assert!(
-        math_block
-            .items
-            .iter()
-            .any(|item| matches!(item, Item::Math { .. })),
-        "math preview stays visible"
-    );
-    let line = math_block.lines.first().expect("math source line");
-    let y = laid.tops[bi] + line.top + line.line_h * 0.5;
-    let x = line.left + 6.0;
+        .find_map(|(bi, block)| {
+            block.items.iter().find_map(|item| match item {
+                Item::Math { rect, .. } => Some((bi, *rect)),
+                _ => None,
+            })
+        })
+        .expect("math block");
     let rect = editor_rect(&harness);
-    harness.click_at((rect.x + x, rect.y + y));
-    harness.settle();
-    harness.key(Key::End);
-    harness.settle();
-    harness.type_text("!");
+    harness.click_at((
+        rect.x + math.x + math.width * 0.5,
+        rect.y + laid.tops[bi] + math.y + math.height * 0.5,
+    ));
     harness.settle();
     assert!(
-        harness.app.editor.contains("E = mc^2!"),
-        "formula source box remains editable: {:?}",
+        harness.app.rich_editor.math_edit.is_some(),
+        "clicking block math opens formula popup"
+    );
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("a^2+b^2");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.editor.contains("$$\na^2+b^2\n$$"),
+        "block formula popup writes back tex: {:?}",
         harness.app.editor
     );
+    assert!(harness.app.rich_editor.math_edit.is_none());
     let _ = std::fs::remove_dir_all(&root);
 }
 

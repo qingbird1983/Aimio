@@ -55,6 +55,11 @@ pub(super) fn handle_pointer_input(
                 && inline_edit::open_at(app, pos)
             {
                 app.rich_editor.dragging = None;
+            } else if let Some(block) =
+                inline_edit::block_math_at(app, laid, Point::new(local_x, local_y))
+                && inline_edit::open_block(app, block)
+            {
+                app.rich_editor.dragging = None;
             } else {
                 ui.focus(canvas);
                 app.rich_editor.focused = true;

@@ -24,7 +24,6 @@ pub fn source_context(editor: &RichEditor) -> Option<SourceContext> {
     }
     let block = query::caret::resolve_block(&editor.doc, caret)?;
     let text = match &block.kind {
-        BlockKind::MathBlock { tex } => tex.clone(),
         BlockKind::Image { source } => source.clone(),
         BlockKind::CodeBlock { lang } if is_mermaid(lang.as_deref()) => block.text.text.clone(),
         BlockKind::Frontmatter { raw }

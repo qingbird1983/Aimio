@@ -289,7 +289,7 @@ fn push_header_buttons(
             icon_only: false,
         });
     }
-    {
+    if !ctx.ui.hide_copy {
         let (icon, text, ink, visible) = if copied {
             (
                 IconName::Check,

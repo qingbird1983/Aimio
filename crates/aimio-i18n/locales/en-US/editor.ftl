@@ -42,6 +42,7 @@ richtext-image-url-placeholder = Image URL
 richtext-image-alt-placeholder = Alt text
 richtext-inline-math-edit = Edit formula…
 richtext-inline-math-label = Inline formula
+richtext-block-math-label = Block formula
 richtext-inline-math-placeholder = TeX source
 richtext-image-failed = Image unavailable
 richtext-image-remote = Remote image — view it in the locked reading page

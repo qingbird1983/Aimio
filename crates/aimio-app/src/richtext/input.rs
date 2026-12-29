@@ -1,6 +1,6 @@
 //! 编辑页基础文本输入（第一轮）：鼠标点击/拖选/选词选块、键盘移动与编辑、IME 预编辑/提交、
 //! 块级输入规则、撤销/重做、剪贴板与滚动跟随；所有修改经 `aimio_markdown::document::RichEditor` 事务。
-//! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与公式/图表源码框。
+//! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与 Mermaid/HTML 等源码框；公式走浮层。
 
 use aimio_markdown::document::{
     DocPos, DocSelection, RichDoc, RichEditor, RuleTrigger, apply_block_rule, detect_block_rule,
@@ -126,6 +126,10 @@ fn apply_move(app: &mut App, laid: &LaidDoc, engine: &CpuiText<'_>, direction: M
         return;
     };
     super::blocks::open_media_source_if_folded(app, target.block);
+    // 键盘进入块级公式：与点击一样打开公式浮层（不走源码卡）。
+    if !shift {
+        let _ = super::inline_edit::open_block(app, target.block);
+    }
     let Some(editor) = app.rich_editor.editor.as_mut() else {
         return;
     };

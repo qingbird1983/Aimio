@@ -53,16 +53,14 @@ fn actions(block: &aimio_markdown::typeset::LaidBlock) -> Vec<(ActionKind, &str)
 }
 
 #[test]
-fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
+fn math_edit_block_renders_math_without_source_card_and_locates_itself() {
     let doc = import("$$\nE = mc^2\n$$\n").unwrap();
     let id = doc.blocks[0].id;
     let folded = layout(&doc, &UiState::default());
-    let mut half_ui = UiState::default();
-    half_ui.block_mut(id).source_reveal = 500;
-    let half = layout(&doc, &half_ui);
-    let mut full_ui = UiState::default();
-    full_ui.block_mut(id).source_reveal = 1000;
-    let full = layout(&doc, &full_ui);
+    // 即使残留 source_reveal 状态，块公式也不再展开源码卡（改走公式浮层）。
+    let mut reveal_ui = UiState::default();
+    reveal_ui.block_mut(id).source_reveal = 1000;
+    let full = layout(&doc, &reveal_ui);
 
     let math_rect = |laid: &aimio_markdown::typeset::LaidDoc| {
         laid.blocks[0]
@@ -74,50 +72,32 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
             })
             .expect("math rect")
     };
-    assert_eq!(math_rect(&folded), math_rect(&half));
+    assert!((folded.blocks[0].height - full.blocks[0].height).abs() < 0.01);
     assert_eq!(math_rect(&folded), math_rect(&full));
-    assert!(folded.blocks[0].height < half.blocks[0].height);
-    assert!(half.blocks[0].height < full.blocks[0].height);
     assert!(folded.blocks[0].text.is_empty());
+    assert!(folded.blocks[0].spans.is_empty());
+    assert!(folded.blocks[0].lines.is_empty());
+    assert!(folded.blocks[0].chrome.is_empty());
     assert!(actions(&folded.blocks[0]).is_empty());
     assert!(
-        actions(&half.blocks[0]).is_empty(),
-        "mid-animation is paint-only"
-    );
-    assert_eq!(full.blocks[0].text, "E = mc^2");
-    assert!(full.blocks[0].spans.iter().any(|span| matches!(
-        span.model,
-        aimio_markdown::typeset::ModelMap::Consecutive(_)
-    )));
-    assert!(
-        actions(&full.blocks[0]).is_empty(),
-        "source card head buttons are block chrome (scene), not layout actions"
-    );
-    assert!(folded.blocks[0].chrome.is_empty());
-    assert!(
-        half.blocks[0].chrome.is_empty(),
-        "mid-animation is paint-only"
-    );
-    assert!(
-        full.blocks[0].chrome.iter().any(
-            |button| button.kind == ActionKind::MediaSourceCopy && button.payload == "E = mc^2"
-        )
-    );
-    assert!(
-        full.blocks[0]
-            .chrome
+        !folded.blocks[0]
+            .items
             .iter()
-            .any(|button| button.kind == ActionKind::MediaSourceClose)
+            .any(|item| matches!(item, Item::Border { .. } | Item::Text { .. })),
+        "no source card items"
     );
 
-    // 统一媒体槽：公式登记 1 槽，源码卡开关按钮在槽的 chrome 按钮里（不靠分类硬编码）。
+    // 统一媒体槽：公式仍登记 1 槽（定位/焦点环），但无源码文本与源码按钮。
     let slot = &folded.blocks[0].media[0];
-    assert_eq!(slot.source.as_deref(), Some("E = mc^2"));
+    assert_eq!(slot.kind, aimio_markdown::typeset::MediaKind::Math);
+    assert!(slot.source.is_none());
     assert_eq!(
         slot.source_path,
         Some(aimio_markdown::document::PlacePath::Text)
     );
-    // 公式焦点环水平贴合内容列宽（0..400），上下只外扩 2z（与源码卡顶留 6z 缝，不叠边变粗）。
+    assert!(slot.buttons.is_empty());
+    assert!(!slot.zoomable);
+    // 公式焦点环水平贴合内容列宽（0..400），上下只外扩 2z。
     assert!((slot.chrome_rect.x - 0.0).abs() < 0.01);
     assert!((slot.chrome_rect.width - 400.0).abs() < 0.01);
     assert!((slot.ring_rect.x - slot.chrome_rect.x).abs() < 0.01);
@@ -134,53 +114,27 @@ fn math_source_card_reveal_progress_clips_and_only_emits_actions_when_full() {
         slot.ring_rect.height,
         slot.chrome_rect.height
     );
-    let kinds: Vec<ActionKind> = folded.blocks[0].media[0]
-        .buttons
-        .iter()
-        .map(|button| button.kind)
-        .collect();
-    assert_eq!(kinds, vec![ActionKind::MediaSourceToggle]);
-    assert!(
-        full.blocks[0].media[0]
-            .buttons
-            .iter()
-            .any(|button| button.kind == ActionKind::MediaSourceToggle)
-    );
 
-    let scene = common::scene_of(&full, &full_ui);
-    let copy_hit = scene.hits.iter().find_map(|hit| match &hit.payload {
-        HitPayload::Action {
-            kind: ActionKind::MediaSourceCopy,
-            payload,
-            ..
-        } => Some(payload.as_str()),
-        _ => None,
-    });
-    assert_eq!(copy_hit, Some("E = mc^2"));
-    assert!(scene.hits.iter().any(|hit| matches!(
-        &hit.payload,
-        HitPayload::Action {
-            kind: ActionKind::MediaSourceClose,
-            ..
-        }
-    )));
+    // 块公式定位查询（点击/浮层锚点）：命中公式本体，空白处不命中。
+    let rect = math_rect(&folded);
+    let center = Point::new(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+    assert_eq!(query::block_math_at(&folded, &doc, center), Some(id));
+    assert_eq!(query::block_math_rect(&folded, &doc, id), Some(rect));
+    let away = Point::new(rect.x + rect.width + 40.0, center.y);
+    assert_eq!(query::block_math_at(&folded, &doc, away), None);
 
-    // 悬停才发 chrome 按钮命中（瞬时状态，不进排版缓存键）。
     let hover_ui = UiState {
         media_hover: Some((id, 0)),
         ..Default::default()
     };
     let hover_scene = common::scene_of(&folded, &hover_ui);
-    let toggle_hit = hover_scene.hits.iter().find_map(|hit| match &hit.payload {
-        HitPayload::Action {
-            kind: ActionKind::MediaSourceToggle,
-            scope,
-            ..
-        } => Some(*scope),
-        _ => None,
-    });
-    assert_eq!(toggle_hit, Some(id));
-    assert_eq!(common::scene_of(&folded, &UiState::default()).hits.len(), 0);
+    assert!(
+        !hover_scene
+            .hits
+            .iter()
+            .any(|hit| matches!(hit.payload, HitPayload::Action { .. })),
+        "math edit block exposes no source-card buttons"
+    );
 }
 
 #[test]
@@ -253,7 +207,7 @@ fn badge_hover_tracks_media_slot_and_link_targets_whole_badge() {
 #[test]
 fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() {
     use aimio_markdown::scene::Color;
-    let doc = import("$$\nE = mc^2\n$$\n").unwrap();
+    let doc = import("<div>Hello</div>\n").unwrap();
     let id = doc.blocks[0].id;
     let mut style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     style.ui_accent = Color::hex(0x3574f0);
@@ -270,18 +224,11 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
         base_path: None,
         scale_factor: 1.0,
     };
+    let folded = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
     let mut ui = UiState::default();
     ui.block_mut(id).source_reveal = 1000;
     let laid = LayoutCache::default().layout(&doc, &env, None, &ui);
     let block = &laid.blocks[0];
-    let math_bottom = block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Math { rect, .. } => Some(rect.y + rect.height),
-            _ => None,
-        })
-        .expect("math rect");
     let border = block
         .items
         .iter()
@@ -293,21 +240,10 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
         })
         .expect("source card border");
     assert!(
-        (border.0.y - (math_bottom + 8.0 * (16.0 / 15.0))).abs() < 0.01,
+        (border.0.y - (folded.blocks[0].height + 8.0 * (16.0 / 15.0))).abs() < 0.01,
         "source card sits 8px below media: card={} media_bottom={}",
         border.0.y,
-        math_bottom
-    );
-    // 环底只比内容底多 2（上下外扩 2z），与源码卡顶（内容底 + 8）留 6 缝，两条边不重叠。
-    let ring_bottom = block.media[0].ring_rect.y + block.media[0].ring_rect.height;
-    assert!(
-        (ring_bottom - (math_bottom + 2.0 * (16.0 / 15.0))).abs() < 0.01,
-        "math ring bottom is 2px below content: ring_bottom={ring_bottom} media_bottom={math_bottom}"
-    );
-    assert!(
-        (border.0.y - ring_bottom - 6.0 * (16.0 / 15.0)).abs() < 0.01,
-        "ring bottom leaves 6px gap to source card border: border={} ring_bottom={ring_bottom}",
-        border.0.y
+        folded.blocks[0].height
     );
     assert_eq!(border.1, style.colors.code_border);
 
@@ -357,28 +293,6 @@ fn source_cards_highlight_syntax_with_theme_colors() {
             .collect()
     };
 
-    // 公式源码卡：\frac 关键字色 + % 注释色，文本内容完整不变。
-    let doc = import("$$\n\\frac{a}{b} % note\n$$\n").unwrap();
-    let id = doc.blocks[0].id;
-    let mut ui = UiState::default();
-    ui.block_mut(id).source_reveal = 1000;
-    let laid = layout(&doc, &ui);
-    let texts = text_colors(&laid);
-    let joined: String = texts.iter().map(|(text, _)| text.as_str()).collect();
-    assert_eq!(joined.trim(), "\\frac{a}{b} % note");
-    assert!(
-        texts
-            .iter()
-            .any(|(text, color)| text.contains("\\frac") && *color == syntax.keyword),
-        "formula command uses keyword color: {texts:?}"
-    );
-    assert!(
-        texts
-            .iter()
-            .any(|(text, color)| text.contains("% note") && *color == syntax.comment),
-        "formula comment uses comment color: {texts:?}"
-    );
-
     // Mermaid 源码卡：graph 关键字色 + %% 注释色。
     let doc = import("```mermaid\ngraph TD\n  A --> B\n  %% note\n```\n").unwrap();
     let id = doc.blocks[0].id;
@@ -419,7 +333,7 @@ fn source_cards_highlight_syntax_with_theme_colors() {
 
 #[test]
 fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
-    let single = import("$$\nE = mc^2\n$$\n").unwrap();
+    let single = import("<div>Hi</div>\n").unwrap();
     let sid = single.blocks[0].id;
     let folded = layout(&single, &UiState::default());
     let mut open_ui = UiState::default();
@@ -435,7 +349,11 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
         })
         .expect("single-line card border");
     assert!((border.y - (folded.blocks[0].height + 8.0 * (16.0 / 15.0))).abs() < 0.01);
-    let line = block.lines.first().expect("source line");
+    let line = block
+        .lines
+        .iter()
+        .find(|line| line.top >= border.y - 0.5 && line.range.end > line.range.start)
+        .expect("source line");
     let copy = block
         .chrome
         .iter()
@@ -462,7 +380,7 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
         line.line_h
     );
 
-    let long = format!("$$\n{}\n$$\n", "a".repeat(180));
+    let long = format!("<div>{}</div>\n", "a".repeat(180));
     let long_doc = import(&long).unwrap();
     let lid = long_doc.blocks[0].id;
     let mut long_ui = UiState::default();
@@ -475,10 +393,18 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
         .find(|item| item.kind == ActionKind::MediaSourceCopy)
         .expect("long-source copy button")
         .rect;
+    let source_top = lb
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Border { rect, .. } => Some(rect.y),
+            _ => None,
+        })
+        .fold(0.0, f32::max);
     let lines: Vec<_> = lb
         .lines
         .iter()
-        .filter(|line| !lb.text[line.range.clone()].is_empty())
+        .filter(|line| line.top >= source_top - 0.5 && !lb.text[line.range.clone()].is_empty())
         .collect();
     assert!(lines.len() >= 3, "long source wraps: {}", lb.text.len());
     assert!(
@@ -487,7 +413,11 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
         lines[0].range.len(),
         lines[1].range.len()
     );
-    let unit = lb.spans[0].font.size * 0.6;
+    let unit = lb
+        .spans
+        .iter()
+        .find(|span| span.range.start >= lines[0].range.start)
+        .map_or(0.0, |span| span.font.size * 0.6);
     let first_right = lines[0].left + lines[0].range.len() as f32 * unit;
     assert!(
         first_right <= copy_rect.x - 7.0,

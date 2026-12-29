@@ -25,8 +25,13 @@ pub(crate) fn paint_media_chrome(
         };
         let state = ui.of(block.id);
         for (index, slot) in block.media.iter().enumerate() {
-            // Mermaid 归代码家族卡片：悬停环/源码激活由块级框与卡片外框承担，不画媒体槽环。
-            if slot.kind == aimio_markdown::typeset::MediaKind::Mermaid {
+            // Mermaid 归代码家族卡片（块级框承担）；块公式与行内公式统一浮层编辑、无源码卡，
+            // 两者都不画媒体槽悬停焦点环。
+            if matches!(
+                slot.kind,
+                aimio_markdown::typeset::MediaKind::Mermaid
+                    | aimio_markdown::typeset::MediaKind::Math
+            ) {
                 continue;
             }
             let hovered = ui.media_hover == Some((block.id, index as u32));

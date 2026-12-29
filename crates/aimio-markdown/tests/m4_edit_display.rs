@@ -85,7 +85,7 @@ fn text_items(block: &aimio_markdown::typeset::LaidBlock) -> Vec<&str> {
 }
 
 #[test]
-fn math_block_edit_shows_source_box_and_preview() {
+fn math_block_edit_shows_preview_without_source_box() {
     let doc = import("$$\nE = mc^2\n$$\n").expect("import");
     let style = style();
     let codec = SizedCodec;
@@ -128,40 +128,24 @@ fn math_block_edit_shows_source_box_and_preview() {
     );
     assert!((edit_block.height - read_block.height).abs() < 0.01);
 
-    // 展开态：公式在上，源码卡（可定位模型文本）在媒体下方。
+    // 块公式源码由浮层编辑：即使残留 source_reveal 也不展开源码卡，渲染/高度与阅读一致。
     let mut open = UiState::default();
     open.block_mut(doc.blocks[0].id).source_reveal = 1000;
     let revealed =
         LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0, true), None, &open);
     let revealed_block = &revealed.blocks[0];
-    assert!(has_border(revealed_block));
-    assert_eq!(revealed_block.text, "E = mc^2");
-    let (math_x, math_bottom) = revealed_block
+    assert!(!has_border(revealed_block));
+    assert_eq!(revealed_block.text, "");
+    assert!((revealed_block.height - read_block.height).abs() < 0.01);
+    let math_x = revealed_block
         .items
         .iter()
         .find_map(|item| match item {
-            Item::Math { x, rect, .. } => Some((*x, rect.y + rect.height)),
+            Item::Math { x, .. } => Some(*x),
             _ => None,
         })
         .expect("math preview");
-    let card_top = revealed_block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Border { rect, .. } if rect.y >= math_bottom - 0.5 => Some(rect.y),
-            _ => None,
-        })
-        .expect("source card border below preview");
-    assert!(
-        card_top > math_bottom,
-        "source card sits below the formula preview"
-    );
     assert!(math_x >= 0.0);
-    assert!(revealed_block.height > read_block.height);
-    assert!(revealed_block.spans.iter().any(|span| matches!(
-        span.model,
-        aimio_markdown::typeset::ModelMap::Consecutive(_)
-    )));
 
     // 渲染失败：错误行 + 源码回退卡常显（不折叠、无公式盒）。
     let bad_doc = import("$$\n\\unknowncmd{x}\n$$\n").expect("import");

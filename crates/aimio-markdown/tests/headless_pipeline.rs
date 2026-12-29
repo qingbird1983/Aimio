@@ -290,9 +290,11 @@ fn headless_pipeline_editing_shows_source_and_preview() {
             .any(|item| matches!(item, Item::Mermaid { .. }))
     );
     assert!(
-        laid.blocks
+        !laid
+            .blocks
             .iter()
-            .any(|block| block.text.contains("E = mc^2"))
+            .any(|block| block.text.contains("E = mc^2")),
+        "math block edits in popup, no source card text"
     );
     assert!(
         laid.blocks

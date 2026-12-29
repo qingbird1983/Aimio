@@ -5,7 +5,7 @@ use aimio_i18n::tr;
 use aimio_markdown::document::{BlockKind, PlacePath};
 use aimio_markdown::scene::{ActionKind, HitPayload};
 use aimio_markdown::typeset::Item;
-use cpui::Key;
+use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 
 use crate::app::App;
@@ -58,63 +58,153 @@ fn action_point(harness: &Harness<App>, kind: ActionKind) -> Option<(f32, f32)> 
 }
 
 #[test]
-fn math_folds_by_default_and_hover_chrome_toggles_copy_and_escape() {
+fn math_edits_in_inline_style_popup_without_source_card() {
     let (mut harness, root) = open_document("phase22-math", "$$\nE = mc^2\n$$\n\nTail\n");
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
     let media = media_points(&harness);
     assert_eq!(media.len(), 1);
-    // 默认折叠：无源码文本；点媒体本体不展开源码、不打开 viewer。
+    let origin = editor_rect(&harness);
+    let math_rect = harness.app.rich_editor.laid.as_ref().unwrap().blocks[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Math { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .expect("math rect");
+    let formula_bottom = origin.y + math_rect.y + math_rect.height;
+    let formula_cx = origin.x + math_rect.x + math_rect.width * 0.5;
+    // 无源码卡：块文本为空，悬停不出现源码/复制按钮。
     assert_eq!(
         harness.app.rich_editor.laid.as_ref().unwrap().blocks[0].text,
         ""
     );
+    harness.move_to(media[0]);
+    harness.settle();
+    assert!(action_point(&harness, ActionKind::MediaSourceToggle).is_none());
+    assert!(action_point(&harness, ActionKind::MediaSourceCopy).is_none());
+    let editor = editor_rect(&harness);
+    harness.move_to((editor.x + 4.0, editor.y + editor.h - 8.0));
+    harness.settle();
+
+    // 点击公式本体打开与行内公式同一浮层（TeX 输入 + 实时预览）。
     harness.click_at(media[0]);
     harness.settle();
     assert!(!harness.app.lightbox.is_open());
     assert!(harness.app.rich_editor.source_open != Some(block_id));
-    let editor = editor_rect(&harness);
-    harness.move_to((editor.x + 4.0, editor.y + editor.h - 8.0));
-    harness.settle();
-    assert!(action_point(&harness, ActionKind::MediaSourceToggle).is_none());
-
-    // 悬停出现源码按钮；点击展开统一源码卡，可复制。
-    harness.move_to(media[0]);
-    harness.settle();
-    let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
-    harness.click_at(toggle);
-    harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(block_id));
-    let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
-    assert_eq!(block.text, "E = mc^2");
+    let math_edit = harness
+        .app
+        .rich_editor
+        .math_edit
+        .as_ref()
+        .expect("math popup");
+    assert_eq!(math_edit.tex, "E = mc^2");
+    assert_eq!(harness.all(Role::TextInput).len(), 1);
+    let input = harness
+        .get(Role::TextInput, tr("richtext-block-math-label"))
+        .rect();
     assert!(
-        block
+        (input.x + input.w * 0.5 - formula_cx).abs() <= 2.0,
+        "popup centered on block formula: input={input:?} formula_cx={formula_cx}"
+    );
+    assert!(
+        input.y > formula_bottom + 6.0 && input.y < formula_bottom + 40.0,
+        "popup sits below block formula: input={input:?} formula_bottom={formula_bottom}"
+    );
+
+    // 修改 TeX 提交：原地更新块公式，其余块不变，预览仍渲染公式。
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("a^2+b^2");
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(harness.app.rich_editor.math_edit.is_none());
+    assert_eq!(harness.app.editor, "$$\na^2+b^2\n$$\n\nTail\n");
+    let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+    assert!(
+        laid.blocks[0]
             .items
             .iter()
             .any(|item| matches!(item, Item::Math { .. }))
     );
-    let copy = action_point(&harness, ActionKind::MediaSourceCopy).expect("copy action");
-    harness.click_at(copy);
-    harness.settle();
-    assert!(harness.app.rich_editor.copied.contains_key(&block_id));
-    assert!(action_point(&harness, ActionKind::MediaSourceClose).is_some());
+    assert!(laid.blocks[0].text.is_empty(), "still no source card");
 
-    // Esc 收起源码卡并把光标移出到下一块。
+    // Esc 取消不改文档；光标不落在公式块（无行文本可导航），可继续键盘操作。
+    harness.click_at(media[0]);
+    harness.settle();
+    assert!(harness.app.rich_editor.math_edit.is_some());
+    harness.shortcut(Shortcut::command('a'));
+    harness.settle();
+    harness.type_text("ignored");
     harness.key(Key::Escape);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open != Some(block_id));
-    let tail_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[1].id;
-    let caret = &harness
+    assert!(harness.app.rich_editor.math_edit.is_none());
+    assert_eq!(harness.app.editor, "$$\na^2+b^2\n$$\n\nTail\n");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn block_formula_popup_stays_anchored_when_scrolled() {
+    let mut markdown = String::new();
+    for i in 0..30 {
+        markdown.push_str(&format!("Filler paragraph {i}.\n\n"));
+    }
+    markdown.push_str("$$\nE = mc^2\n$$\n\nTail\n");
+    let (mut harness, root) = open_document("phase22-math-scrolled-popup", &markdown);
+    unlock(&mut harness);
+    let math_id = harness
         .app
         .rich_editor
         .editor
         .as_ref()
         .unwrap()
-        .selection
-        .caret;
-    assert_eq!(caret.block, tail_id);
-    assert_eq!(caret.path, PlacePath::Text);
-    assert_eq!(caret.offset, 0);
+        .doc
+        .blocks
+        .iter()
+        .find(|block| matches!(block.kind, BlockKind::MathBlock { .. }))
+        .unwrap()
+        .id;
+    harness.app.viewport.pending_anchor = Some((math_id, 0.0));
+    harness.settle();
+    assert!(
+        harness.app.viewport.offset > 200.0,
+        "document scrolled down: {}",
+        harness.app.viewport.offset
+    );
+    let laid = harness.app.rich_editor.laid.as_ref().unwrap().clone();
+    let (bi, block) = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .find(|(_, block)| block.id == math_id)
+        .expect("math laid block");
+    let math_rect = block
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Math { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .expect("math rect");
+    let origin = editor_rect(&harness);
+    let formula_cx = origin.x + math_rect.x + math_rect.width * 0.5;
+    let formula_bottom = origin.y + laid.tops[bi] + math_rect.y + math_rect.height;
+    harness.click_at((formula_cx, formula_bottom - math_rect.height * 0.5));
+    harness.settle();
+    assert!(harness.app.rich_editor.math_edit.is_some());
+    let input = harness
+        .get(Role::TextInput, tr("richtext-block-math-label"))
+        .rect();
+    assert!(
+        (input.x + input.w * 0.5 - formula_cx).abs() <= 2.0,
+        "scrolled popup centered on formula: input={input:?} formula_cx={formula_cx}"
+    );
+    assert!(
+        input.y > formula_bottom + 6.0 && input.y < formula_bottom + 40.0,
+        "scrolled popup sits below formula: input={input:?} formula_bottom={formula_bottom}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -150,66 +240,33 @@ fn scrolled_media_hover_and_action_click_keeps_scroll() {
     assert_eq!(media.len(), 1);
     harness.move_to(media[0]);
     harness.settle();
-    let toggle =
-        action_point(&harness, ActionKind::MediaSourceToggle).expect("hover source button");
-    let button = harness.find(Role::Button, tr("richtext-media-source-open"));
-    eprintln!(
-        "media={:?} toggle={toggle:?} button={:?} editor={:?} origin={:?}",
-        media[0],
-        button.as_ref().map(|b| b.rect()),
-        editor_rect(&harness),
-        harness.app.rich_editor.last_origin
+    assert!(
+        action_point(&harness, ActionKind::MediaSourceToggle).is_none(),
+        "block formula has no source-card button"
     );
-    harness.click_at(toggle);
-    for i in 0..8 {
-        eprintln!(
-            "frame {i}: offset={} follow={} source_open={:?} focused={}",
-            harness.app.viewport.offset,
-            harness.app.rich_editor.follow,
-            harness.app.rich_editor.source_open,
-            harness.app.rich_editor.focused,
-        );
+    harness.click_at(media[0]);
+    for _ in 0..8 {
         harness.frame();
     }
+    assert!(harness.app.rich_editor.math_edit.is_some(), "formula popup");
     let after = harness.app.viewport.offset;
     assert!(
         (after - before).abs() < 2.0,
-        "action click keeps scroll: before={before} after={after}"
+        "formula click keeps scroll: before={before} after={after}"
     );
-    let math_id = harness
-        .app
-        .rich_editor
-        .editor
-        .as_ref()
-        .unwrap()
-        .doc
-        .blocks
-        .iter()
-        .find(|block| {
-            matches!(
-                block.kind,
-                aimio_markdown::document::BlockKind::MathBlock { .. }
-            )
-        })
-        .unwrap()
-        .id;
-    assert!(harness.app.rich_editor.source_open == Some(math_id));
-    let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[harness
-        .app
-        .rich_editor
-        .laid
-        .as_ref()
-        .unwrap()
-        .blocks
-        .iter()
-        .position(|b| b.id == math_id)
-        .unwrap()];
-    assert_eq!(block.text, "E = mc^2");
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(harness.app.rich_editor.math_edit.is_none());
+    let after_cancel = harness.app.viewport.offset;
+    assert!(
+        (after_cancel - before).abs() < 2.0,
+        "popup cancel keeps scroll: before={before} after={after_cancel}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn keyboard_entering_folded_media_auto_expands_and_places_caret_at_source_start() {
+fn keyboard_entering_folded_media_opens_formula_popup_and_escape_leaves_block() {
     let (mut harness, root) =
         open_document("phase22-keyboard", "Tail\n\n$$\nE = mc^2\n$$\n\nEnd\n");
     unlock(&mut harness);
@@ -235,7 +292,15 @@ fn keyboard_entering_folded_media_auto_expands_and_places_caret_at_source_start(
     harness.settle();
     harness.key(Key::Down);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(math_id));
+    // 键盘进入块公式：打开同一公式浮层，不展开源码卡、不落可见源码文本。
+    assert!(harness.app.rich_editor.source_open != Some(math_id));
+    let edit = harness
+        .app
+        .rich_editor
+        .math_edit
+        .as_ref()
+        .expect("formula popup");
+    assert_eq!(edit.tex, "E = mc^2");
     let editor = harness.app.rich_editor.editor.as_ref().unwrap();
     assert_eq!(editor.selection.caret.block, math_id);
     assert_eq!(editor.selection.caret.path, PlacePath::Text);
@@ -246,7 +311,33 @@ fn keyboard_entering_folded_media_auto_expands_and_places_caret_at_source_start(
         .iter()
         .find(|block| block.id == math_id)
         .unwrap();
-    assert_eq!(block.text, "E = mc^2");
+    assert!(block.text.is_empty(), "no source card");
+
+    // Esc 取消浮层并把光标移出公式块到下一块起点（公式块无行文本可导航）。
+    harness.key(Key::Escape);
+    harness.settle();
+    assert!(harness.app.rich_editor.math_edit.is_none());
+    let tail_end = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .doc
+        .blocks
+        .last()
+        .unwrap()
+        .id;
+    let caret = &harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .unwrap()
+        .selection
+        .caret;
+    assert_eq!(caret.block, tail_end);
+    assert_eq!(caret.offset, 0);
     let _ = std::fs::remove_dir_all(&root);
 }
 

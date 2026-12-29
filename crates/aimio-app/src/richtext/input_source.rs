@@ -10,7 +10,7 @@ use super::command::with_editor;
 
 pub(crate) use aimio_editor::normalize_newlines;
 
-/// 当前光标所在的源码框上下文（仅 MathBlock / Mermaid 代码块 / 源码块）。
+/// 当前光标所在的源码框上下文（Mermaid 代码块 / 图片 / HTML 等源码块；块公式走浮层）。
 fn source_ctx(app: &App) -> Option<SourceContext> {
     aimio_editor::source_context(app.rich_editor.editor.as_ref()?)
 }

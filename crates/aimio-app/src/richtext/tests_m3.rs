@@ -3,7 +3,7 @@
 use cpui::{Key, Shortcut};
 use cpui_test::Harness;
 
-use super::{open_document, paragraph_screen_point, unlock};
+use super::{editor_rect, open_document, paragraph_screen_point, unlock};
 use crate::app::App;
 
 fn shift_key(harness: &mut Harness<App>, key: Key) {
@@ -261,20 +261,40 @@ fn structured_plain_and_source_box_paste() {
     );
     let _ = std::fs::remove_dir_all(&root);
 
-    // 公式源码框内粘贴走源事务：tex 变化、其余块不变、一步撤销。
+    // 块公式浮层内粘贴走同一公式事务：tex 变化、其余块不变、一步撤销。
     let markdown = "$$\nE = mc^2\n$$\n\nTail\n";
     let (mut harness, root) = open_document("m3-paste-source", markdown);
     unlock(&mut harness);
-    super::reveal_source_containing(&mut harness, "E = mc^2");
-    let (x, y) = paragraph_screen_point(&harness, "E = mc^2");
-    harness.click_at((x, y));
+    let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
+    let (bi, rect) = laid
+        .blocks
+        .iter()
+        .enumerate()
+        .find_map(|(bi, block)| {
+            block.items.iter().find_map(|item| match item {
+                aimio_markdown::typeset::Item::Math { rect, .. } => Some((bi, *rect)),
+                _ => None,
+            })
+        })
+        .expect("math rect");
+    let editor = editor_rect(&harness);
+    harness.click_at((
+        editor.x + rect.x + rect.width * 0.5,
+        editor.y + laid.tops[bi] + rect.y + rect.height * 0.5,
+    ));
     harness.settle();
-    harness.key(Key::End);
+    assert!(
+        harness.app.rich_editor.math_edit.is_some(),
+        "math popup opens for block formula"
+    );
+    harness.shortcut(Shortcut::command('a'));
     harness.settle();
-    paste(&mut harness, " + y");
+    paste(&mut harness, "E = mc^2 + y");
+    harness.key(Key::Enter);
+    harness.settle();
     assert!(
         harness.app.editor.contains("E = mc^2 + y"),
-        "source paste edits tex: {:?}",
+        "formula popup paste edits tex: {:?}",
         harness.app.editor
     );
     assert!(harness.app.editor.ends_with("\n\nTail\n"));

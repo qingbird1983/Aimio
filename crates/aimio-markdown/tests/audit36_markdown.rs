@@ -404,7 +404,7 @@ fn empty_rendering_html_blocks_keep_placeholder_height_and_source_entry() {
 
 #[test]
 fn source_card_reveal_frames_are_consistent_with_fresh_layout() {
-    let doc = import("$$\nE = mc^2\n$$\n\nTail paragraph.\n").unwrap();
+    let doc = import("<div>E = mc^2</div>\n\nTail paragraph.\n").unwrap();
     let id = doc.blocks[0].id;
     let style = RenderStyle::new(
         false,

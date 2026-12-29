@@ -256,7 +256,10 @@ pub(crate) fn render_document(
     }
     let code_folds = code_fold_progress(ui, state);
 
-    let mut ui_state = md_base::UiState::default();
+    let mut ui_state = md_base::UiState {
+        hide_copy: true,
+        ..Default::default()
+    };
     for &id in &state.unwrapped {
         ui_state.block_mut(id).code_unwrapped = true;
     }

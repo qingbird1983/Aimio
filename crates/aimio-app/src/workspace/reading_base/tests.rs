@@ -180,11 +180,13 @@ fn base_code_and_table_actions_work() {
         "hovering code must reuse cached layout (ephemeral chrome)"
     );
     harness.settle();
+    // 预览模式隐藏右侧悬停复制按钮（代码/表格同样不生成复制 chrome）。
     let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
+    assert!(
+        harness.find(Role::Button, &copy_label).is_none(),
+        "preview hides code copy button"
+    );
     let wrap_label = aimio_i18n::t!("preview-code-wrap").to_string();
-    let out = harness.click(Role::Button, &copy_label);
-    let copied = out.clipboard.unwrap_or_default();
-    assert!(copied.contains("fn main"), "code copy: {copied:?}");
     // 切换不折行：默认自动换行态点击「自动换行」，块高变小并出现横向滚动区（激活态「横向滚动」常显）。
     harness.move_to(code_pt);
     harness.settle();
@@ -195,7 +197,7 @@ fn base_code_and_table_actions_work() {
         height_unwrapped < height_wrapped,
         "unwrapped should be shorter: {height_unwrapped} vs {height_wrapped}"
     );
-    // 表格复制（悬停显示胶囊）。
+    // 表格悬停同样无复制按钮。
     let is_table = |k: &BlockKind| matches!(k, BlockKind::Table { .. });
     let table_pt = block_point(&harness, is_table).expect("table block");
     harness.move_to(table_pt);
@@ -205,17 +207,27 @@ fn base_code_and_table_actions_work() {
         "hovering table must reuse cached layout (ephemeral chrome)"
     );
     let table_copy = aimio_i18n::t!("preview-table-copy").to_string();
-    let out = harness.click(Role::Button, &table_copy);
-    let tsv = out.clipboard.unwrap_or_default();
     assert!(
-        tsv.contains("甲\t乙") && tsv.contains("一\t二"),
-        "table copy: {tsv:?}"
+        harness.find(Role::Button, &table_copy).is_none(),
+        "preview hides table copy button"
+    );
+    let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
+    assert!(
+        !laid
+            .blocks
+            .iter()
+            .any(|block| block.chrome.iter().any(|chrome| matches!(
+                chrome.kind,
+                aimio_markdown::scene::ActionKind::CodeCopy
+                    | aimio_markdown::scene::ActionKind::TableCopy
+            ))),
+        "preview layout has no copy chrome"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
-fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
+fn base_html_table_hides_copy_icon_in_reading() {
     let markdown = "<table>\n<tr>\n<td><strong>支持 <a href=\"https://e.com/x\">Kestray</a></strong></td>\n</tr>\n</table>\n";
     let (mut harness, root) = open_doc("html-table-copy", markdown, 1000, 700);
     let table_pt =
@@ -223,51 +235,17 @@ fn base_html_table_copy_icon_outside_table_still_copies_in_reading() {
     harness.move_to(table_pt);
     harness.settle();
     let table_copy = aimio_i18n::t!("preview-table-copy").to_string();
-    let copy = harness.get(Role::Button, &table_copy).rect();
-    // 列外图标必须真实绘制（画布扩宽到页边留白）：按钮中心 16×16 内有深色图标像素。
-    {
-        let snap = harness.snapshot();
-        let (w, h) = (snap.width as usize, snap.height as usize);
-        let (cx, cy) = (
-            (copy.x + copy.w * 0.5).round() as i32,
-            (copy.y + copy.h * 0.5).round() as i32,
-        );
-        let mut dark = 0usize;
-        for dy in -8..=8 {
-            let py = cy + dy;
-            if py < 0 || py as usize >= h {
-                continue;
-            }
-            for dx in -8..=8 {
-                let px = cx + dx;
-                if px < 0 || px as usize >= w {
-                    continue;
-                }
-                let p = snap.pixels[py as usize * w + px as usize];
-                let sum = (p & 0xff) + ((p >> 8) & 0xff) + ((p >> 16) & 0xff);
-                if sum < 0x180 {
-                    dark += 1;
-                }
-            }
-        }
-        assert!(
-            dark > 8,
-            "reading table copy icon draws dark ink outside the column: {dark}"
-        );
-    }
-    let out = harness.click(Role::Button, &table_copy);
-    let copied = out.clipboard.unwrap_or_default();
     assert!(
-        copied.contains("Kestray"),
-        "reading HTML table copy icon works outside the table: {copied:?}"
+        harness.find(Role::Button, &table_copy).is_none(),
+        "reading HTML table hides copy button"
     );
-    // 窄窗口正文压到极限：左右对称 38（内 24 图标 + 外 12 滚动条极限 + 2 保险），
-    // 复制图标右缘距窗口右 ≥ 14（不碰滚动条 overlay）。
-    let window_w = harness.snapshot().width as f32;
-    let overlay = aimio_markdown::render::reading::SCROLLBAR_OVERLAY;
+    let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
     assert!(
-        copy.x + copy.w <= window_w - overlay + 0.5,
-        "copy icon stays clear of the right scrollbar overlay: copy={copy:?} window_w={window_w} overlay={overlay}"
+        !laid.blocks.iter().any(|block| block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == aimio_markdown::scene::ActionKind::TableCopy)),
+        "reading HTML table has no TableCopy chrome"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -329,15 +307,15 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
         .expect("code block");
     harness.move_to(code_point);
     harness.settle();
-    let copy_label = aimio_i18n::t!("preview-code-copy").to_string();
-    let copy = harness.get(Role::Button, &copy_label).rect();
-    harness.move_to((copy.x + copy.w * 0.5, copy.y + copy.h * 0.5));
+    let fold_label = aimio_i18n::t!("preview-code-fold").to_string();
+    let fold = harness.get(Role::Button, &fold_label).rect();
+    harness.move_to((fold.x + fold.w * 0.5, fold.y + fold.h * 0.5));
     harness.settle();
     let expected = aimio_markdown::render::colors::colors(false).code_pill_hover;
     // 悬停胶囊为静态 chrome：排版期算好几何/hover_fill，悬停瞬时换色由场景消费（不重排）。
     assert_eq!(
         harness.app.base_reading.action_hover.map(|(_, kind)| kind),
-        Some(aimio_markdown::scene::ActionKind::CodeCopy),
+        Some(aimio_markdown::scene::ActionKind::CodeFold),
         "button hover state captured"
     );
     let laid = harness
@@ -348,13 +326,13 @@ fn base_link_hover_draws_underline_and_pill_uses_hover_color() {
         .expect("layout");
     let hovered = laid.blocks.iter().any(|block| {
         block.chrome.iter().any(|chrome| {
-            chrome.kind == aimio_markdown::scene::ActionKind::CodeCopy
+            chrome.kind == aimio_markdown::scene::ActionKind::CodeFold
                 && chrome.hover_fill == Some(expected)
         })
     });
     assert!(
         hovered,
-        "code copy chrome should carry code_pill_hover fill"
+        "code fold chrome should carry code_pill_hover fill"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

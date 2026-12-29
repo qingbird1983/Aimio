@@ -227,30 +227,36 @@ fn input_assist_skips_code_blocks_and_source_boxes() {
     );
     let _ = std::fs::remove_dir_all(&root);
 
-    // 公式源码框走源文本事务，不参与输入辅助。
+    // 公式浮层输入走独立文本框，不参与编辑页输入辅助（字面 `--` 不被改写）。
     let (mut harness, root) = open_document("phase20-src", "$$\nE = mc^2\n$$\n");
     unlock(&mut harness);
-    super::reveal_source_containing(&mut harness, "E = mc^2");
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
-    let (bi, block) = laid
+    let (bi, rect) = laid
         .blocks
         .iter()
         .enumerate()
-        .find(|(_, block)| block.text.contains("E = mc^2"))
-        .expect("math source block");
-    let line = block.lines.first().expect("math source line");
-    let rect = editor_rect(&harness);
+        .find_map(|(bi, block)| {
+            block.items.iter().find_map(|item| match item {
+                aimio_markdown::typeset::Item::Math { rect, .. } => Some((bi, *rect)),
+                _ => None,
+            })
+        })
+        .expect("math rect");
+    let canvas = editor_rect(&harness);
     harness.click_at((
-        rect.x + line.left + 6.0,
-        rect.y + laid.tops[bi] + line.top + line.line_h * 0.5,
+        canvas.x + rect.x + rect.width * 0.5,
+        canvas.y + laid.tops[bi] + rect.y + rect.height * 0.5,
     ));
     harness.settle();
-    harness.key(Key::End);
+    assert!(harness.app.rich_editor.math_edit.is_some());
+    harness.shortcut(Shortcut::command('a'));
     harness.settle();
-    type_chars(&mut harness, "--");
+    type_chars(&mut harness, "E = mc^2--");
+    harness.key(Key::Enter);
+    harness.settle();
     assert!(
         harness.app.editor.contains("E = mc^2--"),
-        "formula source keeps literal dashes: {:?}",
+        "formula popup keeps literal dashes: {:?}",
         harness.app.editor
     );
     let _ = std::fs::remove_dir_all(&root);

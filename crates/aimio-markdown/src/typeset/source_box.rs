@@ -1,5 +1,6 @@
 //! 编辑显示态源码框与媒体槽登记（Phase-12 M4a/M4d；Phase-22 统一媒体域）：
-//! 公式 / Mermaid / 独占图片默认只显示渲染结果，需要时在媒体下方展开统一源码卡。
+//! 公式与 Mermaid / 独占图片默认只显示渲染结果；Mermaid / 图片需要时在媒体下方展开源码卡，
+//! 块公式源码改由行内同款公式浮层编辑（媒体槽仅保留定位 path）。
 //! 本文件只登记媒体槽（几何 / 能力 / 源码），悬停 chrome 显隐由场景命中 + app 覆盖层即时消费。
 
 use crate::document::{DocPos, PlacePath};
@@ -93,7 +94,8 @@ fn added_media_rect(out: &BuiltBlock, items_before: usize) -> Option<Rect> {
         })
 }
 
-/// 编辑态公式块：公式排版 + 登记媒体槽（源码卡与悬停 chrome 由统一收尾/覆盖层负责）。
+/// 编辑态公式块：公式排版 + 登记媒体槽（无源码卡；源码由行内公式同款浮层编辑）。
+/// 槽保留 `source_path` 供点击/浮层锚点定位到公式块自身 id（含嵌套子块）。
 #[allow(clippy::too_many_arguments)]
 fn layout_math_editing(
     ctx: &Ctx<'_>,
@@ -109,13 +111,13 @@ fn layout_math_editing(
     let media_h = super::blocks::layout_math(ctx, out, path, tex, origin_x, origin_y, width, env);
     if let Some(rect) = added_media_rect(out, items_before) {
         let radius = 8.0 * mc::z(ctx);
-        let spec = MediaSpec::new(
+        let mut spec = MediaSpec::new(
             MediaKind::Math,
             rect,
             Rect::new(origin_x, origin_y, width, media_h),
             radius,
-        )
-        .source(tex.to_owned(), true, path.clone(), 0, origin_x, width);
+        );
+        spec.source_path = Some(path.clone());
         mc::register_media(ctx, out, spec);
     }
     media_h

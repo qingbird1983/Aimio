@@ -109,28 +109,28 @@ fn trailing_spaces_advance_caret_in_code_table_and_source_boxes() {
         "table cell trailing space advances caret: {x0} -> {x1}"
     );
 
-    // 公式块源码框（编辑态）。
-    let mut editor = RichEditor::from_source("$$\nE = mc^2\n$$\n").unwrap();
+    // HTML 块级源码卡（编辑态展开；公式块已改走浮层，不再有源码卡）。
+    let mut editor = RichEditor::from_source("<div>x</div>\n").unwrap();
     let id = editor.doc.blocks[0].id;
-    let tex = match &editor.doc.blocks[0].kind {
-        BlockKind::MathBlock { tex } => tex.clone(),
-        other => panic!("expected math block, got {other:?}"),
+    let raw = match &editor.doc.blocks[0].kind {
+        BlockKind::HtmlBlock { raw } => raw.clone(),
+        other => panic!("expected html block, got {other:?}"),
     };
-    let len = tex.len();
+    let len = raw.len();
     editor.select_caret(DocPos {
         block: id,
         path: PlacePath::Text,
         offset: len,
     });
     let (x0, _) = caret_xy_revealed(&editor, 700.0);
-    let source = format!("{tex} ");
+    let source = format!("{raw} ");
     editor
         .edit_source_block(id, &source, source.len(), EditKind::Typing)
-        .expect("append space to math source");
+        .expect("append space to html source");
     let (x1, _) = caret_xy_revealed(&editor, 700.0);
     assert!(
         x1 > x0 + 1.0,
-        "math source box trailing space advances caret: {x0} -> {x1}"
+        "html source box trailing space advances caret: {x0} -> {x1}"
     );
 
     // Definition 源码框（编辑态显示）。

@@ -563,7 +563,12 @@ pub fn leave_media_block(doc: &LaidDoc, rich: &RichDoc, block: BlockId) -> Optio
 
 /// 点在只读/空白处时返回 `Ok(None)`，可编辑时返回规范化光标位置。
 pub fn normalize_caret(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos) -> DocPos {
-    if locate_display(doc, pos).is_some() && editable_pos(rich, pos) {
+    // 块级公式在编辑态无源码卡行文本（无展示 span），但它是键盘停靠点（Enter/退出浮层用）。
+    let math_block = matches!(
+        rich.find_block(pos.block).map(|block| &block.kind),
+        Some(BlockKind::MathBlock { .. })
+    );
+    if editable_pos(rich, pos) && (locate_display(doc, pos).is_some() || math_block) {
         pos.clone()
     } else {
         initial_pos(doc, rich).unwrap_or_else(|| pos.clone())

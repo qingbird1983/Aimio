@@ -417,6 +417,9 @@ fn push_table_copy_chrome(
     width: f32,
     row_limit: usize,
 ) {
+    if ctx.ui.hide_copy {
+        return;
+    }
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
     let ui = ctx.ui.of(out.id);

@@ -32,9 +32,9 @@ pub(crate) fn expire_copied(state: &mut RichEditorState, now: Duration) -> Optio
     wake
 }
 
-/// 可折叠源码卡的媒体模型块（公式 / Mermaid / 独占图片）。
+/// 可折叠源码卡的媒体模型块（Mermaid / 独占图片；块公式改走公式浮层，无源码卡）。
 pub(crate) fn is_media_source_kind(kind: &BlockKind) -> bool {
-    matches!(kind, BlockKind::MathBlock { .. } | BlockKind::Image { .. })
+    matches!(kind, BlockKind::Image { .. })
         || matches!(
             kind,
             BlockKind::CodeBlock { lang }

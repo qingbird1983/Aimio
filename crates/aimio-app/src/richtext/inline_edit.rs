@@ -3,32 +3,27 @@
 //! 命中与锚点几何来自基座 `Scene.hits`（`HitPayload::InlineObject`/`ImageLightbox.anchor`）。
 
 use aimio_i18n::t;
-use aimio_markdown::document::{BlockId, DocPos, InlineObject, PlacePath, RichDoc};
+use aimio_markdown::document::{BlockId, BlockKind, DocPos, EditKind, InlineObject, RichDoc};
 use aimio_markdown::query;
 use aimio_markdown::scene::{HitPayload, Point, Scene};
 use cpui::accesskit::Role;
 use cpui::{Font, Key, Place, Style, Ui};
 
 use crate::app::App;
+use crate::md_base::LaidDoc;
 
 use super::command::{after_edit, toast_unsupported, with_editor};
 
-/// 行内公式 TeX 编辑浮层状态（锚定对象命中区，输入框每帧保持焦点）。
-pub(crate) struct MathEdit {
-    pub(crate) block: BlockId,
-    pub(crate) path: PlacePath,
-    pub(crate) offset: usize,
-    pub(crate) tex: String,
+/// 公式浮层编辑目标：行内对象锚点或块级公式块。
+pub(crate) enum MathTarget {
+    Inline(DocPos),
+    Block(BlockId),
 }
 
-impl MathEdit {
-    fn pos(&self) -> DocPos {
-        DocPos {
-            block: self.block,
-            path: self.path.clone(),
-            offset: self.offset,
-        }
-    }
+/// 公式 TeX 编辑浮层状态（行内与块级共用；锚定对象命中区，输入框每帧保持焦点）。
+pub(crate) struct MathEdit {
+    pub(crate) target: MathTarget,
+    pub(crate) tex: String,
 }
 
 /// 锚点处的行内对象（右键菜单判定编辑项）。
@@ -90,9 +85,26 @@ pub(crate) fn selected_object_pos(app: &App) -> Option<DocPos> {
     Some(start)
 }
 
-/// 对象选区按 Enter：仅行内公式打开浮层（图片 / 引用图返回 false 走正常回车）。
+/// 对象选区按 Enter：行内公式打开浮层；光标停在块级公式上同样打开浮层。
 pub(crate) fn open_selected(app: &mut App) -> bool {
-    selected_object_pos(app).is_some_and(|pos| open_at(app, pos))
+    if selected_object_pos(app).is_some_and(|pos| open_at(app, pos)) {
+        return true;
+    }
+    let block = app
+        .rich_editor
+        .editor
+        .as_ref()
+        .map(|editor| editor.selection.caret.block);
+    block.is_some_and(|block| open_block(app, block))
+}
+
+fn begin_math_edit(app: &mut App, target: MathTarget, tex: String) {
+    app.rich_editor.link_edit = None;
+    app.rich_editor.math_edit = Some(MathEdit { target, tex });
+    if let Some(editor) = app.rich_editor.editor.as_mut() {
+        editor.clear_pending();
+    }
+    app.rich_editor.focused = false;
 }
 
 /// 打开行内对象编辑入口：仅行内公式弹锚定浮层；图片 / 引用图不弹顶部条（返回 false 让点击落光标）。
@@ -105,18 +117,67 @@ pub(crate) fn open_at(app: &mut App, pos: DocPos) -> bool {
     else {
         return false;
     };
-    app.rich_editor.link_edit = None;
-    app.rich_editor.math_edit = Some(MathEdit {
-        block: pos.block,
-        path: pos.path,
-        offset: pos.offset,
-        tex,
-    });
-    if let Some(editor) = app.rich_editor.editor.as_mut() {
-        editor.clear_pending();
-    }
-    app.rich_editor.focused = false;
+    begin_math_edit(app, MathTarget::Inline(pos), tex);
     true
+}
+
+/// 打开块级公式浮层（点击公式本体 / 键盘进入 / 光标停在公式块按 Enter）。
+pub(crate) fn open_block(app: &mut App, block: BlockId) -> bool {
+    let tex = app.rich_editor.editor.as_ref().and_then(|editor| {
+        editor
+            .doc
+            .find_block(block)
+            .and_then(|found| match &found.kind {
+                BlockKind::MathBlock { tex } => Some(tex.clone()),
+                _ => None,
+            })
+    });
+    let Some(tex) = tex else {
+        return false;
+    };
+    begin_math_edit(app, MathTarget::Block(block), tex);
+    true
+}
+
+/// 内容坐标点命中的块级公式（编辑页点击公式本体打开浮层）。
+pub(crate) fn block_math_at(app: &App, laid: &LaidDoc, point: Point) -> Option<BlockId> {
+    let editor = app.rich_editor.editor.as_ref()?;
+    query::block_math_at(laid, &editor.doc, point)
+}
+
+fn block_math_anchor(app: &App, block: BlockId) -> Option<aimio_markdown::scene::Rect> {
+    let laid = app.rich_editor.laid.as_ref()?;
+    let doc = &app.rich_editor.editor.as_ref()?.doc;
+    query::block_math_rect(laid, doc, block)
+}
+
+/// 取消/提交后若光标停在公式块内（无行文本可导航），移到邻近可编辑块。
+fn leave_block_math(app: &mut App, block: BlockId) {
+    if app
+        .rich_editor
+        .editor
+        .as_ref()
+        .is_none_or(|editor| editor.selection.caret.block != block)
+    {
+        return;
+    }
+    let Some(laid) = app.rich_editor.laid.clone() else {
+        return;
+    };
+    let Some(editor) = app.rich_editor.editor.as_mut() else {
+        return;
+    };
+    if let Some(target) = query::caret::leave_media_block(&laid, &editor.doc, block) {
+        editor.select_caret(target);
+        app.rich_editor.preferred_x = None;
+    }
+}
+
+fn cancel_math_edit(app: &mut App, target: &MathTarget) {
+    if let MathTarget::Block(block) = target {
+        leave_block_math(app, *block);
+    }
+    app.rich_editor.refocus = true;
 }
 
 fn object_hit_rect(scene: &Scene, pos: &DocPos) -> Option<aimio_markdown::scene::Rect> {
@@ -130,7 +191,8 @@ fn object_hit_rect(scene: &Scene, pos: &DocPos) -> Option<aimio_markdown::scene:
     })
 }
 
-/// 行内公式浮层（canvas 之后调用，窗口坐标 overlay）：锚定对象命中区下方/上方翻转，实时预览。
+/// 公式浮层（行内与块级共用；canvas 之后调用，窗口坐标 overlay）：
+/// 锚定对象命中区/公式本体下方或上方翻转，实时预览。
 pub(crate) fn render_math_panel(
     app: &mut App,
     ui: &mut Ui<'_>,
@@ -146,18 +208,24 @@ pub(crate) fn render_math_panel(
     let dark = theme.is_dark();
     let style = app.reading_style(dark);
     let color = style.colors.text;
-    let math_size = style.typo.body.size;
-    let math = app
-        .base_reading
-        .cache
-        .layout_math(edit.tex.trim(), false, math_size, color, &fonts);
+    let (display, math_size) = match &edit.target {
+        MathTarget::Inline(_) => (false, style.typo.body.size),
+        MathTarget::Block(_) => (true, style.typo.math.display_size),
+    };
+    let math =
+        app.base_reading
+            .cache
+            .layout_math(edit.tex.trim(), display, math_size, color, &fonts);
     let pad = 8.0f32;
     let preview_h = match &math {
         Some(math) => (math.asc + math.desc + pad * 2.0).max(36.0),
         None => 36.0,
     };
-    let anchor = object_hit_rect(scene, &edit.pos());
     let rect = canvas.rect();
+    let anchor = match &edit.target {
+        MathTarget::Inline(pos) => object_hit_rect(scene, pos),
+        MathTarget::Block(block) => block_math_anchor(app, *block),
+    };
     let (win_w, win_h) = ui.window_size();
     let width = 320.0f32.min((win_w - 8.0).max(160.0));
     let inner_w = (width - 16.0).max(80.0);
@@ -181,7 +249,10 @@ pub(crate) fn render_math_panel(
     } else {
         (ay - 6.0 - card_h).max(4.0)
     };
-    let label = t!("richtext-inline-math-label");
+    let label = match &edit.target {
+        MathTarget::Inline(_) => t!("richtext-inline-math-label"),
+        MathTarget::Block(_) => t!("richtext-block-math-label"),
+    };
     let placeholder = t!("richtext-inline-math-placeholder");
     let apply_label = t!("richtext-link-apply");
     let cancel_label = t!("workspace-cancel");
@@ -201,7 +272,7 @@ pub(crate) fn render_math_panel(
             }
         });
     if outside {
-        app.rich_editor.refocus = true;
+        cancel_math_edit(app, &edit.target);
         return;
     }
     let surface = theme.surface;
@@ -255,16 +326,30 @@ pub(crate) fn render_math_panel(
             });
         });
     if cancel {
-        app.rich_editor.refocus = true;
+        cancel_math_edit(app, &edit.target);
         return;
     }
     if submit {
-        let pos = edit.pos();
-        let ok = with_editor(app, |editor| {
-            editor.set_inline_math(&pos, &edit.tex).is_ok()
-        });
+        let empty = edit.tex.trim().is_empty();
+        let ok = match &edit.target {
+            MathTarget::Inline(pos) => {
+                !empty && with_editor(app, |editor| editor.set_inline_math(pos, &edit.tex).is_ok())
+            }
+            MathTarget::Block(block) => {
+                let block = *block;
+                !empty
+                    && with_editor(app, |editor| {
+                        editor
+                            .edit_source_block(block, &edit.tex, edit.tex.len(), EditKind::Format)
+                            .is_ok()
+                    })
+            }
+        };
         if ok {
             after_edit(app, true);
+            if let MathTarget::Block(block) = &edit.target {
+                leave_block_math(app, *block);
+            }
             app.rich_editor.refocus = true;
             return;
         }

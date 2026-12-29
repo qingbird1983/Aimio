@@ -28,7 +28,7 @@ pub fn project_translation(
     let translatable: Vec<&TranslationUnit> =
         units.iter().filter(|unit| unit.is_translatable()).collect();
     let mut cursor = 0;
-    project_blocks(
+    let _ = project_blocks(
         &mut projected.blocks,
         &translatable,
         &mut cursor,
@@ -127,7 +127,8 @@ fn project_blocks(
     partial: Option<(&str, &str)>,
     untranslated: &str,
     translate_this: &str,
-) {
+) -> bool {
+    let mut any_changed = false;
     for block in blocks.iter_mut() {
         let mut changed = false;
         match &mut block.kind {
@@ -246,7 +247,7 @@ fn project_blocks(
             | BlockKind::List { .. }
             | BlockKind::ListItem { .. }
             | BlockKind::FootnoteDefinition { .. } => {
-                project_blocks(
+                changed = project_blocks(
                     &mut block.children,
                     units,
                     cursor,
@@ -260,9 +261,12 @@ fn project_blocks(
             _ => {}
         }
         if changed {
+            // 容器自身的 origin_hash 覆盖子块文本：子块译文变了，顶层块缓存键也必须失效。
             block.origin_hash = semantic_hash(block);
+            any_changed = true;
         }
     }
+    any_changed
 }
 
 #[cfg(test)]
@@ -318,6 +322,42 @@ mod tests {
         assert_eq!(table.0.len(), 2);
         assert_eq!(table.1[0].text, "甲");
         assert_eq!(table.2[0][1].text, "贰");
+    }
+
+    #[test]
+    fn nested_list_translation_refreshes_container_origin_hash() {
+        let source = "1. Install the crate\n2. Run the example\n";
+        let doc = import(source).unwrap();
+        let units = units(source);
+        let mut cache = TranslationCache::new();
+        for (unit, text) in units.iter().zip(["安装 crate", "运行示例"]) {
+            cache.insert(unit.key(), text);
+        }
+        let before = doc.blocks[0].origin_hash;
+        let projected = project_translation(
+            &doc,
+            &units,
+            &cache,
+            ViewMode::TranslationOnly,
+            None,
+            "未译",
+            "翻译此段",
+        );
+        let list = &projected.blocks[0];
+        assert!(matches!(list.kind, BlockKind::List { ordered: true, .. }));
+        let texts: Vec<&str> = list
+            .children
+            .iter()
+            .filter_map(|item| item.children.first())
+            .map(|child| child.text.text.as_str())
+            .collect();
+        assert_eq!(texts, ["安装 crate", "运行示例"]);
+        assert_ne!(list.origin_hash, before, "container hash must change");
+        assert_eq!(
+            list.origin_hash,
+            semantic_hash(list),
+            "container hash must cover translated children"
+        );
     }
 
     #[test]

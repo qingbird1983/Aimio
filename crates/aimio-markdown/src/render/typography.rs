@@ -33,7 +33,7 @@ pub struct CodeSpec {
     pub header_height: f32,
     /// 语言 pill 字号。
     pub header_size: f32,
-    /// 标题栏底到代码文本顶的间距（ArcMD 卡头 36 + 12 = 卡顶 48）。
+    /// 标题栏底到代码文本顶的间距（卡头 36 + 6 = 卡顶 42）。
     pub body_pad_top: f32,
     /// 行号字号与行号右对齐锚点（距卡片左缘）。
     pub gutter_size: f32,
@@ -191,7 +191,7 @@ pub const TYPOGRAPHY: Typography = Typography {
         border: 1.,
         header_height: 36.,
         header_size: 12.,
-        body_pad_top: 12.,
+        body_pad_top: 6.,
         gutter_size: 12.,
         gutter_right: 38.,
         code_left: 56.,

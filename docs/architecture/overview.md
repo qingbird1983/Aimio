@@ -36,7 +36,7 @@ xtask ── aimio-markdown / aimio-translate(纯逻辑,无 UI)
 | `Entity<T>` 状态体 + Render | immediate-mode:`App` struct `&mut self`,每帧重声明 |
 | `cx.spawn` / `Task` 后台 | `std::thread` + `mpsc` + `ui.waker()` 唤醒 |
 | gpui-kit `Editor`(rope+tree-sitter+行号) | M2 先 `textarea`(mono,内置 undo/IME);自定义编辑器为后续阶段 |
-| gpui-kit `TextView`(Markdown 渲染) | 核心 `aimio-markdown`（唯一排版/场景/查询；编辑页显示共用基座，公式/图表保留源码+渲染同显）+ app `md_base` 薄端口/绘制适配 + 阅读/译文/编辑/缩略覆盖层（Phase-12 M0~M4 已收口） |
+| gpui-kit `TextView`(Markdown 渲染) | 核心 `aimio-markdown`（唯一排版/场景/查询；编辑页显示共用基座，Mermaid/图片/HTML 保留源码卡、公式统一走浮层）+ app `md_base` 薄端口/绘制适配 + 阅读/译文/编辑/缩略覆盖层（Phase-12 M0~M4 已收口） |
 | 树 / 虚拟列表 / 分段 / 菜单 / 对话框 / Toast | 自研树 canvas / `list(KeyedList)` / 自研 `ui/segmented` / 自研 `ui/menu_system` / `alert_dialog` / `toast` |
 | actions + `KeyBinding` | `actions!` + `Keymap`(`with_overrides` → 快捷键录制与持久化) |
 | 通知层 notice.rs | `ui.toast`(tone/duration/key 同类替换) |

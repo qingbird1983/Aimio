@@ -121,7 +121,7 @@ crates/aimio-app/src/
 │   └── find_replace.rs     查找替换（共享查找条外壳 `render_find_bar` + 源码命中状态；查找状态/步进/替换计划在 `aimio-editor::find`）
 ├── richtext/               所见即所得编辑页（Phase-10/11 交互基础；Phase-12 M4d 起只保留编辑覆盖层，ADR-0017）
 │   ├── mod.rs · bridge.rs  会话状态（持 `md_base::LayoutCache`/`LaidDoc`）/基座渲染入口（LayoutCache→scene→paint_ops+paint_media）/锁与投影同步
-│   ├── overlay.rs · input.rs · input_source.rs  选区/光标/IME 覆盖层（核心 query::caret/selection_rects）· 基础文本类输入/鼠标/导航/滚动跟随 · 公式/Mermaid 源码框输入（RichDoc 判型 + edit_source_block）
+│   ├── overlay.rs · input.rs · input_source.rs  选区/光标/IME 覆盖层（核心 query::caret/selection_rects）· 基础文本类输入/鼠标/导航/滚动跟随 · Mermaid/图片/HTML 源码框输入（RichDoc 判型 + edit_source_block；块公式浮层见 inline_edit）
 │   ├── clipboard.rs · command.rs  复制/剪切/粘贴（Markdown/TSV，只读属性块拒绝剪切粘贴）· 格式/块转换/链接快捷键命令
 │   ├── find.rs  编辑页查找/替换状态（复用模型 search 与共享查找条、核心 query 高亮矩形/跳转滚动、替换当前/全部撤销）
 │   ├── links.rs  链接面板顶部条（核心 `document::link_context` 预填/拒绝 + `RichEditor::apply_link` 写入；链接内判定/移除）
@@ -173,10 +173,10 @@ crates/aimio-app/src/
 | 环节 | 交换的数据 | 现状 | 落点 | 不动 |
 |---|---|---|---|---|
 | Markdown 解析 | `aimio_markdown::parse::Document`（块/行内 + 原文偏移 + 大纲） | `markdown` crate → 自有 `Node` 映射 | `crates/aimio-markdown/src/parse/` | 全部 UI |
-| 语义/样式/排版/场景 | `RichDoc`/`SemanticDoc`/`RenderStyle`/`LaidDoc`/`Scene`/`HitRegion`/`A11yNode` | `aimio-markdown` 核心单源（L1 `semantic` → L2 `render` → L3 `typeset`（编辑态仅公式/Mermaid 源码+渲染同显）→ L4 `scene`/`query`；无编辑专用排版层） | 核心各层；app 仅 `md_base` 端口/`CpuiPaint` 适配 | 核心零 cpui/零 app |
+| 语义/样式/排版/场景 | `RichDoc`/`SemanticDoc`/`RenderStyle`/`LaidDoc`/`Scene`/`HitRegion`/`A11yNode` | `aimio-markdown` 核心单源（L1 `semantic` → L2 `render` → L3 `typeset`（编辑态 Mermaid/图片/HTML 源码卡+渲染同显；块公式走浮层）→ L4 `scene`/`query`；无编辑专用排版层） | 核心各层；app 仅 `md_base` 端口/`CpuiPaint` 适配 | 核心零 cpui/零 app |
 | 翻译源 | `aimio_translate::TranslationProvider` | OpenAI 兼容 / 免费源 / mock | 新 provider 实现 | 翻译会话与视图 |
 | 阅读/译文/缩略覆盖层 | `md_base::LayoutCache`/`Scene`/`query` + `preview` 共享支撑 | 唯一基座路径（M4c-2 删除回退开关与旧渲染外壳；`reading_base`/`translate_base`/`thumb/base_render` 消费） | 覆盖层只做交互/命中转发/命中区消费 | 核心排版/场景 |
-| 编辑页 | `LaidDoc`/`Scene`/`query::caret`（`RichDoc` 真源） | 显示与阅读共用基座（M4d/ADR-0017）；`richtext/` 只留编辑覆盖层（第一轮基础文本 + 公式/Mermaid 源码框，属性块只读后期重设计） | `aimio_markdown::{typeset,scene,query::caret}` + app `md_base` 绘制/媒体 + `richtext/` 交互 | 编辑真源 `RichDoc` |
+| 编辑页 | `LaidDoc`/`Scene`/`query::caret`（`RichDoc` 真源） | 显示与阅读共用基座（M4d/ADR-0017）；`richtext/` 只留编辑覆盖层（第一轮基础文本 + Mermaid/HTML 等源码框 + 公式浮层，属性块只读后期重设计） | `aimio_markdown::{typeset,scene,query::caret}` + app `md_base` 绘制/媒体 + `richtext/` 交互 | 编辑真源 `RichDoc` |
 | 公式/Mermaid/图片引擎 | 核心 `MediaProvider` 资产与 `Scene` 资产表 | 引擎/解码仍留 app `preview/{math,mermaid,md_image}` 经端口与 `PaintBackend` 接入（M4c-2 删旧渲染分支；M4d 编辑页复用同一媒体元素绘制） | 换 TeX 改 `math/{tex,layout}`、换图改 `mermaid/{parse,layout}`、换图片编解码改 `md_image` | 核心布局/场景 |
 
 注：
@@ -211,7 +211,7 @@ Phase-2 W1 已拆 `ui/motion/{mod,spring}`、宫格常数与 `CardSpring` 归 `g
 | workspace | 分组侧栏与自研树行、主页简单页、资料库概览占位、文档打开/切换、正文区容器、大纲、状态栏、工作区扫描 | 不放 Markdown 渲染 |
 | preview | 块级/行内渲染、窗口化、图片、阅读主题、列宽 | 不改文档状态 |
 | editor | 自研源码编辑器（模型/排版/着色/视图）、选区命令、查找替换（共享查找条外壳 + 源码命中状态） | 不渲染预览正文（在 preview） |
-| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/链接面板/行内公式与图片浮层/选区工具栏/右键菜单/斜杠命令/公式·Mermaid 源码框输入/代码块与表格编辑（M2a）/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-markdown::document`）、不自算排版/几何/绘制/场景、不改预览渲染 |
+| richtext | 解锁编辑页编辑覆盖层（M4d/ADR-0017）：基础文本类输入/IME/选区/光标/剪贴板/撤销/格式与块转换命令/查找替换/链接面板/行内公式与图片浮层/选区工具栏/右键菜单/斜杠命令/Mermaid/HTML 源码框输入、公式浮层（行内与块级统一）/代码块与表格编辑（M2a）/滚动跟随；显示层全部复用基座 `typeset`/`scene`/`md_base::paint`（与阅读一比一，图片/网络图/徽标按预览渲染）；第一轮属性块只读，属性块编辑后期重设计 | 不做 Markdown 往返/事务（在 `aimio-markdown::document`）、不自算排版/几何/绘制/场景、不改预览渲染 |
 | translate | 翻译会话、译文视图、导出、对照窗口化 | 不做 Markdown 解析（在 `aimio-markdown::parse`） |
 | settings | 设置八页（含显示，Q-156）、模型编辑、后台探测、配置写回 | 不碰文档内容 |
 | files | 文件动作、fs 辅助、保存与关窗确认 | 不做界面布局 |
