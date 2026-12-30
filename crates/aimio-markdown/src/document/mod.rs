@@ -56,7 +56,7 @@ pub use export_text::{export_html, export_plain_text};
 pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use image_link_html::{image_tag as html_image_tag, image_tag_at as html_image_tag_at};
 pub use import::{import, import_document, import_inline, import_table_cells};
-pub use inline::inline_markdown;
+pub use inline::{image_markdown, inline_markdown};
 pub use inline_rules::{InputAssistHit, apply_input_assist};
 pub use invariants::check_invariants;
 pub use link::{LinkContext, LinkContextMode, link_context};

@@ -161,6 +161,7 @@ fn reading_body(
     let mut gifs = std::mem::take(&mut app.gifs);
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
+    let mut menu = std::mem::take(&mut app.menu);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -170,6 +171,7 @@ fn reading_body(
     let mut jump_rendered = false;
     let mut link_jump = None;
     let mut link_action = None;
+    let mut preview_action = None;
     let mut tops = Vec::new();
     let scroll = crate::workspace::reading_base::reading_scroll_shell(
         ui,
@@ -194,12 +196,14 @@ fn reading_body(
                     &mut lightbox,
                     &mut gifs,
                     geo.side_space(),
+                    &mut menu,
                 );
                 jump_y = map.jump;
                 jump_offset = map.jump_offset;
                 jump_rendered = map.jump_rendered;
                 link_jump = map.link_jump;
                 link_action = map.link_action;
+                preview_action = map.preview_action;
                 tops = map.tops;
             } else {
                 // 后台解析尚未回填首屏：先画正文骨架，不让正文区空白等待。
@@ -210,6 +214,7 @@ fn reading_body(
     app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;
+    app.menu = menu;
     if !tops.is_empty() {
         app.outline_tops = tops;
     }
@@ -257,6 +262,9 @@ fn reading_body(
     // 任务勾选 / 文内锚点 / 相对文档链接：渲染借用归还后交 App 统一处理。
     if let Some(click) = link_action {
         app.handle_link_click(click);
+    }
+    if let Some(action) = preview_action {
+        app.run_preview_action(ui, action);
     }
     // 脚注引用/回链点击:下一帧从新目标启动同一套平滑跳转。
     if let Some(block) = link_jump {

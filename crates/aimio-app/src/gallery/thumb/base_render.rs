@@ -113,6 +113,7 @@ fn paint_static(
             still: true,
             passive: true,
             gifs: None,
+            media_chrome: None,
         },
     );
     PaintBackend::paint(

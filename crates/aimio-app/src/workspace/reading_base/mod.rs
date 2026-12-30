@@ -19,8 +19,11 @@ use aimio_markdown::semantic::footnote::FootnoteIndex;
 
 mod action;
 pub(crate) use action::{LinkClick, OutlineMap, click_link, open_in_browser, open_in_default_app};
+mod context_menu;
 mod shell;
 pub(crate) use shell::{advance_jump, maybe_start_jump, reading_scroll_shell};
+
+pub(crate) use crate::preview::image_actions::PreviewAction;
 
 pub(crate) const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 
@@ -54,6 +57,10 @@ pub(crate) struct ReadingBase {
     scroll_x: HashMap<BlockId, i32>,
     /// 上一帧悬停的胶囊按钮（逐按钮底色进入基座缓存键）。
     action_hover: Option<(BlockId, md_base::ActionKind)>,
+    /// 媒体槽悬停（预览悬停放大按钮/焦点环；瞬时状态不进排版缓存键）。
+    media_hover: Option<(BlockId, u32)>,
+    /// 预览右键菜单打开期间的上下文快照（Q-245）。
+    preview_menu: Option<context_menu::PreviewMenuState>,
     /// 换文档后把各横向滚动区归零一次。
     scroll_reset: bool,
 }
@@ -125,6 +132,8 @@ impl ReadingBase {
         self.remote_watch.clear();
         self.scroll_x.clear();
         self.action_hover = None;
+        self.media_hover = None;
+        self.preview_menu = None;
         self.scroll_reset = true;
     }
 
@@ -217,6 +226,8 @@ pub(crate) fn render_document(
     gifs: &mut GifPlayer,
     // 内容列两侧实际留白（超出列右缘的块 chrome 只能画到留白内）。
     side_space: f32,
+    // 应用级菜单状态（预览右键菜单复用同一会话）。
+    menu: &mut crate::ui::menu_system::MenuSystem,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
     let page_top = top;
@@ -264,6 +275,20 @@ pub(crate) fn render_document(
         state.lang_hover = lang_hover;
         ui.request_repaint();
     }
+    // 媒体槽悬停（预览悬停放大按钮）：与块悬停同走上一帧排版几何的瞬时通道。
+    let media_hover = match (&state.last_layout, state.last_origin, ui.pointer()) {
+        (Some(laid), Some(origin), Some(pointer)) => query::media_hover_at(
+            laid,
+            rich,
+            Point::new(pointer.0 - origin.0, pointer.1 - origin.1),
+            width,
+        ),
+        _ => None,
+    };
+    if media_hover != state.media_hover {
+        state.media_hover = media_hover;
+        ui.request_repaint();
+    }
     let code_folds = code_fold_progress(ui, state);
 
     let mut ui_state = md_base::UiState {
@@ -293,6 +318,9 @@ pub(crate) fn render_document(
     }
     if let Some(id) = state.lang_hover {
         ui_state.lang_hover = Some(id);
+    }
+    if let Some((id, index)) = state.media_hover {
+        ui_state.media_hover = Some((id, index));
     }
     for (&id, &until) in &state.copied {
         if until > now {
@@ -355,6 +383,11 @@ pub(crate) fn render_document(
                 still: style.still,
                 passive: false,
                 gifs: Some(gifs),
+                media_chrome: Some(md_base::MediaChrome {
+                    laid: &laid,
+                    ui: &ui_state,
+                    style,
+                }),
             },
         );
         PaintBackend::paint(
@@ -370,9 +403,10 @@ pub(crate) fn render_document(
         painter.into_response().expect("scene canvas")
     };
     let canvas_rect = canvas_response.rect();
-    let link_action = overlay::layers(
+    let output = overlay::layers(
         ui,
         &scene,
+        rich,
         &laid,
         &fonts,
         state,
@@ -384,8 +418,11 @@ pub(crate) fn render_document(
         &canvas_response,
         scroll_view,
         lightbox,
+        menu,
+        base,
     );
-    let mut link_action = link_action;
+    let mut link_action = output.link;
+    let mut preview_action = output.action;
     let mut link_jump: Option<usize> = None;
 
     // 悬停命中用的新几何（内容坐标原点窗口位置 = 主画布矩形左上）。
@@ -399,6 +436,7 @@ pub(crate) fn render_document(
         jump_rendered: false,
         link_jump: None,
         link_action: None,
+        preview_action: preview_action.take(),
     };
     if let Some(target) = target
         && let Some(geo) = query::jump_geometry(&laid, target)

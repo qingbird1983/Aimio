@@ -192,6 +192,10 @@ pub(super) fn layout_image_block(
             alt: label,
             source: loaded.source,
             anchor,
+            url: image.source.trim().to_owned(),
+            raw_alt: image.alt.clone(),
+            title: image.title.clone(),
+            link: super::media_card::linked_url(image).map(str::to_owned),
         });
         let mut y = origin_y + loaded.display.1;
         if show_caption && !image.alt.is_empty() {
@@ -286,6 +290,10 @@ enum RowKind {
         radius: f32,
         source: Option<PathBuf>,
         label: String,
+        url: String,
+        raw_alt: String,
+        title: Option<String>,
+        link: Option<String>,
     },
     Placeholder {
         text: String,
@@ -324,6 +332,7 @@ pub(super) fn layout_image_row(
         let resolved = resolve_image_node(ctx, image, available);
         push_request(out, resolved.request);
         if let Some(loaded) = resolved.loaded {
+            let source_image = images[index];
             entries.push(RowEntry {
                 width: loaded.display.0,
                 height: loaded.display.1,
@@ -334,6 +343,10 @@ pub(super) fn layout_image_row(
                     radius: loaded.radius,
                     source: loaded.source,
                     label: image_a11y_name(image),
+                    url: source_image.source.trim().to_owned(),
+                    raw_alt: source_image.alt.clone(),
+                    title: source_image.title.clone(),
+                    link: super::media_card::linked_url(source_image).map(str::to_owned),
                 },
             });
         } else {
@@ -405,6 +418,10 @@ pub(super) fn layout_image_row(
                     radius,
                     source,
                     label,
+                    url,
+                    raw_alt,
+                    title,
+                    link,
                 } => {
                     out.items.push(Item::Image {
                         content: content.clone(),
@@ -413,6 +430,10 @@ pub(super) fn layout_image_row(
                         alt: label.clone(),
                         source: source.clone(),
                         anchor: entry.anchor.as_ref().map(|(pos, _)| pos.clone()),
+                        url: url.clone(),
+                        raw_alt: raw_alt.clone(),
+                        title: title.clone(),
+                        link: link.clone(),
                     });
                     (*radius, true)
                 }
@@ -438,36 +459,40 @@ pub(super) fn layout_image_row(
                     (8.0 * super::media_card::z(ctx), false)
                 }
             };
-            if ctx.options.editing {
+            // 编辑页与阅读预览都登记媒体槽：预览也需右上角放大按钮（Q-245），
+            // 仅缩略静态模式（still）不登记。
+            if ctx.options.editing || !ctx.style.still {
                 let original = images[*from + entry_pos];
-                let link = entry
-                    .anchor
-                    .clone()
-                    .zip(super::media_card::linked_url(original))
-                    .map(|((pos, index), url)| super::types::MediaLink {
-                        pos,
-                        index,
-                        name: original.alt.clone(),
-                        url: url.to_owned(),
-                    });
                 let mut spec = super::media_card::MediaSpec::new(
                     super::types::MediaKind::Image,
                     rect,
                     rect,
                     radius,
                 );
-                spec.zoomable = zoomable;
-                spec.link = link;
-                if let Some(source) = &entry.source {
-                    // HTML `<img>` 标签源码可编辑并映射回整块 raw；行内徽标/图片源码只读展示。
-                    spec = spec.source(
-                        source.text.clone(),
-                        source.editable,
-                        crate::document::PlacePath::Text,
-                        source.offset,
-                        origin_x,
-                        available,
-                    );
+                spec.zoomable = zoomable && !ctx.style.still;
+                if ctx.options.editing {
+                    let link = entry
+                        .anchor
+                        .clone()
+                        .zip(super::media_card::linked_url(original))
+                        .map(|((pos, index), url)| super::types::MediaLink {
+                            pos,
+                            index,
+                            name: original.alt.clone(),
+                            url: url.to_owned(),
+                        });
+                    spec.link = link;
+                    if let Some(source) = &entry.source {
+                        // HTML `<img>` 标签源码可编辑并映射回整块 raw；行内徽标/图片源码只读展示。
+                        spec = spec.source(
+                            source.text.clone(),
+                            source.editable,
+                            crate::document::PlacePath::Text,
+                            source.offset,
+                            origin_x,
+                            available,
+                        );
+                    }
                 }
                 super::media_card::register_media(ctx, out, spec);
             }

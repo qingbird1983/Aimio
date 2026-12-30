@@ -134,6 +134,11 @@ pub(crate) fn lightbox_fg() -> Color {
     Color::hex(0xffffff)
 }
 
+/// 查看器里 Mermaid 图表白底（亮暗主题一致，深色遮罩下清晰可读）。
+pub(crate) fn lightbox_diagram_bg() -> Color {
+    Color::hex(0xffffff)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

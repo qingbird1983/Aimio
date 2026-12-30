@@ -5,6 +5,7 @@
 //! 不解码/IO；源范围仍留在 `RichDoc`（M1 语义模型不含范围/ID，方便等价断言）。
 
 pub mod footnote;
+pub mod gallery;
 pub mod html;
 pub mod image;
 pub mod source;
@@ -23,6 +24,7 @@ use crate::document::meta::DocMeta;
 pub use block::{
     html_block_has_image, is_single_image_paragraph, normalize_group, normalize_layout, step_align,
 };
+pub use gallery::{ImageGalleryItem, gallery_index, image_gallery};
 pub use image::{
     AssetId, ImageFormat, ImageNode, ImageOrigin, ImagePresentation, ImageSizing, MediaAsset,
     MediaFailure, MediaRequest, MediaState,

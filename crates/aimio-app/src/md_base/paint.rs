@@ -4,7 +4,6 @@
 //! （`SceneAsset`）还原绘制（含圆角裁剪/阴影/静态首帧/GIF 推进），覆盖层不再按块或
 //! 图片类型二次绘制。引擎布局/解析/解码全部在 `aimio-markdown::media`。
 
-use aimio_markdown::media::image::ImageContent;
 use aimio_markdown::media::image::gif::GifPlayer;
 use aimio_markdown::media::math::MathBox;
 use aimio_markdown::ports::PaintBackend;
@@ -17,7 +16,6 @@ use cpui::accesskit::Role;
 use cpui::{FontSystem, LineCap, LineJoin, Painter, Path, Rect, StrokeStyle, Ui};
 
 use crate::preview::document_theme::to_cpui;
-use crate::preview::lightbox::Lightbox;
 
 use super::adapters::{cpui_bitmap, cpui_font};
 
@@ -32,6 +30,16 @@ pub(crate) struct PaintConfig<'a> {
     /// 主画布不拦截指针（缩略卡片点击落到卡片本身）。
     pub(crate) passive: bool,
     pub(crate) gifs: Option<&'a mut GifPlayer>,
+    /// 媒体悬停 chrome（编辑页/预览共用；缩略图与只画媒体的调用为 None）。
+    pub(crate) media_chrome: Option<MediaChrome<'a>>,
+}
+
+/// 媒体悬停 chrome 绘制所需几何/样式（见 `preview::media_chrome`）。
+#[derive(Clone, Copy)]
+pub(crate) struct MediaChrome<'a> {
+    pub(crate) laid: &'a aimio_markdown::typeset::LaidDoc,
+    pub(crate) ui: &'a aimio_markdown::typeset::UiState,
+    pub(crate) style: &'a crate::preview::document_theme::ReadingStyle,
 }
 
 /// cpui `PaintBackend` 实现：`paint(scene)` 先画主画布（非媒体原语），再叠加媒体元素。
@@ -141,7 +149,18 @@ impl PaintBackend for CpuiPaint<'_, '_> {
             // 指针在画布内移动每次都重绘，悬停命中即时更新（否则 cpui 只在 hover 节点变化时重绘）。
             canvas.track_pointer()
         };
-        let response = canvas.paint(move |p| paint_ops(p, fonts, scene));
+        let chrome = self.config.media_chrome;
+        let response = canvas.paint(move |p| {
+            paint_ops(p, fonts, scene);
+            if let Some(chrome) = chrome {
+                crate::preview::media_chrome::paint_media_chrome(
+                    p,
+                    chrome.laid,
+                    chrome.ui,
+                    chrome.style,
+                );
+            }
+        });
         self.canvas = Some(response);
     }
 }
@@ -209,22 +228,6 @@ pub(crate) fn a11y_role(role: A11yRole) -> Role {
         A11yRole::Cell => Role::Cell,
         A11yRole::Code => Role::Code,
     }
-}
-
-/// 从场景资产表还原图片内容并打开 lightbox（交互覆盖层只转发点击）。
-pub(crate) fn open_image_lightbox(
-    scene: &Scene,
-    asset: AssetId,
-    alt: &str,
-    source: Option<std::path::PathBuf>,
-    lightbox: &mut Lightbox,
-) {
-    let content = match scene.asset(asset) {
-        Some(SceneAsset::Raster(raster)) => ImageContent::Bitmap(raster.clone()),
-        Some(SceneAsset::Gif(animation)) => ImageContent::Gif(animation.clone()),
-        _ => return,
-    };
-    lightbox.open(content, alt.to_owned(), source);
 }
 
 /// 绘制场景中非媒体 `DrawOp`（测试/主画布闭包共用；图片由 `CpuiPaint` 元素层绘制）。

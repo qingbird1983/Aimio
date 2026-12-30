@@ -1,20 +1,31 @@
 //! 阅读页基座覆盖层（Phase-12 M2c）：消费核心 `Scene`（`hits`/`a11y`）与 `query`。
 //!
-//! 选区高亮 / 滚动代理 / 无障碍节点 / 链接·任务·胶囊·图片点击 / 选择交互；
+//! 选区高亮 / 滚动代理 / 无障碍节点 / 链接·任务·胶囊·图片点击 / 选择交互 / 预览右键菜单；
 //! 块外观绘制与图片/GIF/SVG 元素全部由 `md_base::CpuiPaint`（`PaintBackend`）完成。
 
-use crate::md_base::{self, CpuiText, LaidDoc};
-use aimio_markdown::document::BlockId;
+use std::path::Path;
+
+use aimio_markdown::document::{BlockId, RichDoc};
 use aimio_markdown::query;
 use aimio_markdown::scene::{
     A11yNode, A11yRole, ActionKind, HitPayload, Point, Rect as CoreRect, Scene,
 };
+use aimio_markdown::semantic::ImageGalleryItem;
 use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Rect, Ui};
 
-use crate::preview::lightbox::Lightbox;
+use crate::md_base::{self, CpuiText, LaidDoc};
+use crate::preview::lightbox::{Lightbox, open_scene_image};
+use crate::ui::menu_system::MenuSystem;
 
-use super::{COPY_FEEDBACK, LinkClick, ReadingBase, Selection, click_link};
+use super::context_menu;
+use super::{COPY_FEEDBACK, LinkClick, PreviewAction, ReadingBase, Selection, click_link};
+
+/// 覆盖层本帧输出（链接动作与需 App 执行的预览动作）。
+pub(super) struct LayersOutput {
+    pub(super) link: Option<LinkClick>,
+    pub(super) action: Option<PreviewAction>,
+}
 
 fn cpui_rect(rect: &CoreRect) -> Rect {
     Rect::new(rect.x, rect.y, rect.width, rect.height)
@@ -43,11 +54,12 @@ fn declare_a11y(ui: &mut Ui<'_>, node: &A11yNode, page_top: f32) {
         });
 }
 
-/// 叠加层与输入处理：返回本帧触发的链接/任务动作。
+/// 叠加层与输入处理：返回本帧触发的链接/预览动作。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layers(
     ui: &mut Ui<'_>,
     scene: &Scene,
+    rich: &RichDoc,
     laid: &LaidDoc,
     fonts: &cpui::FontSystem,
     state: &mut ReadingBase,
@@ -59,7 +71,9 @@ pub(super) fn layers(
     canvas_response: &cpui::Response,
     scroll_view: (f32, f32),
     lightbox: &mut Lightbox,
-) -> Option<LinkClick> {
+    menu: &mut MenuSystem,
+    base: &Path,
+) -> LayersOutput {
     let engine = CpuiText(fonts);
 
     // 选区高亮（内容坐标；半透明覆盖）。
@@ -147,27 +161,52 @@ pub(super) fn layers(
     }
 
     // 交互命中区：链接 / 任务 / 块级操作胶囊 / 图片 lightbox。
-    let link_action = handle_scene_hits(ui, scene, laid, state, lightbox, page_top);
+    let mut link_action = handle_scene_hits(ui, scene, rich, base, laid, state, lightbox, page_top);
 
-    // 选择/复制（只读选择；拖选可跨块，双击选词，三击/Ctrl+A 选叶，Ctrl+C 复制）。
-    handle_selection_and_clipboard(
+    // 预览右键菜单（空白 / 选区 / 图片）：打开期间屏蔽正文选择输入。
+    let (menu_link, action, menu_active) = context_menu::handle(
         ui,
-        laid,
-        &engine,
-        scene,
-        state,
-        canvas_rect,
         canvas_response,
-        scroll_view,
+        laid,
+        scene,
+        rich,
+        base,
+        state,
+        lightbox,
+        menu,
+        &engine,
+        viewport,
     );
+    if link_action.is_none() {
+        link_action = menu_link;
+    }
 
-    link_action
+    // 选择/复制（只读选择；拖选可跨块，双击选词，三击/Ctrl+A 选全文，Ctrl+C 复制）。
+    if !lightbox.is_open() && !menu_active {
+        handle_selection_and_clipboard(
+            ui,
+            laid,
+            &engine,
+            scene,
+            state,
+            canvas_rect,
+            canvas_response,
+            scroll_view,
+        );
+    }
+
+    LayersOutput {
+        link: link_action,
+        action,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn handle_scene_hits(
     ui: &mut Ui<'_>,
     scene: &Scene,
+    rich: &RichDoc,
+    base: &Path,
     laid: &LaidDoc,
     state: &mut ReadingBase,
     lightbox: &mut Lightbox,
@@ -176,183 +215,234 @@ fn handle_scene_hits(
     let mut link_action: Option<LinkClick> = None;
     let now = ui.elapsed();
     let previous_hover = std::mem::take(&mut state.action_hover);
-    for hit in &scene.hits {
-        let rect = hit.rect;
-        if matches!(hit.payload, HitPayload::ScrollRegion { .. }) {
-            continue;
-        }
-        let a11y = hit.a11y.and_then(|index| scene.a11y.get(index));
-        let name = a11y.map(|node| node.name.as_str()).unwrap_or_default();
-        let role = a11y
-            .map(|node| md_base::a11y_role(node.role))
-            .unwrap_or(Role::Button);
-        match &hit.payload {
-            HitPayload::Link { url, underline, .. } => {
-                let underline = *underline;
-                let mut activated = false;
-                ui.column()
-                    .absolute()
-                    .left(rect.x)
-                    .top(page_top + rect.y)
-                    .children(|ui| {
-                        let w = rect.width.max(1.0);
-                        let hot = ui
-                            .canvas(w, rect.height.max(1.0))
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(role)
-                            .aria_label(name)
-                            .paint(move |p| {
-                                let response = p.response();
-                                if (response.hovered() || response.focused())
-                                    && let Some(line) = underline
-                                {
-                                    p.rect(
-                                        Rect::new(0.0, line.offset_y, w, line.thickness),
-                                        crate::preview::document_theme::to_cpui(line.color),
-                                    );
+    // 两轮声明：先链接/任务/图片本体，后覆盖层按钮（按钮压在图片/媒体上，须在同一层最后声明）。
+    for phase in 0..=1u8 {
+        for hit in &scene.hits {
+            let is_action = matches!(hit.payload, HitPayload::Action { .. });
+            if (phase == 1) != is_action {
+                continue;
+            }
+            let rect = hit.rect;
+            if matches!(hit.payload, HitPayload::ScrollRegion { .. }) {
+                continue;
+            }
+            let a11y = hit.a11y.and_then(|index| scene.a11y.get(index));
+            let name = a11y.map(|node| node.name.as_str()).unwrap_or_default();
+            let role = a11y
+                .map(|node| md_base::a11y_role(node.role))
+                .unwrap_or(Role::Button);
+            match &hit.payload {
+                HitPayload::Link { url, underline, .. } => {
+                    let underline = *underline;
+                    let mut activated = false;
+                    ui.column()
+                        .absolute()
+                        .left(rect.x)
+                        .top(page_top + rect.y)
+                        .children(|ui| {
+                            let w = rect.width.max(1.0);
+                            let hot = ui
+                                .canvas(w, rect.height.max(1.0))
+                                .keys(&[Key::Enter, Key::Space])
+                                .aria_role(role)
+                                .aria_label(name)
+                                .paint(move |p| {
+                                    let response = p.response();
+                                    if (response.hovered() || response.focused())
+                                        && let Some(line) = underline
+                                    {
+                                        p.rect(
+                                            Rect::new(0.0, line.offset_y, w, line.thickness),
+                                            crate::preview::document_theme::to_cpui(line.color),
+                                        );
+                                    }
+                                });
+                            if hot.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if hot.clicked()
+                                || ui.key_pressed_on(&hot, Key::Enter)
+                                || ui.key_pressed_on(&hot, Key::Space)
+                            {
+                                activated = true;
+                            }
+                        });
+                    if activated {
+                        click_link(url, &mut link_action);
+                    }
+                }
+                HitPayload::Task {
+                    start: Some(start), ..
+                } => {
+                    let mut toggled = false;
+                    ui.column()
+                        .absolute()
+                        .left(rect.x)
+                        .top(page_top + rect.y)
+                        .children(|ui| {
+                            let hit = ui
+                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                                .keys(&[Key::Enter, Key::Space])
+                                .aria_role(role)
+                                .aria_label(name)
+                                .paint(|_| {});
+                            if hit.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if hit.clicked()
+                                || ui.key_pressed_on(&hit, Key::Enter)
+                                || ui.key_pressed_on(&hit, Key::Space)
+                            {
+                                toggled = true;
+                            }
+                        });
+                    if toggled && link_action.is_none() {
+                        link_action = Some(LinkClick::Task { start: *start });
+                    }
+                }
+                HitPayload::Action {
+                    kind,
+                    scope,
+                    payload,
+                } => {
+                    let mut clicked = false;
+                    // 预览媒体按钮只在悬停时渲染命中（scene 侧已按 ui_state.media_hover 过滤）。
+                    ui.column()
+                        .absolute()
+                        .left(rect.x)
+                        .top(page_top + rect.y)
+                        .children(|ui| {
+                            let button = ui
+                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                                .keys(&[Key::Enter, Key::Space])
+                                .aria_role(role)
+                                .aria_label(name)
+                                .paint(|_| {});
+                            if button.hovered() {
+                                state.action_hover = Some((*scope, *kind));
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if button.clicked()
+                                || ui.key_pressed_on(&button, Key::Enter)
+                                || ui.key_pressed_on(&button, Key::Space)
+                            {
+                                clicked = true;
+                            }
+                        });
+                    if clicked {
+                        match kind {
+                            ActionKind::CodeWrap => {
+                                if !state.unwrapped.remove(scope) {
+                                    state.unwrapped.insert(*scope);
                                 }
-                            });
-                        if hot.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if hot.clicked()
-                            || ui.key_pressed_on(&hot, Key::Enter)
-                            || ui.key_pressed_on(&hot, Key::Space)
-                        {
-                            activated = true;
-                        }
-                    });
-                if activated {
-                    click_link(url, &mut link_action);
-                }
-            }
-            HitPayload::Task {
-                start: Some(start), ..
-            } => {
-                let mut toggled = false;
-                ui.column()
-                    .absolute()
-                    .left(rect.x)
-                    .top(page_top + rect.y)
-                    .children(|ui| {
-                        let hit = ui
-                            .canvas(rect.width.max(1.0), rect.height.max(1.0))
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(role)
-                            .aria_label(name)
-                            .paint(|_| {});
-                        if hit.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if hit.clicked()
-                            || ui.key_pressed_on(&hit, Key::Enter)
-                            || ui.key_pressed_on(&hit, Key::Space)
-                        {
-                            toggled = true;
-                        }
-                    });
-                if toggled && link_action.is_none() {
-                    link_action = Some(LinkClick::Task { start: *start });
-                }
-            }
-            HitPayload::Action {
-                kind,
-                scope,
-                payload,
-            } => {
-                let mut clicked = false;
-                ui.column()
-                    .absolute()
-                    .left(rect.x)
-                    .top(page_top + rect.y)
-                    .children(|ui| {
-                        let button = ui
-                            .canvas(rect.width.max(1.0), rect.height.max(1.0))
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(role)
-                            .aria_label(name)
-                            .paint(|_| {});
-                        if button.hovered() {
-                            state.action_hover = Some((*scope, *kind));
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if button.clicked()
-                            || ui.key_pressed_on(&button, Key::Enter)
-                            || ui.key_pressed_on(&button, Key::Space)
-                        {
-                            clicked = true;
-                        }
-                    });
-                if clicked {
-                    match kind {
-                        ActionKind::CodeWrap => {
-                            if !state.unwrapped.remove(scope) {
-                                state.unwrapped.insert(*scope);
                             }
-                        }
-                        ActionKind::CodeFold => {
-                            if !state.code_collapsed.remove(scope) {
-                                state.code_collapsed.insert(*scope);
+                            ActionKind::CodeFold => {
+                                if !state.code_collapsed.remove(scope) {
+                                    state.code_collapsed.insert(*scope);
+                                }
                             }
+                            ActionKind::CodeCopy | ActionKind::TableCopy => {
+                                ui.copy_text(payload.clone());
+                                state.copied.insert(*scope, now + COPY_FEEDBACK);
+                                ui.request_repaint_after(COPY_FEEDBACK);
+                            }
+                            ActionKind::CodeZoom => {
+                                let index = payload.parse::<u32>().unwrap_or(0);
+                                crate::preview::lightbox::open_media_zoom_gallery(
+                                    laid,
+                                    lightbox,
+                                    scene,
+                                    *scope,
+                                    index,
+                                    rich,
+                                    base,
+                                    ui.theme().is_dark(),
+                                );
+                            }
+                            ActionKind::MediaZoom => {
+                                let index = payload.parse::<u32>().unwrap_or(0);
+                                crate::preview::lightbox::open_media_zoom_gallery(
+                                    laid,
+                                    lightbox,
+                                    scene,
+                                    *scope,
+                                    index,
+                                    rich,
+                                    base,
+                                    ui.theme().is_dark(),
+                                );
+                            }
+                            ActionKind::CodeLanguage | ActionKind::CalloutEdit => {}
+                            ActionKind::FrontmatterToggle => {
+                                if !state.frontmatter_open.remove(scope) {
+                                    state.frontmatter_open.insert(*scope);
+                                }
+                            }
+                            ActionKind::CalloutFold => {
+                                if !state.callout_toggled.remove(scope) {
+                                    state.callout_toggled.insert(*scope);
+                                }
+                            }
+                            ActionKind::MediaSourceToggle
+                            | ActionKind::MediaSourceClose
+                            | ActionKind::MediaSourceCopy => {}
                         }
-                        ActionKind::CodeCopy | ActionKind::TableCopy => {
-                            ui.copy_text(payload.clone());
-                            state.copied.insert(*scope, now + COPY_FEEDBACK);
-                            ui.request_repaint_after(COPY_FEEDBACK);
-                        }
-                        ActionKind::CodeZoom => {
-                            let index = payload.parse::<u32>().unwrap_or(0);
-                            crate::preview::lightbox::open_media_zoom_in(
-                                laid, lightbox, scene, *scope, index,
+                        ui.request_repaint();
+                    }
+                }
+                HitPayload::ImageLightbox {
+                    asset,
+                    url,
+                    raw_alt,
+                    title,
+                    link,
+                    source,
+                    ..
+                } => {
+                    let mut clicked = false;
+                    ui.column()
+                        .absolute()
+                        .left(rect.x)
+                        .top(page_top + rect.y)
+                        .children(|ui| {
+                            let image = ui
+                                .canvas(rect.width.max(1.0), rect.height.max(1.0))
+                                .focusable()
+                                .keys(&[Key::Enter, Key::Space])
+                                .aria_role(role)
+                                .aria_label(name)
+                                .paint(|_| {});
+                            if image.hovered() {
+                                ui.set_cursor(CursorIcon::Pointer);
+                            }
+                            if crate::ui::components::activated(ui, &image) {
+                                clicked = true;
+                            }
+                        });
+                    if clicked {
+                        // 链接图：单击/双击都开链接（放大走悬停按钮/右键菜单）；否则打开查看器。
+                        if let Some(link) = link.as_deref().filter(|link| !link.trim().is_empty()) {
+                            click_link(link, &mut link_action);
+                        } else {
+                            let meta = ImageGalleryItem {
+                                url: url.clone(),
+                                alt: raw_alt.clone(),
+                                title: title.clone(),
+                                link: link.clone(),
+                                source: source.clone(),
+                            };
+                            open_scene_image(
+                                lightbox,
+                                scene,
+                                *asset,
+                                meta,
+                                Some((rich, base, ui.theme().is_dark())),
                             );
                         }
-                        ActionKind::CodeLanguage | ActionKind::CalloutEdit => {}
-                        ActionKind::FrontmatterToggle => {
-                            if !state.frontmatter_open.remove(scope) {
-                                state.frontmatter_open.insert(*scope);
-                            }
-                        }
-                        ActionKind::CalloutFold => {
-                            if !state.callout_toggled.remove(scope) {
-                                state.callout_toggled.insert(*scope);
-                            }
-                        }
-                        ActionKind::MediaSourceToggle
-                        | ActionKind::MediaSourceClose
-                        | ActionKind::MediaSourceCopy
-                        | ActionKind::MediaZoom => {}
                     }
-                    ui.request_repaint();
                 }
+                _ => {}
             }
-            HitPayload::ImageLightbox {
-                asset, alt, source, ..
-            } => {
-                let mut clicked = false;
-                ui.column()
-                    .absolute()
-                    .left(rect.x)
-                    .top(page_top + rect.y)
-                    .children(|ui| {
-                        let image = ui
-                            .canvas(rect.width.max(1.0), rect.height.max(1.0))
-                            .focusable()
-                            .keys(&[Key::Enter, Key::Space])
-                            .aria_role(role)
-                            .aria_label(name)
-                            .paint(|_| {});
-                        if image.hovered() {
-                            ui.set_cursor(CursorIcon::Pointer);
-                        }
-                        if crate::ui::components::activated(ui, &image) {
-                            clicked = true;
-                        }
-                    });
-                if clicked {
-                    md_base::open_image_lightbox(scene, *asset, alt, source.clone(), lightbox);
-                }
-            }
-            _ => {}
         }
     }
     if state.action_hover != previous_hover {
@@ -454,17 +544,9 @@ fn handle_selection_and_clipboard(
             ui.request_repaint();
         }
     }
-    if select_all
-        && inside
-        && !on_control
-        && let Some(local) = local
-        && let Some(at) = hit_at(local)
-        && let Some((id, start, end)) = query::leaf_range_hit(laid, at)
-    {
-        state.selection = Some(Selection {
-            anchor: (id, start),
-            caret: (id, end),
-        });
+    // Ctrl+A：全文全选（已排块范围，Q-245 替换旧单叶口径）。
+    if select_all && let Some((anchor, caret)) = query::document_range_hit(laid) {
+        state.selection = Some(Selection { anchor, caret });
         state.dragging = false;
         ui.request_repaint();
     }

@@ -99,7 +99,8 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
         }
         y
     };
-    let height = if ctx.options.editing {
+    // 编辑态与阅读预览都计算媒体槽按钮几何（预览悬停放大按钮，Q-245）；仅缩略静态模式跳过。
+    let height = if ctx.options.editing || !ctx.style.still {
         super::media_card::finish_block_chrome(ctx, &mut out, height)
     } else {
         height
@@ -447,18 +448,46 @@ pub(super) fn layout_block_into(
                 env.editing,
             ),
         },
-        LayoutFamily::ImageBlock(image) => layout_image_block(
-            ctx,
-            out,
-            &block.path,
-            image,
-            block.object_anchor,
-            block.align.unwrap_or(env.align),
-            origin_x,
-            origin_y,
-            width,
-            true,
-        ),
+        LayoutFamily::ImageBlock(image) => {
+            let items_before = out.items.len();
+            let height = layout_image_block(
+                ctx,
+                out,
+                &block.path,
+                image,
+                block.object_anchor,
+                block.align.unwrap_or(env.align),
+                origin_x,
+                origin_y,
+                width,
+                true,
+            );
+            // 阅读预览（非编辑）也登记图片媒体槽：悬停放大按钮 + 媒体槽命中（Q-245）；
+            // 缩略静态模式（still）与编辑态（source_box 已登记）不重复登记。
+            if !env.editing && !ctx.style.still {
+                let mut info: Option<(Rect, f32, bool)> = None;
+                for item in &out.items[items_before..] {
+                    match item {
+                        Item::Image { rect, radius, .. } => info = Some((*rect, *radius, true)),
+                        Item::A11yImage { rect, .. } if info.is_none() => {
+                            info = Some((*rect, 8.0 * super::media_card::z(ctx), false));
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some((rect, radius, zoomable)) = info {
+                    let mut spec = super::media_card::MediaSpec::new(
+                        super::types::MediaKind::Image,
+                        rect,
+                        rect,
+                        radius,
+                    );
+                    spec.zoomable = zoomable;
+                    super::media_card::register_media(ctx, out, spec);
+                }
+            }
+            height
+        }
         LayoutFamily::Table(table) => layout_table(ctx, out, table, origin_x, origin_y, width, env),
         LayoutFamily::List { ordered, start } => layout_list(
             ctx, out, block, *ordered, *start, origin_x, origin_y, width, env,

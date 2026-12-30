@@ -152,6 +152,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             still: style.still,
                             passive: false,
                             gifs: Some(&mut gifs),
+                            media_chrome: None,
                         },
                     );
                     // 光标平滑（Q-204-I）：键在闭包外推进，画布内只消费平滑后的位置；
@@ -193,7 +194,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                 );
                             }
                             crate::md_base::paint_ops(p, &fonts, &scene);
-                            overlay::paint_media_chrome(p, &laid, &ui_state, &style);
+                            crate::preview::media_chrome::paint_media_chrome(
+                                p, &laid, &ui_state, &style,
+                            );
                             if focused && let Some((anchor, shown)) = caret {
                                 overlay::paint_caret(
                                     p,

@@ -197,6 +197,13 @@ pub enum Item {
         source: Option<PathBuf>,
         /// 行内图片模型锚点（HTML/表格/无源块为 `None`）。
         anchor: Option<DocPos>,
+        /// 原始图片 URL（图集匹配/右键菜单/复制 Markdown；Q-245）。
+        url: String,
+        /// 原始 alt（可为空；`alt` 字段是无障碍回退名）。
+        raw_alt: String,
+        title: Option<String>,
+        /// 包裹链接 URL（链接图片左键打开/右键「打开链接」；Q-245）。
+        link: Option<String>,
     },
     /// 可按角圆角填充（表头/卡头）。
     FillCorners {

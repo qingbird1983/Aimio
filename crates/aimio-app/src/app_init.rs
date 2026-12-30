@@ -223,6 +223,8 @@ impl App {
             gifs: aimio_markdown::media::image::GifPlayer::default(),
             remote_images: crate::md_base::remote::RemoteImages::default(),
             lightbox: crate::preview::lightbox::Lightbox::default(),
+            preview_image_copy: None,
+            pending_image_save: None,
             trail_cache: None,
             jump_row: None,
             scroll_jump: None,

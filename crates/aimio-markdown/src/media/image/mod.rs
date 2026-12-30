@@ -4,11 +4,13 @@
 
 pub mod cache;
 pub mod decode;
+pub mod encode;
 pub mod gif;
 pub mod orientation;
 pub mod remote;
 pub mod svg;
 pub mod thumb;
+pub mod transform;
 pub mod viewer;
 
 use std::rc::Rc;

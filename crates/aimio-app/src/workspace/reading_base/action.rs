@@ -34,6 +34,8 @@ pub(crate) struct OutlineMap {
     pub(crate) link_jump: Option<usize>,
     /// 本帧其余链接动作（任务勾选 / 文内锚点 / 相对文档链接），交 App 处理。
     pub(crate) link_action: Option<LinkClick>,
+    /// 本帧预览右键菜单触发的异步/对话框动作（交 App 在借用归还后执行）。
+    pub(crate) preview_action: Option<super::PreviewAction>,
 }
 
 pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {

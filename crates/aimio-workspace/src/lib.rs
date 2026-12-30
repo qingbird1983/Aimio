@@ -7,6 +7,7 @@ mod document;
 mod file_kind;
 mod files;
 mod filter;
+mod image_menu;
 mod links;
 mod outline;
 mod path;
@@ -40,6 +41,7 @@ pub use files::{
     rename_case_only_with, valid_component,
 };
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
+pub use image_menu::{ImageMenuData, image_menu_data};
 pub use links::{
     LinkTarget, OpenTarget, heading_slugs, is_markdown_link, normalize_anchor, open_target,
     percent_decode, resolve_link, same_file,

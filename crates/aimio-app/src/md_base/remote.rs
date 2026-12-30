@@ -342,6 +342,22 @@ fn spawn_decode(
     });
 }
 
+/// 查看器图集切换（Q-245）：按长边上限解码远程图（读磁盘缓存或下载；后台线程调用）。
+pub(crate) fn load_remote_image_raw(
+    url: &str,
+    edge: u32,
+    cache_root: &Path,
+    proxy: Option<&str>,
+) -> Result<DecodedImage, ()> {
+    let limit = Some(ScaleTo::Edge(edge));
+    if let Some(bytes) = aimio_update::read_cached_remote_image(cache_root, url) {
+        return decode::decode_bytes_scaled_raw(&bytes, limit, &CpuiCodec).map_err(|_| ());
+    }
+    let path = aimio_update::fetch_remote_image(url, cache_root, proxy).map_err(|_| ())?;
+    let bytes = std::fs::read(&path).map_err(|_| ())?;
+    decode::decode_bytes_scaled_raw(&bytes, limit, &CpuiCodec).map_err(|_| ())
+}
+
 /// 后台任务：磁盘缓存读取/下载与解码全在线程内完成。
 fn decode_remote(
     url: &str,

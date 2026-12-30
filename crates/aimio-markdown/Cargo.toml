@@ -14,4 +14,5 @@ icu_segmenter.workspace = true
 unicode-segmentation.workspace = true
 # Phase-18 媒体引擎：GIF 解码 / SVG 完整解码（resvg 光栅成位图，Q-196）。
 gif = { workspace = true }
+png = { workspace = true }
 resvg = { workspace = true }

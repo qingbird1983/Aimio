@@ -20,6 +20,8 @@ pub(crate) enum FileAction {
     AddFolder,
     SaveAs,
     ExportTo,
+    /// 图片另存为（Q-245；预览图片右键菜单）。
+    SaveImage,
 }
 
 impl FileAction {
@@ -31,6 +33,7 @@ impl FileAction {
             Self::AddFolder => "add-folder",
             Self::SaveAs => "save-as",
             Self::ExportTo => "export-to",
+            Self::SaveImage => "save-image",
         }
     }
 
@@ -42,6 +45,7 @@ impl FileAction {
             Self::AddFolder => t!("workspace-add-folder"),
             Self::SaveAs => t!("menu-save-as"),
             Self::ExportTo => t!("menu-export-to"),
+            Self::SaveImage => t!("preview-image-save-as"),
         };
         title.trim_end_matches('…').to_owned()
     }
@@ -53,6 +57,10 @@ pub(crate) enum FileRequest {
     OpenSupported,
     Folder,
     SaveMarkdown {
+        name: String,
+    },
+    /// 图片另存为（Q-245）。
+    SaveImage {
         name: String,
     },
 }
@@ -122,6 +130,13 @@ impl Dialogs {
                 FileRequest::SaveMarkdown { name } => {
                     dialog = dialog
                         .add_filter("Markdown", &["md", "markdown"])
+                        .set_file_name(name);
+                    PickKind::Save
+                }
+                FileRequest::SaveImage { name } => {
+                    dialog = dialog
+                        .add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "svg"])
+                        .add_filter("All files", &["*"])
                         .set_file_name(name);
                     PickKind::Save
                 }

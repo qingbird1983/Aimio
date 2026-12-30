@@ -22,6 +22,20 @@ pub(crate) fn table_cell(cell: &RichText, eol: Eol) -> String {
     }
 }
 
+/// 单张图片的 Markdown 源文本（`![alt](url "title")`；右键「复制 Markdown」与图片菜单共用）。
+pub fn image_markdown(alt: &str, url: &str, title: Option<&str>) -> String {
+    let mut writer = InlineWriter::new(Eol::Lf);
+    write_object(
+        &InlineObject::Image {
+            url: url.to_owned(),
+            alt: alt.to_owned(),
+            title: title.map(str::to_owned),
+        },
+        &mut writer,
+    );
+    writer.finish()
+}
+
 /// 渲染一个 `RichText` 为行内 Markdown。
 ///
 /// 优先规范 Markdown 定界符；若强调/删除类定界符在标点/字母边界无法按 CommonMark

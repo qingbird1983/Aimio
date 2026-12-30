@@ -4,5 +4,7 @@
 pub(crate) mod document_theme;
 pub(crate) mod fonts;
 pub(crate) mod highlight;
+pub(crate) mod image_actions;
 pub(crate) mod lightbox;
+pub(crate) mod media_chrome;
 pub(crate) mod typography;

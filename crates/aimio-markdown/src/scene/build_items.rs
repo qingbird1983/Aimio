@@ -348,6 +348,10 @@ fn emit_image_item(
         alt,
         source,
         anchor,
+        url,
+        raw_alt,
+        title,
+        link,
     } = item
     else {
         return;
@@ -382,6 +386,10 @@ fn emit_image_item(
             alt: alt.clone(),
             source: source.clone(),
             anchor: anchor.clone(),
+            url: url.clone(),
+            raw_alt: raw_alt.clone(),
+            title: title.clone(),
+            link: link.clone(),
         },
         a11y: Some(a11y),
     });

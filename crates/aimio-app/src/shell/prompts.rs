@@ -173,6 +173,10 @@ pub(crate) fn collect_results(app: &mut App) {
         return;
     };
     let Some(path) = picked else {
+        // 取消保存图片：释放暂存的待写内容。
+        if let crate::shell::dialogs::FileAction::SaveImage = action {
+            app.pending_image_save = None;
+        }
         return;
     };
     match action {
@@ -188,6 +192,7 @@ pub(crate) fn collect_results(app: &mut App) {
         }
         crate::shell::dialogs::FileAction::SaveAs => app.save_as(path),
         crate::shell::dialogs::FileAction::ExportTo => app.export_now(path),
+        crate::shell::dialogs::FileAction::SaveImage => app.save_image_as(path),
     }
 }
 

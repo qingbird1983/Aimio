@@ -27,6 +27,70 @@ pub fn clamp_scale(scale: f32) -> f32 {
     scale.clamp(MIN_SCALE, MAX_SCALE)
 }
 
+/// 查看器旋转/翻转（90° 步进；先按 `quarter_turns` 顺时针旋转，再水平/垂直翻转）。
+/// 只用于静态位图（GIF/矢量图表不提供）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Orientation {
+    pub quarter_turns: u8,
+    pub flip_h: bool,
+    pub flip_v: bool,
+}
+
+impl Orientation {
+    pub fn rotate_cw(self) -> Self {
+        Self {
+            quarter_turns: (self.quarter_turns + 1) % 4,
+            ..self
+        }
+    }
+
+    pub fn rotate_ccw(self) -> Self {
+        Self {
+            quarter_turns: (self.quarter_turns + 3) % 4,
+            ..self
+        }
+    }
+
+    pub fn rotate_180(self) -> Self {
+        Self {
+            quarter_turns: (self.quarter_turns + 2) % 4,
+            ..self
+        }
+    }
+
+    pub fn flipped_h(self) -> Self {
+        Self {
+            flip_h: !self.flip_h,
+            ..self
+        }
+    }
+
+    pub fn flipped_v(self) -> Self {
+        Self {
+            flip_v: !self.flip_v,
+            ..self
+        }
+    }
+
+    pub fn is_identity(self) -> bool {
+        self.quarter_turns == 0 && !self.flip_h && !self.flip_v
+    }
+
+    /// 90°/270° 旋转后宽高交换。
+    pub fn swaps_axes(self) -> bool {
+        self.quarter_turns % 2 == 1
+    }
+
+    /// 变换后的内容尺寸。
+    pub fn size(self, width: f32, height: f32) -> (f32, f32) {
+        if self.swaps_axes() {
+            (height, width)
+        } else {
+            (width, height)
+        }
+    }
+}
+
 /// 滚轮缩放：指数因子让每一格滚动的手感均匀。
 pub fn wheel_scale(scale: f32, scroll: f32) -> f32 {
     clamp_scale(scale * (-scroll * 0.002).exp())
@@ -132,5 +196,21 @@ mod tests {
             image_rect((100.0, 50.0), (400.0, 300.0), 1.0, (0.0, 0.0)),
             (150.0, 125.0, 100.0, 50.0)
         );
+    }
+
+    #[test]
+    fn orientation_composes_and_swaps_axes_at_quarter_turns() {
+        let mut o = Orientation::default();
+        assert!(o.is_identity());
+        assert_eq!(o.size(40.0, 20.0), (40.0, 20.0));
+        o = o.rotate_cw();
+        assert!(!o.is_identity());
+        assert!(o.swaps_axes());
+        assert_eq!(o.size(40.0, 20.0), (20.0, 40.0));
+        assert_eq!(o.rotate_cw().rotate_cw().rotate_cw().quarter_turns, 0);
+        assert_eq!(o.rotate_ccw().quarter_turns, 0);
+        let flipped = o.flipped_h().flipped_v();
+        assert!(flipped.flip_h && flipped.flip_v && flipped.quarter_turns == 1);
+        assert!(!flipped.flipped_h().flip_h);
     }
 }

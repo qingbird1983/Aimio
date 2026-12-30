@@ -504,3 +504,20 @@ pub fn leaf_range_hit(doc: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, u
     }
     None
 }
+
+/// 全选范围（Q-245）：已排版块（跳过离屏估算占位与无文本块）从首块起至末块止。
+/// 窗口化排版只覆盖当前已排块（长文档窗口外未排块不参与，与预览选区/复制同口径）。
+pub fn document_range_hit(doc: &LaidDoc) -> Option<((BlockId, usize), (BlockId, usize))> {
+    let mut first: Option<BlockId> = None;
+    let mut last: Option<(BlockId, usize)> = None;
+    for (index, block) in doc.blocks.iter().enumerate() {
+        if doc.estimated.get(index).copied().unwrap_or(false) || block.text.is_empty() {
+            continue;
+        }
+        if first.is_none() {
+            first = Some(block.id);
+        }
+        last = Some((block.id, block.text.len()));
+    }
+    Some(((first?, 0), last?))
+}

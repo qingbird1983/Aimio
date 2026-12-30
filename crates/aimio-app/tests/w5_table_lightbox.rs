@@ -264,17 +264,17 @@ fn lightbox_opens_zooms_pans_and_closes() {
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(100), "minus button steps back");
 
-    // 滚轮放大到上限 300%。
-    harness.scroll_at((ww / 2.0, wh / 2.0), 0.0, -600.0);
+    // 滚轮放大到上限 800%（绝对比例 10%~800%，Q-245）。
+    harness.scroll_at((ww / 2.0, wh / 2.0), 0.0, -1400.0);
     harness.settle();
-    assert_eq!(zoom_percent(&harness), Some(300), "wheel zooms up to 3x");
+    assert_eq!(zoom_percent(&harness), Some(800), "wheel zooms up to 8x");
     let zoomed = overlay_image(&harness, "大图");
     assert!(
-        (zoomed.w - 960.0).abs() < 4.0 && (zoomed.h - 720.0).abs() < 4.0,
-        "3x image size: {zoomed:?}"
+        (zoomed.w - 2560.0).abs() < 4.0 && (zoomed.h - 1920.0).abs() < 4.0,
+        "8x image size: {zoomed:?}"
     );
 
-    // 放大后拖动平移：按住图片中心拖动 (+48, +36) 在收界内（max pan = 80, 60）。
+    // 放大后拖动平移：按住图片中心拖动 (+48, +36) 在收界内（max pan = 880, 660）。
     let cx = ww / 2.0;
     let cy = wh / 2.0;
     harness.press_at((cx, cy));
@@ -306,12 +306,15 @@ fn lightbox_opens_zooms_pans_and_closes() {
         "clicking scrim closes lightbox"
     );
 
-    // 关闭按钮（右上 20/20 起的 36×36 圆形）关闭。
+    // 关闭按钮（工具条最右，Q-245 由右上角移入）关闭。
     let target = images(&harness, "大图")[0];
     harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(100));
-    harness.click_at((ww - 20.0 - 18.0, 20.0 + 18.0));
+    harness.click(
+        cpui_test::Role::Button,
+        common::label("preview-lightbox-close"),
+    );
     harness.settle();
     assert_eq!(zoom_percent(&harness), None, "close button closes lightbox");
     let _ = fs::remove_dir_all(&root);
@@ -337,29 +340,32 @@ fn lightbox_wheel_does_not_scroll_document_behind_it() {
     harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(100), "lightbox opens");
-    let first = "长文档段落 0，用于撑开可滚动的阅读区。";
-    let y_before = harness
-        .find(Role::Label, first)
-        .expect("first paragraph visible before wheel")
-        .rect()
-        .y;
+    let offset_before = harness.app.reading_scroll_offset();
+    assert!(offset_before.abs() < 0.5, "starts at top: {offset_before}");
     harness.scroll_at((ww / 2.0, wh / 2.0), 0.0, -600.0);
     harness.settle();
-    assert_eq!(
-        zoom_percent(&harness),
-        Some(300),
-        "wheel zooms the lightbox image"
+    let zoomed = zoom_percent(&harness).expect("lightbox still open");
+    assert!(zoomed > 100, "wheel zooms the lightbox image: {zoomed}%");
+    // 真实滚动偏移（旧测试断言 a11y 内容坐标 rect 是假阳性，Q-245 改真值）。
+    let offset_while_open = harness.app.reading_scroll_offset();
+    assert!(
+        (offset_while_open - offset_before).abs() < 0.5,
+        "wheel over the lightbox must not scroll the document behind it: {offset_before} -> {offset_while_open}"
     );
     harness.key(Key::Escape);
     harness.settle();
-    let y_after = harness
-        .find(Role::Label, first)
-        .expect("first paragraph still visible after wheel")
-        .rect()
-        .y;
+    let offset_after = harness.app.reading_scroll_offset();
     assert!(
-        (y_after - y_before).abs() < 0.5,
-        "wheel over the lightbox must not scroll the document behind it: {y_before} -> {y_after}"
+        (offset_after - offset_before).abs() < 0.5,
+        "document scroll stays put after closing the lightbox: {offset_before} -> {offset_after}"
+    );
+    // 对照：查看器关闭后滚轮确实能滚正文（证明偏移钩子有效）。
+    harness.scroll_at((ww / 2.0, wh - 100.0), 0.0, 400.0);
+    harness.settle();
+    let offset_scrolled = harness.app.reading_scroll_offset();
+    assert!(
+        offset_scrolled > offset_after + 20.0,
+        "document scrolls normally once the viewer is closed: {offset_after} -> {offset_scrolled}"
     );
     let _ = fs::remove_dir_all(&root);
 }

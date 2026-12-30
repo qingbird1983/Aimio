@@ -427,6 +427,10 @@ pub(crate) struct App {
     pub(crate) remote_images: crate::md_base::remote::RemoteImages,
     /// 图片 lightbox 会话(遮罩/缩放/平移;W5)。
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
+    /// 预览图片复制到剪贴板的后台 PNG 编码结果通道（Q-245）。
+    pub(crate) preview_image_copy: Option<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>>,
+    /// 图片另存为待写内容（保存对话框返回前暂存；Q-245）。
+    pub(crate) pending_image_save: Option<crate::preview::image_actions::PendingImageSave>,
     /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染
     /// 不再做 2+N 次 `canonicalize`(网络盘上单次可达数十 ms)。
     pub(crate) trail_cache: Option<crate::workspace::TrailCacheEntry>,
@@ -522,6 +526,7 @@ impl App {
         // 后台读盘结果落地（先出文档骨架，读盘/缓存读取完成再回填）+ 后台解析结果落地 + 编辑器 200ms 防抖 apply_source。
         self.poll_document_load();
         self.poll_viewer_load();
+        self.poll_image_copy(ui);
         self.poll_parse();
         crate::richtext::poll_session(self);
         crate::md_base::local::poll(self, ui);

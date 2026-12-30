@@ -278,6 +278,18 @@ impl Offscreen {
     pub fn window_title(&self) -> String {
         crate::workspace::document::window_title(&self.0.document, self.0.dirty)
     }
+
+    /// 测试钩子：阅读/译文正文当前滚动偏移（滚轮隔离真实断言用；Q-245）。
+    #[doc(hidden)]
+    pub fn reading_scroll_offset(&self) -> f32 {
+        self.0.viewport.offset()
+    }
+
+    /// 测试钩子：当前 toast 消息文案（Q-245）。
+    #[doc(hidden)]
+    pub fn message(&self) -> Option<&str> {
+        self.0.message.as_deref()
+    }
 }
 
 impl crate::app::App {
@@ -297,6 +309,8 @@ impl crate::app::App {
                 .is_some_and(|inflight| inflight.pending.values().any(|job| !job.is_finished()))
             || self.gallery_folder_summaries.is_pending()
             || self.local_images.has_jobs()
+            || self.preview_image_copy.is_some()
+            || self.lightbox.loading()
     }
 
     /// 宫格缩略图预取是否仍在途（测试等待卡片画面稳定用；不并入 `background_pending`，

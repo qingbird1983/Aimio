@@ -119,6 +119,7 @@ pub(crate) fn render(
     let mut gifs = std::mem::take(&mut app.gifs);
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
+    let mut menu = std::mem::take(&mut app.menu);
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
         aimio_config::cache_dir(),
@@ -127,6 +128,7 @@ pub(crate) fn render(
     let mut jump_rendered = false;
     let mut jump_y: Option<f32> = None;
     let mut link_jump: Option<usize> = None;
+    let mut preview_action = None;
     let scroll = {
         let TranslateViewState { view: reading, .. } = &mut view;
         reading_scroll_shell(
@@ -152,11 +154,13 @@ pub(crate) fn render(
                         &mut lightbox,
                         &mut gifs,
                         geo.side_space(),
+                        &mut menu,
                     );
                     jump_offset = map.jump_offset;
                     jump_rendered = map.jump_rendered;
                     jump_y = map.jump;
                     link_jump = map.link_jump;
+                    preview_action = map.preview_action;
                     if let Some(click) = map.link_action {
                         match click {
                             LinkClick::Translate(key) => pending = Some(key),
@@ -173,6 +177,7 @@ pub(crate) fn render(
     app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;
+    app.menu = menu;
     app.translation_projection = projected;
     view.scroll_view = ui
         .scroll_metrics(&scroll)
@@ -229,6 +234,9 @@ pub(crate) fn render(
     }
     if let Some(click) = link_action {
         app.handle_link_click(click);
+    }
+    if let Some(action) = preview_action {
+        app.run_preview_action(ui, action);
     }
     let visible = view
         .view

@@ -159,6 +159,10 @@ pub fn hit_region_at(scene: &Scene, point: Point) -> Option<&HitRegion> {
 pub fn hit_is_control(hit: &HitRegion) -> bool {
     matches!(
         hit.payload,
-        HitPayload::Link { .. } | HitPayload::Task { .. } | HitPayload::Action { .. }
+        HitPayload::Link { .. }
+            | HitPayload::Task { .. }
+            | HitPayload::Action { .. }
+            | HitPayload::ImageLightbox { .. }
+            | HitPayload::ImageLinkOpen { .. }
     )
 }

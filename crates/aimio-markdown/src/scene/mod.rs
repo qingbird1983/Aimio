@@ -421,6 +421,12 @@ pub enum HitPayload {
         source: Option<std::path::PathBuf>,
         /// 行内图片模型锚点（编辑页打开图片/引用图面板；阅读页忽略）。
         anchor: Option<crate::document::DocPos>,
+        /// 原始 URL / alt / title（查看器顶部信息、图集匹配、右键菜单；Q-245）。
+        url: String,
+        raw_alt: String,
+        title: Option<String>,
+        /// 包裹链接 URL（链接图片左键点击打开链接；Q-245）。
+        link: Option<String>,
     },
     /// 行内对象（公式/图片占位）命中区：模型锚点 + 对象矩形（内容坐标由 `HitRegion.rect` 给出）。
     InlineObject {
