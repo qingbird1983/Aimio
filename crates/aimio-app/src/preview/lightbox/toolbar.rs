@@ -63,7 +63,8 @@ pub(crate) fn header(ui: &mut Ui<'_>, window_w: f32, text: &str, full: &str) {
             let (_, pill) = ui
                 .row()
                 .rounded(16.)
-                .bg(fg.alpha(0.12))
+                .bg(tokens::lightbox_panel())
+                .border(1., fg.alpha(0.18))
                 .px(14.)
                 .py(6.)
                 .children_with_response(|ui| {
@@ -116,7 +117,8 @@ pub(crate) fn toolbar(ui: &mut Ui<'_>, view: &ToolbarView, actions: &mut Toolbar
         .children(|ui| {
             ui.row()
                 .rounded(18.)
-                .bg(fg.alpha(0.12))
+                .bg(tokens::lightbox_panel())
+                .border(1., fg.alpha(0.18))
                 .px(8.)
                 .py(6.)
                 .gap(4.)
@@ -240,7 +242,7 @@ fn rotate_menu(ui: &mut Ui<'_>, view: &ToolbarView, actions: &mut ToolbarActions
         .w(MENU_W)
         .p(4.)
         .rounded(10.)
-        .bg(tokens::lightbox_scrim())
+        .bg(tokens::lightbox_panel())
         .border(1., fg.alpha(0.22))
         .children(|ui| {
             let items: [(Orientation, String); MENU_ITEMS] = [

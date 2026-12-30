@@ -139,6 +139,11 @@ pub(crate) fn lightbox_diagram_bg() -> Color {
     Color::hex(0xffffff)
 }
 
+/// 查看器顶部胶囊/底部工具条/旋转面板的深色玻璃底（图片放大到铺满窗口时仍压住并保住可读性）。
+pub(crate) fn lightbox_panel() -> Color {
+    Color::hex(0x000000).alpha(0.68)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

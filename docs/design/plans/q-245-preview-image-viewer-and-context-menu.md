@@ -86,7 +86,8 @@
     `code_fill` 底、16px `Expand` 图标、1px accent 悬停环）。
   - `ActionKind::MediaZoom` 在阅读覆盖层接入 `open_media_zoom_in`（与 Mermaid `CodeZoom` 同入口）。
 - 点击语义（预览页）：
-  - 普通图片：单击放大（保持现状）；**双击放大**（新增）；悬停右上角放大按钮放大。
+  - 普通图片：**仅双击放大**（单击不动作，2026-12-30 所有者复核修订：双击才是放大）；
+    悬停右上角放大按钮、右键「放大查看」也可放大。
   - 链接图片：**左键单击打开链接**（复用 `click_link` 语义：外链浏览器 / 内链跳转 / 相对链接打开文档）；
     悬停放大按钮仍可放大；右键菜单提供「放大查看」。双击与单击同语义（打开链接），不放大。
     实现要点：`ImageLinkOpen` 命中须优先于 `ImageLightbox`（当前命中顺序相反：改为处理时优先链接图，
@@ -104,6 +105,8 @@
   `fit_scale`（初始 fit，只缩不放，小图 100%）、`clamp_scale`、`wheel_scale`（指数 0.002）、
   `zoom_around`（以指针为锚）、`clamp_pan`（图不大于视口居中，大于视口才可移）、`image_rect`；
   删除 lightbox 私有 `draw_scale`/`MIN_ZOOM`/`MAX_ZOOM` 与旧 `fit*zoom` 双乘。
+- 顶部胶囊 / 底部工具条 / 旋转面板使用深色玻璃底（`tokens::lightbox_panel`，68% 黑 + 1px 浅边），
+  图片放大到 800% 铺满窗口时仍压在图片之上且可读（2026-12-30 所有者反馈修订）。
 - 初始：打开 / 切换图片 = `scale = fit_scale(content, window)`、`pan=(0,0)`；比例显示
   `round(scale*100)%`（如大图 fit 后 53%）；视口变化若用户未手动缩放（`scale == fit`）跟随重算 fit
   （沿用 Phase-28 `ViewerState::Image{scale, fit}` 机制）；否则保持 scale 并 clamp pan。

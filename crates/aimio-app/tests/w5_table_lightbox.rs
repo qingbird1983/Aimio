@@ -111,6 +111,13 @@ fn ink_x_range(
     (min != usize::MAX).then_some((min as f32 / scale, max as f32 / scale))
 }
 
+/// Q-245：普通预览图单击不放大，双击才打开查看器。
+fn double_click_at(harness: &mut Harness<impl cpui::App>, at: (f32, f32)) {
+    harness.click_at(at);
+    harness.click_at(at);
+    harness.settle();
+}
+
 fn overlay_image(harness: &Harness<impl cpui::App>, name: &str) -> Rect {
     images(harness, name)
         .into_iter()
@@ -226,7 +233,10 @@ fn lightbox_opens_zooms_pans_and_closes() {
     let preview = images(&harness, "大图");
     assert!(!preview.is_empty(), "preview image rendered");
     let target = preview[0];
-    harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
+    double_click_at(
+        &mut harness,
+        (target.x + target.w / 2.0, target.y + target.h / 2.0),
+    );
     harness.settle();
     assert_eq!(
         zoom_percent(&harness),
@@ -295,7 +305,10 @@ fn lightbox_opens_zooms_pans_and_closes() {
 
     // 点遮罩（左上角空白）关闭。
     let target = images(&harness, "大图")[0];
-    harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
+    double_click_at(
+        &mut harness,
+        (target.x + target.w / 2.0, target.y + target.h / 2.0),
+    );
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(100));
     harness.click_at((12.0, wh - 12.0));
@@ -308,7 +321,10 @@ fn lightbox_opens_zooms_pans_and_closes() {
 
     // 关闭按钮（工具条最右，Q-245 由右上角移入）关闭。
     let target = images(&harness, "大图")[0];
-    harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
+    double_click_at(
+        &mut harness,
+        (target.x + target.w / 2.0, target.y + target.h / 2.0),
+    );
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(100));
     harness.click(
@@ -337,7 +353,10 @@ fn lightbox_wheel_does_not_scroll_document_behind_it() {
     common::wait_idle(&mut harness, common::WAIT_MS);
     settle_local_images(&mut harness);
     let target = images(&harness, "大图")[0];
-    harness.click_at((target.x + target.w / 2.0, target.y + target.h / 2.0));
+    double_click_at(
+        &mut harness,
+        (target.x + target.w / 2.0, target.y + target.h / 2.0),
+    );
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(100), "lightbox opens");
     let offset_before = harness.app.reading_scroll_offset();

@@ -141,6 +141,13 @@ fn open_image_menu(harness: &mut Harness<aimio_app::Offscreen>, point: (f32, f32
     harness.settle();
 }
 
+/// 普通预览图单击不放大；双击打开查看器。
+fn double_click_at(harness: &mut Harness<aimio_app::Offscreen>, at: (f32, f32)) {
+    harness.click_at(at);
+    harness.click_at(at);
+    harness.settle();
+}
+
 fn wait_clipboard_image(harness: &mut Harness<aimio_app::Offscreen>) -> cpui::ClipboardImage {
     let deadline = Instant::now() + Duration::from_millis(common::WAIT_MS);
     loop {
@@ -216,15 +223,20 @@ fn hover_button_opens_gallery_viewer_with_header_counter_and_keyboard() {
     common::wait_idle(&mut harness, common::WAIT_MS);
     assert!(has_label(&harness, "a.png · alpha"), "Right key next");
 
-    // 双击预览图打开查看器（首击打开、次击落在查看器图片上不得误关）。
+    // 普通图：单击不放大（不动作）；双击才打开查看器。
     harness.key(Key::Escape);
     harness.settle();
     assert_eq!(zoom_percent(&harness), None);
     let alpha_rect = preview_image(&harness, "alpha");
-    let at = center(alpha_rect);
-    harness.click_at(at);
-    harness.click_at(at);
+    harness.click_at(center(alpha_rect));
     harness.settle();
+    assert_eq!(
+        zoom_percent(&harness),
+        None,
+        "single click on a plain image must not open the viewer"
+    );
+    let alpha_rect = preview_image(&harness, "alpha");
+    double_click_at(&mut harness, center(alpha_rect));
     common::wait_idle(&mut harness, common::WAIT_MS);
     assert!(
         has_label(&harness, "a.png · alpha"),
@@ -240,8 +252,7 @@ fn viewer_zoom_limits_rotate_and_fit_controls() {
     let mut harness = open_preview(&root, "![rot](a.png)\n", (900, 640));
 
     let target = preview_image(&harness, "rot");
-    harness.click_at(center(target));
-    harness.settle();
+    double_click_at(&mut harness, center(target));
     assert_eq!(zoom_percent(&harness), Some(100));
 
     // 按钮缩放 100 → 125 → 100。
@@ -258,6 +269,17 @@ fn viewer_zoom_limits_rotate_and_fit_controls() {
     harness.scroll_at(mid, 0.0, -100_000.0);
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(800), "wheel clamps to 800%");
+    // 800% 铺满窗口时顶部信息胶囊与底部工具条仍压在图片之上（深色玻璃底，不被红图盖住）。
+    let (r, g, b) = common::rgb_at(&harness, 900.0, 450.0, 19.0);
+    assert!(
+        r < 150 && g < 100 && b < 100,
+        "header panel stays above zoomed image: ({r},{g},{b})"
+    );
+    let (r, g, b) = common::rgb_at(&harness, 900.0, 450.0, 640.0 - 24.0 - 22.0);
+    assert!(
+        r < 150 && g < 100 && b < 100,
+        "toolbar stays above zoomed image: ({r},{g},{b})"
+    );
     // 适应按钮回到 100%（小图 fit=1）。
     click_button(&mut harness, common::label("preview-lightbox-fit"));
     assert_eq!(zoom_percent(&harness), Some(100));

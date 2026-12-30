@@ -421,9 +421,21 @@ fn base_footnote_jump_task_lock_and_image_lightbox() {
     harness.settle();
     let image = harness.get(Role::Image, "图标描述");
     let ir = image.rect();
-    harness.click_at((ir.x + ir.w * 0.5, ir.y + ir.h * 0.5));
+    let at = (ir.x + ir.w * 0.5, ir.y + ir.h * 0.5);
+    // 普通图单击不动作（Q-245 所有者复核修订），双击才打开查看器。
+    harness.click_at(at);
     harness.settle();
-    assert!(harness.app.lightbox.is_open(), "image click opens lightbox");
+    assert!(
+        !harness.app.lightbox.is_open(),
+        "single click on image must not open lightbox"
+    );
+    harness.click_at(at);
+    harness.click_at(at);
+    harness.settle();
+    assert!(
+        harness.app.lightbox.is_open(),
+        "double click opens lightbox"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

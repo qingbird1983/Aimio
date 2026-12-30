@@ -415,7 +415,15 @@ fn handle_scene_hits(
                             if image.hovered() {
                                 ui.set_cursor(CursorIcon::Pointer);
                             }
-                            if crate::ui::components::activated(ui, &image) {
+                            let keyboard = image.focused()
+                                && (ui.key_pressed_on(&image, Key::Enter)
+                                    || ui.key_pressed_on(&image, Key::Space));
+                            let single = image.clicked();
+                            let double = single && image.clicks() >= 2;
+                            let has_link =
+                                link.as_deref().is_some_and(|link| !link.trim().is_empty());
+                            // 链接图单击/双击开链接；普通图仅双击放大（单击不动作，放大走悬停按钮/右键）。
+                            if keyboard || if has_link { single } else { double } {
                                 clicked = true;
                             }
                         });
