@@ -8,6 +8,7 @@ pub mod gif;
 pub mod orientation;
 pub mod remote;
 pub mod svg;
+pub mod thumb;
 pub mod viewer;
 
 use std::rc::Rc;

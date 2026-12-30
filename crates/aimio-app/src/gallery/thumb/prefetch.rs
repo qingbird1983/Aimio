@@ -23,8 +23,8 @@ use super::state::{ThumbStore, build_thumb_rich, parse_document};
 
 /// 后台线程每批回传的文档数（解析结果由 UI 帧首收割写入缓存）。
 const BATCH: usize = 4;
-/// 缩略图 SVG 后台预热目标宽度（像素；覆盖卡片缩略显示与 1.25~1.5× DPI）。
-const THUMB_SVG_WARM_WIDTH: u32 = 512;
+/// 缩略图 SVG 后台预热目标宽度（像素；对齐统一低清档 256 宽）。
+const THUMB_SVG_WARM_WIDTH: u32 = super::scale::THUMB_W;
 /// 单文档预热 SVG 数量上限（防长文大量图标拖慢预取）。
 const MAX_WARM_SVGS: usize = 16;
 /// mtime 校验节流（审计 16·14）；校验本身在后台线程做（审计 20·5）。
@@ -190,7 +190,9 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
         let missing: Vec<PathBuf> = tasks
             .iter()
             .filter(|path| {
-                !store.has_doc(path.as_path()) && !store.prefetch.inflight.contains(path.as_path())
+                wants_doc_thumb(path)
+                    && !store.has_doc(path.as_path())
+                    && !store.prefetch.inflight.contains(path.as_path())
             })
             .cloned()
             .collect();
@@ -198,6 +200,15 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
             start_prefetch(&mut store, missing, ui.waker());
         }
     }
+}
+
+/// 只有走文档缩略的卡片（md / 未登记文本格式走 md 分支）需要后台解析；
+/// 图片卡由统一缩略缓存的后台解码管，文本/代码只画类型占位，不浪费解析线程。
+fn wants_doc_thumb(path: &Path) -> bool {
+    matches!(
+        aimio_config::ContentFormat::of_path(path),
+        Some(aimio_config::ContentFormat::Md) | None
+    )
 }
 
 /// 当前激活宫格目录：资料库根视图（Q-187，虚拟任务域键）或资料库内容层 + 宫格视图 +

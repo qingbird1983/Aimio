@@ -636,7 +636,13 @@ fn legacy_preview_fallback_and_second_layout_stay_deleted() {
     let translate_view = read("translate/translate_view.rs");
     assert!(translate_view.contains("translate_base::render("));
     let thumb_state = read("gallery/thumb/state.rs");
-    assert!(thumb_state.contains("base_render::render_base("));
+    assert!(
+        thumb_state.contains("raster::rasterize_doc("),
+        "thumbnails rasterize through the single thumbnail department"
+    );
+    let thumb_raster = read("gallery/thumb/raster.rs");
+    assert!(thumb_raster.contains("base_render::render_document("));
+    assert!(thumb_raster.contains("Offscreen::with_fonts("));
     assert!(!thumb_state.contains("super::render::render"));
     let app = read("app.rs");
     assert!(!app.contains("base_reading.enabled"));

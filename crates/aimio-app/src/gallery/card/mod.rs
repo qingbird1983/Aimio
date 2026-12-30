@@ -117,15 +117,14 @@ pub(super) fn card_view(
     };
 
     let ((hit, hover, moving), r) = ui.column().w(width).h(height).children_with_response(|ui| {
-        // 1) 命中层(可访问名也在它上)。绘制层随后声明,画在其上但不抢命中(passive)。
-        let hit = ui
-            .canvas(Sizing::FILL, Sizing::FILL)
-            .aria_role(cpui::accesskit::Role::Button)
-            .aria_label(card.name.clone())
-            .paint(|_| {});
+        // 几何取上一帧命中层矩形（Q-244：命中层压到缩略层之上，稳定整卡命中目标）。
+        let last_rect = ui.local(("gallery-card-rect", &card.path), || None::<Rect>);
+        let last_pressed = ui.local(("gallery-card-pressed", &card.path), || false);
 
-        // 2) 几何悬停(本帧;rect 是上一帧布局值,布局静态时逐帧相同)。
-        let hovered = ui.pointer().is_some_and(|(x, y)| hit.rect().contains(x, y));
+        // 2) 几何悬停(本帧)。
+        let hovered = ui
+            .pointer()
+            .is_some_and(|(x, y)| last_rect.is_some_and(|rect| rect.contains(x, y)));
 
         // 3) 弹簧组(§5.1):目标 = 本帧几何悬停,同帧 advance;按下边沿给 dip 冲量(§5.2)。
         let now = ui.elapsed();
@@ -136,7 +135,7 @@ pub(super) fn card_view(
                 CardSpring::new(card.dir, hovered)
             },
             |state| {
-                let pressed = hit.pressed();
+                let pressed = last_pressed;
                 // reduce_motion:弹簧直接到目标姿态,不积分也不播按下回弹。
                 if reduced {
                     state.last = Some(now);
@@ -200,8 +199,8 @@ pub(super) fn card_view(
                     });
             });
 
-        // 4b) 同管线矢量缩略（Phase-7 / ADR-0009）：卡纸缩略区叠一层只读元素树，
-        //     纸仍由 canvas 自绘；容器禁指针，点击/悬停仍落在卡片命中层。
+        // 4b) 统一缩略位图/骨架（Q-244 缩略图部门）：卡纸缩略区叠只读位图，
+        //     纸仍由 canvas 自绘。
         if let Some(layer) = thumbs {
             let now = layer.now;
             let animate = layer.animate;
@@ -211,7 +210,7 @@ pub(super) fn card_view(
                 let state = &mut *layer.state;
                 if let Some(front) = card.front.as_ref()
                     && let Some(area) = folder_thumb_area(width, height, &pose)
-                    && !state.render(
+                    && !state.render_doc(
                         ui,
                         &front.path,
                         area,
@@ -219,6 +218,7 @@ pub(super) fn card_view(
                         now,
                         animate,
                         defer,
+                        layer.allow_raster,
                         layer.remote.as_deref_mut(),
                     )
                 {
@@ -227,14 +227,14 @@ pub(super) fn card_view(
             } else {
                 let area = document_thumb_area(width, height, pose.flap);
                 match aimio_config::ContentFormat::of_path(&card.path) {
-                    // 图片卡：后台解码缩略图（Phase-28），未就绪画图片类型占位。
+                    // 图片卡：后台固定 256 宽解码（GIF 首帧），未就绪画图片类型占位。
                     Some(aimio_config::ContentFormat::Image) => {
                         layer.state.render_image(ui, &card.path, area, defer);
                     }
-                    // Markdown：正文同管线矢量微缩（现状）。
+                    // Markdown：离屏栅格化低清位图（一次性），只贴图。
                     Some(aimio_config::ContentFormat::Md) | None => {
                         let state = &mut *layer.state;
-                        if !state.render(
+                        if !state.render_doc(
                             ui,
                             &card.path,
                             area,
@@ -242,6 +242,7 @@ pub(super) fn card_view(
                             now,
                             animate,
                             defer,
+                            layer.allow_raster,
                             layer.remote.as_deref_mut(),
                         ) {
                             gallery_thumb::render_placeholder(ui, area);
@@ -258,6 +259,26 @@ pub(super) fn card_view(
                 }
             }
         }
+
+        // 4c) 命中层（可访问名也在它上）：声明在缩略层之上、悬停按钮之下——缩略位图
+        //     （`ui.image` 装饰）就绪后若在命中层之上，会把按下/释放目标换成图片装饰，
+        //     就绪切换那几帧按下与释放落在不同 id 会丢点击；压在缩略层之上则整卡命中
+        //     目标恒为同一画布（悬停按钮声明在其后仍优先命中）。
+        let hit = ui
+            .canvas(Sizing::FILL, Sizing::FILL)
+            .aria_role(cpui::accesskit::Role::Button)
+            .aria_label(card.name.clone())
+            .paint(|_| {});
+        ui.local_mut(
+            ("gallery-card-rect", &card.path),
+            || None::<Rect>,
+            |slot| *slot = Some(hit.rect()),
+        );
+        ui.local_mut(
+            ("gallery-card-pressed", &card.path),
+            || false,
+            |slot| *slot = hit.pressed(),
+        );
 
         // 5) 悬停按钮(§6):20×20;动作集合由场景给(空集不画);文档卡 ⋯ 在右上,
         //    文件夹卡 + / ⋯ 在右下,圆心对齐圆角。透明度 = reveal(过冲值不进透明度),
@@ -318,9 +339,9 @@ pub(super) fn card_view(
     if moving {
         ui.request_repaint();
     }
-    // 缩略内图片是 cpui decoration，点击会穿透到所属祖先容器（`r`）。命中层画布 id
-    // 保持稳定（转场/菜单挂其上）；容器收到的右键点击手动以画布为目标开菜单。
-    if r.secondary_clicked() {
+    // 命中层画布 id 保持稳定（转场/菜单挂其上）；右键命中它或外层容器都手动以画布
+    // 为目标开菜单。
+    if hit.secondary_clicked() || r.secondary_clicked() {
         let at = ui.pointer().unwrap_or_else(|| {
             let rect = hit.rect();
             (rect.x + rect.w / 2., rect.y + rect.h / 2.)

@@ -190,7 +190,30 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             0.
         };
         let body = (window - rail - ROW_PAD * 2.).max(160.);
-        let resize_repaint = app.gallery_thumbs.borrow_mut().begin_frame(elapsed, body);
+        // 缩略渲染参数：当前阅读偏好 + 当前正文列宽（全宽档按标准 820）；渲染键变化（主题/
+        // 排版偏好/字体）整批缩略位图作废重栅格化。
+        let thumb_style = app.reading_style(ui.theme().is_dark());
+        let thumb_column = aimio_markdown::render::reading::column_width(
+            aimio_config::ColumnWidth::from(app.config.body_width),
+        )
+        .unwrap_or(aimio_markdown::render::reading::STANDARD);
+        let thumb_params = thumb::ThumbParams {
+            style: thumb_style,
+            column: thumb_column,
+        };
+        let render_key = thumb_params.render_key(
+            app.config.reading_font.as_deref(),
+            app.config.reading_code_font.as_deref(),
+        );
+        let fonts_key: thumb::FontsKey = (
+            app.config.reading_font.clone(),
+            app.config.reading_code_font.clone(),
+        );
+        let resize_repaint = {
+            let mut store = app.gallery_thumbs.borrow_mut();
+            store.sync_render_key(render_key, fonts_key);
+            store.begin_frame(elapsed, body)
+        };
         if let Some(delay) = resize_repaint {
             ui.request_repaint_after(delay);
         }
@@ -230,16 +253,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .collect();
         let gap = frame.gap;
         let card_w = frame.card_w;
-        // 矢量缩略参数：当前阅读偏好 + 当前正文列宽（全宽档按标准 820）。
-        let thumb_style = app.reading_style(ui.theme().is_dark());
-        let thumb_column = aimio_markdown::render::reading::column_width(
-            aimio_config::ColumnWidth::from(app.config.body_width),
-        )
-        .unwrap_or(aimio_markdown::render::reading::STANDARD);
-        let thumb_params = thumb::ThumbParams {
-            style: thumb_style,
-            column: thumb_column,
-        };
         // 与转场快照共享同一份常驻状态（Rc），不 take/不替换、不随导航清理。
         let thumbs_rc = std::rc::Rc::clone(&app.gallery_thumbs);
         let mut thumb_state = thumbs_rc.borrow_mut();
@@ -272,6 +285,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                                     now: elapsed,
                                     animate: !reduced,
                                     defer: app.transition.running.is_some(),
+                                    allow_raster: true,
                                     remote: Some(&mut remote_images),
                                 };
                                 let hit = card_view(

@@ -1,9 +1,24 @@
-//! 缩略图缩放机制（Phase-7 重构）：所有缩略专用比例计算只在这里，
-//! 正文渲染只接收缩放后的 `ReadingStyle`（含 `Typography` 与只读静态模式）。
+//! 缩略图缩放规格（Q-244 统一缩略图部门）：缩略位图**固定低清档**，与卡片显示尺寸/窗口/DPI 解耦。
+//!
+//! 所有卡片缩略内容统一压成固定像素档的小位图；窗口/侧栏缩放只缩放位图，不重解码/不重排版。
+
+use std::hash::{Hash, Hasher};
 
 use cpui::Rect;
 
 use crate::preview::document_theme::ReadingStyle;
+
+/// 文档缩略位图固定像素尺寸（低清档；约 288 KiB/张）。
+pub(crate) const THUMB_W: u32 = 256;
+pub(crate) const THUMB_H: u32 = 288;
+
+/// 文档缩略字体配置键（文档字体, 代码字体）；变化时离屏 target 重建、缩略缓存作废。
+pub(crate) type FontsKey = (Option<String>, Option<String>);
+
+/// 文档缩略离屏排版用固定逻辑区域（1x 光栅，物理 = 逻辑）。
+pub(crate) fn doc_area() -> Rect {
+    Rect::new(0., 0., THUMB_W as f32, THUMB_H as f32)
+}
 
 /// 每帧由宫格从当前阅读偏好与主题推导的缩略渲染参数。
 #[derive(Clone, Copy)]
@@ -18,9 +33,7 @@ impl ThumbParams {
         self.column + 2. * self.style.typo.page.margin_x
     }
 
-    /// 卡片缩略区 `area` 对应的渲染缩放与派生布局参数。
-    ///
-    /// `ratio = area.w / page_width`；字号、行高、间距、页框同乘比例。
+    /// 卡片缩略区 `area` 对应的渲染缩放与派生布局参数（旧矢量路径口径；保留供规格测试）。
     pub(crate) fn at(&self, area: Rect) -> ThumbScale {
         let ratio = aimio_gallery::thumb_ratio(self.page_width(), area.w);
         let typo = self.style.typo.scaled(ratio);
@@ -39,6 +52,25 @@ impl ThumbParams {
             content_w,
             view_h: area.h.max(1.),
         }
+    }
+
+    /// 文档缩略位图的固定排版参数（256×288 低清档）。
+    pub(crate) fn doc_scale(&self) -> ThumbScale {
+        self.at(doc_area())
+    }
+
+    /// 缩略缓存渲染键：主题明暗 / 字号 / 行距 / 段距 / 正文列宽 / 文档与代码字体偏好。
+    /// 键变化 → 已缓存的缩略位图整批作废重栅格化（渲染外观依赖这些参数）。
+    pub(crate) fn render_key(&self, doc_font: Option<&str>, code_font: Option<&str>) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.style.colors.is_dark.hash(&mut hasher);
+        self.column.to_bits().hash(&mut hasher);
+        self.style.typo.body.size.to_bits().hash(&mut hasher);
+        self.style.typo.body.line_height.to_bits().hash(&mut hasher);
+        self.style.typo.block_gap.to_bits().hash(&mut hasher);
+        doc_font.hash(&mut hasher);
+        code_font.hash(&mut hasher);
+        hasher.finish()
     }
 }
 
@@ -71,5 +103,28 @@ mod tests {
         assert!((scale.style.typo.body.size - 15.).abs() < 0.01);
         assert!((scale.style.typo.list.marker_size - 16.).abs() < 0.01);
         assert!((scale.content_w - 820.).abs() < 0.01);
+    }
+
+    #[test]
+    fn doc_scale_is_fixed_low_res_band_and_key_tracks_prefs() {
+        let base = ThumbParams {
+            style: ReadingStyle::new(false, 15, 1.5),
+            column: 820.,
+        };
+        let scale = base.doc_scale();
+        assert!(scale.view_h > 200., "fixed 256×288 document thumb");
+        assert!(scale.content_w < THUMB_W as f32);
+        let key = base.render_key(None, None);
+        assert_ne!(key, base.render_key(Some("Arial"), None));
+        let dark = ThumbParams {
+            style: ReadingStyle::new(true, 15, 1.5),
+            column: 820.,
+        };
+        assert_ne!(key, dark.render_key(None, None));
+        let larger = ThumbParams {
+            style: ReadingStyle::new(false, 20, 1.5),
+            column: 820.,
+        };
+        assert_ne!(key, larger.render_key(None, None));
     }
 }

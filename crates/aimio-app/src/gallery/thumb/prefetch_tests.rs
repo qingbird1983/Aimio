@@ -471,9 +471,10 @@ fn roots_view_loads_only_workspace_root_summaries_and_front_thumbs() {
             2,
             "only 2 root front thumbnails cached"
         );
+        // 统一低清位图档：2 张文档缩略各 256×288×4 = 288 KiB（SRGB 位图，替换旧矢量估算口径）。
         assert!(
-            store.cached_bytes() < 256 * 1024,
-            "first-screen previews stay small: {}",
+            store.cached_bytes() <= 2 * 256 * 288 * 4,
+            "first-screen previews stay in the fixed low-res band: {}",
             store.cached_bytes()
         );
     }

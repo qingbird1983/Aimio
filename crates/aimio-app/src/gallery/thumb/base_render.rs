@@ -1,5 +1,7 @@
-//! 缩略图基座渲染（Phase-12 W3/M2c）：同一 `LayoutCache` + 核心 `Scene` + `PaintBackend`，
-//! 首屏裁切 + 静态图片元素（`PaintConfig::still`）+ `Scene.a11y` 无障碍节点。
+//! 文档缩略绘制核心（Q-244 缩略图部门）：在离屏 UI 上走正文同管线
+//! （`LayoutCache` + 核心 `Scene` + `PaintBackend`）把文档画进固定 256×288 位图。
+//!
+//! 只在离屏栅格化时调用一次（`raster.rs`）；卡片渲染只贴产出的位图。
 
 use std::cell::RefCell;
 
@@ -16,15 +18,17 @@ use crate::md_base::{self, LayoutCache, UiState};
 pub(super) const MAX_CODE_LINES: usize = 24;
 pub(super) const MAX_TABLE_ROWS: usize = 12;
 
-pub(crate) fn render_base(
+/// 把 `rich` 按缩略排版画进 `ui`（离屏 target）；返回 `(远程图片仍未决, 缩略内无障碍节点)`
+/// （a11y 节点 rect 已换算到离屏位图坐标，供卡片贴图时保留读屏语义）。
+pub(super) fn render_document(
     ui: &mut Ui<'_>,
     cache: &RefCell<LayoutCache>,
     rich: &RichDoc,
     scale: &ThumbScale,
     remote: Option<&mut RemoteImages>,
-) {
+) -> (bool, Vec<A11yNode>) {
     if rich.blocks.is_empty() {
-        return;
+        return (false, Vec::new());
     }
     let fonts = ui.font_system().clone();
     let ui_state = UiState::default();
@@ -48,8 +52,8 @@ pub(crate) fn render_base(
             &ui_state,
         )
     };
-    // 远程图片（徽标等）：缩略排版只登记缩略视口内块的需求；与阅读页共用远程会话/磁盘缓存，
-    // 后台读缓存或下载后按缩略显示宽度解码，注入本缩略文档缓存并由下一帧重排显示。
+    // 远程图片（徽标等）：缩略排版只登记缩略视口内块的需求；与阅读页共用远程会话/磁盘缓存。
+    let mut remote_pending = false;
     if let Some(remote_images) = remote {
         let wanted = cache.borrow().remote_wanted();
         for (url, px) in wanted {
@@ -62,11 +66,24 @@ pub(crate) fn render_base(
                         ui.request_repaint();
                     }
                 }
-                RemoteState::Failed | RemoteState::Pending => {}
+                RemoteState::Failed => {}
+                RemoteState::Pending => remote_pending = true,
             }
         }
     }
     let scene = md_base::scene(&laid, viewport, &ui_state);
+    let nodes = &scene.a11y;
+    let a11y: Vec<A11yNode> = nodes
+        .iter()
+        .filter(|node| matches!(node.role, A11yRole::Label | A11yRole::Image))
+        .filter(|node| node.rect.y <= viewport.1 && node.rect.y + node.rect.height >= viewport.0)
+        .map(|node| {
+            let mut node = node.clone();
+            node.rect.x += scale.margin;
+            node.rect.y += scale.top;
+            node
+        })
+        .collect();
     ui.column()
         .w_fill()
         .pt(scale.top)
@@ -74,6 +91,7 @@ pub(crate) fn render_base(
         .children(|ui| {
             paint_static(ui, &laid, &scene, &fonts, scale, viewport);
         });
+    (remote_pending, a11y)
 }
 
 fn paint_static(
@@ -85,60 +103,26 @@ fn paint_static(
     viewport: (f32, f32),
 ) {
     let height = (laid.total_height.min(viewport.1 + 400.0)).max(1.0);
-    {
-        let mut painter = md_base::CpuiPaint::new(
-            ui,
-            fonts,
-            md_base::PaintConfig {
-                width: scale.content_w,
-                height,
-                offset: (scale.margin, scale.top),
-                still: true,
-                passive: true,
-                gifs: None,
-            },
-        );
-        PaintBackend::paint(
-            &mut painter,
-            scene,
-            CoreRect::new(
-                0.0,
-                viewport.0,
-                scale.content_w,
-                (viewport.1 - viewport.0).max(1.0),
-            ),
-        );
-    }
-    for node in &scene.a11y {
-        if !matches!(node.role, A11yRole::Label | A11yRole::Image) {
-            continue;
-        }
-        if node.rect.y > viewport.1 || node.rect.y + node.rect.height < viewport.0 {
-            continue;
-        }
-        declare_a11y(ui, node, scale.margin, scale.top);
-    }
-}
-
-fn declare_a11y(ui: &mut Ui<'_>, node: &A11yNode, margin: f32, top: f32) {
-    let rect = node.rect;
-    let w = rect.width.max(1.0);
-    let h = rect.height.max(1.0);
-    let role = md_base::a11y_role(node.role);
-    let label = node.name.as_str();
-    ui.column()
-        .absolute()
-        .left(margin + rect.x)
-        .top(top + rect.y)
-        .children(|ui| {
-            let canvas = ui.canvas(w, h).pointer_events_none().aria_role(role);
-            match node.role {
-                A11yRole::Label => {
-                    canvas.aria_value(label).paint(|_| {});
-                }
-                _ => {
-                    canvas.aria_label(label).paint(|_| {});
-                }
-            }
-        });
+    let mut painter = md_base::CpuiPaint::new(
+        ui,
+        fonts,
+        md_base::PaintConfig {
+            width: scale.content_w,
+            height,
+            offset: (scale.margin, scale.top),
+            still: true,
+            passive: true,
+            gifs: None,
+        },
+    );
+    PaintBackend::paint(
+        &mut painter,
+        scene,
+        CoreRect::new(
+            0.0,
+            viewport.0,
+            scale.content_w,
+            (viewport.1 - viewport.0).max(1.0),
+        ),
+    );
 }

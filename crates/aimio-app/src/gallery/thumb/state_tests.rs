@@ -1,5 +1,45 @@
 use super::*;
+use aimio_gallery::PREFIX_BYTES;
 use std::time::Instant;
+
+#[cfg(test)]
+impl ThumbStore {
+    /// 后台结果落地（测试用/兼容入口）。
+    pub(super) fn insert_prefetched(
+        &mut self,
+        path: PathBuf,
+        modified: Option<SystemTime>,
+        parsed: Option<(aimio_markdown::parse::Document, PathBuf)>,
+        now: Duration,
+    ) {
+        let rich = parsed.and_then(|(doc, base)| {
+            if doc.blocks().is_empty() {
+                return None;
+            }
+            build_thumb_rich(&doc).map(|rich| (rich, base))
+        });
+        self.insert_prefetched_rich(path, modified, rich, now);
+    }
+
+    pub(crate) fn cached_docs(&self) -> usize {
+        self.entries
+            .values()
+            .filter(|entry| entry.kind == ThumbKind::Doc)
+            .count()
+    }
+
+    pub(crate) fn cached_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    pub(crate) fn task_count(&self) -> usize {
+        self.prefetch.tasks.len()
+    }
+
+    pub(crate) fn cached_paths(&self) -> HashSet<PathBuf> {
+        self.entries.keys().cloned().collect()
+    }
+}
 
 fn temp_root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
@@ -142,41 +182,39 @@ fn only_current_dir_paths_are_kept_and_empty_parse_is_a_failed_entry() {
         Duration::ZERO,
     );
     assert_eq!(store.cached_docs(), 2);
-    assert!(store.total_bytes > 0);
-    // 解析失败也落条目（None），避免对不可读文档逐帧重试。
-    assert!(
-        store
-            .docs
-            .get(&b)
-            .is_some_and(|cached| cached.doc.is_none())
+    assert_eq!(
+        store.total_bytes, 0,
+        "pending documents hold no bitmap bytes"
     );
+    // 解析失败也落条目（DocFailed），避免对不可读文档逐帧重试。
+    assert!(matches!(
+        store.entries.get(&b).map(|entry| &entry.state),
+        Some(State::DocFailed)
+    ));
 
     store.retain_docs(std::slice::from_ref(&a));
     assert_eq!(store.cached_docs(), 1);
-    assert!(store.docs.contains_key(&a));
-    assert!(!store.docs.contains_key(&b));
+    assert!(store.entries.contains_key(&a));
+    assert!(!store.entries.contains_key(&b));
     std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
-fn cached_entry_uses_calibrated_byte_estimate() {
+fn parsed_document_waits_for_rasterization_without_bitmap_bytes() {
     let root = temp_root("estimate");
     let path = root.join("doc.md");
     std::fs::write(&path, "# A\n\nbody text\n").expect("write");
     let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
     let parsed = parse_document(&path);
-    let source_len = parsed.as_ref().map_or(0, |(doc, _)| doc.source().len());
     let mut store = ThumbStore::default();
     store.insert_prefetched(path.clone(), modified, parsed, Duration::ZERO);
-    let cached = store.docs.get(&path).expect("cached entry");
-    assert_eq!(cached.bytes, estimate_doc_bytes(source_len));
+    let entry = store.entries.get(&path).expect("cached entry");
+    assert_eq!(entry.kind, ThumbKind::Doc);
     assert!(
-        cached
-            .doc
-            .as_ref()
-            .is_some_and(|thumb| thumb.rich.is_some()),
-        "thumbnail keeps the imported rich document"
+        matches!(&entry.state, State::DocPending { rich, .. } if !rich.blocks.is_empty()),
+        "parsed document waits in low-cost pending state before offscreen raster"
     );
+    assert_eq!(store.total_bytes, 0, "no bitmap bytes before rasterization");
     std::fs::remove_dir_all(&root).ok();
 }
 
@@ -196,7 +234,7 @@ fn clear_all_drops_document_and_aux_caches_and_cancels_tasks() {
     store.prefetch.tasks = vec![path.clone()];
     store.prefetch.key = Some((Some(root.clone()), 1));
     assert_eq!(store.cached_docs(), 1);
-    assert!(store.total_bytes > 0);
+    store.total_bytes = 123; // 模拟已就绪位图字节：clear 必须归零
 
     let generation_before = store
         .prefetch
@@ -236,31 +274,6 @@ fn stale_marks_only_remove_entries_whose_snapshot_is_still_current() {
     assert!(!store.cached_paths().contains(&a));
     assert!(store.cached_paths().contains(&b));
     std::fs::remove_dir_all(&root).ok();
-}
-
-#[test]
-fn byte_budget_evicts_least_recently_revealed_documents() {
-    let mut store = ThumbStore::default();
-    let half = MAX_BYTES / 2;
-    for index in 0..3u64 {
-        store.docs.insert(
-            PathBuf::from(format!("d{index}.md")),
-            CachedDoc {
-                modified: None,
-                doc: None,
-                bytes: half,
-                revealed_at: Some(Duration::from_secs(index)),
-            },
-        );
-        store.total_bytes += half;
-    }
-    store.enforce_bounds();
-    assert!(store.total_bytes <= MAX_BYTES, "bytes stay under budget");
-    assert_eq!(store.cached_docs(), 2);
-    assert!(
-        store.docs.contains_key(Path::new("d2.md")) && !store.docs.contains_key(Path::new("d0.md")),
-        "oldest entry is evicted first"
-    );
 }
 
 struct FadeProbe {

@@ -109,7 +109,7 @@ impl DecodedImage {
 const MAX_DECODED_PIXELS: u64 = 8_000_000;
 
 /// 计算目标像素尺寸：无需缩放返回 None。
-fn target_dims(width: u32, height: u32, limit: Option<ScaleTo>) -> Option<(u32, u32)> {
+pub(super) fn target_dims(width: u32, height: u32, limit: Option<ScaleTo>) -> Option<(u32, u32)> {
     if width == 0 || height == 0 {
         return None;
     }
@@ -138,7 +138,13 @@ fn target_dims(width: u32, height: u32, limit: Option<ScaleTo>) -> Option<(u32, 
 }
 
 /// 面积均值缩小 RGBA（预乘 alpha 累加后还原）；`src` 须为 `width × height × 4`。
-fn downscale_rgba(src: &[u8], width: usize, height: usize, tw: usize, th: usize) -> Vec<u8> {
+pub(super) fn downscale_rgba(
+    src: &[u8],
+    width: usize,
+    height: usize,
+    tw: usize,
+    th: usize,
+) -> Vec<u8> {
     let mut out = vec![0u8; tw * th * 4];
     for dy in 0..th {
         let y0 = dy * height / th;
