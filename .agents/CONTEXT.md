@@ -5,7 +5,7 @@
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.3（未升）**；仓库 `qingbird1983/Aimio`（public）。
-- `main`：`218f03e`（Q-244 验收文档）→ `35584ba`（Q-245 实现，含核心/工作区/app/测试/CHANGELOG/roadmap/pages/visual-baseline/plan）→ 本轮文档收尾提交。
+- `main`：`218f03e`（Q-244 验收文档）→ `35584ba`（Q-245 实现，含核心/工作区/app/测试/CHANGELOG/roadmap/pages/visual-baseline/plan）→ `c3ee50f`（所有者复核修订：普通图仅双击放大；查看器胶囊/工具条/旋转面板改深色玻璃底）→ 本轮文档收尾提交。
 - Q-245 尚未获得所有者实机验收；**验收通过后再重建安装版**（`dist\aimio-0.1.3-setup.exe`，版本号未升）。未 push、未建分支。
 - Q-245 批注已拆 Q-246（本轮未做，待所有者决定是否立项）。
 
@@ -16,12 +16,12 @@
 - app `aimio-app`：
   - `preview/lightbox/` 拆为 `mod.rs`（状态/打开入口/图集上下文）、`render.rs`（顶层 `ui.overlay(Place::Fill)` 渲染帧、缩放/平移/旋转/键盘/切页/后台上限补解码）、`toolbar.rs`（顶部胶囊 + 底部工具条 + 旋转翻转五项面板 + `on_toolbar` 命中带）、`gallery.rs`（本地/data/远程切页加载线程 + `load_remote_image_raw`）、`tests.rs`。
   - 滚轮隔离根因：查看器改顶层 overlay 层；`w5_table_lightbox` 改为真实 `reading_scroll_offset()` 断言（原 a11y rect 是假阳性）。
-  - 缩放 10%~800% 绝对比例（复用 `viewer::{fit_scale,clamp_scale,wheel_scale,zoom_around,clamp_pan,image_rect}`；fit 只缩不放）；图集循环翻页/顶部 `文件名 · alt`（Mermaid `Mermaid · label`）/计数；工具条含翻页、−/比例/+/适应、旋转与翻转、打开源文件、关闭（禁用置灰）；Mermaid 白底 `tokens::lightbox_diagram_bg()` + 12px 留白；双击遮罩守卫用 `overlay.clicks() < 2`。
-  - 预览悬停：`ReadingBase.media_hover` 由上一帧几何 `query::media_hover_at` 计算→`UiState.media_hover`；共享 `preview/media_chrome.rs`（自 `richtext/overlay.rs` 移出）经 `PaintConfig.media_chrome` 在 `paint_ops` 之后绘制；`ActionKind::MediaZoom`/`CodeZoom` 预览走 `open_media_zoom_gallery`（图片带图集、图表打开矢量查看器）。链接图左键/双击 `click_link`，普通图单击/双击打开查看器。
+  - 缩放 10%~800% 绝对比例（复用 `viewer::{fit_scale,clamp_scale,wheel_scale,zoom_around,clamp_pan,image_rect}`；fit 只缩不放）；图集循环翻页/顶部 `文件名 · alt`（Mermaid `Mermaid · label`）/计数；工具条含翻页、−/比例/+/适应、旋转与翻转、打开源文件、关闭（禁用置灰）；顶部胶囊/底部工具条/旋转面板用深色玻璃底 `tokens::lightbox_panel()`（68% 黑 + 1px `fg.alpha(0.18)` 边），图片放大到 800% 铺满窗口时仍压在图片之上且文字可读（像素测试锁）；Mermaid 白底 `tokens::lightbox_diagram_bg()` + 12px 留白；双击遮罩守卫用 `overlay.clicks() < 2`。
+  - 预览悬停：`ReadingBase.media_hover` 由上一帧几何 `query::media_hover_at` 计算→`UiState.media_hover`；共享 `preview/media_chrome.rs`（自 `richtext/overlay.rs` 移出）经 `PaintConfig.media_chrome` 在 `paint_ops` 之后绘制；`ActionKind::MediaZoom`/`CodeZoom` 预览走 `open_media_zoom_gallery`（图片带图集、图表打开矢量查看器）。链接图左键/双击 `click_link`；**普通图仅双击打开查看器（单击不动作；键盘 Enter/Space 仍可激活）**，悬停放大按钮/右键「放大查看」亦开。
   - 预览右键菜单：`reading_base/context_menu.rs`（打开时快照上下文：空白/选区/图片；`ui::menu_system::context` 挂阅读画布；空白=全选，选区=复制/复制为纯文本/全选，图片=放大查看/打开链接(仅链接图)/复制图片/复制更多▸(相对·绝对·Markdown)/另存为…/在文件夹中显示/用默认应用打开；非图片 Action 按钮上不弹；`Ctrl+A` 改 `document_range_hit` 全文全选）；`PreviewAction` 定义在 `preview/image_actions.rs`（`reading_base` 只重导出，守结构守卫）。
   - 图片动作 `preview/image_actions.rs`：`copy_image_async`/`poll_image_copy`（后台 PNG 编码 + `ui.copy_image(ClipboardImage::from_png)` + toast）、`prompt_image_save_as`/`save_image_as`（`FileAction::SaveImage` 对话框，本地源复制原字节、远程/data 写 PNG；取消清 pending）；`app.rs` 帧首 `poll_image_copy`；`panes.rs`/`translate_base.rs` take/restore `app.menu` 并执行 `map.preview_action`。
   - 测试钩子（`lib.rs::Offscreen`）：`reading_scroll_offset()`、`message()`；`background_pending` 纳入 `preview_image_copy` 与 `lightbox.loading()`。i18n 新键在 `zh-CN/en-US preview.ftl`。
-- 测试：新增 `crates/aimio-app/tests/q245_preview_image.rs` 6 条（悬停按钮/图集/顶部信息/键盘、缩放边界+旋转+打开源文件按钮、图片右键复制路径/Markdown/图片/另存、空白·选区菜单与 Ctrl+A 全文、链接图点击与右键菜单、Mermaid 白底+禁用旋转）；`w5_table_lightbox` 更新关闭按钮/800% 上限/真滚动偏移回归；核心 `encode/transform/viewer/gallery`、workspace `image_menu` 单测。
+- 测试：新增 `crates/aimio-app/tests/q245_preview_image.rs` 6 条（悬停按钮/图集/顶部信息/键盘、普通图单击不动作+双击放大、缩放边界+旋转+打开源文件按钮+800% 顶部/工具条像素不被红图盖住、图片右键复制路径/Markdown/图片/另存、空白·选区菜单与 Ctrl+A 全文、链接图点击与右键菜单、Mermaid 白底+禁用旋转）；`w5_table_lightbox` 用双击打开、更新关闭按钮/800% 上限/真滚动偏移回归；`reading_base/tests.rs` 图片单击/双击断言同步；核心 `encode/transform/viewer/gallery`、workspace `image_menu` 单测。
 - 文档：plan `docs/design/plans/q-245-preview-image-viewer-and-context-menu.md`、roadmap Q-245 行、`ui/visual-baseline.md` 图片行、`ui/pages.md` 新行、`CHANGELOG.md`；新 pitfall `P-076-q245-preview-viewer-guards.md`。
 - 长期注意：Windows pwsh 下用 `C:\Program Files\Git\bin\bash.exe` 跑 `scripts/check-size`/`check-secrets`；安装版构建 = `cargo build --release -p aimio --locked` → Inno Setup 6 `ISCC.exe`（用户目录 `AppData\Local\Programs\Inno Setup 6\`）→ `installer\aimio.iss`；不要自动启动 Aimio GUI/桌面 bat；并发两份 `cargo test --workspace` 会互踩；文档禁写盘符绝对路径（check-secrets 会拦）；cpui 快照补丁 13 文件。
 
