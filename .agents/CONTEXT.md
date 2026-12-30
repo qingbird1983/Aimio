@@ -1,12 +1,12 @@
 # 工作上下文交接卡
 
-- 更新：2026-12-30 · 会话主题：**Q-245 预览图片交互、查看器升级与预览右键菜单（实现完成，待所有者实机验收）** · 当前分支 `main`
+- 更新：2026-12-30 · 会话主题：**Q-245 预览图片交互、查看器升级与预览右键菜单（已验收、合入 main、安装版已重建）** · 当前分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.3（未升）**；仓库 `qingbird1983/Aimio`（public）。
-- `main`：`218f03e`（Q-244 验收文档）→ `35584ba`（Q-245 实现，含核心/工作区/app/测试/CHANGELOG/roadmap/pages/visual-baseline/plan）→ `c3ee50f`（所有者复核修订：普通图仅双击放大；查看器胶囊/工具条/旋转面板改深色玻璃底）→ 本轮文档收尾提交。
-- Q-245 尚未获得所有者实机验收；**验收通过后再重建安装版**（`dist\aimio-0.1.3-setup.exe`，版本号未升）。未 push、未建分支。
+- `main`：`218f03e`（Q-244 验收文档）→ `35584ba`（Q-245 实现）→ `24c9d73`（交接文档）→ `c3ee50f`（所有者复核修订：普通图仅双击放大；查看器胶囊/工具条/旋转面板改深色玻璃底）→ `67b4b8c`（修订交接文档）→ 本轮验收文档提交。
+- 所有者 2026-12-30 实机验收 Q-245 通过（「验收通过」）；安装版已重建：`dist\aimio-0.1.3-setup.exe` 8,652,798 B（2026-12-30 21:38:59，版本号 0.1.3 未升；release 产物 `target\release\aimio.exe` 21:38:48）。未 push、未建分支。
 - Q-245 批注已拆 Q-246（本轮未做，待所有者决定是否立项）。
 
 ## Q-245 实现事实（已落地，提交 `35584ba`）
@@ -27,7 +27,7 @@
 
 ## 下一轮（按优先级）
 
-1. 所有者实机验收 Q-245（重点：预览图片悬停/右键/查看器滚轮隔离/翻页/旋转/右键菜单）；验收通过后主动重建安装版并更新 roadmap 状态。
+1. 待所有者指定下一项工作（说「开始」即按指示规划/实施）。
 2. Q-246 图片批注是否立项（Q-245 方案里保留 D4 工具条批注位预留）；Q-241 遗留 `![[...]]` 与 `<details>/<summary>` 待裁决；笔记方言 B2~B8；D2 定义维护入口取舍；`links.rs::toggle_task_at` 外部修改清空活文档。
 3. push / 发布未做（需所有者明确要求）。
 
@@ -41,4 +41,6 @@
 - **passed**：全量 `cargo test --workspace --no-fail-fast` **1467 passed / 0 failed / 1 ignored**（退出码 0，含结构守卫 16 项、新 `q245_preview_image` 6 条、`w5_table_lightbox` 3 条、workspace `image_menu` 3 条）。
 - **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`scripts/check-size`（全部通过，仅既有活文档软上限 WARN）、`scripts/check-secrets`（通过）。
 - **passed（自动行为）**：q245_preview_image / w5_table_lightbox / 核心与工作区新增单测。
-- **not run**：所有者实机验收（含亮暗两主题目测 / `shot` 自查未补跑）；安装版重建（等验收）；push / tag / 发布（未获明确要求）。
+- **passed（实机验收）**：所有者 2026-12-30 确认「验收通过」（复核修订后：双击放大、查看器顶部胶囊/工具条在放大时不遮挡）。
+- **passed（安装版）**：`cargo build --release -p aimio --locked`（release，4m00s）+ Inno Setup 6 `ISCC.exe installer\aimio.iss`（4.422s）→ `dist\aimio-0.1.3-setup.exe` 8,652,798 B（2026-12-30 21:38:59；ProductVersion 0.1.3，未升）。
+- **not run**：`shot` 亮暗主题自查；push / tag / 发布（未获明确要求）。
