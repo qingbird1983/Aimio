@@ -77,6 +77,10 @@ pub enum NodeKind {
     Delete,
     /// `==高亮==` 行内样式段:range 含两侧 `==`,子节点为内容（可含加粗/斜体/代码等行内节点）。
     Highlight,
+    /// `~下标~`（方言,Q-241·T6）:range 含两侧 `~`,子节点为内容。
+    Subscript,
+    /// `^上标^`（方言,Q-241·T6）:range 含两侧 `^`,子节点为内容。
+    Superscript,
     InlineCode {
         value: String,
     },
@@ -115,9 +119,9 @@ pub enum NodeKind {
 /// AST 节点：种类 + 原文字节范围 + 子节点。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
-    kind: NodeKind,
-    range: Range<usize>,
-    children: Vec<Node>,
+    pub(super) kind: NodeKind,
+    pub(super) range: Range<usize>,
+    pub(super) children: Vec<Node>,
 }
 
 impl Node {
@@ -317,7 +321,7 @@ enum Atom {
     Node(Node),
 }
 
-fn is_splittable_text(node: &Node, source: &str) -> bool {
+pub(super) fn is_splittable_text(node: &Node, source: &str) -> bool {
     let NodeKind::Text { value } = node.kind() else {
         return false;
     };
@@ -357,7 +361,7 @@ fn flatten_atoms(nodes: Vec<Node>, source: &str) -> Vec<Atom> {
     atoms
 }
 
-fn flush_plain(out: &mut Vec<Node>, pending: &mut Option<(usize, usize)>, source: &str) {
+pub(super) fn flush_plain(out: &mut Vec<Node>, pending: &mut Option<(usize, usize)>, source: &str) {
     if let Some((start, end)) = pending.take()
         && start < end
     {
@@ -371,7 +375,7 @@ fn flush_plain(out: &mut Vec<Node>, pending: &mut Option<(usize, usize)>, source
     }
 }
 
-fn push_plain(
+pub(super) fn push_plain(
     out: &mut Vec<Node>,
     pending: &mut Option<(usize, usize)>,
     start: usize,
@@ -460,7 +464,7 @@ fn split_highlight_children(children: Vec<Node>, source: &str) -> Vec<Node> {
 
 /// 标记前有奇数个反斜杠时视为被转义(按原文绝对位置判断,转义符可能被解析库排除在
 /// `Text` 节点范围之外)。
-fn escaped(source: &str, pos: usize) -> bool {
+pub(super) fn escaped(source: &str, pos: usize) -> bool {
     source[..pos.min(source.len())]
         .bytes()
         .rev()

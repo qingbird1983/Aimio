@@ -69,6 +69,8 @@ pub(super) fn node_type_attrs(kind: &NodeKind) -> (&'static str, Value) {
         NodeKind::Emphasis => ("emphasis", json!({})),
         NodeKind::Delete => ("delete", json!({})),
         NodeKind::Highlight => ("highlight", json!({})),
+        NodeKind::Subscript => ("subscript", json!({})),
+        NodeKind::Superscript => ("superscript", json!({})),
         NodeKind::InlineCode { value } => ("inline_code", json!({ "value": value })),
         NodeKind::InlineMath { value } => ("inline_math", json!({ "value": value })),
         NodeKind::Break => ("break", json!({})),

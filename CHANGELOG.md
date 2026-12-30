@@ -40,6 +40,15 @@
 
 ### Fixed
 
+- **Q-241 验收反馈语法覆盖二批（所有者实机验收 Q-240 时实测 9 项反馈；2026-12-30 实现完成，待所有者验收）**：
+  - **任务列表复选框随嵌套缩进（D1）**：复选框 x 此前按 `text_x - indent` 计算，恒等于层起点——子任务文字缩进而复选框不缩进。改与其他列表标记同锚（左缘距正文起点 `marker_offset`，`blocks_table.rs`），命中区 `Item::Task` 同步；补嵌套三级步进一致回归。
+  - **链接引用定义行不再渲染（D2）**：`[ref]: url "title"` 此前排成可见源码卡。两态（阅读/编辑）均零高（GitHub 口径，定义只服务解析）；两态几何仍一致（ADR-0023 块表同构），`editable_pos` 与源码事务（`edit_source_block` 编辑/撤销）模型级保留，维护入口待所有者裁决是否恢复摘要行（Phase-20 M2「定义源码卡默认展开」让位，`phase23_guard` / `w4_content` / `phase20_m2` / 尾随空格等旧断言随新口径更新）。HTML 与纯文本派生出口同样跳过。
+  - **HTML 注释不可见（D3）**：块级注释 `<!-- … -->` 渲染层此前由 tokenizer 跳过后块高 0（阅读态本就不可见），本批补守护测试锁定；HTML 与纯文本派生出口同步跳过纯注释块（源码保留）。
+  - **`<u>`/`<ins>` 下划线（D4）**：`TextStyle` 加 `underline` 槽——行内 HTML（`inline_build` Format 帧）与块级 HTML（`tree.rs` Piece，合并条件同步）双路径贯通，L3 `Span.underline` 画细线（几何与链接下划线同口径：基线下 descent×0.4）。下划线唯一入口是 `<u>`/`<ins>`；上下标（方言与 HTML 两条路）只做基线偏移+缩小字号、不带下划线（守护测试锁定）。
+  - **下标/上标方言语法（F1，Obsidian 口径）**：`H~2~O` 此前被单波浪删除线吞成 H+删除线 2+O、`x^2^` 原样。解析层关闭 `gfm_strikethrough_single_tilde`（`~~…~~` 双波浪仍标准删除线）；`parse` 层新增 `split_dialect` 方言拆分（照 `==高亮==` 的 flatten/配对骨架）：`~x~` → `NodeKind::Subscript`、`^x^` → `NodeKind::Superscript`（同一行内、非空、首尾非空白、未转义；上标内容避开 `[^脚注]` 语境；含转义定界符的 Text 段保守不拆）。`Marks`/`TextStyle` 加 sub/sup 槽，import/export 全链贯通（markdown 序列化 `~x~`/`^x^`、roundtrip 失败自动退 `<sub>/<sup>` HTML 形式），L3 复用既有 sub/sup 排版（字号 0.72 + 基线偏移）。
+  - **CJK 定界符方言（F2）**：`**《女人啊》**MV`、`:*“中文引号紧贴斜体”*测试` 此前因 CommonMark flanking 规则失效（闭合定界符前置 CJK 标点要求后置也是空白/标点）整段字面。`split_dialect` 补判：`*…*`/`**…**` 内容含 CJK 且首或尾紧贴 CJK 标点时产出 Strong/Emphasis（方言不嵌套；纯英文不补判交给标准；`*star * 内*` 这类标准本可解析的写法不受影响）。所有拆出节点仍能 `Document::slice` 回原文。
+  - **待所有者裁决（本轮实测确认未实现，量大单列）**：`![[...]]` Obsidian 嵌入（图片/文档双链资源解析，跨 workspace）与 `<details>/<summary>` 折叠交互（容器 HTML）。
+  - 自验（2026-12-30）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` 测试目标全绿 / 0 failed（新增约 12：D1 嵌套步进、D2/D3/D4 与方言各专项、方言 roundtrip、CJK 补判/不误伤、转义保守不拆等；旧测试随 D2 口径更新：phase23_guard / w4_content / phase20_m2〔核心与 app 两处〕 / 尾随空格 / cli 样例）；`aimio-core` 无头复测七项全过（D2 定义隐藏 / T5 CJK 加粗斜体 / T6 上下标与双波浪删除线 / D3 注释隐藏）。**not run**：安装版重建（待所有者验收）、push。
 - **Q-240 Markdown 语法覆盖修复批（自测总档实测盘点 [调研 44](docs/design/research/44-syntax-coverage-inventory.md) 五项；2026-12-30 实现完成，待所有者验收）**：
   - **行内公式 `$` 边界收紧（A1）**：解析库 math(text) 照搬 code(text) 状态机无边界规则，价格文本 `午饭花了 $10 ,晚饭花了 $20` 中间中文被吞进公式。按 GitHub 数学语法收紧——开 `$` 右侧与闭 `$` 左侧有一侧紧贴空白即降级回字面文本（`parse/mod.rs demote_loose_math_text`，显式栈遍历防深树栈溢出〔审计 20·1 同款坑〕；双美元 `$$…$$` 定界显式不校验）；合法公式 `$E=mc^2$` 不受影响。
   - **可折叠 Callout（B1）**：Obsidian 方言 `[!NOTE]-`（默认折叠）/ `[!NOTE]+`（默认展开可折叠）此前 fold 标记字面留在标题。`parse_head` 剥离标记并返回 `CalloutFold`，贯穿 document→semantic→typeset→scene→app 全链（`LayoutFamily/BlockFamily::Callout` 加 fold 字段；标题栏 chevron + 窄区点击切换〔阅读/编辑态都生成，编辑态标题区保留 CalloutEdit 面板〕；折叠态只渲染标题栏不排子块；实际折叠 = 文档默认 XOR `BlockUiState.callout_toggled` 用户切换）。已知边界：编辑面板重写 callout 头时 fold 标记重置（`set_callout_head`/`format_head` 不携带 fold）。

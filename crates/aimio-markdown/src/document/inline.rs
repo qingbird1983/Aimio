@@ -49,6 +49,8 @@ fn inline_roundtrips(rich: &RichText, candidate: &str) -> bool {
             || run.marks.italic
             || run.marks.delete
             || run.marks.highlight
+            || run.marks.sub
+            || run.marks.sup
             || run.marks.link.is_some()
     });
     if !needs_verify || rich.text.is_empty() {
@@ -272,11 +274,16 @@ enum Wrapper {
     Delete,
     Italic,
     Bold,
+    /// 方言下标 `~x~`（Q-241·T6；HTML 退路 `<sub>`）。
+    Subscript,
+    /// 方言上标 `^x^`（Q-241·T6；HTML 退路 `<sup>`）。
+    Superscript,
 }
 
 fn desired_wrappers(marks: &Marks) -> Vec<Wrapper> {
     // 外层→内层：Link 最外；Delete 放在 `*` 类定界符内侧（`**~~x~~**` 可往返，
-    // 反之 `~~**x**~~` 在字母后会被 markdown-rs 判为不可开强调）。
+    // 反之 `~~**x**~~` 在字母后会被 markdown-rs 判为不可开强调）；上下标最内
+    // （`~`/`^` 定界符最贴近内容，与 `~~` 双波浪同族冲突最小化）。
     let mut out = Vec::new();
     if let Some(link) = &marks.link {
         out.push(Wrapper::Link(link.clone()));
@@ -293,6 +300,12 @@ fn desired_wrappers(marks: &Marks) -> Vec<Wrapper> {
     if marks.delete {
         out.push(Wrapper::Delete);
     }
+    if marks.sub {
+        out.push(Wrapper::Subscript);
+    }
+    if marks.sup {
+        out.push(Wrapper::Superscript);
+    }
     out
 }
 
@@ -303,6 +316,8 @@ fn open_wrapper(wrapper: &Wrapper, writer: &mut InlineWriter, html_tags: bool) {
         Wrapper::Delete => writer.raw(if html_tags { "<del>" } else { "~~" }),
         Wrapper::Italic => writer.raw(if html_tags { "<em>" } else { "*" }),
         Wrapper::Bold => writer.raw(if html_tags { "<strong>" } else { "**" }),
+        Wrapper::Subscript => writer.raw(if html_tags { "<sub>" } else { "~" }),
+        Wrapper::Superscript => writer.raw(if html_tags { "<sup>" } else { "^" }),
     }
 }
 
@@ -313,6 +328,8 @@ fn close_wrapper(wrapper: &Wrapper, writer: &mut InlineWriter, html_tags: bool) 
         Wrapper::Delete => writer.raw(if html_tags { "</del>" } else { "~~" }),
         Wrapper::Italic => writer.raw(if html_tags { "</em>" } else { "*" }),
         Wrapper::Bold => writer.raw(if html_tags { "</strong>" } else { "**" }),
+        Wrapper::Subscript => writer.raw(if html_tags { "</sub>" } else { "~" }),
+        Wrapper::Superscript => writer.raw(if html_tags { "</sup>" } else { "^" }),
     }
 }
 

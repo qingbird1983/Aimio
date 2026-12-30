@@ -502,14 +502,11 @@ pub(super) fn layout_block_into(
             });
             height
         }
-        LayoutFamily::Definition { raw } => source_box::layout_editable_source(
-            ctx,
-            out,
-            &block.path,
-            raw,
-            origin_x,
-            origin_y,
-            width,
-        ),
+        LayoutFamily::Definition { .. } => {
+            // Q-241·D2：链接引用定义只服务解析与导出，阅读/编辑两态都不渲染
+            // （GitHub 口径，定义行不显示；两态几何必须一致——ADR-0023 共享基座；
+            // 源码级维护走编辑页源码框）。
+            0.0
+        }
     }
 }

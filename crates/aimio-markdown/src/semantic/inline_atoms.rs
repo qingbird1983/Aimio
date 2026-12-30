@@ -207,6 +207,9 @@ fn style_from_marks(marks: &Marks) -> TextStyle {
         italic: marks.italic,
         delete: marks.delete,
         highlight: marks.highlight,
+        sub: marks.sub,
+        sup: marks.sup,
+        underline: false,
         color: None,
     }
 }

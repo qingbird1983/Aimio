@@ -408,6 +408,8 @@ fn object(rich: &mut RichText, mut marks: Marks, object: InlineObject) {
     marks.delete = false;
     marks.highlight = false;
     marks.code = false;
+    marks.sub = false;
+    marks.sup = false;
     if !object.allows_link() {
         marks.link = None;
     }
@@ -448,6 +450,16 @@ fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText)
         NodeKind::Highlight => {
             let mut next = marks.clone();
             next.highlight = true;
+            append_inline_nodes(node.children(), doc, &next, out);
+        }
+        NodeKind::Subscript => {
+            let mut next = marks.clone();
+            next.sub = true;
+            append_inline_nodes(node.children(), doc, &next, out);
+        }
+        NodeKind::Superscript => {
+            let mut next = marks.clone();
+            next.sup = true;
             append_inline_nodes(node.children(), doc, &next, out);
         }
         NodeKind::InlineCode { value } => {

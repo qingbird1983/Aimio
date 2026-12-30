@@ -182,6 +182,9 @@ fn sourced_piece_node(piece: &Piece) -> SourcedInline {
             italic: piece.italic,
             delete: false,
             highlight: false,
+            sub: false,
+            sup: false,
+            underline: piece.underline,
             color: piece.color,
         },
     };

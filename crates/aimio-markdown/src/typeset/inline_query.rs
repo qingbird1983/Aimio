@@ -178,6 +178,17 @@ pub(crate) fn items_into(
                     radius: 0.0,
                 });
             }
+            // 下划线(Q-241·T4):`<u>`/`<ins>`;几何与链接下划线同口径(基线下 descent*0.4)。
+            if span.underline {
+                let thickness = (span.font.size / f32::from(READING_FONT_SIZE_DEFAULT)).max(1.0);
+                let descent = engine.font_metrics(span.font).descent;
+                let uy = baseline_y + span.shift + descent.max(1.0) * 0.4 - thickness * 0.5;
+                out.push(Item::Fill {
+                    rect: crate::scene::Rect::new(x + lead, uy, w, thickness),
+                    color: span.color,
+                    radius: 0.0,
+                });
+            }
             x += lead + w + trail;
         }
     }

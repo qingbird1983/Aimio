@@ -172,6 +172,94 @@ fn gfm_strikethrough() {
 }
 
 #[test]
+fn dialect_subscript_superscript() {
+    // Q-241·T6:单波浪下标 / 尖号上标(Obsidian 口径);双波浪仍为标准删除线。
+    let doc = Document::parse("H~2~O 与 x^2^ 与 ~~del~~ 与 ~未配").unwrap();
+    let sub = all_nodes(&doc)
+        .into_iter()
+        .find(|node| node.kind() == &NodeKind::Subscript)
+        .expect("subscript node");
+    assert_eq!(doc.slice(sub), "~2~");
+    let sup = all_nodes(&doc)
+        .into_iter()
+        .find(|node| node.kind() == &NodeKind::Superscript)
+        .expect("superscript node");
+    assert_eq!(doc.slice(sup), "^2^");
+    assert!(
+        all_nodes(&doc)
+            .iter()
+            .any(|node| node.kind() == &NodeKind::Delete),
+        "double tilde stays strikethrough"
+    );
+    assert_eq!(
+        all_nodes(&doc)
+            .iter()
+            .filter(|node| node.kind() == &NodeKind::Subscript)
+            .count(),
+        1,
+        "unpaired tilde stays literal"
+    );
+}
+
+#[test]
+fn dialect_subscript_rejects_blank_edges() {
+    // 内容首尾空白不触发;未配对的字面保留。
+    let doc = Document::parse("a~ 不配对 ~b 与 ~好~").unwrap();
+    let subs: Vec<&Node> = all_nodes(&doc)
+        .into_iter()
+        .filter(|node| node.kind() == &NodeKind::Subscript)
+        .collect();
+    assert_eq!(subs.len(), 1, "only the clean pair matches");
+    assert_eq!(doc.slice(subs[0]), "~好~");
+}
+
+#[test]
+fn dialect_escaped_text_stays_whole() {
+    // 转义定界符让 Text 值与原文切片不一致(markdown-rs 已解转义),整段保守字面、
+    // 不进方言拆分——切片错位比漏一个方言标记严重。
+    let doc = Document::parse("\\~真~转义\\~ 与 ~好~").unwrap();
+    assert!(
+        !all_nodes(&doc)
+            .iter()
+            .any(|node| node.kind() == &NodeKind::Subscript),
+        "escaped segment must not be dialect-split"
+    );
+}
+
+#[test]
+fn dialect_cjk_emphasis_rescues_punctuation_boundary() {
+    // Q-241·T5:CommonMark flanking 对 CJK 标点失效场景的方言补判。
+    let doc = Document::parse("**《女人啊》**MV 拉片总档\n\n:*“中文引号紧贴斜体”*测试。").unwrap();
+    let strong = all_nodes(&doc)
+        .into_iter()
+        .find(|node| node.kind() == &NodeKind::Strong)
+        .expect("dialect strong");
+    assert_eq!(doc.slice(strong), "**《女人啊》**");
+    let em = all_nodes(&doc)
+        .into_iter()
+        .find(|node| node.kind() == &NodeKind::Emphasis)
+        .expect("dialect emphasis");
+    assert_eq!(doc.slice(em), "*“中文引号紧贴斜体”*");
+}
+
+#[test]
+fn dialect_cjk_emphasis_does_not_touch_plain_english() {
+    // 标准已能解析的写法(含内容带 `*` 的)全部来自标准,方言不重复配对也不多产;
+    // 内容尾空白不配对。
+    let doc = Document::parse("a *plain* b 与 *混合*text 与 *star * 内* 与 *空 * 白*").unwrap();
+    let slices: Vec<String> = all_nodes(&doc)
+        .into_iter()
+        .filter(|node| node.kind() == &NodeKind::Emphasis)
+        .map(|node| doc.slice(node).to_owned())
+        .collect();
+    assert_eq!(
+        slices,
+        vec!["*plain*", "*混合*", "*star * 内*", "*空 * 白*"],
+        "exactly the standard-parseable emphases, got {slices:?}"
+    );
+}
+
+#[test]
 fn gfm_footnote_definition_and_reference() {
     let source = "正文带脚注[^note]。\n\n[^note]: 脚注内容\n";
     let doc = Document::parse(source).unwrap();

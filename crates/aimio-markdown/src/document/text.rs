@@ -91,6 +91,10 @@ pub struct Marks {
     pub delete: bool,
     pub highlight: bool,
     pub code: bool,
+    /// 下标样式位（方言 `~x~`；Q-241·T6）。
+    pub sub: bool,
+    /// 上标样式位（方言 `^x^`；Q-241·T6）。
+    pub sup: bool,
     pub link: Option<LinkTarget>,
     pub inline: Option<InlineObject>,
 }
@@ -102,10 +106,16 @@ impl Marks {
 
     /// 文本样式位（行内对象 run 不允许携带这些位）。
     pub fn has_text_style(&self) -> bool {
-        self.bold || self.italic || self.delete || self.highlight || self.code
+        self.bold
+            || self.italic
+            || self.delete
+            || self.highlight
+            || self.code
+            || self.sub
+            || self.sup
     }
 
-    /// 只保留 5 个文本样式位（丢弃链接与行内对象元数据）。
+    /// 只保留文本样式位（丢弃链接与行内对象元数据）。
     pub fn text_style(&self) -> Marks {
         Marks {
             bold: self.bold,
@@ -113,6 +123,8 @@ impl Marks {
             delete: self.delete,
             highlight: self.highlight,
             code: self.code,
+            sub: self.sub,
+            sup: self.sup,
             link: None,
             inline: None,
         }

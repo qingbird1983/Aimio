@@ -115,6 +115,7 @@ fn cell_pieces(
                 kbd: false,
                 sub: false,
                 sup: false,
+                underline: false,
                 link: None,
                 link_title: None,
                 link_anchor: None,

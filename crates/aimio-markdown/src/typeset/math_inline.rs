@@ -301,6 +301,7 @@ fn span_for(
         pad_x,
         border: None,
         strike,
+        underline: false,
         link,
         hidden: false,
         shift,

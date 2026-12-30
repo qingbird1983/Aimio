@@ -84,6 +84,9 @@ fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
         italic: left.italic || right.italic,
         delete: left.delete || right.delete,
         highlight: left.highlight || right.highlight,
+        sub: left.sub || right.sub,
+        sup: left.sup || right.sup,
+        underline: left.underline || right.underline,
         // 容器样式为左、节点自身为右：颜色内层覆盖。
         color: right.color.or(left.color),
     }
@@ -110,8 +113,10 @@ fn flatten_node(
             node,
             style,
             kbd: ctx.kbd,
-            sub: ctx.sub,
-            sup: ctx.sup,
+            // 下标/上标双路合流（Q-241·T6）：HTML `<sub>/<sup>` 走容器 ctx，
+            // 方言 `~x~/^x^` 走样式位，两路任一命中即可。
+            sub: ctx.sub || style.sub,
+            sup: ctx.sup || style.sup,
             link: ctx.link.clone(),
             link_markup: ctx.link_markup.clone(),
             // HTML style color 的字面色（0xRRGGBB）→ L2 场景色（research 44·C2）。
@@ -143,8 +148,8 @@ fn flatten_node(
                 node: FlatNode::Image(image.clone()),
                 style: ctx.style,
                 kbd: ctx.kbd,
-                sub: ctx.sub,
-                sup: ctx.sup,
+                sub: ctx.sub || ctx.style.sub,
+                sup: ctx.sup || ctx.style.sup,
                 link,
                 link_markup,
                 color: None,

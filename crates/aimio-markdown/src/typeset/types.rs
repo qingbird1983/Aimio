@@ -389,6 +389,8 @@ pub struct Span {
     pub border: Option<(Color, f32)>,
     pub pad_x: f32,
     pub strike: bool,
+    /// 下划线(`<u>`/`<ins>`;Q-241·T4)。
+    pub underline: bool,
     pub link: Option<String>,
     pub hidden: bool,
     pub shift: f32,

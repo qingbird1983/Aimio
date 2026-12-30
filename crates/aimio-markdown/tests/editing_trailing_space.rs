@@ -133,29 +133,16 @@ fn trailing_spaces_advance_caret_in_code_table_and_source_boxes() {
         "html source box trailing space advances caret: {x0} -> {x1}"
     );
 
-    // Definition 源码框（编辑态显示）。
-    let mut editor =
+    // Definition（Q-241·D2 两态零高，不再提供源码框编辑面；尾随空格光标机制由
+    // 上面的 HTML 块源码卡段与 Frontmatter 展开框继续覆盖）。
+    let editor =
         RichEditor::from_source("[ref]: https://e.com \"Title\"\n\nSee [ref][ref].\n").unwrap();
-    let id = editor.doc.blocks[0].id;
-    let raw = match &editor.doc.blocks[0].kind {
-        BlockKind::Definition { raw } => raw.clone(),
-        other => panic!("expected definition, got {other:?}"),
-    };
-    editor.select_caret(DocPos {
-        block: id,
-        path: PlacePath::Text,
-        offset: raw.len(),
-    });
-    let (x0, _) = caret_xy(&editor, 700.0, true);
-    let with_space = format!("{raw} ");
-    editor
-        .edit_source_block(id, &with_space, raw.len() + 1, EditKind::Typing)
-        .expect("append space to definition");
-    let (x1, _) = caret_xy(&editor, 700.0, true);
     assert!(
-        x1 > x0 + 1.0,
-        "definition source box trailing space advances caret: {x0} -> {x1}"
+        matches!(editor.doc.blocks[0].kind, BlockKind::Definition { .. }),
+        "definition stays its own block in the model"
     );
+    let laid = common::lay(&editor.doc, 700.0, true, &UiState::default());
+    assert_eq!(laid.blocks[0].height, 0.0, "definition renders zero height");
 }
 
 #[test]

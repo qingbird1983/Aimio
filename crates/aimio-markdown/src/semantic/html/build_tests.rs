@@ -260,3 +260,19 @@ fn style_color_accepts_hex_rgb_and_named_values() {
     assert_eq!(pieces[0].color, Some(0xff0000));
     assert_eq!(pieces[1].color, Some(0x0000ff));
 }
+
+#[test]
+fn u_and_ins_tags_become_piece_underline() {
+    // Q-241·T4：`<u>`/`<ins>` 产出下划线样式片，混排文本保持无下划线。
+    let blocks = blocks_of(r#"<u>下划线</u> 普通 <ins>插入</ins>"#, false);
+    let Block::Rich { pieces, .. } = &blocks[0] else {
+        panic!("expected rich block");
+    };
+    assert_eq!(pieces.len(), 3);
+    assert_eq!(pieces[0].text, "下划线");
+    assert!(pieces[0].underline, "<u> content is underlined");
+    assert_eq!(pieces[1].text, " 普通 ");
+    assert!(!pieces[1].underline);
+    assert_eq!(pieces[2].text, "插入");
+    assert!(pieces[2].underline, "<ins> content is underlined");
+}

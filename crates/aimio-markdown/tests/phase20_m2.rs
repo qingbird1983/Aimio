@@ -10,8 +10,6 @@ use aimio_markdown::typeset::UiState;
 
 mod common;
 
-use common::MockText;
-
 fn path(indices: &[u32]) -> PlacePath {
     let mut out = PlacePath::Text;
     for &index in indices.iter().rev() {
@@ -247,38 +245,29 @@ fn definition_source_box_visible_in_both_modes() {
         &DocSelection::caret(def_pos.clone())
     ));
 
-    // 编辑态：按原文位置显示可编辑源码框，可点击命中。
+    // Q-241·D2：定义行两态零高（只服务解析，GitHub 口径）——渲染面不再显示，
+    // 但模型层仍是独立可编辑块（editable_pos 与源码事务保留，见下方）。
     let editing = common::lay(&doc, 700.0, true, &UiState::default());
-    let laid_def = editing
-        .blocks
-        .iter()
-        .find(|block| block.text.contains("[ref]: https://e.com"))
-        .expect("definition source box in editing layout");
-    assert!(!laid_def.text.contains("See"));
-    let rect = query::caret_rect(&editing, &MockText, &def_pos).expect("definition caret rect");
-    assert!(rect.height > 1.0);
-    let hit = query::caret::hit_editable_pos(
-        &editing,
-        &doc,
-        &MockText,
-        aimio_markdown::scene::Point::new(rect.x + 4.0, rect.y + rect.height * 0.5),
-    )
-    .expect("click definition source");
-    assert_eq!(hit.block, doc.blocks[0].id);
-    assert_eq!(hit.path, PlacePath::Text);
-
-    // 阅读态与编辑态同一几何：定义块同样排成基线源码框（不随页面模式增删块）。
+    assert_eq!(
+        editing.blocks[0].height, 0.0,
+        "definition zero height in editing"
+    );
+    assert_eq!(editing.blocks.len(), doc.blocks.len());
     let reading = common::lay(&doc, 700.0, false, &UiState::default());
-    let reading_def = reading
-        .blocks
-        .iter()
-        .find(|block| block.text.contains("[ref]: https://e.com"))
-        .expect("definition source box in reading layout");
-    assert!(!reading_def.text.contains("See"));
-    assert_eq!(reading_def.id, laid_def.id);
+    assert_eq!(
+        reading.blocks[0].height, 0.0,
+        "definition zero height in reading"
+    );
     assert_eq!(reading.blocks.len(), editing.blocks.len());
+    assert!(
+        !reading
+            .blocks
+            .iter()
+            .any(|block| block.text.contains("[ref]: https://e.com")),
+        "definition raw renders nowhere in reading mode"
+    );
 
-    // 源码事务：编辑/撤销/空源拒绝。
+    // 源码事务：编辑/撤销/空源拒绝（模型级机制，不依赖渲染面）。
     let mut editor = RichEditor::new(import("[ref]: https://e.com\n\nbody\n").unwrap());
     let id = editor.doc.blocks[0].id;
     editor

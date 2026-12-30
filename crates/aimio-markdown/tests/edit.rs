@@ -410,6 +410,35 @@ fn set_test_mark(marks: &mut aimio_markdown::document::Marks, mark: FormatMark) 
 }
 
 #[test]
+fn dialect_sub_sup_import_and_roundtrip() {
+    // Q-241·T6:方言下标/上标导入为样式位、导出还原 `~x~`/`^x^`(roundtrip 保真);
+    // 与删除线并存时双波浪/单波浪定界符不互相吞并。
+    let source = "H~2~O 与 x^2^ 与 ~~删除~~ 内 ~下~\n";
+    let doc = import(source).unwrap();
+    roundtrip(&doc, "dialect sub/sup");
+
+    let sub_slices: Vec<&str> = doc.blocks[0]
+        .text
+        .runs
+        .iter()
+        .filter(|run| run.marks.sub)
+        .map(|run| &doc.blocks[0].text.text[run.range.clone()])
+        .collect();
+    assert!(
+        sub_slices.contains(&"2"),
+        "H~2~O yields a sub-marked run, got {sub_slices:?}"
+    );
+    assert!(
+        doc.blocks[0].text.runs.iter().any(|run| run.marks.sup),
+        "x^2^ yields a sup-marked run"
+    );
+    assert!(
+        doc.blocks[0].text.runs.iter().any(|run| run.marks.delete),
+        "~~…~~ stays strikethrough"
+    );
+}
+
+#[test]
 fn html_formatting_tags_import_as_marks_and_fallback_roundtrips() {
     let source = "a <strong>粗</strong>b <em>斜</em> <del>删</del> <mark>亮</mark> <b>粗2</b><i>斜2</i><s>删2</s>\n";
     let doc = import(source).unwrap();

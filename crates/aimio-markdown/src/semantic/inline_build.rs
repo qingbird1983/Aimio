@@ -163,6 +163,12 @@ fn open_html_tag(frames: &mut Vec<Frame>, name: &str, attrs: &[(String, String)]
             color,
             ..TextStyle::default()
         }),
+        // 下划线（Q-241·T4）：`<u>` 与 `<ins>`（ins 语义为插入，视觉同为下划线）。
+        "u" | "ins" => FrameKind::Format(TextStyle {
+            underline: true,
+            color,
+            ..TextStyle::default()
+        }),
         "kbd" => FrameKind::Kbd,
         "sub" => FrameKind::Sub,
         "sup" => FrameKind::Sup,
@@ -241,6 +247,9 @@ fn combine_styles(left: TextStyle, right: TextStyle) -> TextStyle {
         italic: left.italic || right.italic,
         delete: left.delete || right.delete,
         highlight: left.highlight || right.highlight,
+        sub: left.sub || right.sub,
+        sup: left.sup || right.sup,
+        underline: left.underline || right.underline,
         // 嵌套颜色内层覆盖（右为帧自身样式）。
         color: right.color.or(left.color),
     }

@@ -204,6 +204,7 @@ fn marker_span(
         border: None,
         pad_x: 0.0,
         strike: false,
+        underline: false,
         link: None,
         hidden: false,
         shift: 0.0,

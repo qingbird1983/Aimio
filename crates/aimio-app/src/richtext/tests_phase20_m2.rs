@@ -103,50 +103,24 @@ fn slash_menu_inserts_blocks_inside_list_and_quote() {
 }
 
 #[test]
-fn definition_source_box_is_visible_and_editable_in_editor() {
+fn definition_renders_invisible_both_modes() {
+    // Q-241·D2:链接引用定义行两态零高(只服务解析,GitHub 口径;ADR-0023 两态几何
+    // 一致)。Phase-20 M2 的「定义源码卡默认展开可编辑」让位于该口径——源码卡
+    // 编辑事务机制的回归由 HTML 块载体覆盖(tests_phase22_html_edit.rs,展开→写回→撤销)。
     let (mut harness, root) = open_document(
         "phase20-m2-def",
         "[ref]: https://e.com \"Title\"\n\nSee [ref][ref].\n",
     );
     unlock(&mut harness);
+    let editor = harness.app.rich_editor.editor.as_ref().expect("editor");
+    assert_eq!(
+        editor.doc.blocks.len(),
+        2,
+        "definition stays its own block in the model"
+    );
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
-    let (bi, block) = laid
-        .blocks
-        .iter()
-        .enumerate()
-        .find(|(_, block)| block.text.contains("[ref]:"))
-        .expect("definition source box laid in editing layout");
-    assert!(
-        !block.text.contains("See"),
-        "definition is its own block: {:?}",
-        block.text
-    );
-    let line = block.lines.first().expect("definition source line");
-    let rect = super::editor_rect(&harness);
-    harness.click_at((
-        rect.x + line.left + 6.0,
-        rect.y + laid.tops[bi] + line.top + line.line_h * 0.5,
-    ));
-    harness.settle();
-    harness.key(Key::End);
-    harness.settle();
-    harness.type_text("v2");
-    harness.settle();
-    assert!(
-        harness.app.editor.contains("\"Title\"v2"),
-        "definition source accepts input: {:?}",
-        harness.app.editor
-    );
-    // 源码框编辑走源事务，可一步撤销。
-    harness.shortcut(cpui::Shortcut::command('z'));
-    harness.settle();
-    assert!(
-        harness
-            .app
-            .editor
-            .starts_with("[ref]: https://e.com \"Title\"\n"),
-        "definition edit undoes: {:?}",
-        harness.app.editor
-    );
+    assert_eq!(laid.blocks.len(), 2, "same block table as the model");
+    assert_eq!(laid.blocks[0].height, 0.0, "definition renders zero height");
+    assert!(laid.blocks[1].height > 0.0, "body paragraph still renders");
     let _ = std::fs::remove_dir_all(&root);
 }

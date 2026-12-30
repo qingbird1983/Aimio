@@ -83,9 +83,8 @@ fn base_and_viewport_invariants_have_single_implementations() {
 
     let layout = read_repo("crates/aimio-markdown/src/typeset/layout.rs");
     assert!(
-        layout.contains("LayoutFamily::Definition { raw }")
-            && layout.contains("layout_editable_source"),
-        "Definition source box is laid on the shared base in every page mode"
+        layout.contains("LayoutFamily::Definition { .. }"),
+        "Definition has its own arm on the shared base (Q-241·D2: zero-height, no separate pipeline)"
     );
 
     let scroll_sync = read_app("workspace/scroll_sync.rs");

@@ -275,7 +275,8 @@ fn layout_and_scene_work_and_are_deterministic() {
     assert!(value["data"]["block_count"].as_u64().unwrap() >= 2);
     assert!(value["data"]["total_height"].as_f64().unwrap() > 0.0);
     for block in value["data"]["blocks"].as_array().unwrap() {
-        assert!(block["height"].as_f64().unwrap() > 0.0);
+        // 链接引用定义两态零高(Q-241·D2),其余可见块高度恒正。
+        assert!(block["height"].as_f64().unwrap() >= 0.0);
         assert!(block["item_count"].is_u64());
     }
     let media = value["data"]["media_requests"].as_array().unwrap();

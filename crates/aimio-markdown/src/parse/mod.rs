@@ -16,6 +16,7 @@
 //! assert_eq!(doc.slice(&doc.blocks()[0]), "# 标题");
 //! ```
 
+mod dialect;
 mod node;
 mod outline;
 mod references;
@@ -271,6 +272,9 @@ impl Document {
         // 公式：块级 `$$...$$` 与行内 `$...$`（解析进 Math / InlineMath，排版在 preview::math）。
         options.constructs.math_flow = true;
         options.constructs.math_text = true;
+        // 单波浪 `~x~` 留给笔记方言下标（Q-241·T6，Obsidian 口径）；双波浪 `~~…~~`
+        // 仍是标准删除线。解析层关掉单波浪，方言层在 `split_dialect` 补判下标。
+        options.gfm_strikethrough_single_tilde = false;
         let parsed = catch_unwind(AssertUnwindSafe(|| markdown::to_mdast(source, &options)));
         let mut root = match parsed {
             Ok(Ok(root)) => root,
@@ -283,6 +287,7 @@ impl Document {
         let whole = 0..source.len();
         let mut root = Node::from_mdast(root, &whole, source, 0);
         root.split_highlights(source);
+        root.split_dialect(source);
         let definitions = crate::parse::references::collect_definitions(&root);
         Ok(Document {
             source: source.to_owned(),

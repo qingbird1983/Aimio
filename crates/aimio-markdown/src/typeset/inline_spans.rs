@@ -25,6 +25,8 @@ struct SpanStyle {
     pad_x: f32,
     border: Option<(Color, f32)>,
     strike: bool,
+    /// 下划线(`<u>`/`<ins>`;Q-241·T4)。
+    underline: bool,
     link: Option<String>,
     shift: f32,
 }
@@ -49,6 +51,7 @@ fn make_span(
         border: style.border,
         pad_x: style.pad_x,
         strike: style.strike,
+        underline: style.underline,
         link: style.link.clone(),
         hidden: false,
         shift: style.shift,
@@ -74,8 +77,9 @@ fn text_atom_style(
     let colors = style.colors;
     let z = size / 16.0;
     let kbd = atom.kbd;
-    let sub = atom.sub && !atom.sup;
-    let sup = atom.sup;
+    // 下标/上标双路合流(Q-241·T6):容器 ctx 位与方言样式位任一命中。
+    let sub = (atom.sub || atom.style.sub) && !(atom.sup || atom.style.sup);
+    let sup = atom.sup || atom.style.sup;
     let mut font = if code {
         Font::mono(size * typo.inline_code_ratio).weight(typo.code_weight)
     } else {
@@ -135,6 +139,7 @@ fn text_atom_style(
         pad_x,
         border,
         strike: atom.style.delete || strike_all,
+        underline: atom.style.underline,
         link,
         shift,
     }
@@ -159,8 +164,8 @@ fn object_atom_style(
     let colors = style.colors;
     let z = size / 16.0;
     let kbd = atom.kbd;
-    let sub = atom.sub && !atom.sup;
-    let sup = atom.sup;
+    let sub = (atom.sub || atom.style.sub) && !(atom.sup || atom.style.sup);
+    let sup = atom.sup || atom.style.sup;
     let mut font = if mono {
         Font::mono(size * typo.inline_code_ratio).weight(typo.code_weight)
     } else {
@@ -224,6 +229,7 @@ fn object_atom_style(
         pad_x,
         border,
         strike: atom.style.delete || strike_all,
+        underline: atom.style.underline,
         link: internal_link,
         shift,
     }
@@ -483,6 +489,7 @@ fn push_atom_content(
                 pad_x: 0.0,
                 border: None,
                 strike: false,
+                underline: false,
                 link: None,
                 shift: 0.0,
             };
@@ -505,6 +512,7 @@ fn push_atom_content(
                 pad_x: 0.0,
                 border: None,
                 strike: false,
+                underline: false,
                 link: None,
                 shift: 0.0,
             };

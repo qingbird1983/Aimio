@@ -5,7 +5,9 @@ use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::RasterCodec;
 use aimio_markdown::scene::Color;
-use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, Span, UiState,
+};
 
 mod common;
 
@@ -125,6 +127,112 @@ fn block_flow_covers_mixed_families_with_ports_only() {
             .iter()
             .any(|block| block.text.contains("missing.png"))
             || !items.is_empty()
+    );
+}
+
+#[test]
+fn link_reference_definition_renders_zero_height() {
+    // Q-241·D2:链接引用定义只服务解析,两态都不渲染(GitHub 口径;两态几何一致)。
+    let doc =
+        import("引用 [ref] 正文。\n\n[ref]: https://example.com \"Title\"\n").expect("import");
+    let style = style();
+    let codec = EmptyCodec;
+    let laid =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0), None, &UiState::default());
+    let definition = &laid.blocks[1];
+    assert_eq!(
+        definition.height, 0.0,
+        "definition block renders zero height"
+    );
+    assert!(
+        definition.items.is_empty(),
+        "definition block emits no items"
+    );
+}
+
+#[test]
+fn dialect_sub_sup_and_underline_reach_spans() {
+    // Q-241·T4/T6 排版贯通:方言下标/上标有 shift 与缩小字号;`<u>` 有下划线 span;
+    // 上下标本身不带下划线(下划线唯一入口是 `<u>`/`<ins>`,方言/HTML 两条上下标路都不产出)。
+    let doc =
+        import("H~2~O 与 x^2^ 与 <sub>2</sub> 与 <sup>2</sup> 与 <u>下划线</u>\n").expect("import");
+    let style = style();
+    let codec = EmptyCodec;
+    let laid =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0), None, &UiState::default());
+    let spans: Vec<&Span> = laid
+        .blocks
+        .iter()
+        .flat_map(|block| block.spans.iter())
+        .collect();
+    assert!(
+        spans
+            .iter()
+            .any(|span| span.shift > 0.0 && span.font.size < style.typo.body.size),
+        "dialect subscript gets positive shift and smaller font"
+    );
+    assert!(
+        spans
+            .iter()
+            .any(|span| span.shift < 0.0 && span.font.size < style.typo.body.size),
+        "dialect superscript gets negative shift and smaller font"
+    );
+    assert!(
+        spans.iter().any(|span| span.underline),
+        "<u> content gets an underlined span"
+    );
+    assert!(
+        spans
+            .iter()
+            .filter(|span| span.shift != 0.0 && span.font.size < style.typo.body.size)
+            .all(|span| !span.underline),
+        "sub/sup spans (dialect or HTML) never carry underline"
+    );
+}
+
+#[test]
+fn html_comment_block_renders_invisible_in_reading_mode() {
+    // Q-241·D3 守护:HTML 注释阅读态不可见(tokenizer 已跳过,块高 0 无 item);
+    // 编辑态由 HTML 块源码卡承接(注释保留在源码)。
+    let doc = import("<!-- 注释 -->\n\n正文段落。\n").expect("import");
+    let style = style();
+    let codec = EmptyCodec;
+    let laid =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0), None, &UiState::default());
+    let comment = &laid.blocks[0];
+    assert_eq!(comment.height, 0.0, "comment block renders zero height");
+    assert!(comment.items.is_empty(), "comment block emits no items");
+}
+
+#[test]
+fn nested_task_checkbox_indents_with_list_level() {
+    // Q-241·D1：复选框与其他列表标记同锚（左缘距正文起点 marker_offset），随嵌套层级缩进；
+    // 旧实现 `marker_x = text_x - indent` 恒等层起点，三级复选框 x 完全相同。
+    let doc = import("- [ ] 一级\n  - [x] 二级\n    - [ ] 三级\n").expect("import");
+    let style = style();
+    let codec = EmptyCodec;
+    let laid =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0), None, &UiState::default());
+    let mut xs: Vec<f32> = laid
+        .blocks
+        .iter()
+        .flat_map(|block| block.items.iter())
+        .filter_map(|item| match item {
+            Item::Checkbox { rect, .. } => Some(rect.x),
+            _ => None,
+        })
+        .collect();
+    xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(xs.len(), 3, "one checkbox per nesting level");
+    assert!(
+        xs[1] > xs[0] && xs[2] > xs[1],
+        "checkbox x must increase per nesting level, got {xs:?}"
+    );
+    let step1 = xs[1] - xs[0];
+    let step2 = xs[2] - xs[1];
+    assert!(
+        (step1 - step2).abs() < 0.01,
+        "each level must indent by the same step, got {xs:?}"
     );
 }
 

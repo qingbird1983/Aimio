@@ -194,7 +194,7 @@ fn highlight_renders_background_and_footnotes_jump_both_ways() {
 }
 
 #[test]
-fn reference_links_and_images_render_with_visible_definitions() {
+fn reference_links_and_images_render_with_hidden_definitions() {
     let root = std::env::temp_dir().join(format!("aimio-w4-{}-refs", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
@@ -224,18 +224,13 @@ fn reference_links_and_images_render_with_visible_definitions() {
         labels.iter().any(|(name, _)| name.contains("示例链接")),
         "reference link label renders: {labels:?}"
     );
-    // Phase-23 I2：Definition 源码框属于同一基座几何，预览与编辑同显（隐藏会让两页块表/高度分叉）。
+    // Q-241·D2：Definition 行两态零高（只服务解析，GitHub 口径）；Phase-23 I2 的
+    // 「同显」让位于不渲染——几何一致性以两态零高保留（块表仍同构、无分叉）。
     assert!(
-        labels
+        !labels
             .iter()
-            .any(|(name, _)| name.contains("[ref]") || name.contains("https://example.com")),
-        "definition source box visible in the shared baseline: {labels:?}"
-    );
-    assert!(
-        labels
-            .iter()
-            .any(|(name, _)| name.contains("[img]") || name.contains("pic.svg")),
-        "image definition source box visible in the shared baseline: {labels:?}"
+            .any(|(name, _)| name.contains("https://example.com") || name.contains("pic.svg")),
+        "definition lines render invisible in the shared baseline: {labels:?}"
     );
     assert!(
         labels.iter().any(|(name, _)| name == "引用图片"),

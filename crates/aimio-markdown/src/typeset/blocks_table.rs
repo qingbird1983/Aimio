@@ -67,7 +67,7 @@ pub(super) fn layout_list(
         if checked == Some(true) {
             item_env.task_done = true;
         }
-        let marker_x = text_x - indent;
+        let marker_x = text_x - spec.marker_offset;
         let line_top = y;
         let head_revealed = smart_caret.as_ref().is_some_and(|caret| {
             caret.offset == 0
@@ -113,7 +113,12 @@ pub(super) fn layout_list(
             let top = line_top + ((typo.body.line_height - size) / 2.0).max(0.0);
             let rect = Rect::new(marker_x, top, size, size);
             out.items.push(Item::Task {
-                rect: Rect::new(marker_x, line_top, spec.indent, typo.body.line_height),
+                rect: Rect::new(
+                    marker_x,
+                    line_top,
+                    spec.marker_offset,
+                    typo.body.line_height,
+                ),
                 checked,
                 block: out.id,
                 start: task_marker_start(ctx.source, item.source.clone()),

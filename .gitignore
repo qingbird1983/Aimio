@@ -49,3 +49,6 @@ dist/
 
 # 驱动运行残留——与本仓库无关，一律不入库
 NVIDIA Corporation/
+
+# cargo test TEMP scratch (AGENTS.md convention)
+/target-scratch/

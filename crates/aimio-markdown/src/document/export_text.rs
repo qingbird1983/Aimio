@@ -99,10 +99,12 @@ fn plain_block(block: &Block) -> String {
         }
         BlockKind::MathBlock { tex } => tex.clone(),
         BlockKind::Image { source } => inline_plain(&import_inline(source)),
-        BlockKind::HtmlBlock { raw }
-        | BlockKind::Frontmatter { raw }
-        | BlockKind::Definition { raw }
-        | BlockKind::Raw { raw } => raw.clone(),
+        // 纯注释 HTML 块与链接引用定义（Q-241·D2/D3）：读者不可见，派生文本出口同样跳过。
+        BlockKind::HtmlBlock { raw } if raw.trim_start().starts_with("<!--") => String::new(),
+        BlockKind::Definition { .. } => String::new(),
+        BlockKind::HtmlBlock { raw } | BlockKind::Frontmatter { raw } | BlockKind::Raw { raw } => {
+            raw.clone()
+        }
         BlockKind::ThematicBreak => "---".to_owned(),
         BlockKind::FootnoteDefinition { identifier, .. } => {
             let mut parts = Vec::new();
@@ -162,6 +164,12 @@ fn wrap_inline_marks(inner: &str, marks: &Marks) -> String {
     }
     if marks.delete {
         out = format!("<del>{out}</del>");
+    }
+    if marks.sub {
+        out = format!("<sub>{out}</sub>");
+    }
+    if marks.sup {
+        out = format!("<sup>{out}</sup>");
     }
     if marks.italic {
         out = format!("<em>{out}</em>");
@@ -352,13 +360,19 @@ fn html_block(block: &Block) -> String {
         BlockKind::Image { source } => {
             format!("<p>{}</p>", inline_html(&import_inline(source)))
         }
-        BlockKind::HtmlBlock { raw } => raw.clone(),
+        // 纯注释 HTML 块（Q-241·D3）：渲染层零高不可见，HTML 出口同样跳过（源码保留）。
+        BlockKind::HtmlBlock { raw } => {
+            if raw.trim_start().starts_with("<!--") {
+                String::new()
+            } else {
+                raw.clone()
+            }
+        }
         BlockKind::Frontmatter { raw } => {
             format!("<pre class=\"frontmatter\">{}</pre>", escape_html(raw))
         }
-        BlockKind::Definition { raw } => {
-            format!("<pre class=\"definition\">{}</pre>", escape_html(raw))
-        }
+        // 链接引用定义只服务解析（Q-241·D2，GitHub 口径）：正文引用处展开、定义行不渲染。
+        BlockKind::Definition { .. } => String::new(),
         BlockKind::Raw { raw } => format!("<pre class=\"raw\">{}</pre>", escape_html(raw)),
         BlockKind::ThematicBreak => "<hr>".to_owned(),
         BlockKind::FootnoteDefinition { identifier, .. } => {

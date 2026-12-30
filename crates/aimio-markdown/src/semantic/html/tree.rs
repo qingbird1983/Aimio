@@ -20,6 +20,8 @@ pub(crate) struct InlineStyle {
     pub(crate) kbd: bool,
     pub(crate) sub: bool,
     pub(crate) sup: bool,
+    /// 下划线（`<u>`/`<ins>`；Q-241·T4）。
+    pub(crate) underline: bool,
     pub(crate) link: Option<String>,
     pub(crate) link_title: Option<String>,
     /// raw 中第几个有 href 的 `<a>` 开标签（与 `image_link_html` 文本锚点序一致）。
@@ -38,6 +40,8 @@ pub struct Piece {
     pub kbd: bool,
     pub sub: bool,
     pub sup: bool,
+    /// 下划线（`<u>`/`<ins>`；Q-241·T4）。
+    pub underline: bool,
     pub link: Option<String>,
     pub link_title: Option<String>,
     pub link_anchor: Option<u32>,
@@ -168,6 +172,12 @@ fn collect_element(
         "sup" => {
             let mut next = style.clone();
             next.sup = true;
+            collect(&element.children, blocks, runs, &next, dark, anchors);
+        }
+        // 下划线（Q-241·T4）：`<u>` 与 `<ins>`（ins 语义为插入，视觉同为下划线）。
+        "u" | "ins" => {
+            let mut next = style.clone();
+            next.underline = true;
             collect(&element.children, blocks, runs, &next, dark, anchors);
         }
         "a" => {
@@ -314,6 +324,7 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
         && last.kbd == style.kbd
         && last.sub == style.sub
         && last.sup == style.sup
+        && last.underline == style.underline
         && last.link == style.link
         && last.link_title == style.link_title
         && last.link_anchor == style.link_anchor
@@ -338,6 +349,7 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
         kbd: style.kbd,
         sub: style.sub,
         sup: style.sup,
+        underline: style.underline,
         link: style.link.clone(),
         link_title: style.link_title.clone(),
         link_anchor: style.link_anchor,
