@@ -31,6 +31,16 @@ pub use node::{Align, Node, NodeKind};
 pub use outline::{Heading, outline};
 pub use references::LinkDefinition;
 
+/// 文首 frontmatter 是否闭合（与 markdown-rs 同口径预扫）：首行精确 `---`，且存在
+/// 后续 `---` 闭合行（`...` 不算闭合；未闭合时首行只是普通主题分隔线，审计 45 附录）。
+fn frontmatter_closed(source: &str) -> bool {
+    let mut lines = source.lines();
+    let Some(first) = lines.next() else {
+        return false;
+    };
+    first == "---" && lines.any(|line| line == "---")
+}
+
 /// 首屏分块解析的安全前缀长度（≤ `max_bytes`，落在完整行尾）。
 ///
 /// 优先取受保护结构（frontmatter / 围栏代码 / 块级公式）之外的最后一个**空行结束处**；
@@ -43,6 +53,7 @@ pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
     if source.len() <= max_bytes {
         return source.len();
     }
+    let has_frontmatter = frontmatter_closed(source);
     let mut offset = 0usize;
     let mut last_safe = 0usize;
     let mut last_blank = 0usize;
@@ -57,10 +68,10 @@ pub fn safe_prefix_len(source: &str, max_bytes: usize) -> usize {
         let trimmed = line.trim_end_matches(['\r', '\n']);
         let body = trimmed.trim_start_matches(' ');
         let indent = trimmed.len() - body.len();
-        // frontmatter：仅文首第一行为 `---` 时进入，直到闭合行。
-        if offset == 0 && trimmed.trim() == "---" {
+        // frontmatter：仅文首有闭合 `---` 块时进入，直到闭合行（`...` 不算闭合）。
+        if offset == 0 && has_frontmatter && trimmed == "---" {
             in_frontmatter = true;
-        } else if in_frontmatter && (trimmed.trim() == "---" || trimmed.trim() == "...") {
+        } else if in_frontmatter && trimmed == "---" {
             in_frontmatter = false;
             last_safe = end;
         }
@@ -121,6 +132,7 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
     }
     let mut rows = 0usize;
     let mut offset = 0usize;
+    let has_frontmatter = frontmatter_closed(source);
     let mut in_frontmatter = false;
     let mut fence: Option<(u8, usize)> = None;
     let mut in_math = false;
@@ -131,10 +143,10 @@ pub fn preview_prefix_len(source: &str, target_rows: usize) -> usize {
         let indent = trimmed.len() - body.len();
         let mut cost = 1usize;
         let mut block_closed = false;
-        if offset == 0 && trimmed.trim() == "---" {
+        if offset == 0 && has_frontmatter && trimmed == "---" {
             in_frontmatter = true;
         } else if in_frontmatter {
-            if trimmed.trim() == "---" || trimmed.trim() == "..." {
+            if trimmed == "---" {
                 in_frontmatter = false;
                 block_closed = true;
             }
@@ -484,5 +496,31 @@ mod tests {
         let range = paragraph.range();
         assert_eq!(&source[range.start..range.end], text);
         assert_eq!(range.end - range.start, text.len());
+    }
+
+    #[test]
+    fn unclosed_leading_thematic_break_is_not_frontmatter() {
+        // 审计 45 附录：文首 `---` 无闭合 `---` 时是主题分隔线（与 markdown-rs 同口径），
+        // 前缀扫描不得当 frontmatter 卡死首屏切分/缩略截取。
+        let theme = "---\n\n# 标题\n\n正文\n";
+        let cut = super::safe_prefix_len(theme, 8);
+        assert!(
+            cut > 0 && cut <= 8 && theme.is_char_boundary(cut),
+            "cut={cut}"
+        );
+        let dots = "---\ntitle: x\n...\n\nbody\n";
+        assert!(
+            super::safe_prefix_len(dots, dots.len() - 1) > 0,
+            "closed only by ... is not frontmatter"
+        );
+        let mut long = String::from("---\n\n");
+        for index in 0..200 {
+            long.push_str(&format!("paragraph {index} text\n\n"));
+        }
+        let cut = super::preview_prefix_len(&long, 12);
+        assert!(
+            cut > 0 && cut < 600,
+            "unclosed thematic break does not block preview cut: {cut}"
+        );
     }
 }

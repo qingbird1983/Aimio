@@ -7,6 +7,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
+use std::time::Duration;
 
 use aimio_markdown::document::RichDoc;
 use aimio_markdown::scene::A11yNode;
@@ -37,6 +38,7 @@ thread_local! {
     /// 本次栅格化借用的远程图片会话（同步归还宿主 `RemoteImages`）。
     static DOC_REMOTE: RefCell<Option<RemoteImages>> = const { RefCell::new(None) };
     static DOC_REMOTE_PENDING: Cell<bool> = const { Cell::new(false) };
+    static DOC_REMOTE_BACKOFF: RefCell<Option<Duration>> = const { RefCell::new(None) };
     static DOC_A11Y: RefCell<Vec<A11yNode>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -91,7 +93,7 @@ impl cpui::App for DocRasterApp {
                     .h_fill()
                     .bg(theme.surface)
                     .children(|ui| {
-                        let (remote, a11y) = base_render::render_document(
+                        let (remote, backoff, a11y) = base_render::render_document(
                             ui,
                             &job.cache,
                             &job.rich,
@@ -99,6 +101,7 @@ impl cpui::App for DocRasterApp {
                             guard.as_mut(),
                         );
                         pending = remote;
+                        DOC_REMOTE_BACKOFF.with(|slot| *slot.borrow_mut() = backoff);
                         DOC_A11Y.with(|slot| *slot.borrow_mut() = a11y);
                     });
                 DOC_REMOTE_PENDING.with(|flag| flag.set(pending));
@@ -107,9 +110,14 @@ impl cpui::App for DocRasterApp {
     }
 }
 
+/// `rasterize_doc` 结果：位图 / 远程未决 / 退避等待 / 归还 RichDoc / a11y。
+pub(super) type RasterizeResult = (cpui::Bitmap, bool, Option<Duration>, RichDoc, Vec<A11yNode>);
+
 /// 把 `rich` 按 `variant` 栅格化为固定低清档位图（文档 256×288 / 前纸 256×160）；
-/// 返回 `(位图, 远程图片仍未决需重试, 归还的 RichDoc, 缩略内无障碍节点)`；
-/// 失败返回 None（`RichDoc` 随之丢弃）。
+/// 返回 `(位图, 远程图片仍未决需重试, 退避等待剩余时长, 归还的 RichDoc, 缩略内无障碍节点)`；
+/// 失败返回 None（`RichDoc` 随之丢弃）。`waker` 为主窗唤醒器：离屏 Context 自身默认
+/// no-op waker 会让后台下载完成无人唤醒（审计 45·12），这里继承主窗 waker。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn rasterize_doc(
     rich: RichDoc,
     base: &Path,
@@ -118,7 +126,8 @@ pub(super) fn rasterize_doc(
     theme: cpui::Theme,
     remote: Option<&mut RemoteImages>,
     fonts_key: &FontsKey,
-) -> Option<(cpui::Bitmap, bool, RichDoc, Vec<A11yNode>)> {
+    waker: cpui::Waker,
+) -> Option<RasterizeResult> {
     let mut cache = LayoutCache::default();
     cache.set_base_path(Some(base.to_path_buf()));
     let scale = variant.scale(params);
@@ -133,30 +142,33 @@ pub(super) fn rasterize_doc(
             scale,
         });
     });
-    let rendered: Option<(cpui::Bitmap, bool)> = with_target(variant, fonts_key, |target| {
-        let mut app = DocRasterApp;
-        let mut ctx = Context::new(theme);
-        // 首帧布局（rect 未定），第二帧稳定后取快照（同转场快照口径）。
-        ctx.frame(target, &mut app);
-        ctx.frame(target, &mut app);
-        let pending = DOC_REMOTE_PENDING.with(|flag| flag.replace(false));
-        let shot = target.snapshot();
-        let count = (shot.width as usize) * (shot.height as usize);
-        if shot.pixels.len() < count {
-            return None;
-        }
-        let mut rgba = vec![0u8; count * 4];
-        for (&pixel, out) in shot.pixels[..count].iter().zip(rgba.as_chunks_mut::<4>().0) {
-            // 离屏像素 = (A<<24)|(R<<16)|(G<<8)|B（ADR-0002 管线）。
-            out[0] = (pixel >> 16) as u8;
-            out[1] = (pixel >> 8) as u8;
-            out[2] = pixel as u8;
-            out[3] = (pixel >> 24) as u8;
-        }
-        let bitmap = cpui::Bitmap::from_rgba(shot.width, shot.height, rgba)?;
-        Some((bitmap, pending))
-    })
-    .flatten();
+    let rendered: Option<(cpui::Bitmap, bool, Option<Duration>)> =
+        with_target(variant, fonts_key, |target| {
+            let mut app = DocRasterApp;
+            let mut ctx = Context::new(theme);
+            ctx.set_waker(waker);
+            // 首帧布局（rect 未定），第二帧稳定后取快照（同转场快照口径）。
+            ctx.frame(target, &mut app);
+            ctx.frame(target, &mut app);
+            let pending = DOC_REMOTE_PENDING.with(|flag| flag.replace(false));
+            let backoff = DOC_REMOTE_BACKOFF.with(|slot| slot.borrow_mut().take());
+            let shot = target.snapshot();
+            let count = (shot.width as usize) * (shot.height as usize);
+            if shot.pixels.len() < count {
+                return None;
+            }
+            let mut rgba = vec![0u8; count * 4];
+            for (&pixel, out) in shot.pixels[..count].iter().zip(rgba.as_chunks_mut::<4>().0) {
+                // 离屏像素 = (A<<24)|(R<<16)|(G<<8)|B（ADR-0002 管线）。
+                out[0] = (pixel >> 16) as u8;
+                out[1] = (pixel >> 8) as u8;
+                out[2] = pixel as u8;
+                out[3] = (pixel >> 24) as u8;
+            }
+            let bitmap = cpui::Bitmap::from_rgba(shot.width, shot.height, rgba)?;
+            Some((bitmap, pending, backoff))
+        })
+        .flatten();
     let rich = DOC_JOB
         .with(|slot| slot.borrow_mut().take().map(|job| job.rich))
         .expect("doc raster job present");
@@ -166,6 +178,6 @@ pub(super) fn rasterize_doc(
             .with(|slot| slot.borrow_mut().take())
             .unwrap_or_default();
     }
-    let (bitmap, pending) = rendered?;
-    Some((bitmap, pending, rich, a11y))
+    let (bitmap, pending, backoff) = rendered?;
+    Some((bitmap, pending, backoff, rich, a11y))
 }

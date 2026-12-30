@@ -18,12 +18,47 @@ pub(crate) fn inline_code_end(text: &str, start: usize) -> Option<usize> {
     Some(after + offset + ticks)
 }
 
+/// 从 `[`（`open`）起找配对的 `]`：维护方括号嵌套深度，跳过转义与行内代码片
+/// （`![Build](a.svg)` 这类徽章/嵌套括号链接的目标不能被当成自然语言送译）。
+fn matching_close(text: &str, open: usize) -> Option<usize> {
+    if text.as_bytes().get(open) != Some(&b'[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut i = open;
+    while i < text.len() {
+        let ch = text[i..].chars().next()?;
+        match ch {
+            '\\' => {
+                i += 1;
+                if let Some(next) = text[i..].chars().next() {
+                    i += next.len_utf8();
+                }
+                continue;
+            }
+            '`' => {
+                if let Some(end) = inline_code_end(text, i) {
+                    i = end;
+                    continue;
+                }
+            }
+            '[' => depth += 1,
+            ']' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += ch.len_utf8();
+    }
+    None
+}
+
 /// `[文字](地址)`：返回（`]` 的位置，`)` 之后的位置）；`[` 本身不包含在内。
 pub(crate) fn link_end(text: &str, start: usize) -> Option<(usize, usize)> {
-    let label_start = start + 1;
-    let close = text[label_start..]
-        .find(']')
-        .map(|offset| label_start + offset)?;
+    let close = matching_close(text, start)?;
     if text.as_bytes().get(close + 1) != Some(&b'(') {
         return None;
     }
@@ -50,19 +85,13 @@ pub(crate) fn link_end(text: &str, start: usize) -> Option<(usize, usize)> {
 /// `[label][ref]` 引用式链接：返回（label 的 `]` 位置，整段结束位置）。
 /// 引用标识符 `[ref]` 必须原样保留，只有 label 参与翻译。
 pub(crate) fn reference_link_end(text: &str, start: usize) -> Option<(usize, usize)> {
-    let label_start = start + 1;
-    let label_close = text[label_start..]
-        .find(']')
-        .map(|offset| label_start + offset)?;
+    let label_close = matching_close(text, start)?;
     let ref_open = label_close + 1;
     if text.as_bytes().get(ref_open) != Some(&b'[') {
         return None;
     }
-    let ref_start = ref_open + 1;
-    let ref_close = text[ref_start..]
-        .find(']')
-        .map(|offset| ref_start + offset)?;
-    if text[ref_start..ref_close].contains('\n') {
+    let ref_close = matching_close(text, ref_open)?;
+    if text[ref_open + 1..ref_close].contains('\n') {
         return None;
     }
     Some((label_close, ref_close + 1))
@@ -70,15 +99,12 @@ pub(crate) fn reference_link_end(text: &str, start: usize) -> Option<(usize, usi
 
 /// 短路引用 `[ref]`（不含 `(` 内联地址、也不含 `][` 后续）：整段原样保留。
 pub(crate) fn shortcut_reference_end(text: &str, start: usize) -> Option<usize> {
-    let label_start = start + 1;
-    let close = text[label_start..]
-        .find(']')
-        .map(|offset| label_start + offset)?;
-    if text[label_start..close].contains('\n') {
+    let close = matching_close(text, start)?;
+    if text[start + 1..close].contains('\n') {
         return None;
     }
     match text.as_bytes().get(close + 1) {
-        None | Some(b'(') | Some(b'[') => None,
+        None | Some(b'(') | Some(b'[') | Some(b']') => None,
         Some(_) => Some(close + 1),
     }
 }

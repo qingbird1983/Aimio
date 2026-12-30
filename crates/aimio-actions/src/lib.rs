@@ -122,7 +122,7 @@ pub const ACTIONS: &[ActionSpec] = &[
         "settings-shortcut-find",
         Group::Document,
         "mod-f",
-        CliSurface::Core("scene"),
+        CliSurface::GuiOnly("文内查找是编辑页交互浮层，无对应无头命令"),
         Gate::Editor,
     ),
     spec(

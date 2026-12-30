@@ -2,16 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::media::image::{is_data_url, is_remote_url};
 use crate::semantic::ImageNode;
 
 /// 相对路径 → 文档目录下的绝对路径（本地图片解析；已是绝对路径则原样）。
 pub fn resolve_image(base: &Path, url: &str) -> Option<PathBuf> {
     let url = url.trim();
-    if url.is_empty()
-        || url.starts_with("http://")
-        || url.starts_with("https://")
-        || url.starts_with("//")
-    {
+    if url.is_empty() || is_remote_url(url) || is_data_url(url) {
         return None;
     }
     let path = PathBuf::from(url);

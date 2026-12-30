@@ -411,7 +411,10 @@ fn image_context_menu_copies_paths_markdown_image_and_saves_as() {
     let saved = root.join("saved-a.png");
     harness.app.choose_file_dialog(&saved);
     harness.frame();
-    harness.settle();
+    // 审计 45·17：另存写盘在后台线程完成，等结果落地再断言。
+    common::wait_until(&mut harness, common::WAIT_MS, "image saved", |_| {
+        saved.exists()
+    });
     assert_eq!(fs::read(&saved).unwrap(), original);
 
     // 放大查看：从右键菜单打开查看器。

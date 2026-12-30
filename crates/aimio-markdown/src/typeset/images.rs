@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use crate::document::{DocPos, PlacePath};
-use crate::media::image::ImageContent;
+use crate::media::image::{ImageContent, is_data_url, is_remote_url};
 use crate::ports::ImageRequest;
 use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::image::{ImageNode, ImageOrigin, ImageSizing, MediaRequest, MediaState};
@@ -32,11 +32,7 @@ struct ResolvedImage {
 
 fn local_source(ctx: &Ctx<'_>, url: &str) -> Option<PathBuf> {
     let url = url.trim();
-    if url.starts_with("data:")
-        || url.starts_with("http://")
-        || url.starts_with("https://")
-        || url.starts_with("//")
-    {
+    if is_data_url(url) || is_remote_url(url) {
         return None;
     }
     ctx.base_path.and_then(|base| resolve_image(base, url))
@@ -460,8 +456,9 @@ pub(super) fn layout_image_row(
                 }
             };
             // 编辑页与阅读预览都登记媒体槽：预览也需右上角放大按钮（Q-245），
-            // 仅缩略静态模式（still）不登记。
-            if ctx.options.editing || !ctx.style.still {
+            // 仅缩略静态模式（still）不登记；预览下失败/未加载占位（zoomable=false）
+            // 不登记，避免悬停只画 accent 空环（审计 45 附录）。
+            if (ctx.options.editing || !ctx.style.still) && (ctx.options.editing || zoomable) {
                 let original = images[*from + entry_pos];
                 let mut spec = super::media_card::MediaSpec::new(
                     super::types::MediaKind::Image,

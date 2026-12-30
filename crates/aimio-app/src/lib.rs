@@ -310,6 +310,7 @@ impl crate::app::App {
             || self.gallery_folder_summaries.is_pending()
             || self.local_images.has_jobs()
             || self.preview_image_copy.is_some()
+            || self.preview_image_save.is_some()
             || self.lightbox.loading()
     }
 

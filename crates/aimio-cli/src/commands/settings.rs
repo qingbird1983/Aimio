@@ -31,6 +31,10 @@ fn map_config_error(error: ConfigError) -> CliError {
         ConfigError::VersionNotANumber => {
             CliError::new(ErrorCode::InvalidInput, "config version is not a number")
         }
+        ConfigError::MissingVersion => CliError::new(
+            ErrorCode::InvalidInput,
+            "config is missing its version field but contains newer fields",
+        ),
     }
 }
 
@@ -81,13 +85,17 @@ fn redact(config: &Config) -> Result<Value, CliError> {
     Ok(value)
 }
 
-/// `scheme://user:pass@host:port` → `scheme://<redacted>@host:port`；无 userinfo 原样返回。
+/// `scheme://user:pass@host:port` → `scheme://<redacted>@host:port`；无 scheme 的
+/// `user:pass@host:port` 同样按 `@` 分离打码（审计 45 附录：不再明文输出凭据）。
 fn redact_proxy_address(address: &str) -> String {
-    match address.split_once("://") {
-        Some((scheme, rest)) => match rest.split_once('@') {
+    if let Some((scheme, rest)) = address.split_once("://") {
+        return match rest.split_once('@') {
             Some((_, host)) => format!("{scheme}://<redacted>@{host}"),
             None => address.to_owned(),
-        },
+        };
+    }
+    match address.rsplit_once('@') {
+        Some((_, host)) => format!("<redacted>@{host}"),
         None => address.to_owned(),
     }
 }
@@ -144,5 +152,24 @@ pub fn settings_command(args: &ParsedArgs) -> Result<Response, CliError> {
         }
         "path" => unreachable!("handled before loading config"),
         _ => unreachable!("validated --action"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_proxy_address;
+
+    #[test]
+    fn proxy_userinfo_is_redacted_with_or_without_scheme() {
+        // 审计 45 附录：无 scheme 的 `user:pass@host:port` 也不得明文输出。
+        assert_eq!(
+            redact_proxy_address("socks5://user:pass@127.0.0.1:1080"),
+            "socks5://<redacted>@127.0.0.1:1080"
+        );
+        assert_eq!(
+            redact_proxy_address("user:pass@127.0.0.1:7890"),
+            "<redacted>@127.0.0.1:7890"
+        );
+        assert_eq!(redact_proxy_address("127.0.0.1:7890"), "127.0.0.1:7890");
     }
 }

@@ -227,6 +227,36 @@ fn dialect_escaped_text_stays_whole() {
 }
 
 #[test]
+fn dialect_unpaired_delimiters_parse_in_linear_time() {
+    // 审计 45·2:大量未配对定界符不得退化为 O(n²)(4KB 单行旧实现 ~5.4s,8KB 可卡死数分钟)。
+    let line = "~ ".repeat(4_000);
+    let started = std::time::Instant::now();
+    let doc = Document::parse(&line).expect("long unpaired delimiter line parses");
+    let elapsed = started.elapsed();
+    assert!(
+        !all_nodes(&doc)
+            .iter()
+            .any(|node| node.kind() == &NodeKind::Subscript),
+        "no pair on alternating delimiter/space line"
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "unpaired delimiters must parse linearly, took {elapsed:?}"
+    );
+    // 配对规则不变:首个候选因边空白失败后不再误配更晚的候选。
+    let doc = Document::parse("~a ~b~ 与 x^ y^ 与 ~好~").unwrap();
+    let subs: Vec<&Node> = all_nodes(&doc)
+        .into_iter()
+        .filter(|node| node.kind() == &NodeKind::Subscript)
+        .collect();
+    assert_eq!(
+        subs.iter().map(|node| doc.slice(node)).collect::<Vec<_>>(),
+        vec!["~b~", "~好~"],
+        "first valid close still pairs; no backtracking to later closes"
+    );
+}
+
+#[test]
 fn dialect_cjk_emphasis_rescues_punctuation_boundary() {
     // Q-241·T5:CommonMark flanking 对 CJK 标点失效场景的方言补判。
     let doc = Document::parse("**《女人啊》**MV 拉片总档\n\n:*“中文引号紧贴斜体”*测试。").unwrap();

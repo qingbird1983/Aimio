@@ -8,9 +8,9 @@
 
 | 模块 | 职责 |
 |---|---|
-| `index` | 卡片模型（`GalleryEntry`/`FolderDoc`/`Card`/`ListRow`）、扫描树查找（`entries_under`/`entries_under_sorted`/`subtree_for`/`same_path`）、目录条目装配（`entries_from`/`entries_from_sorted` 与 Phase-28 多格式 `entries_from_listing(..., formats)`/`workspace_entry_from_listing`/`workspace_entry_from_root_summary`：按所选格式过滤文件与计数、纸源/叠层只取 `.md`、层数不按格式过滤）、列表行（`list_rows`，深度顺序与所选格式一致）、卡片数据与显示名（`card_data`/`display_name`/`file_display_name`：md 去后缀、其它保留完整文件名） |
+| `index` | 卡片模型（`GalleryEntry`/`FolderDoc`/`Card`/`ListRow`）、扫描树查找（`entries_under`/`entries_under_sorted`/`subtree_for`/`same_path`）、目录条目装配（`entries_from`/`entries_from_sorted` 与 Phase-28 多格式 `entries_from_listing(..., formats)`/`workspace_entry_from_root_summary`：按所选格式过滤文件与计数、纸源/叠层只取 `.md`、层数不按格式过滤）、列表行（`list_rows`，深度顺序与所选格式一致）、卡片数据与显示名（`card_data`/`display_name`/`file_display_name`：md 去后缀、其它保留完整文件名） |
 | `sort` | 宫格/列表共用排序规则与时间格式（Phase-16）：`SortField`/`SortOrder`/`SortSpec`/`RecentLookup`、`format_time`/`LocalTime`（当年/跨年/空值、中英格式） |
-| `thumb` | 缩略缓存预算与任务规划：`MAX_DOCS`/`MAX_BYTES`/`PREFIX_BYTES`/`DOC_FIXED_BYTES`/`DOC_ESTIMATE_FACTOR`/`REVEAL`、`estimate_doc_bytes`、`plan_tasks`（根文档→文件卡前纸，去重并在预算内截断） |
+| `thumb` | 缩略缓存预算与任务规划：`MAX_DOCS`/`MAX_BYTES`/`TASK_BITMAP_BYTES`/`PREFIX_BYTES`/`DOC_FIXED_BYTES`/`DOC_ESTIMATE_FACTOR`/`REVEAL`、`estimate_doc_bytes` |
 | `scale` | 缩略缩放规格纯计算：`thumb_ratio`（卡片宽/页宽，下限 0.01）、`thumb_content_width`（扣左右页边距，下限 1） |
 
 ## 依赖

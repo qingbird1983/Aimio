@@ -35,6 +35,25 @@ fn inline_plain(text: &RichText) -> String {
     out
 }
 
+/// HTML 块是否只含注释与空白（去掉所有 `<!-- … -->` 注释后无可见内容）。
+/// 审计 45·18：`<!-- c --><div>visible</div>` 有可见内容，不能整块跳过。
+fn comment_only_html(raw: &str) -> bool {
+    let mut rest = raw;
+    loop {
+        let trimmed = rest.trim_start();
+        if let Some(after_open) = trimmed.strip_prefix("<!--") {
+            let Some(end) = after_open.find("-->") else {
+                return false;
+            };
+            rest = &after_open[end + 3..];
+        } else {
+            rest = trimmed;
+            break;
+        }
+    }
+    rest.trim().is_empty()
+}
+
 fn plain_blocks(blocks: &[Block], out: &mut Vec<String>) {
     for block in blocks {
         let rendered = plain_block(block);
@@ -48,8 +67,15 @@ fn plain_block(block: &Block) -> String {
     match &block.kind {
         BlockKind::Paragraph | BlockKind::Heading { .. } => inline_plain(&block.text),
         BlockKind::CodeBlock { .. } => block.text.text.clone(),
-        BlockKind::Blockquote { .. } => {
+        BlockKind::Blockquote { callout } => {
             let mut parts = Vec::new();
+            if let Some(title) = callout
+                .as_ref()
+                .and_then(|head| crate::document::parse_head(&head.raw))
+                .and_then(|(_, _, title)| title)
+            {
+                parts.push(title);
+            }
             plain_blocks(&block.children, &mut parts);
             parts.join("\n\n")
         }
@@ -99,8 +125,9 @@ fn plain_block(block: &Block) -> String {
         }
         BlockKind::MathBlock { tex } => tex.clone(),
         BlockKind::Image { source } => inline_plain(&import_inline(source)),
-        // 纯注释 HTML 块与链接引用定义（Q-241·D2/D3）：读者不可见，派生文本出口同样跳过。
-        BlockKind::HtmlBlock { raw } if raw.trim_start().starts_with("<!--") => String::new(),
+        // 纯注释 HTML 块（Q-241·D3）：渲染层零高不可见，派生文本出口同样跳过；
+        // 注释后仍有可见内容（如 `<!-- c --><div>x</div>`）不得跳过（审计 45·18）。
+        BlockKind::HtmlBlock { raw } if comment_only_html(raw) => String::new(),
         BlockKind::Definition { .. } => String::new(),
         BlockKind::HtmlBlock { raw } | BlockKind::Frontmatter { raw } | BlockKind::Raw { raw } => {
             raw.clone()
@@ -267,14 +294,20 @@ fn html_block(block: &Block) -> String {
             )
         }
         BlockKind::Blockquote { callout } => {
-            let kind_attr = callout
+            let parsed = callout
                 .as_ref()
-                .and_then(|head| {
-                    crate::document::parse_head(&head.raw).map(|(kind, _, _)| kind.as_str())
-                })
-                .map(|kind| format!(" data-callout=\"{}\"", escape_html(kind)))
+                .and_then(|head| crate::document::parse_head(&head.raw));
+            let kind_attr = parsed
+                .as_ref()
+                .map(|(kind, _, _)| format!(" data-callout=\"{}\"", escape_html(kind.as_str())))
                 .unwrap_or_default();
             let mut children = Vec::new();
+            if let Some(title) = parsed.and_then(|(_, _, title)| title) {
+                children.push(format!(
+                    "<p class=\"callout-title\">{}</p>",
+                    escape_html(&title)
+                ));
+            }
             html_blocks(&block.children, &mut children);
             format!(
                 "<blockquote{kind_attr}>{}</blockquote>",
@@ -360,9 +393,10 @@ fn html_block(block: &Block) -> String {
         BlockKind::Image { source } => {
             format!("<p>{}</p>", inline_html(&import_inline(source)))
         }
-        // 纯注释 HTML 块（Q-241·D3）：渲染层零高不可见，HTML 出口同样跳过（源码保留）。
+        // 纯注释 HTML 块（Q-241·D3）：渲染层零高不可见，HTML 出口同样跳过（源码保留）；
+        // 只有去掉注释后无可见内容时才跳过（审计 45·18）。
         BlockKind::HtmlBlock { raw } => {
-            if raw.trim_start().starts_with("<!--") {
+            if comment_only_html(raw) {
                 String::new()
             } else {
                 raw.clone()
@@ -454,5 +488,37 @@ mod tests {
         );
         assert!(plain.contains("引用一句"), "{plain}");
         assert!(plain.contains("未办") && plain.contains("已办"), "{plain}");
+    }
+
+    #[test]
+    fn comment_prefixed_html_keeps_visible_content_and_callout_title_exports() {
+        // 审计 45·18：注释后的可见 HTML 内容不得整块跳过；callout 标题写入导出。
+        let doc =
+            import("<!-- c --><div>visible</div>\n\n> [!NOTE] 标题\n> 正文\n").expect("import");
+        let plain = export_plain_text(&doc).expect("plain export");
+        assert!(
+            plain.contains("visible"),
+            "visible HTML content must not vanish: {plain}"
+        );
+        assert!(
+            plain.contains("标题"),
+            "callout title in plain export: {plain}"
+        );
+        assert!(plain.contains("正文"), "{plain}");
+        let html = export_html(&doc).expect("html export");
+        assert!(html.contains("visible"), "{html}");
+        assert!(html.contains("标题"), "{html}");
+        assert!(html.contains("data-callout=\"NOTE\""), "{html}");
+        assert!(
+            html.contains("callout-title"),
+            "callout title has its own element: {html}"
+        );
+
+        // 纯注释块仍然跳过（Q-241·D3 口径不回退）。
+        let comment = import("<!-- only comment -->\n\n正文\n").expect("import");
+        let plain = export_plain_text(&comment).expect("plain export");
+        assert!(!plain.contains("only comment"), "{plain}");
+        let html = export_html(&comment).expect("html export");
+        assert!(!html.contains("only comment"), "{html}");
     }
 }

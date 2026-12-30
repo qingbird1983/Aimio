@@ -7,6 +7,7 @@ mod gallery;
 mod render;
 mod toolbar;
 
+pub(crate) use gallery::load_for_actions;
 pub(crate) use render::render;
 
 use std::path::{Path, PathBuf};
@@ -331,6 +332,17 @@ pub(crate) fn open_scene_image(
     let Some(content) = crate::preview::image_actions::image_content_at(scene, asset) else {
         return;
     };
+    open_image_content(lightbox, meta, content, gallery_ctx);
+}
+
+/// 以已快照的图片内容打开查看器（不按 `AssetId` 回查当前 `scene`；右键菜单快照路径，
+/// 审计 45·14：菜单打开期间场景重排不会打开/操作到错误图片）。
+pub(crate) fn open_image_content(
+    lightbox: &mut Lightbox,
+    meta: ImageGalleryItem,
+    content: ImageContent,
+    gallery_ctx: Option<(&RichDoc, &Path, bool)>,
+) {
     let gallery = match gallery_ctx {
         Some((doc, base, dark)) => {
             let meta_all = doc_meta(doc);

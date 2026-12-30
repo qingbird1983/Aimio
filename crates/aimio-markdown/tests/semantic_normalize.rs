@@ -139,18 +139,26 @@ fn inline_code_and_kbd_sub_sup_normalize() {
             children: vec![plain("x")]
         }]
     );
+    // 行内 `<sub>/<sup>` 在导入期归一为 sub/sup 样式位（与方言 `~x~`/`^x^` 同路；
+    // HTML 块内解析仍走 Sub/Sup 容器节点，两路在 L2 合流）。
+    let sub_style = TextStyle {
+        sub: true,
+        ..TextStyle::default()
+    };
     assert_eq!(
         paragraph_inlines("<sub>x</sub>"),
-        vec![InlineNode::Sub {
-            children: vec![plain("x")]
-        }]
+        vec![styled("x", sub_style)]
     );
+    assert_eq!(paragraph_inlines("<sub>x</sub>"), paragraph_inlines("~x~"));
+    let sup_style = TextStyle {
+        sup: true,
+        ..TextStyle::default()
+    };
     assert_eq!(
         paragraph_inlines("<sup>x</sup>"),
-        vec![InlineNode::Sup {
-            children: vec![plain("x")]
-        }]
+        vec![styled("x", sup_style)]
     );
+    assert_eq!(paragraph_inlines("<sup>x</sup>"), paragraph_inlines("^x^"));
 }
 
 // ---------- 链接 ----------

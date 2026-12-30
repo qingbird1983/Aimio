@@ -8,11 +8,15 @@ use crate::index::Card;
 
 /// 当前目录缓存条数上限（单目录直接子项；超出部分停在骨架）。
 pub const MAX_DOCS: usize = 128;
-/// 当前目录缓存估算字节上限；任务队列与缓存共用同一预算。
-pub const MAX_BYTES: usize = 12 * 1024 * 1024;
+/// 当前目录缩略任务估算字节上限：与统一缩略缓存 `ThumbStore` 同口径（32 MiB）。
+pub const MAX_BYTES: usize = 32 * 1024 * 1024;
+/// 单张低清缩略位图（256×288 RGBA）估算字节：任务队列按实际位图预算，
+/// 不再用源码前缀解析内存（旧口径 526KiB/张 → 12MiB 仅 23 张，大屏第 3 行起永久骨架；
+/// 审计 45·11）。
+pub const TASK_BITMAP_BYTES: usize = 256 * 288 * 4;
 /// 缩略只解析文档前缀：页首一屏排版内容远小于此，避免长文档冷启动整篇解析。
 pub const PREFIX_BYTES: usize = 64 * 1024;
-/// 单篇估算固定开销（AST/脚注/路径等）。
+/// 单篇估算固定开销（AST/脚注/路径等）；保留给 `estimate_doc_bytes` 兼容口径。
 pub const DOC_FIXED_BYTES: usize = 2048;
 /// 源码到缩略缓存（RichDoc + 排版缓存）的实测膨胀系数（Q-166）。
 pub const DOC_ESTIMATE_FACTOR: usize = 8;
@@ -26,39 +30,13 @@ pub fn estimate_doc_bytes(source_len: usize) -> usize {
         .saturating_add(DOC_FIXED_BYTES)
 }
 
-/// 当前目录缩略任务：根文档（当前排序）→ 文件卡前纸（当前排序）；只取直接子项；
-/// 预算（条数 `MAX_DOCS` / 估算字节 `MAX_BYTES`）内截断，超出停在固定骨架。
-pub fn plan_tasks(
-    root_docs: impl IntoIterator<Item = PathBuf>,
-    folder_fronts: impl IntoIterator<Item = PathBuf>,
-) -> Vec<PathBuf> {
-    let estimate = estimate_doc_bytes(PREFIX_BYTES);
-    let mut tasks: Vec<PathBuf> = Vec::new();
-    let mut seen: HashSet<PathBuf> = HashSet::new();
-    let mut bytes = 0usize;
-    for path in root_docs.into_iter().chain(folder_fronts) {
-        if tasks.len() >= MAX_DOCS {
-            break;
-        }
-        if !seen.insert(path.clone()) {
-            continue;
-        }
-        if bytes.saturating_add(estimate) > MAX_BYTES && !tasks.is_empty() {
-            break;
-        }
-        bytes = bytes.saturating_add(estimate);
-        tasks.push(path);
-    }
-    tasks
-}
-
 /// 返回 `[first_row, end_row)` 行内卡片对应的缩略路径（文件夹卡取前纸、文档卡取自身），
 /// 行内按列序，去重并共用预算（超出停在骨架）。
 fn row_tasks(cards: &[Card], cols: usize, first_row: usize, end_row: usize) -> Vec<PathBuf> {
     if cols == 0 || cards.is_empty() || end_row <= first_row {
         return Vec::new();
     }
-    let estimate = estimate_doc_bytes(PREFIX_BYTES);
+    let estimate = TASK_BITMAP_BYTES;
     let start = first_row.saturating_mul(cols).min(cards.len());
     let end = end_row.saturating_mul(cols).min(cards.len());
     let mut tasks: Vec<PathBuf> = Vec::new();
@@ -268,18 +246,13 @@ mod tests {
     }
 
     #[test]
-    fn plan_tasks_dedupes_and_stops_at_doc_budget() {
-        let roots = vec![PathBuf::from("a.md"), PathBuf::from("a.md")];
-        let fronts = vec![PathBuf::from("f.md"), PathBuf::from("a.md")];
-        let tasks = plan_tasks(roots, fronts);
-        assert_eq!(tasks, vec![PathBuf::from("a.md"), PathBuf::from("f.md")]);
-
-        let many: Vec<PathBuf> = (0..MAX_DOCS + 10)
-            .map(|i| PathBuf::from(format!("{i}.md")))
+    fn large_viewport_window_fits_the_task_budget() {
+        // 审计 45·11：2560×1440 级大屏（10 列 × 5 可见行 + 向下 1 行 = 60 卡）
+        // 必须全部进入任务窗口（旧预算 12MiB/526KiB 仅 23 张）。
+        let cards: Vec<Card> = (0..80)
+            .map(|index| doc_card(&format!("p{index}")))
             .collect();
-        let tasks = plan_tasks(many, Vec::new());
-        let byte_cap = (MAX_BYTES / estimate_doc_bytes(PREFIX_BYTES)).max(1);
-        assert!(tasks.len() <= MAX_DOCS);
-        assert!(tasks.len() <= byte_cap.max(1), "byte budget caps task list");
+        let tasks = thumb_tasks_in_rows(&cards, 10, 0, 5);
+        assert_eq!(tasks.len(), 60, "visible + preload row all requested");
     }
 }

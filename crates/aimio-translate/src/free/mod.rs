@@ -131,7 +131,7 @@ pub(crate) fn error_reason(body: &[u8]) -> Option<String> {
             .or_else(|| value.get("message").and_then(serde_json::Value::as_str))
             .map(str::trim)
             .filter(|reason| !reason.is_empty());
-        return reason.map(str::to_owned);
+        return reason.map(crate::openai::truncate_message);
     }
     if text.starts_with('<') {
         return None;

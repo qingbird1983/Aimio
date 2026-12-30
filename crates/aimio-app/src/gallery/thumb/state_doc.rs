@@ -41,17 +41,32 @@ impl ThumbStore {
         entry.variant = Some(variant);
         let had_image = old_image.is_some();
         let fonts_key = self.fonts_key.clone();
-        let result =
-            raster::rasterize_doc(rich, &base, params, variant, ui.theme(), remote, &fonts_key);
+        let result = raster::rasterize_doc(
+            rich,
+            &base,
+            params,
+            variant,
+            ui.theme(),
+            remote,
+            &fonts_key,
+            ui.waker(),
+        );
         match result {
-            Some((bitmap, pending, rich, a11y)) => {
+            Some((bitmap, pending, backoff, rich, a11y)) => {
                 let bytes = bitmap_bytes(&bitmap);
                 let image = Rc::new(ThumbBitmap {
                     bitmap,
                     bytes,
                     a11y,
                 });
-                let retry = pending.then_some(RemoteRetry { rich, base });
+                // 退避等待期内不重栅格化；无退避（在途下载/就绪注入待重排）按短节流重试。
+                const RETRY_THROTTLE: Duration = Duration::from_millis(250);
+                let delay = backoff.unwrap_or(RETRY_THROTTLE);
+                let retry = pending.then(|| RemoteRetry {
+                    rich,
+                    base,
+                    ready_at: now + delay,
+                });
                 let old_bytes = old_image.as_ref().map_or(0, |old| old.bytes);
                 self.total_bytes = self
                     .total_bytes
@@ -60,6 +75,9 @@ impl ThumbStore {
                 entry.state = State::Ready { image, retry };
                 if !had_image {
                     entry.revealed_at = Some(now);
+                }
+                if pending {
+                    ui.request_repaint_after(delay);
                 }
             }
             None => {

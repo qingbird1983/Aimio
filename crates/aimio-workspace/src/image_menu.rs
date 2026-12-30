@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use aimio_markdown::document::image_markdown;
 
-use crate::path::{absolute, native, plain, relative_under};
+use crate::path::{absolute, native, relative_under};
 
 /// 图片右键菜单所需数据（打开菜单时由图片元信息一次性算出并快照）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -45,18 +45,27 @@ pub fn image_menu_data(
     let markdown = (!url.is_empty()).then(|| image_markdown(alt, url, title));
     let relative_path = local_source.as_deref().and_then(|path| {
         let base = base.filter(|base| !base.as_os_str().is_empty());
-        if !is_remote_url(url) && Path::new(url).is_relative() {
-            return Some(native_text(Path::new(url)));
+        if let Some(base) = base
+            && let Some(relative) = relative_under(path, base)
+        {
+            return Some(native_text(&relative));
         }
-        let base = base?;
-        relative_under(path, base).map(|relative| native_text(&relative))
+        // 仅纯相对 URL（非根相对 `/...` / `\...`）可原样归一作文档相对路径；
+        // 根相对或绝对 URL 在 base 外时无从计算相对路径，返回 None（审计 45 附录）。
+        let url_path = Path::new(url);
+        if !is_remote_url(url) && url_path.is_relative() && !url.starts_with(['/', '\\']) {
+            return Some(native_text(&aimio_translate::folded_path(url_path)));
+        }
+        None
     });
     let absolute_path = local_source.as_deref().map(|path| {
-        native_text(&if path.is_absolute() {
-            plain(path)
+        let resolved = if path.is_absolute() {
+            path.to_path_buf()
         } else {
             absolute(path)
-        })
+        };
+        // 折叠 `..`/`.` 与分隔符（审计 45 附录：绝对路径此前保留原始点段）。
+        native_text(&aimio_translate::folded_path(&resolved))
     });
     let default_save_name = default_save_name(local_source.as_deref(), url, alt);
     ImageMenuData {
@@ -180,5 +189,44 @@ mod tests {
         let empty = image_menu_data("", "", None, None, None);
         assert_eq!(empty.markdown, None);
         assert_eq!(empty.default_save_name, "image.png");
+    }
+
+    #[test]
+    fn root_relative_and_dotted_paths_normalize() {
+        let expected = format!("pics{}a.png", std::path::MAIN_SEPARATOR);
+        let root_rel = image_menu_data(
+            "/pics/a.png",
+            "",
+            None,
+            Some(Path::new("E:/work/doc/pics/a.png")),
+            Some(Path::new("E:/work/doc")),
+        );
+        assert_eq!(root_rel.relative_path.as_deref(), Some(expected.as_str()));
+
+        let outside = image_menu_data(
+            "/pics/a.png",
+            "",
+            None,
+            Some(Path::new("E:/pics/a.png")),
+            Some(Path::new("E:/work/doc")),
+        );
+        assert_eq!(
+            outside.relative_path, None,
+            "root-relative URL must not leak as a document-relative path"
+        );
+
+        let dotted = image_menu_data(
+            "./pics/a.png",
+            "",
+            None,
+            Some(Path::new("E:/work/doc/./pics/../pics/a.png")),
+            Some(Path::new("E:/work/doc")),
+        );
+        assert_eq!(dotted.relative_path.as_deref(), Some(expected.as_str()));
+        let absolute = dotted.absolute_path.as_deref().expect("absolute path");
+        assert!(
+            !absolute.contains("..") && !absolute.contains("/./"),
+            "dot segments folded: {absolute}"
+        );
     }
 }

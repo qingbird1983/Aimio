@@ -186,6 +186,7 @@ pub(super) fn layers(
         handle_selection_and_clipboard(
             ui,
             laid,
+            rich,
             &engine,
             scene,
             state,
@@ -463,6 +464,7 @@ fn handle_scene_hits(
 fn handle_selection_and_clipboard(
     ui: &mut Ui<'_>,
     laid: &LaidDoc,
+    rich: &RichDoc,
     engine: &CpuiText<'_>,
     scene: &Scene,
     state: &mut ReadingBase,
@@ -552,14 +554,14 @@ fn handle_selection_and_clipboard(
             ui.request_repaint();
         }
     }
-    // Ctrl+A：全文全选（已排块范围，Q-245 替换旧单叶口径）。
-    if select_all && let Some((anchor, caret)) = query::document_range_hit(laid) {
+    // Ctrl+A：全文全选（整篇模型范围，含离屏估算占位块，Q-245 / 审计 45·3）。
+    if select_all && let Some((anchor, caret)) = query::document_range_hit(laid, rich) {
         state.selection = Some(Selection { anchor, caret });
         state.dragging = false;
         ui.request_repaint();
     }
     if copy_key && let Some(selection) = state.selection.as_ref() {
-        let text = query::selection_text(laid, selection.anchor, selection.caret);
+        let text = query::selection_text(laid, rich, selection.anchor, selection.caret);
         if !text.is_empty() {
             ui.copy_text(text);
         }

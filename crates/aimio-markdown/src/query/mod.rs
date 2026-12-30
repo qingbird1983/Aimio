@@ -5,7 +5,9 @@
 
 use std::ops::Range;
 
-use crate::document::{BlockId, BlockKind, DocPos, DocSelection, PlacePath, RichDoc};
+use crate::document::{
+    BlockId, BlockKind, DocPos, DocSelection, PlacePath, RichDoc, block_plain_text,
+};
 use crate::ports::TextEngine;
 use crate::scene::{HitPayload, HitRegion, Point, Rect, Scene};
 use crate::typeset::inline::{self, InlineLine};
@@ -315,12 +317,48 @@ pub fn text_selection_rects(
     rects
 }
 
+/// 离屏估算占位块的模型纯文本回退（窗口化排版：占位块 `LaidBlock.text` 为空）。
+fn estimated_block_text(doc: &LaidDoc, rich: &RichDoc, index: usize) -> Option<String> {
+    if !doc.estimated.get(index).copied().unwrap_or(false) {
+        return None;
+    }
+    let source = *doc.sources.get(index)?;
+    rich.blocks.get(source).map(block_plain_text)
+}
+
+fn locate_text_rich(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+    pos: (BlockId, usize),
+) -> Option<(usize, usize)> {
+    let index = doc.blocks.iter().position(|block| block.id == pos.0)?;
+    let fallback = estimated_block_text(doc, rich, index);
+    let text = fallback.as_deref().unwrap_or_else(|| {
+        doc.blocks
+            .get(index)
+            .map_or("", |block| block.text.as_str())
+    });
+    let mut offset = pos.1.min(text.len());
+    while offset > 0 && !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    Some((index, offset))
+}
+
 /// 阅读选择（块 ID + 块内文字字节偏移）→ 纯文本（跨块以换行衔接）。
-pub fn selection_text(doc: &LaidDoc, anchor: (BlockId, usize), caret: (BlockId, usize)) -> String {
-    let Some(a) = locate_text(doc, anchor) else {
+///
+/// 窗口化排版下离屏块被回收为估算占位（`text` 为空）：对占位块回退到 `RichDoc`
+/// 模型派生的纯文本，避免全选/滚动后选区复制静默丢块或变空（审计 45·3）。
+pub fn selection_text(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+    anchor: (BlockId, usize),
+    caret: (BlockId, usize),
+) -> String {
+    let Some(a) = locate_text_rich(doc, rich, anchor) else {
         return String::new();
     };
-    let Some(b) = locate_text(doc, caret) else {
+    let Some(b) = locate_text_rich(doc, rich, caret) else {
         return String::new();
     };
     let (start, end) = ordered_span(a, b);
@@ -329,21 +367,25 @@ pub fn selection_text(doc: &LaidDoc, anchor: (BlockId, usize), caret: (BlockId, 
         let Some(block) = doc.blocks.get(index) else {
             continue;
         };
+        let fallback = estimated_block_text(doc, rich, index);
+        let text = fallback.as_deref().unwrap_or(block.text.as_str());
         let from = if index == start.0 { start.1 } else { 0 };
-        let to = if index == end.0 {
-            end.1
-        } else {
-            block.text.len()
-        };
+        let to = if index == end.0 { end.1 } else { text.len() };
+        let mut from = from.min(text.len());
+        let mut to = to.min(text.len());
+        while from > 0 && !text.is_char_boundary(from) {
+            from -= 1;
+        }
+        while to > 0 && !text.is_char_boundary(to) {
+            to -= 1;
+        }
         if to < from {
             continue;
         }
         if !out.is_empty() && index > start.0 {
             out.push('\n');
         }
-        if let Some(slice) = block.text.get(from..to) {
-            out.push_str(slice);
-        }
+        out.push_str(&text[from..to]);
     }
     out
 }
@@ -505,19 +547,26 @@ pub fn leaf_range_hit(doc: &LaidDoc, at: (BlockId, usize)) -> Option<(BlockId, u
     None
 }
 
-/// 全选范围（Q-245）：已排版块（跳过离屏估算占位与无文本块）从首块起至末块止。
-/// 窗口化排版只覆盖当前已排块（长文档窗口外未排块不参与，与预览选区/复制同口径）。
-pub fn document_range_hit(doc: &LaidDoc) -> Option<((BlockId, usize), (BlockId, usize))> {
+/// 全选范围（Q-245）：整篇文档首块起至末块止。
+///
+/// 窗口化排版下离屏块是估算占位（`LaidBlock.text` 为空）：占位块的回退文本长度
+/// 取自 `RichDoc` 模型，保证长文档全选范围覆盖到真正的末块（审计 45·3）。
+pub fn document_range_hit(
+    doc: &LaidDoc,
+    rich: &RichDoc,
+) -> Option<((BlockId, usize), (BlockId, usize))> {
     let mut first: Option<BlockId> = None;
     let mut last: Option<(BlockId, usize)> = None;
     for (index, block) in doc.blocks.iter().enumerate() {
-        if doc.estimated.get(index).copied().unwrap_or(false) || block.text.is_empty() {
+        let fallback = estimated_block_text(doc, rich, index);
+        let len = fallback.as_deref().unwrap_or(block.text.as_str()).len();
+        if len == 0 {
             continue;
         }
         if first.is_none() {
             first = Some(block.id);
         }
-        last = Some((block.id, block.text.len()));
+        last = Some((block.id, len));
     }
     Some(((first?, 0), last?))
 }

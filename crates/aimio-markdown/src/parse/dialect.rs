@@ -82,6 +82,23 @@ fn split_dialect_children(children: Vec<Node>, source: &str) -> Vec<Node> {
                 }
                 match find_dialect_close(&atoms, source, start, marker) {
                     Some((index, close)) => {
+                        // 内容若全是无法携带样式的对象（如 `~$x$~` 的行内公式/图片），
+                        // 配对会丢定界符（对象 run 不携带 sub/sup）——保留字面定界符（审计 45 附录）。
+                        let inner_markable = atoms.iter().take(index).any(|atom| match atom {
+                            DialectAtom::Text { start, end } => start < end,
+                            DialectAtom::Node(node) => node_carries_mark(node),
+                            DialectAtom::Delim { .. } => false,
+                        });
+                        if !inner_markable {
+                            push_plain(
+                                &mut out,
+                                &mut pending,
+                                start,
+                                start + marker.delim_len(),
+                                source,
+                            );
+                            continue;
+                        }
                         let mut inner: VecDeque<DialectAtom> = atoms.drain(..=index).collect();
                         inner.pop_back();
                         let children = plain_dialect_atoms(inner, source);
@@ -110,6 +127,10 @@ fn split_dialect_children(children: Vec<Node>, source: &str) -> Vec<Node> {
 
 /// 为 `open` 在剩余片段队列中找同标记的可配对闭合(与高亮同款的 find-next 模型;
 /// 配对成功时中间片段整体成为子内容,方言不嵌套)。
+///
+/// 只需检查第一个同标记、未转义的候选:若它配对失败,后续候选的 content 必然
+/// 包含这个定界符字符(`~`/`^`/`*`),按 `dialect_pair_ok` 的「内容不含同类定界符」
+/// 约束也必失败——原实现继续扫描全部候选,大量未配对定界符退化为 O(n²)。
 fn find_dialect_close(
     atoms: &VecDeque<DialectAtom>,
     source: &str,
@@ -117,20 +138,21 @@ fn find_dialect_close(
     marker: DialectMarker,
 ) -> Option<(usize, usize)> {
     let content_from = open + marker.delim_len();
-    atoms.iter().enumerate().find_map(|(index, atom)| {
+    for (index, atom) in atoms.iter().enumerate() {
         let DialectAtom::Delim {
             start: close,
             marker: close_marker,
         } = atom
         else {
-            return None;
+            continue;
         };
         if *close_marker != marker || escaped(source, *close) {
-            return None;
+            continue;
         }
         let content = source.get(content_from..*close)?;
-        dialect_pair_ok(marker, content).then_some((index, *close))
-    })
+        return dialect_pair_ok(marker, content).then_some((index, *close));
+    }
+    None
 }
 
 /// 内容配对校验(公共:非空、单行、首尾非空白;各标记另有特定约束)。
@@ -156,6 +178,21 @@ fn dialect_pair_ok(marker: DialectMarker, content: &str) -> bool {
                 && (content.chars().next().is_some_and(is_cjk_punct)
                     || content.chars().next_back().is_some_and(is_cjk_punct))
         }
+    }
+}
+
+/// 该节点的子树是否至少有一个可携带文本样式的文本节点（对象类行内节点不携带样式位）。
+fn node_carries_mark(node: &Node) -> bool {
+    match node.kind() {
+        NodeKind::Text { .. } | NodeKind::InlineCode { .. } => true,
+        NodeKind::Strong
+        | NodeKind::Emphasis
+        | NodeKind::Delete
+        | NodeKind::Highlight
+        | NodeKind::Subscript
+        | NodeKind::Superscript
+        | NodeKind::Link { .. } => node.children().iter().any(node_carries_mark),
+        _ => false,
     }
 }
 

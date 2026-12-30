@@ -6,7 +6,7 @@
 //! 30 天未用清理、200MB LRU、残片（`.tmp`）清理。
 
 use std::io::{Read, Write};
-use std::net::{IpAddr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
@@ -186,12 +186,14 @@ fn fetch_with_limit(
         touch(&path);
         return Ok(path);
     }
-    prune_remote_image_cache_at(
-        cache_root,
-        SystemTime::now(),
-        REMOTE_IMAGE_MAX_AGE,
-        REMOTE_IMAGE_MAX_CACHE_BYTES,
-    );
+    if should_prune(SystemTime::now()) {
+        prune_remote_image_cache_at(
+            cache_root,
+            SystemTime::now(),
+            REMOTE_IMAGE_MAX_AGE,
+            REMOTE_IMAGE_MAX_CACHE_BYTES,
+        );
+    }
     let dir = path
         .parent()
         .ok_or_else(|| RemoteImageError::Io(std::io::Error::other("invalid cache path")))?;
@@ -346,7 +348,7 @@ fn validate_public_url(url: &str) -> Result<(), RemoteImageError> {
 
 fn url_host(url: &str) -> Option<(String, u16)> {
     let scheme_end = url.find("://")?;
-    let default_port = match &url[..scheme_end] {
+    let default_port = match url[..scheme_end].to_ascii_lowercase().as_str() {
         "http" => 80,
         "https" => 443,
         _ => return None,
@@ -384,6 +386,7 @@ fn is_public_ip(ip: IpAddr) -> bool {
                 || v4.is_unspecified()
                 || v4.is_multicast()
                 || o[0] == 0
+                || o[0] >= 240
                 || (o[0] == 100 && (o[1] & 0xc0) == 64)
                 // IETF 协议保留段与基准测试段（审计 16 备忘）：可路由到内网设施或被
                 // 特殊环境劫持，图片 URL 一律不取。
@@ -399,6 +402,14 @@ fn is_public_ip(ip: IpAddr) -> bool {
             // `2002::/16`、Teredo `2001:0::/32`：地址段可嵌入 IPv4 地址并被特殊
             // 网络环境路由，图片 URL 一律拒绝（审计 43·40：变体前缀同样拒绝）。
             let o = v6.octets();
+            // IPv4-compatible `::/96`（如 `::127.0.0.1`）与 IPv4-translated
+            // `::ffff:0:0/96`（审计 45 附录）：末 32 位内嵌 IPv4，按 IPv4 规则复检。
+            if o[..12].iter().all(|&byte| byte == 0)
+                || (o[..8] == [0; 8] && o[8] == 0xff && o[9] == 0xff && o[10] == 0 && o[11] == 0)
+            {
+                let embedded = Ipv4Addr::new(o[12], o[13], o[14], o[15]);
+                return is_public_ip(IpAddr::V4(embedded));
+            }
             if o[..2] == [0x00, 0x64] && o[2..4] == [0xff, 0x9b] {
                 return false;
             }
@@ -443,6 +454,23 @@ fn touch(path: &Path) {
     if let Ok(file) = std::fs::OpenOptions::new().write(true).open(path) {
         let _ = file.set_modified(SystemTime::now());
     }
+}
+
+/// 下载未命中时清理缓存的节流间隔：避免每次新图都全量 `read_dir` + metadata +
+/// sort 数千个缓存项（审计 45 附录）。
+const PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
+static LAST_PRUNE_SECS: AtomicU64 = AtomicU64::new(0);
+
+fn should_prune(now: SystemTime) -> bool {
+    let now_secs = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let last = LAST_PRUNE_SECS.load(Ordering::Relaxed);
+    if last != 0 && now_secs.saturating_sub(last) < PRUNE_INTERVAL.as_secs() {
+        return false;
+    }
+    LAST_PRUNE_SECS.store(now_secs, Ordering::Relaxed);
+    true
 }
 
 /// 清理远程图片缓存：残片、超过 30 天未用、总大小超过 200MB 的按 mtime 从旧到新淘汰。

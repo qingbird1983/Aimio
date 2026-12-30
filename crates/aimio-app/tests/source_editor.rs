@@ -528,3 +528,65 @@ fn source_caret_glides_between_columns_and_snaps_without_motion() {
         "reduce_motion snaps the caret to the line end: start={start} landed={landed}"
     );
 }
+
+/// 审计 45·6：CRLF 文档下行尾输入、Enter、Backspace/Delete 不得拆坏 `\r\n`。
+#[test]
+fn crlf_document_edits_preserve_line_endings() {
+    // 行尾（End/点击行尾）输入保持在 `\r\n` 之前。
+    let (fixture, doc) = common::with_doc("source-crlf-type", "abc\r\ndef\r\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    focus_editor(&mut harness);
+    harness.key(Key::End);
+    harness.type_text("X");
+    assert_eq!(editor_value(&harness), "abcX\r\ndef\r\n");
+
+    // Delete 在行尾删除整对 `\r\n`，不留下裸 `\r`。
+    let (fixture, doc) = common::with_doc("source-crlf-delete", "abc\r\ndef\r\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    focus_editor(&mut harness);
+    harness.key(Key::End);
+    harness.key(Key::Delete);
+    assert_eq!(editor_value(&harness), "abcdef\r\n");
+
+    // Backspace 跨行删除整对 `\r\n`，不留下裸 `\n`。
+    let (fixture, doc) = common::with_doc("source-crlf-backspace", "abc\r\ndef\r\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    focus_editor(&mut harness);
+    harness.key(Key::End);
+    harness.key(Key::Right);
+    harness.key(Key::Backspace);
+    assert_eq!(editor_value(&harness), "abcdef\r\n");
+
+    // Enter 沿用文件换行风格（CRLF）。
+    let (fixture, doc) = common::with_doc("source-crlf-enter", "abc\r\ndef\r\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    focus_editor(&mut harness);
+    harness.key(Key::End);
+    harness.key(Key::Enter);
+    harness.type_text("Z");
+    assert_eq!(editor_value(&harness), "abc\r\nZ\r\ndef\r\n");
+}

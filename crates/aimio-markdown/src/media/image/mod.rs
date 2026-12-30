@@ -24,6 +24,30 @@ pub use gif::{GifAnimation, GifFrame, GifPlayer};
 pub use remote::{RemoteImageService, RemoteLookup};
 pub use svg::SvgError;
 
+/// URL 是否 data URL（scheme 大小写不敏感；与 `semantic::image::classify_origin` 同口径）。
+pub fn is_data_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    trimmed
+        .as_bytes()
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"data:"))
+}
+
+/// URL 是否远程（http/https/协议相对 `//`；scheme 大小写不敏感）。
+pub fn is_remote_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.starts_with("//") {
+        return true;
+    }
+    let bytes = trimmed.as_bytes();
+    bytes
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"http://"))
+        || bytes
+            .get(..8)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"https://"))
+}
+
 /// 解码错误（占位提示由 `Localizer` 映射文案）。
 #[derive(Debug, Clone)]
 pub enum ImageError {
@@ -144,12 +168,16 @@ impl ImageContent {
     }
 
     /// 实际存储位图宽（像素）：位图 = 解码后存储宽（可已按显示上限缩小），
-    /// GIF = 画布宽（按画布解码不缩放）。缓存复用判定与「是否满足更大上限」
-    /// 都必须用它，而不是 [`Self::size`] 的原图逻辑尺寸（审计 33·3）。
+    /// GIF = 首帧实际像素宽（帧已按目标缩小，不等于逻辑画布宽；审计 45·20）。
+    /// 缓存复用判定与「是否满足更大上限」都必须用它，而不是 [`Self::size`] 的原图逻辑尺寸。
     pub fn stored_width(&self) -> f32 {
         match self {
             Self::Bitmap(raster) => raster.pixel_size().0 as f32,
-            Self::Gif(animation) => animation.width as f32,
+            Self::Gif(animation) => animation
+                .frames
+                .first()
+                .map(|frame| frame.pixels.pixel_size().0 as f32)
+                .unwrap_or(animation.width as f32),
         }
     }
 

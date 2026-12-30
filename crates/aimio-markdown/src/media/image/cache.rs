@@ -11,7 +11,7 @@ use crate::typeset::image::resolve_image;
 
 use super::decode::{self, DecodedImage, ScaleTo};
 use super::remote::RemoteImageService;
-use super::{ImageContent, ImageError};
+use super::{ImageContent, ImageError, is_data_url, is_remote_url};
 
 /// 本地/data 图片后台解码结果（可跨线程送回 UI 线程后再 `into_content`）。
 /// Clone 廉价（位图缓冲 `Arc` 共享；阅读/富编辑双宿主注入同一结果时用，审计 35·20）。
@@ -30,7 +30,7 @@ pub fn decode_local_outcome(
     codec: &dyn RasterCodec,
 ) -> LocalDecodeOutcome {
     let url = url.trim();
-    if url.starts_with("data:") {
+    if is_data_url(url) {
         return match decode::decode_data_url_scaled_raw(url, Some(ScaleTo::Width(max_px)), codec) {
             Ok(image) => LocalDecodeOutcome::Content(image),
             Err(error) => LocalDecodeOutcome::Failed(error),
@@ -273,7 +273,7 @@ impl ImageCache {
         if url.is_empty() {
             return None;
         }
-        if url.starts_with("http://") || url.starts_with("https://") {
+        if is_remote_url(url) {
             // 注入条目按**存储位图宽**判可用（审计 33·2）：不足以满足本次请求
             // （拉宽后的更大 max_px）或尚未就绪时返回 None，调用方登记
             // media_request 走会话升级/下载链路；升级内容经 `set_remote_image`
@@ -324,7 +324,7 @@ impl ImageCache {
         }
         // Option 外层 = 相对路径解析失败（引用悬空）：按原口径不产错误文案；
         // Result 内层 = 已定位文件但解码失败（进错误负缓存）。
-        let outcome = if url.starts_with("data:") {
+        let outcome = if is_data_url(url) {
             Some(decode::decode_data_url_scaled(
                 url,
                 Some(ScaleTo::Width(request.max_px)),
@@ -370,7 +370,7 @@ impl ImageCache {
         codec: &dyn RasterCodec,
     ) -> Option<ImageError> {
         let url = request.url.trim();
-        if url.starts_with("http://") || url.starts_with("https://") {
+        if is_remote_url(url) {
             return None;
         }
         let key = local_image_key(url, request.max_px);
@@ -381,7 +381,7 @@ impl ImageCache {
             // 延迟模式：失败原因由后台解码结果注入负缓存，不在 UI 帧内重试解码。
             return None;
         }
-        let result = if url.starts_with("data:") {
+        let result = if is_data_url(url) {
             decode::decode_data_url_scaled(url, Some(ScaleTo::Width(request.max_px)), codec)
         } else {
             let path = request

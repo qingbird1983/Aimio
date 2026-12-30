@@ -6,13 +6,19 @@
 use serde::{Deserialize, Serialize};
 
 /// 代理配置模式：自动识别本地代理，或手动填端口/地址。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProxyMode {
     #[default]
     Auto,
     Manual,
 }
+
+// 手改配置大小写写错（如 `"Manual"`）只回退到默认值，不报废整份配置（审计 45·9）。
+crate::lenient::lenient_enum!(ProxyMode {
+    "auto" | "Auto" | "AUTO" => ProxyMode::Auto,
+    "manual" | "Manual" | "MANUAL" => ProxyMode::Manual,
+});
 
 /// 全局网络代理设置（更新下载、翻译与模型目录共用；本地模型端点如 Ollama 自动直连）。
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -106,8 +112,16 @@ fn valid_host_port(host_port: &str) -> bool {
         };
         (ipv6, port)
     } else if let Some((h, p)) = host_port.rsplit_once(':') {
+        // 无括号的多冒号 host（`::1:7890`、`127.0.0.1:7890:9999`）URL 非法：
+        // IPv6 必须用 `[::1]:port`（审计 45·9）。
+        if h.contains(':') {
+            return false;
+        }
         (h, Some(p))
     } else {
+        if host_port.contains(':') {
+            return false;
+        }
         (host_port, None)
     };
     if host.is_empty() || !valid_host(host) {

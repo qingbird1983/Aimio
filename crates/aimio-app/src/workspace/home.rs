@@ -101,13 +101,42 @@ fn shortcuts(app: &App) -> HomeShortcuts {
 }
 
 /// 主页当前最近条目（文档 + 工作区混排，过滤失效项，最多 8 条）。
+///
+/// 每帧渲染只读缓存：配置签名（最近路径/时间、工作区列表）变化或 TTL（5s）到期才
+/// 重新 stat 文件存在性——离线网络盘/断开映射盘上不再整页卡死（审计 45 附录）。
 pub(crate) fn recent_entries(app: &App) -> Vec<RecentEntry> {
-    aimio_workspace::recent_entries(
+    use std::hash::{Hash, Hasher};
+    const TTL: std::time::Duration = std::time::Duration::from_secs(5);
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    app.workspaces.hash(&mut hasher);
+    app.config.recent.len().hash(&mut hasher);
+    for item in &app.config.recent {
+        item.path.hash(&mut hasher);
+        item.opened_at.hash(&mut hasher);
+    }
+    app.config.recent_workspaces.len().hash(&mut hasher);
+    for item in &app.config.recent_workspaces {
+        item.path.hash(&mut hasher);
+        item.opened_at.hash(&mut hasher);
+    }
+    let key = hasher.finish();
+    {
+        let cache = app.home_recent_cache.borrow();
+        if let Some((cached_key, refreshed, cached)) = cache.as_ref()
+            && *cached_key == key
+            && refreshed.elapsed() < TTL
+        {
+            return cached.clone();
+        }
+    }
+    let entries = aimio_workspace::recent_entries(
         &app.workspaces,
         &app.config.recent,
         &app.config.recent_workspaces,
         MAX_RECENT,
-    )
+    );
+    *app.home_recent_cache.borrow_mut() = Some((key, std::time::Instant::now(), entries.clone()));
+    entries
 }
 
 /// 快照用窄状态：进入快照前在帧首取一次；`viewport_h` 传主区高度（离屏 target 即主区）。

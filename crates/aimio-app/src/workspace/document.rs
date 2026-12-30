@@ -156,6 +156,7 @@ impl App {
         self.remote_images.clear();
         self.local_images.clear();
         self.base_reading.clear_remote_images();
+        crate::md_base::clear_cpui_bitmap_cache();
         self.lightbox.close();
         // 收尾的 `finish_translation` 认 session,切换后不会再替上一篇落盘:
         // 已译段落必须在换缓存之前自己存下来。
@@ -442,6 +443,7 @@ impl App {
         self.local_images.clear();
         self.base_reading.clear_document_cache();
         self.translate_base.clear();
+        crate::md_base::clear_cpui_bitmap_cache();
         self.lightbox.close();
         self.document = Document::None;
         self.document_path = None;

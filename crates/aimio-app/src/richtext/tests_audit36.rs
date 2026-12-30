@@ -271,3 +271,41 @@ fn blur_clears_remote_watch() {
     state.blur();
     assert!(state.remote_watch.is_empty());
 }
+
+/// 审计 45 附录：预览→源码→预览切换保留滚动锚点（不再被新滚动容器从 0 覆盖回文首）。
+#[test]
+fn layout_switch_keeps_scroll_anchor_between_preview_and_source() {
+    let mut md = String::new();
+    for index in 0..120 {
+        md.push_str(&format!(
+            "## 小节 {index}\n\n第 {index} 段正文内容用于滚动测试。\n\n"
+        ));
+    }
+    let (mut harness, root) = open_document("layout-anchor", &md);
+    for _ in 0..6 {
+        harness.scroll_at((700., 420.), 0., 900.);
+        harness.frame();
+    }
+    harness.settle();
+    let preview_offset = harness.app.viewport.offset;
+    assert!(preview_offset > 100.0, "preview scrolls: {preview_offset}");
+
+    harness.app.set_layout(Layout::Source);
+    harness.frame();
+    harness.settle();
+    assert!(
+        harness.app.source_scroll_offset > 100.0,
+        "source starts at preview position, got {}",
+        harness.app.source_scroll_offset
+    );
+
+    harness.app.set_layout(Layout::Preview);
+    harness.frame();
+    harness.settle();
+    assert!(
+        harness.app.viewport.offset > 100.0,
+        "returning to preview stays at the anchor, got {}",
+        harness.app.viewport.offset
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

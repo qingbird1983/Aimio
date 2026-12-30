@@ -259,6 +259,37 @@ fn quote_prefixes_every_line() {
 }
 
 #[test]
+fn callout_head_is_preserved_and_body_exported_translated() {
+    // 审计 45·4：callout 头行不送译、正文译文写入导出，结构与原文一致。
+    for (source, expected) in [
+        (
+            "> [!NOTE]\n>\n> Body.\n\nNext.\n",
+            "> [!NOTE]\n>\n> 正文。\n\n下一段。\n",
+        ),
+        (
+            "> [!NOTE]\n> Body.\n\nNext.\n",
+            "> [!NOTE]\n> 正文。\n\n下一段。\n",
+        ),
+    ] {
+        let doc = aimio_markdown::parse::Document::parse(source).expect("parse callout");
+        let units = crate::unit::split_units(&doc);
+        let mut cache = TranslationCache::new();
+        for unit in &units {
+            if unit.kind() == UnitKind::Paragraph {
+                let text = if unit.source() == "Body." {
+                    "正文。"
+                } else {
+                    "下一段。"
+                };
+                cache.insert(unit.key(), text);
+            }
+        }
+        let out = render_view(source, &units, &cache, ViewMode::TranslationOnly);
+        assert_eq!(out, expected);
+    }
+}
+
+#[test]
 fn table_translation_is_rendered_as_a_table_not_a_quote() {
     let source = "| Name | Value |\n|---|---|\n| a | 1 |\n";
     let doc = aimio_markdown::parse::Document::parse(source).expect("parse table");
@@ -275,5 +306,27 @@ fn table_translation_is_rendered_as_a_table_not_a_quote() {
     assert!(
         !out.lines().any(|line| line.starts_with("> |")),
         "table must not be quoted:\n{out}"
+    );
+}
+
+#[test]
+fn malformed_table_translation_falls_back_to_original_table() {
+    // 审计 45·18：形状不符的缓存译文不得写进导出/视图（与投影同口径）。
+    let source = "| A | B |\n|---|---|\n| 1 | 2 |\n";
+    let doc = aimio_markdown::parse::Document::parse(source).expect("parse table");
+    let units = crate::unit::split_units(&doc);
+    let mut cache = TranslationCache::new();
+    for unit in &units {
+        if unit.kind() == UnitKind::Table {
+            cache.insert(unit.key(), "| X |\n|---|\n| Y |");
+        }
+    }
+    let out = render_view(source, &units, &cache, ViewMode::TranslationOnly);
+    assert_eq!(out, source, "bad table shape falls back to source");
+    let both = render_view(source, &units, &cache, ViewMode::Both);
+    assert!(!both.contains("| X |"), "bad table not rendered: {both}");
+    assert!(
+        both.contains("aimio://i18n/untranslated"),
+        "untranslated placeholder shown instead: {both}"
     );
 }

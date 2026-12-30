@@ -113,6 +113,24 @@ pub fn ensure_output_not_source(
     Ok(())
 }
 
+/// 凡带 `--input` 文件与 `--output` 的命令：输出不得指回源文件（审计 45·5）。
+/// `edit --in-place` 由 edit 自身处理（与 `--output` 互斥）；其余命令统一在分发层拦截，
+/// 避免只读命令（translate plan/render、parse、layout 等）一次参数失误覆盖原文并报成功。
+fn guard_output_not_source(command: &str, args: &ParsedArgs) -> Result<(), CliError> {
+    if command == "edit" && args.has("--in-place") {
+        return Ok(());
+    }
+    let Some(input) = args.input.as_deref() else {
+        return Ok(());
+    };
+    let what = if command == "settings" {
+        "config file"
+    } else {
+        "document"
+    };
+    ensure_output_not_source(input, args.output.as_deref(), what)
+}
+
 const CAPABILITIES_OPTS: &[OptSpec] = &[];
 const SCHEMA_OPTS: &[OptSpec] = &[crate::args::value_opt("--command")];
 const PARSE_OPTS: &[OptSpec] = &[
@@ -127,6 +145,7 @@ const EDIT_OPTS: &[OptSpec] = &[
 ];
 const EXPORT_OPTS: &[OptSpec] = &[crate::args::value_opt("--to")];
 const BATCH_OPTS: &[OptSpec] = &[crate::args::flag("--summary")];
+const HELP_OPTS: &[OptSpec] = &[crate::args::value_opt("--command")];
 const WORKSPACE_OPTS: &[OptSpec] = &[
     crate::args::value_opt("--action"),
     crate::args::value_opt("--root"),
@@ -164,7 +183,6 @@ const SCENE_OPTS: &[OptSpec] = &[
 ];
 const VALIDATE_OPTS: &[OptSpec] = &[crate::args::flag("--strict")];
 const VERSION_OPTS: &[OptSpec] = &[];
-const HELP_OPTS: &[OptSpec] = &[];
 
 pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response), CliError> {
     let (specs, allow_positionals): (&[OptSpec], bool) = match command {
@@ -191,6 +209,7 @@ pub fn dispatch(command: &str, raw: &[String]) -> Result<(ParsedArgs, Response),
         }
     };
     let args = parse_args(command, raw, specs, allow_positionals)?;
+    guard_output_not_source(command, &args)?;
     let response = match command {
         "capabilities" => schema::capabilities_command(&args)?,
         "schema" => schema::schema_command(&args)?,

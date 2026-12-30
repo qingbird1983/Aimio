@@ -19,7 +19,33 @@ fn names_are_rejected_when_they_could_break_a_path() {
     assert!(!valid_component("lpt9 "));
     assert!(valid_component("console"));
     assert!(valid_component("constant.md"));
+    assert!(valid_component("nullable.md"));
     assert!(valid_component("notes.md"));
+}
+
+#[test]
+fn reserved_device_name_catches_multi_dot_forms() {
+    // 审计 45 附录：`NUL.tar.gz` / `con.tar.gz` 首段即设备名，同样必须拒绝。
+    assert!(!valid_component("NUL.tar.gz"));
+    assert!(!valid_component("con.tar.gz"));
+    assert!(!valid_component("prn.backup.md"));
+}
+
+#[cfg(not(windows))]
+#[test]
+fn case_sensitive_rename_conflict_is_not_overwritten() {
+    // 审计 45 附录：大小写敏感目录中纯大小写改名不得绕过冲突检查覆盖另一文件。
+    let base = std::env::temp_dir().join(format!("aimio-case-conflict-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let lower = base.join("a.md");
+    let upper = base.join("A.md");
+    std::fs::write(&lower, "lower").unwrap();
+    std::fs::write(&upper, "upper").unwrap();
+    assert!(matches!(rename(&lower, "A"), Err(FileError::AlreadyExists)));
+    assert_eq!(std::fs::read_to_string(&lower).unwrap(), "lower");
+    assert_eq!(std::fs::read_to_string(&upper).unwrap(), "upper");
+    std::fs::remove_dir_all(&base).ok();
 }
 
 #[test]

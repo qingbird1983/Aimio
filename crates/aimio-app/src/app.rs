@@ -429,8 +429,15 @@ pub(crate) struct App {
     pub(crate) lightbox: crate::preview::lightbox::Lightbox,
     /// 预览图片复制到剪贴板的后台 PNG 编码结果通道（Q-245）。
     pub(crate) preview_image_copy: Option<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>>,
+    /// 图片另存为后台写盘结果通道（审计 45·17：UI 帧内不再同步读/编码/写盘）。
+    pub(crate) preview_image_save: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     /// 图片另存为待写内容（保存对话框返回前暂存；Q-245）。
     pub(crate) pending_image_save: Option<crate::preview::image_actions::PendingImageSave>,
+    /// 主页最近条目缓存（key, 刷新时刻, 条目）：避免每帧同步 stat 最近路径
+    /// （离线网络盘/断映射盘整页卡死；审计 45 附录；TTL 内且配置签名未变即复用）。
+    #[allow(clippy::type_complexity)]
+    pub(crate) home_recent_cache:
+        std::cell::RefCell<Option<(u64, std::time::Instant, Vec<aimio_workspace::RecentEntry>)>>,
     /// 面包屑链缓存(审计 16·7):键 = (文档路径, 工作区列表)——顶栏每帧渲染
     /// 不再做 2+N 次 `canonicalize`(网络盘上单次可达数十 ms)。
     pub(crate) trail_cache: Option<crate::workspace::TrailCacheEntry>,
@@ -483,6 +490,7 @@ impl App {
     /// 单窗口界面构建（根窗口与文档子窗口共用；调用方已按 `ui.window()` 选定会话）。
     pub(crate) fn ui_inner(&mut self, ui: &mut cpui::Ui<'_>) {
         self.ui_waker = Some(ui.waker());
+        self.remote_images.set_frame_now(ui.elapsed());
         self.remote_images.begin_frame();
         self.menu.begin_frame();
         // 聚焦态只反映本帧渲染出的源码编辑器；切到预览/主页/设置/宫格后不能残留
@@ -527,6 +535,7 @@ impl App {
         self.poll_document_load();
         self.poll_viewer_load();
         self.poll_image_copy(ui);
+        self.poll_image_save();
         self.poll_parse();
         crate::richtext::poll_session(self);
         crate::md_base::local::poll(self, ui);

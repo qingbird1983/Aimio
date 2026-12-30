@@ -18,7 +18,8 @@ use crate::md_base::{self, LayoutCache, UiState};
 pub(super) const MAX_CODE_LINES: usize = 24;
 pub(super) const MAX_TABLE_ROWS: usize = 12;
 
-/// 把 `rich` 按缩略排版画进 `ui`（离屏 target）；返回 `(远程图片仍未决, 缩略内无障碍节点)`
+/// 把 `rich` 按缩略排版画进 `ui`（离屏 target）；返回
+/// `(远程图片仍未决, 退避等待剩余时长, 缩略内无障碍节点)`
 /// （a11y 节点 rect 已换算到离屏位图坐标，供卡片贴图时保留读屏语义）。
 pub(super) fn render_document(
     ui: &mut Ui<'_>,
@@ -26,9 +27,9 @@ pub(super) fn render_document(
     rich: &RichDoc,
     scale: &ThumbScale,
     remote: Option<&mut RemoteImages>,
-) -> (bool, Vec<A11yNode>) {
+) -> (bool, Option<std::time::Duration>, Vec<A11yNode>) {
     if rich.blocks.is_empty() {
-        return (false, Vec::new());
+        return (false, None, Vec::new());
     }
     let fonts = ui.font_system().clone();
     let ui_state = UiState::default();
@@ -54,6 +55,7 @@ pub(super) fn render_document(
     };
     // 远程图片（徽标等）：缩略排版只登记缩略视口内块的需求；与阅读页共用远程会话/磁盘缓存。
     let mut remote_pending = false;
+    let mut backoff: Option<std::time::Duration> = None;
     if let Some(remote_images) = remote {
         let wanted = cache.borrow().remote_wanted();
         for (url, px) in wanted {
@@ -61,13 +63,23 @@ pub(super) fn render_document(
                 RemoteState::Ready(content) => {
                     if cache
                         .borrow_mut()
-                        .set_remote_image(url, std::rc::Rc::new(content))
+                        .set_remote_image(url.clone(), std::rc::Rc::new(content))
                     {
-                        ui.request_repaint();
+                        // 就绪内容注入缓存但当前布局已定：保留 pending 让下一轮重栅格化，
+                        // 否则会在两帧窗口内以 retry=None 烘焙占位（审计 45·12）。
+                        remote_pending = true;
                     }
                 }
                 RemoteState::Failed => {}
-                RemoteState::Pending => remote_pending = true,
+                RemoteState::Pending => {
+                    remote_pending = true;
+                    if let Some(remaining) = remote_images.retry_wait_remaining(&url) {
+                        backoff =
+                            Some(backoff.map_or(remaining, |current: std::time::Duration| {
+                                current.max(remaining)
+                            }));
+                    }
+                }
             }
         }
     }
@@ -91,7 +103,7 @@ pub(super) fn render_document(
         .children(|ui| {
             paint_static(ui, &laid, &scene, &fonts, scale, viewport);
         });
-    (remote_pending, a11y)
+    (remote_pending, backoff, a11y)
 }
 
 fn paint_static(

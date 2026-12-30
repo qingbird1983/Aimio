@@ -64,6 +64,12 @@ fn push_rendered_unit(
     translation: Option<&str>,
     mode: ViewMode,
 ) {
+    // 表格译文形状必须与原表一致（与投影同口径，审计 45·18）：形状不符的坏表
+    // 不能写进 `.zh.md`，回退原表（TranslationOnly）或未译占位（Both）。
+    let translation = translation.filter(|text| {
+        unit.kind() != UnitKind::Table
+            || crate::projection::table_translation_matches(unit.source(), text)
+    });
     match (mode, translation) {
         (ViewMode::TranslationOnly, Some(translation)) => out.push_str(translation),
         (ViewMode::TranslationOnly, None) => out.push_str(unit.source()),

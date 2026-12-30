@@ -9,9 +9,11 @@ use std::sync::Arc;
 use crate::ports::RasterCodec;
 
 use super::RasterFormat;
+mod scaled;
 use super::gif::{GifAnimation, GifFrame};
 use super::svg;
 use super::{ImageContent, ImageError, RasterImage};
+use scaled::{decode_large_jpeg_scaled, decode_large_png_scaled};
 
 /// base64 解码（忽略空白；缺省补 `=`；遇到非法字符返回 None）。
 pub fn decode_base64(input: &str) -> Option<Vec<u8>> {
@@ -214,12 +216,18 @@ pub fn decode_bytes_scaled_raw(
     codec: &dyn RasterCodec,
 ) -> Result<DecodedImage, ImageError> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        if let Some(result) = decode_large_png_scaled(bytes, limit) {
+            return result.map(DecodedImage::Bitmap).map_err(ImageError::Decode);
+        }
         return codec
             .decode(bytes, RasterFormat::Png)
             .map(|image| DecodedImage::Bitmap(raster_from_image(image, limit)))
             .map_err(ImageError::Decode);
     }
     if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        if let Some(result) = decode_large_jpeg_scaled(bytes, limit) {
+            return result.map(DecodedImage::Bitmap).map_err(ImageError::Decode);
+        }
         return codec
             .decode(bytes, RasterFormat::Jpeg)
             .map(|image| {
@@ -389,9 +397,15 @@ pub fn decode_data_url_scaled_raw(
     limit: Option<ScaleTo>,
     codec: &dyn RasterCodec,
 ) -> Result<DecodedImage, ImageError> {
-    let rest = url
-        .strip_prefix("data:")
-        .ok_or_else(|| ImageError::Decode("not a data url".into()))?;
+    let trimmed = url.trim();
+    let rest = if trimmed
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("data:"))
+    {
+        &trimmed[5..]
+    } else {
+        return Err(ImageError::Decode("not a data url".into()));
+    };
     let (meta, payload) = rest
         .split_once(',')
         .ok_or_else(|| ImageError::Decode("data url missing payload".into()))?;
@@ -415,8 +429,8 @@ pub fn decode_data_url_scaled(
     decode_data_url_scaled_raw(url, limit, codec).map(DecodedImage::into_content)
 }
 
-/// 本地图片文件的读入上限（字节）。
-const LOCAL_IMAGE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// 本地图片文件的读入上限（字节）；缩略图解码共用同一口径（审计 45·15）。
+pub const LOCAL_IMAGE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 /// 体积闸门（与读入分离，便于单测超限分支而不必真造 64MB 文件）。
 fn size_within_limit(size: u64) -> bool {

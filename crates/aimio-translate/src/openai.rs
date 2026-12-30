@@ -126,15 +126,21 @@ impl OpenAiCompatible {
 }
 
 /// 判断接口地址是否指向本机服务（如 Ollama / LM Studio）：这类服务通常不需要 API key。
+///
+/// scheme 大小写不敏感；authority 先剥 userinfo（`user:pass@host`），避免
+/// `http://localhost:80@evil.com/v1` 被误判本地（审计 45 附录）。
 pub fn is_local_endpoint(base_url: &str) -> bool {
     let trimmed = base_url.trim();
-    let Some(rest) = trimmed
-        .strip_prefix("http://")
-        .or_else(|| trimmed.strip_prefix("https://"))
-    else {
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
         return false;
     };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
     let authority = rest.split('/').next().unwrap_or("");
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
     let host = if let Some(bracketed) = authority.strip_prefix('[') {
         bracketed.split(']').next().unwrap_or("")
     } else {
@@ -415,20 +421,42 @@ pub(crate) fn parse_sse_event(line: &str) -> Result<(Option<String>, bool), Prov
     }
     let chunk: StreamChunk = serde_json::from_str(data)
         .map_err(|error| ProviderError::Protocol(format!("{error}: {}", quoted_sample(data))))?;
-    // 错误事件优先：把服务端原因直接给人。
+    // 错误事件优先：把服务端原因直接给人（长错误文本截断，防异常端点放大到
+    // failures 列表与顶栏；审计 45 附录）。
     if let Some(error) = chunk.error {
         let detail = error
             .get("message")
             .and_then(serde_json::Value::as_str)
             .filter(|message| !message.trim().is_empty())
-            .map(str::to_owned)
+            .map(truncate_message)
             .unwrap_or_else(|| quoted_sample(data));
         return Err(ProviderError::Protocol(detail));
     }
-    let finished = chunk
-        .choices
-        .iter()
-        .any(|choice| choice.finish_reason.as_ref().is_some_and(|v| !v.is_null()));
+    // finish_reason 按值判定（审计 45·8）：`stop` 正常收尾；缺省/null/空串不算结束；
+    // `length`/`content_filter` 等截断/过滤态报协议错误（不写缓存）。
+    let mut finished = false;
+    for choice in &chunk.choices {
+        let Some(reason) = choice.finish_reason.as_ref() else {
+            continue;
+        };
+        if reason.is_null() {
+            continue;
+        }
+        let reason = reason
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| reason.to_string());
+        if reason.is_empty() {
+            continue;
+        }
+        if reason == "stop" {
+            finished = true;
+        } else {
+            return Err(ProviderError::Protocol(format!(
+                "generation stopped early (finish_reason: {reason})"
+            )));
+        }
+    }
     let delta = chunk
         .choices
         .into_iter()
@@ -440,9 +468,14 @@ pub(crate) fn parse_sse_event(line: &str) -> Result<(Option<String>, bool), Prov
 /// 错误样本截断上限：异常端点可发一条行限内的 2MB 非法 `data:` 行，原文进
 /// 错误串会随 failures 列表与顶栏文案一起放大（审计 16·18）。
 fn quoted_sample(data: &str) -> String {
+    truncate_message(data)
+}
+
+/// 任意错误文本截断到 200 字符（SSE error.message / 免费源 error_reason 共用）。
+pub(crate) fn truncate_message(text: &str) -> String {
     const MAX: usize = 200;
-    let mut head: String = data.chars().take(MAX).collect();
-    if data.chars().count() > MAX {
+    let mut head: String = text.chars().take(MAX).collect();
+    if text.chars().count() > MAX {
         head.push('…');
     }
     head

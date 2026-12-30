@@ -475,7 +475,11 @@ pub(super) fn layout_block_into(
                         _ => {}
                     }
                 }
-                if let Some((rect, radius, zoomable)) = info {
+                // 仅已加载可放大的图片登记预览媒体槽（Q-245）；失败/未加载占位不登记，
+                // 避免悬停只画 accent 空环却没有任何按钮（审计 45 附录）。
+                if let Some((rect, radius, zoomable)) = info
+                    && zoomable
+                {
                     let mut spec = super::media_card::MediaSpec::new(
                         super::types::MediaKind::Image,
                         rect,

@@ -108,25 +108,63 @@ impl App {
 
     /// 切换布局三态（菜单/快捷键共用）：源码/分栏没有编辑态，离开 Preview 即回到锁住；
     /// 从源码/分栏回 Preview 时阅读页默认锁住；已在 Preview 时保持当前锁态。
+    ///
+    /// 任何切换前都登记阅读视口锚点，并在切出/切入源码页与阅读页时把当前视口顶位置
+    /// 换算成对侧坐标预置（审计 45 附录：此前新滚动容器从 0 覆盖 `viewport.anchor`，
+    /// 切布局回文首）。
     pub(crate) fn set_layout(&mut self, layout: Layout) {
         if layout == self.layout {
             return;
         }
         let previous = self.layout;
         self.rich_editor.clear_pending();
+        let source_byte = if previous == Layout::Source {
+            crate::workspace::scroll_sync::source_byte_at_offset(self)
+        } else {
+            crate::workspace::scroll_sync::right_view(self).and_then(|(doc, laid)| {
+                self.viewport.anchor.and_then(|anchor| {
+                    crate::workspace::scroll_sync::anchor_to_byte(doc, laid, anchor)
+                })
+            })
+        };
         if layout != Layout::Preview {
             if !self.page_locked {
                 self.flush_rich_to_reading();
-                self.viewport.keep_anchor();
             }
             self.page_locked = true;
         }
+        self.viewport.keep_anchor();
         if layout != Layout::Split {
             self.source_scroll_byte = None;
         }
         self.layout = layout;
-        if layout == Layout::Split {
-            self.sync_into_split(previous);
+        match layout {
+            Layout::Split => self.sync_into_split(previous),
+            Layout::Source => {
+                // 从预览/分栏切入源码：预置编辑器滚动字节，定位到右栏当前视口顶。
+                if let Some(byte) = source_byte {
+                    self.source_scroll_byte = Some((byte.max(0.0) as usize).min(self.editor.len()));
+                    self.source_editor.pin_scroll();
+                }
+            }
+            Layout::Preview => {
+                // 从源码/分栏回到预览：预置阅读锚点（无已排几何时退回顶层块锚点）。
+                if let Some(byte) = source_byte {
+                    let anchor =
+                        crate::workspace::scroll_sync::right_view(self).and_then(|(doc, laid)| {
+                            crate::workspace::scroll_sync::byte_to_anchor(doc, laid, byte)
+                        });
+                    let anchor = anchor.or_else(|| {
+                        let doc = self.translation_projection.as_ref().or_else(|| {
+                            self.rich_editor.editor.as_ref().map(|editor| &editor.doc)
+                        })?;
+                        crate::workspace::scroll_sync::byte_to_block_anchor(doc, byte)
+                    });
+                    if anchor.is_some() {
+                        self.viewport.pending_anchor = anchor;
+                    }
+                }
+            }
         }
     }
 

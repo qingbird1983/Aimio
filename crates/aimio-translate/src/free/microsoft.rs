@@ -120,7 +120,13 @@ fn decode_html(text: &str) -> String {
     while let Some(start) = rest.find('&') {
         out.push_str(&rest[..start]);
         let after = &rest[start + 1..];
-        let Some(end) = after.find(';') else {
+        // 实体窗口上限 32 字符：无分号的长串（异常响应可达 2MB）不再每遇 `&`
+        // 重扫到末尾，避免 O(n²)（审计 45 附录）。
+        let end = after
+            .char_indices()
+            .take(32)
+            .find_map(|(offset, ch)| (ch == ';').then_some(offset));
+        let Some(end) = end else {
             out.push('&');
             rest = after;
             continue;
@@ -199,5 +205,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn decode_html_unterminated_ampersands_stay_linear() {
+        // 审计 45 附录：无分号 `&` 长串不再每遇 `&` 重扫到末尾（O(n²)）；未知实体上下文原样保留。
+        let text = format!("{}&amp;tail", "&".repeat(200_000));
+        let started = std::time::Instant::now();
+        let decoded = decode_html(&text);
+        let elapsed = started.elapsed();
+        assert_eq!(
+            decoded, text,
+            "unknown entity context preserved byte-for-byte"
+        );
+        assert_eq!(decode_html("&amp;tail"), "&tail");
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "decode_html must be linear, took {elapsed:?}"
+        );
     }
 }

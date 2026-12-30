@@ -175,6 +175,51 @@ fn reset_and_invalidate_clear_history_and_clamp_cursor() {
 }
 
 #[test]
+fn multiline_outdent_maps_selection_to_shifted_coordinates() {
+    // 审计 45 附录：多行反缩进后选区坐标按原位置 + 累计删除量映射（此前错位）。
+    let (mut text, mut state) = state_with("    a\n    b\n    c\n");
+    let original_len = text.len();
+    state.select(0..original_len);
+    assert!(state.outdent(&mut text));
+    assert_eq!(text, "a\nb\nc\n");
+    assert_eq!(
+        state.cursor.selection(),
+        0..text.len(),
+        "selection end maps to shifted text end"
+    );
+    // 部分选区（第 2~3 行）：端点随各行缩进删除左移。
+    let (mut text, mut state) = state_with("    a\n    b\n    c\n");
+    let start = "    a\n".len() + 4; // 第二行内容起点前（行首）
+    state.select(start..text.len());
+    assert!(state.outdent(&mut text));
+    assert_eq!(text, "    a\nb\nc\n");
+    assert_eq!(state.cursor.selection(), "    a\n".len()..text.len());
+}
+
+#[test]
+fn crlf_line_ranges_exclude_carriage_return_and_boundaries_skip_pair() {
+    // 审计 45·6：CRLF 的 `\r` 不属于行内容，左右移动把 `\r\n` 当一个边界单元。
+    let index = LineIndex::new("abc\r\ndef\r\n");
+    assert_eq!(index.count(), 3);
+    assert_eq!(index.line_range(0), 0..3);
+    assert_eq!(index.line_range(1), 5..8);
+    assert_eq!(index.line_range(2), 10..10);
+    let text = "abc\r\ndef";
+    assert_eq!(next_boundary(text, 3), 5, "right from line end skips CRLF");
+    assert_eq!(prev_boundary(text, 5), 3, "left from line start skips CRLF");
+    assert_eq!(
+        prev_boundary(text, 4),
+        3,
+        "middle position backs before CRLF"
+    );
+    assert_eq!(
+        next_boundary(text, 4),
+        5,
+        "middle position advances past CRLF"
+    );
+}
+
+#[test]
 fn boundaries_and_word_moves() {
     let text = "中文 abc_def  !";
     assert_eq!(next_boundary(text, 0), 3);

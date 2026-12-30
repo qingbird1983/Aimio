@@ -82,7 +82,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 | `save-as` | Document | `mod-shift-s` | Global | GUI-only | 系统保存对话框 |
 | `open-file` | Document | `mod-o` | Global | GUI-only | 系统文件对话框与文档会话 |
 | `add-folder` | Document | `mod-shift-o` | Global | GUI-only | 系统目录对话框与侧栏状态 |
-| `find` | Document | `mod-f` | Editor | `scene` | T0 已有 `scene --query` 查询命中；面板导航为 GUI |
+| `find` | Document | `mod-f` | Editor | GUI-only | 文内查找是编辑页交互浮层，无对应无头命令 |
 | `replace` | Document | `mod-h` | Editor | `edit` | T1 目标命令；当前界面可用 |
 | `bold` | Document | `mod-b` | Editor | `edit` | 富编辑/源码选区格式 |
 | `italic` | Document | `mod-i` | Editor | `edit` | 同上 |
@@ -130,6 +130,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 | `save-as` | 另存为经系统保存对话框 | 否（系统保存对话框） |
 | `open-file` | 打开文件经系统文件对话框与文档会话 | 否（系统文件对话框） |
 | `add-folder` | 添加工作区经系统目录对话框与侧栏状态 | 否（系统目录对话框） |
+| `find` | 文内查找是编辑页交互浮层，无对应无头命令 | 否（编辑页浮层） |
 | `new-document` | 新建文档经草稿 / 工作区兜底与编辑会话 | 否（文档会话） |
 | `toggle-sidebar` | 侧栏可见状态是窗口瞬态 | 是（`toggle-sidebar`） |
 | `settings` | 打开设置界面是窗口视图状态 | 是（`settings`） |
@@ -144,7 +145,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 ### 5.3 命令阶段与去向
 
 - **T0 已有（Phase-18 v1）**：`capabilities` / `schema` / `parse` / `document` / `outline` / `links` / `footnotes` /
-  `layout` / `scene` / `validate` / `version` / `help`（`find` 的查询能力由 `scene --query` 覆盖）。
+  `layout` / `scene` / `validate` / `version` / `help`。
 - **T1 主功能（Q-205-B，2026-12-27 所有者验收通过）**：`edit`（格式/链接/块转换与块操作/替换/源码编辑/表格/callout 等 ops，输出新文档；显式 `--output` 或 `--in-place` 原子写）、
   `export`（Markdown → 规范化 markdown / 纯文本 / 语义化 HTML 片段；禁止覆盖原文件；译文派生文件归 Q-206 `translate`）、
   `batch`（JSONL 请求列表，每行响应含 `id`）。
@@ -178,7 +179,7 @@ T1（Q-205-B 落地），`translate` 为 T2（Q-206 落地），`GUI-only` 为 T
 - [x] **Q-205-B**（2026-12-27 所有者验收通过；[方案](../plans/phase-25-action-registry.md)）：`aimio-core` 实现
       `edit` / `export` / `batch` CLI 命令（复用 `aimio-markdown` 公开编辑与导出入口；`export` 含 markdown/text/html，
       译文派生文件归 Q-206 `translate`；不写原文件除显式 `--output`/`--in-place` 且原子写）；`action-standards` 覆盖矩阵
-      的 `edit`/`export` 目标已落地，`scene`（find）为 T0，`translate` 目标待 Q-206；`capabilities`/`schema`/`help` 同步。
+      的 `edit`/`export` 目标已落地，`scene` 为 T0，`translate` 目标待 Q-206；`capabilities`/`schema`/`help` 同步。
 - [x] **Q-206**（2026-12-27 所有者验收通过；[方案](../plans/phase-25-action-registry.md) §8）：`workspace` / `translate` /
       `settings` T2 域命令（只读、无网络、脱敏）、T3 GUI-bridge 白名单与 `aimio-platform` IPC 转发、动作矩阵/注册表/CLI 命令表自动守卫；
       `translate --action export` 收口译文派生文件。

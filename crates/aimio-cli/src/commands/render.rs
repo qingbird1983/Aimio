@@ -46,6 +46,19 @@ fn parse_positive_f32(name: &str, raw: &str) -> Result<f32, CliError> {
     Ok(value)
 }
 
+/// 非负浮点（`--paragraph-spacing` 允许 0：与核心常量/配置范围 0..=24 对齐；审计 45 附录）。
+fn parse_non_negative_f32(name: &str, raw: &str) -> Result<f32, CliError> {
+    let value: f32 = raw
+        .parse()
+        .map_err(|_| CliError::invalid_argument(format!("{name} must be a number, got `{raw}`")))?;
+    if !value.is_finite() || value < 0.0 {
+        return Err(CliError::invalid_argument(format!(
+            "{name} must be a finite non-negative number"
+        )));
+    }
+    Ok(value)
+}
+
 fn render_options(args: &ParsedArgs) -> Result<RenderOptions, CliError> {
     let width = match args.value("--width") {
         Some(raw) => parse_positive_f32("--width", raw)?,
@@ -79,7 +92,7 @@ fn render_options(args: &ParsedArgs) -> Result<RenderOptions, CliError> {
     };
     let paragraph_spacing = match args.value("--paragraph-spacing") {
         Some(raw) => {
-            let value = parse_positive_f32("--paragraph-spacing", raw)?;
+            let value = parse_non_negative_f32("--paragraph-spacing", raw)?;
             if !(READING_PARAGRAPH_SPACING_MIN..=READING_PARAGRAPH_SPACING_MAX).contains(&value) {
                 return Err(CliError::invalid_argument(format!(
                     "--paragraph-spacing must be within {READING_PARAGRAPH_SPACING_MIN}..={READING_PARAGRAPH_SPACING_MAX}"

@@ -175,6 +175,20 @@ pub(crate) fn byte_to_anchor(doc: &RichDoc, laid: &LaidDoc, byte: f32) -> Option
     Some((block.id, ratio * block.height.max(0.0)))
 }
 
+/// 源码字节 → 顶层块锚点（不依赖已排几何；用于切入阅读页前尚无 `LaidDoc` 的场景）。
+pub(crate) fn byte_to_block_anchor(doc: &RichDoc, byte: f32) -> Option<(BlockId, f32)> {
+    let byte = byte.max(0.0);
+    let chosen = doc
+        .blocks
+        .iter()
+        .find(|block| {
+            let range = &block.source;
+            range.start < range.end && byte < range.end as f32
+        })
+        .or_else(|| doc.blocks.last())?;
+    Some((chosen.id, 0.0))
+}
+
 /// 右栏视口锚点 → 对应源码字节位置。
 pub(crate) fn anchor_to_byte(doc: &RichDoc, laid: &LaidDoc, anchor: (BlockId, f32)) -> Option<f32> {
     let (id, within) = anchor;

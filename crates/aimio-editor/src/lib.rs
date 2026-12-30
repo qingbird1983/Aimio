@@ -19,7 +19,7 @@ pub use highlight::{HIGHLIGHT_LIMIT, Highlights};
 pub use layout::{Layout, PAD_BOTTOM, PAD_TOP, PAD_X, TAB_WIDTH, VisualLine, ensure_layout};
 pub use model::{
     Cursor, EditGroup, EditorState, INDENT, Join, LineIndex, TextEdit, apply, clamp_pos,
-    next_boundary, prev_boundary, word_left, word_right,
+    next_boundary, preferred_newline, prev_boundary, word_left, word_right,
 };
 pub use source_box::{
     SourceContext, normalize_newlines, source_backspace, source_context, source_cut_selection,

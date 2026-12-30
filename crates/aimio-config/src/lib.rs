@@ -325,6 +325,9 @@ pub enum ConfigError {
     },
     /// version 字段存在但不是数字（手改写坏 / 文件损坏）。
     VersionNotANumber,
+    /// 缺 version 但含新版结构字段（手改误删 version 行，审计 45·9）：
+    /// 拒绝按 v1 迁移覆写，交调用方走坏文件备份路径。
+    MissingVersion,
 }
 
 impl std::fmt::Display for ConfigError {
@@ -337,6 +340,12 @@ impl std::fmt::Display for ConfigError {
             }
             ConfigError::VersionNotANumber => {
                 write!(f, "配置文件版本号不是数字，期望 {FORMAT_VERSION}")
+            }
+            ConfigError::MissingVersion => {
+                write!(
+                    f,
+                    "配置文件缺少版本号但包含新版字段（未按旧版迁移，避免丢失配置），期望 {FORMAT_VERSION}"
+                )
             }
         }
     }
@@ -434,12 +443,36 @@ impl Config {
             }
             Err(error) => return Err(ConfigError::Io(error)),
         };
-        let value: serde_json::Value = serde_json::from_str(&text)?;
+        // 剥 UTF-8 BOM（PowerShell 5.1 / 记事本写出的配置带 BOM；审计 45·9）。
+        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+        let value: serde_json::Value = serde_json::from_str(text)?;
         // 缺 version 的老文件按 v1 处理（v1 之前写出的文件都带 version，这里只是兜底）；
-        // version 存在但不是数字（手改写坏 / 文件损坏）必须拒绝——静默按 v1 迁移会丢掉
-        // v1 结构之外的全部字段并立即覆盖写盘。返回 Err 让调用方走 `.json.bad` 备份路径。
+        // 但若 JSON 含新版结构字段（手改误删 version 行），按 v1 迁移会丢掉 v1 结构之外
+        // 的全部字段并立即覆盖写盘——返回 Err 交调用方走 `.json.bad` 备份路径（审计 45·9）。
+        const V1_KEYS: &[&str] = &[
+            "theme",
+            "language",
+            "provider",
+            "workspaces",
+            "recent",
+            "startup",
+            "rail_glass",
+            "rail_opacity",
+            "default_layout",
+            "default_translation",
+            "body_width",
+            "sidebar_width",
+        ];
         let version = match value.get("version") {
-            None => 1,
+            None => {
+                let v1_like = value
+                    .as_object()
+                    .is_some_and(|map| map.keys().all(|key| V1_KEYS.contains(&key.as_str())));
+                if !v1_like {
+                    return Err(ConfigError::MissingVersion);
+                }
+                1
+            }
             Some(found) => {
                 let found = found.as_u64().ok_or(ConfigError::VersionNotANumber)?;
                 // 超出 u32 的版本号必然不匹配当前版本，钳到最大值走拒绝分支。

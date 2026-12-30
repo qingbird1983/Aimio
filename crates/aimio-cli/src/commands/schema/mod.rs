@@ -57,7 +57,7 @@ pub const COMMAND_DOCS: &[CommandDoc] = &[
         name: "batch",
         summary: "Run JSONL requests (id/command/args) one per line and emit JSONL responses",
         needs_input: true,
-        options: &[],
+        options: &["--summary"],
     },
     CommandDoc {
         name: "workspace",
@@ -148,7 +148,7 @@ pub const COMMAND_DOCS: &[CommandDoc] = &[
         name: "help",
         summary: "Print CLI usage and command list",
         needs_input: false,
-        options: &[],
+        options: &["--command"],
     },
 ];
 
@@ -166,7 +166,7 @@ Commands:
   document         Markdown -> RichDoc summary (--input, --check-roundtrip)
   edit             Apply JSON edit ops -> new document (--input, --ops <json|->, --in-place)
   export           Export derived format (--input, --to markdown|text|html)
-  batch            JSONL requests (--input <jsonl|->; one response envelope per line)
+  batch            JSONL requests (--input <jsonl|->, --summary; one response envelope per line)
   workspace        Read-only workspace actions (--action scan|rows|path|link|save-as|validate-name|next-path|targets)
   translate        Translation units/cache/render/export (--input, --action plan|render|export, --cache, --view)
   settings         Config read/validate/path, redacted (--input <config.json>, --action show|validate|path)
@@ -319,10 +319,13 @@ pub fn version_command(_args: &ParsedArgs) -> Result<Response, CliError> {
 
 pub fn help_command(args: &ParsedArgs) -> Result<Response, CliError> {
     let text = help_text();
+    let requested = args
+        .value("--command")
+        .or_else(|| args.positionals.first().map(String::as_str));
     let data = json!({
         "usage": "aimio-core <command> [options]",
         "commands": commands_json(),
-        "requested_command": args.positionals.first(),
+        "requested_command": requested,
         "text": text
     });
     Ok(Response::json(data).plain(text))

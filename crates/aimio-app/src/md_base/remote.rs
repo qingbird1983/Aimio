@@ -60,6 +60,9 @@ pub(crate) struct RemoteImages {
     pruned_for: Option<PathBuf>,
     /// 当前 UI 帧 tick（`begin_frame` 递增；`poll` 记录观察、`end_frame` 收割并释放失联名额）。
     tick: u64,
+    /// 当前主窗帧时钟（`set_frame_now` 写入；离屏缩略栅格化复用该时间，避免
+    /// 每次新建离屏 Context 的 `elapsed=0` 让退避时间停滞；审计 45·12）。
+    frame_now: Duration,
 }
 
 impl RemoteImages {
@@ -82,6 +85,18 @@ impl RemoteImages {
         self.retries
             .get(url)
             .is_some_and(|state| now < state.next_at)
+    }
+
+    /// 退避等待剩余时长（等待期外返回 None）；离屏缩略栅格化按此节流，不每帧重栅格化。
+    pub(crate) fn retry_wait_remaining(&self, url: &str) -> Option<Duration> {
+        self.retries.get(url).and_then(|state| {
+            (self.frame_now < state.next_at).then_some(state.next_at - self.frame_now)
+        })
+    }
+
+    /// 设置当前主窗帧时钟（离屏栅格化中的 `poll` 沿用主窗时间基准）。
+    pub(crate) fn set_frame_now(&mut self, now: Duration) {
+        self.frame_now = now;
     }
     /// 每帧由调用方刷新当前代理与缓存根目录（配置改动当帧生效）；首次拿到缓存根时清理一次。
     pub(crate) fn configure(&mut self, proxy: Option<String>, cache_root: Option<PathBuf>) {
@@ -164,16 +179,11 @@ impl RemoteImages {
     }
 }
 
-/// 合并本帧排版需求到远程观察表：保留布局顺序（当前视口从上到下优先），
-/// 已有 URL 取更大目标像素宽（变宽升级）。
+/// 用本帧排版需求替换远程观察表（`wanted` 已按布局顺序去重并取最大像素宽）；
+/// 离开视口的 URL 随之移除（审计 45·13：不再被 `poll` 刷新 `observed_tick`，
+/// 在途任务帧末自然释放 inflight 名额）。
 pub(crate) fn observe(watch: &mut Vec<(String, u32)>, wanted: Vec<(String, u32)>) {
-    for (url, px) in wanted {
-        if let Some((_, current)) = watch.iter_mut().find(|(existing, _)| existing == &url) {
-            *current = (*current).max(px);
-        } else {
-            watch.push((url, px));
-        }
-    }
+    *watch = wanted;
 }
 
 /// 完成/最终失败的 URL 从观察表移除（保持其余顺序）。
@@ -243,7 +253,7 @@ fn sync(remote: &mut RemoteImages, ui: &mut Ui<'_>, url: &str, max_px: u32, stil
     if let Some(job) = remote.decodes.get_mut(url) {
         job.observed_tick = remote.tick;
     }
-    let now = ui.elapsed();
+    let now = remote.frame_now;
     // 先收割该 URL 的后台任务结果。
     let harvest = match remote.decodes.get(url) {
         None => None,
@@ -433,7 +443,15 @@ mod tests {
                 ("third".to_owned(), 100),
             ],
         );
-        observe(&mut watch, vec![("third".to_owned(), 240)]);
+        // 新窗口仍含三者（third 变宽升级）：保持 wanted 的布局顺序与升级后像素宽。
+        observe(
+            &mut watch,
+            vec![
+                ("top".to_owned(), 100),
+                ("second".to_owned(), 100),
+                ("third".to_owned(), 240),
+            ],
+        );
         assert_eq!(
             watch,
             vec![
@@ -551,5 +569,31 @@ mod tests {
         );
         assert!(!inflight_full(&remote));
         drop((ready_tx, stay_tx));
+    }
+}
+
+#[cfg(test)]
+mod watch_prune_tests {
+    use super::*;
+
+    #[test]
+    fn observe_prunes_urls_that_left_the_viewport() {
+        // 审计 45·13：滚出视口的 Pending URL 从观察表移除，不再每帧被 poll 占满 inflight。
+        let mut watch = Vec::new();
+        observe(
+            &mut watch,
+            vec![("a".to_owned(), 100), ("b".to_owned(), 80)],
+        );
+        observe(&mut watch, vec![("b".to_owned(), 120)]);
+        assert_eq!(
+            watch,
+            vec![("b".to_owned(), 120)],
+            "scrolled-out URL dropped, kept URL upgraded"
+        );
+        observe(&mut watch, Vec::new());
+        assert!(
+            watch.is_empty(),
+            "leaving all remote images clears the watch"
+        );
     }
 }

@@ -10,7 +10,7 @@ use aimio_config::{GallerySettings, GallerySort};
 use aimio_i18n::Locale;
 use aimio_workspace::Kind;
 
-use crate::index::{GalleryEntry, ListRow};
+use crate::index::{GalleryEntry, ListRow, display_name};
 
 /// 配置排序 → 共用排序规则（Phase-18 从 app `gallery/data.rs` 迁入）。
 pub fn to_sort_spec(sort: GallerySort) -> SortSpec {
@@ -78,40 +78,53 @@ impl Default for SortSpec {
 pub type RecentLookup<'a> = &'a dyn Fn(&Path) -> Option<u64>;
 
 /// 按排序规则原地重排条目（宫格与列表共用）。
+///
+/// 排序键统一用**显示名**（Markdown 去 `.md`、其它格式保留全名、目录原名；审计 45：
+/// 此前宫格按含扩展原名排序而列表按显示名排序，`note.md` / `note-1.md` 顺序不一致）。
 pub(crate) fn sort_entries(entries: &mut [GalleryEntry], sort: SortSpec) {
-    // 预计算小写名，避免比较阶段反复分配（千项目录切目录时排序一次）。
-    // 取舍留档（审计 43·25）：整表 clone 进 keyed 约 1ms/万条，当前可接受；
-    // 未来大目录换 `sort_by_cached_key`（键只算一次、零克隆）需先把 compare
-    // 的多维度（字段/方向/文件夹优先）折进键类型，届时一并做。
-    let mut keyed: Vec<(String, GalleryEntry)> = entries
+    // 预计算显示名与小写显示名，避免比较阶段反复分配（千项目录切目录时排序一次）。
+    let mut keyed: Vec<(String, String, GalleryEntry)> = entries
         .iter()
-        .map(|entry| (entry.name.to_lowercase(), entry.clone()))
+        .map(|entry| {
+            let name = display_name(entry);
+            let lower = name.to_lowercase();
+            (name, lower, entry.clone())
+        })
         .collect();
-    keyed.sort_by(|(ka, a), (kb, b)| compare(a, ka, b, kb, sort));
-    for (slot, (_, entry)) in entries.iter_mut().zip(keyed) {
+    keyed.sort_by(|(na, la, a), (nb, lb, b)| compare(a, na, la, b, nb, lb, sort));
+    for (slot, (_, _, entry)) in entries.iter_mut().zip(keyed) {
         *slot = entry;
     }
 }
 
 /// 两两比较（与 [`sort_entries`] 同一规则）：目录前纸的单遍最小值扫描用。
 pub(crate) fn compare_two(a: &GalleryEntry, b: &GalleryEntry, sort: SortSpec) -> Ordering {
-    let (ka, kb) = (a.name.to_lowercase(), b.name.to_lowercase());
-    compare(a, &ka, b, &kb, sort)
+    let (na, nb) = (display_name(a), display_name(b));
+    let (la, lb) = (na.to_lowercase(), nb.to_lowercase());
+    compare(a, &na, &la, b, &nb, &lb, sort)
 }
 
-fn compare(a: &GalleryEntry, ka: &str, b: &GalleryEntry, kb: &str, sort: SortSpec) -> Ordering {
+fn compare(
+    a: &GalleryEntry,
+    na: &str,
+    la: &str,
+    b: &GalleryEntry,
+    nb: &str,
+    lb: &str,
+    sort: SortSpec,
+) -> Ordering {
     compare_fields(
         SortFields {
-            name: &a.name,
-            lower: ka,
+            name: na,
+            lower: la,
             dir: is_dir(a),
             created: a.created,
             modified: a.modified,
             accessed: a.accessed,
         },
         SortFields {
-            name: &b.name,
-            lower: kb,
+            name: nb,
+            lower: lb,
             dir: is_dir(b),
             created: b.created,
             modified: b.modified,
@@ -310,6 +323,26 @@ mod tests {
         };
         sort_entries(&mut items, sort);
         assert_eq!(names(&items), vec!["a.md", "z"]);
+    }
+
+    #[test]
+    fn gallery_and_list_share_display_name_sort_key() {
+        // 审计 45 附录：note.md / note-1.md 在宫格与列表里顺序一致（都按显示名，去 .md）。
+        let mut items = vec![
+            entry("note-1.md", false, None, None),
+            entry("note.md", false, None, None),
+        ];
+        sort_entries(&mut items, SortSpec::default());
+        assert_eq!(names(&items), vec!["note.md", "note-1.md"]);
+
+        let mut rows = crate::index::list_rows(&items);
+        sort_list_rows(&mut rows, SortSpec::default());
+        let row_names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(row_names, vec!["note", "note-1"]);
+        assert_eq!(
+            items.iter().map(display_name).collect::<Vec<_>>(),
+            row_names
+        );
     }
 
     #[test]

@@ -34,6 +34,10 @@ pub(crate) fn paint_media_chrome(
             if !hovered && reveal == 0 {
                 continue;
             }
+            // 没有任何按钮的空媒体槽（如占位图）不画悬停焦点环（审计 45 附录）。
+            if slot.buttons.is_empty() && !open {
+                continue;
+            }
             let ring = slot.ring_rect;
             let (x0, y0) = (ring.x.round(), (top + ring.y).round());
             let (x1, y1) = (

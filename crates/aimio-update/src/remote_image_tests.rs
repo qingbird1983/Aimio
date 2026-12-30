@@ -232,6 +232,11 @@
         }
         assert!(is_public_ip("93.184.216.34".parse().unwrap()));
         assert_eq!(
+            url_host("HTTPS://EXAMPLE.COM/a.png"),
+            Some(("EXAMPLE.COM".to_owned(), 443)),
+            "scheme match is case-insensitive"
+        );
+        assert_eq!(
             url_host("https://example.com:8443/a.png"),
             Some(("example.com".to_owned(), 8443))
         );
@@ -275,6 +280,9 @@
             "http://198.18.0.1/x.png",
             "http://192.0.0.9/x.png",
             "http://192.88.99.1/x.png",
+            "http://240.0.0.1/x.png",
+            "http://[::127.0.0.1]/x.png",
+            "http://[::ffff:0:127.0.0.1]/x.png",
             "http://[64:ff9b::192.0.2.1]/x.png",
             "http://[2002:c000:201::]/x.png",
             "ftp://example.com/x.png",

@@ -829,3 +829,107 @@ fn batch_summary_appends_counts_line() {
     assert_eq!(value["data"]["ok"], 1);
     assert_eq!(value["data"]["failed"], 1);
 }
+
+/// 审计 45·5：只读命令 `--output` 指回 `--input` 必须拒绝，原文不得被覆盖。
+#[test]
+fn readonly_commands_reject_output_pointing_at_source() {
+    let source = "# 标题\n\n正文段落。\n";
+    let path = temp_file("readonly-source.md", source.as_bytes());
+    let path_str = path.to_str().unwrap();
+    for args in [
+        vec![
+            "translate",
+            "--input",
+            path_str,
+            "--action",
+            "plan",
+            "--output",
+            path_str,
+        ],
+        vec![
+            "translate",
+            "--input",
+            path_str,
+            "--action",
+            "render",
+            "--output",
+            path_str,
+        ],
+        vec!["parse", "--input", path_str, "--output", path_str],
+    ] {
+        let output = run(&args, None);
+        assert_error(&output, 2, "INVALID_ARGUMENT");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            source,
+            "source stays untouched for {args:?}"
+        );
+    }
+}
+
+#[test]
+fn paragraph_spacing_zero_is_accepted() {
+    // 审计 45 附录：核心范围 0..=24 / schema minimum 0，CLI 不得拒绝 0。
+    let path = temp_file("layout-spacing-zero.md", b"P1\n\nP2\n");
+    let input = path.to_str().unwrap();
+    let zero = run_ok(
+        &["layout", "--input", input, "--paragraph-spacing", "0"],
+        None,
+    );
+    assert_eq!(zero["data"]["paragraph_spacing"].as_f64(), Some(0.0));
+    // 负数仍拒绝。
+    let error = run(
+        &["layout", "--input", input, "--paragraph-spacing", "-1"],
+        None,
+    );
+    assert_error(&error, 2, "INVALID_ARGUMENT");
+}
+
+#[test]
+fn batch_inner_output_is_rejected_instead_of_silently_ignored() {
+    // 审计 45 附录：batch 内层 output 无宿主可写，必须显式拒绝而不是 ok:true 丢文件。
+    let dir = temp_dir();
+    let src = dir.join("doc.md");
+    fs::write(&src, "# 标题\n").unwrap();
+    let out = dir.join("inner-out.json");
+    let request = json!({
+        "id": 7,
+        "command": "parse",
+        "args": { "input": src.to_str().unwrap(), "output": out.to_str().unwrap() }
+    });
+    let line = format!("{request}\n");
+    let stdout = run_text(&["batch", "--input", "-"], Some(line.as_bytes()));
+    let parsed: Value = serde_json::from_str(stdout.lines().next().unwrap()).unwrap();
+    assert_eq!(parsed["ok"], false);
+    assert_eq!(parsed["error"]["code"], "INVALID_ARGUMENT");
+    assert!(
+        !out.exists(),
+        "inner output must not silently write or vanish"
+    );
+}
+
+#[test]
+fn schema_and_help_describe_batch_summary_and_help_command() {
+    // 审计 45 附录：batch --summary 进入自描述；help --command 被 schema 宣称后实际可用。
+    let caps = run_ok(&["capabilities"], None);
+    let commands = caps["data"]["commands"].as_array().expect("commands");
+    let batch = commands
+        .iter()
+        .find(|entry| entry["name"] == "batch")
+        .expect("batch doc");
+    assert!(
+        batch["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|option| option == "--summary"),
+        "batch options list --summary: {batch}"
+    );
+    let schema = run_ok(&["schema", "--command", "batch"], None);
+    assert!(
+        schema["data"]["input"]["properties"]["summary"].is_object(),
+        "batch input schema describes summary: {schema}"
+    );
+    let help = run_ok(&["help", "--command", "parse"], None);
+    assert_eq!(help["data"]["requested_command"], "parse");
+}

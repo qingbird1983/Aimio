@@ -439,6 +439,88 @@ fn dialect_sub_sup_import_and_roundtrip() {
 }
 
 #[test]
+fn literal_caret_text_escapes_on_export_and_roundtrips() {
+    // 审计 45·1:字面 `^…^` 文本导出必须转义成 `\^`,否则再次导入会被当成上标并丢字符。
+    let source = "a\\^b\\^c\n";
+    let doc = import(source).unwrap();
+    assert_eq!(doc.blocks[0].text.text, "a^b^c");
+    let exported = aimio_markdown::document::serialize_block(&doc.blocks[0], doc.eol).unwrap();
+    assert!(
+        exported.contains("a\\^b\\^c"),
+        "literal caret must be escaped, got {exported:?}"
+    );
+    let again = import(&exported).unwrap();
+    assert_eq!(again.blocks[0].text.text, "a^b^c");
+    assert!(
+        !again.blocks[0].text.runs.iter().any(|run| run.marks.sup),
+        "literal carets must not become superscript"
+    );
+    let mut edited = import("a^b^c\n").unwrap();
+    edited
+        .edit_block(0, |block| {
+            block.text = block.text.clone();
+        })
+        .unwrap();
+    roundtrip(&edited, "literal caret caret text");
+}
+
+#[test]
+fn sub_sup_html_fallback_roundtrips_with_marks() {
+    // 审计 45·7：下标/上标的 HTML 回退（`<sub>`/`<sup>`）导入须还原为 sub/sup 样式位。
+    let html = import("<sub>a</sub><strong><sub>b</sub></strong> 与 <sup>1</sup>\n").unwrap();
+    check_invariants(&html).unwrap();
+    let text = &html.blocks[0].text;
+    let b = text.text.find('b').unwrap();
+    assert!(
+        text.marks_at(b).sub && text.marks_at(b).bold,
+        "nested sub+bold"
+    );
+    let one = text.text.find('1').unwrap();
+    assert!(text.marks_at(one).sup, "sup restored");
+
+    let doc = import("~a **b** c~\n").unwrap();
+    check_invariants(&doc).unwrap();
+    let b = doc.blocks[0].text.text.find('b').unwrap();
+    assert!(doc.blocks[0].text.marks_at(b).sub && doc.blocks[0].text.marks_at(b).bold);
+    let exported = aimio_markdown::document::serialize_block(&doc.blocks[0], doc.eol).unwrap();
+    let again = import(&exported).unwrap_or_else(|error| panic!("reimport {exported:?}: {error}"));
+    check_invariants(&again).unwrap();
+    assert_eq!(again.blocks[0].text.text, doc.blocks[0].text.text);
+    let b = again.blocks[0].text.text.find('b').unwrap();
+    assert!(
+        again.blocks[0].text.marks_at(b).sub && again.blocks[0].text.marks_at(b).bold,
+        "HTML fallback keeps sub+bold: {exported:?}"
+    );
+    assert_eq!(again.semantic_hash(), doc.semantic_hash());
+
+    // 下标内删除线（回退 `<sub>~~x~~</sub>`）同样往返。
+    let del = import("<sub>~~x~~</sub>\n").unwrap();
+    let x = del.blocks[0].text.text.find('x').unwrap();
+    assert!(del.blocks[0].text.marks_at(x).sub && del.blocks[0].text.marks_at(x).delete);
+}
+
+#[test]
+fn sub_around_inline_math_keeps_literal_tildes() {
+    // 审计 45 附录：`~$x$~` 的公式对象不能携带样式位——定界符保留字面，不丢 `~`。
+    let doc = import("~$x$~ 与 ~a~\n").unwrap();
+    check_invariants(&doc).unwrap();
+    assert_eq!(doc.blocks[0].text.text, "~\u{FFFC}~ 与 a");
+    assert!(doc.blocks[0].text.runs.iter().any(|run| run.marks.sub));
+    let exported = aimio_markdown::document::serialize_block(&doc.blocks[0], doc.eol).unwrap();
+    assert!(
+        exported.contains("$x$"),
+        "math preserved in export: {exported:?}"
+    );
+    let again = import(&exported).unwrap();
+    assert_eq!(
+        again.blocks[0].text.text, doc.blocks[0].text.text,
+        "exported: {exported:?}"
+    );
+    let math = doc.blocks[0].text.text.find('\u{FFFC}').unwrap();
+    assert!(!doc.blocks[0].text.marks_at(math).sub);
+}
+
+#[test]
 fn html_formatting_tags_import_as_marks_and_fallback_roundtrips() {
     let source = "a <strong>粗</strong>b <em>斜</em> <del>删</del> <mark>亮</mark> <b>粗2</b><i>斜2</i><s>删2</s>\n";
     let doc = import(source).unwrap();

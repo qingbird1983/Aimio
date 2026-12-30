@@ -85,6 +85,7 @@ pub(super) fn input_schema(name: &str) -> Value {
             "required": ["input"],
             "properties": {
                 "input": { "type": "string", "description": "JSONL requests file path or '-' for stdin" },
+                "summary": { "type": "boolean", "default": false, "description": "Append a final summary envelope line" },
                 "output": { "type": "string" },
                 "format": { "enum": ["jsonl"] }
             },

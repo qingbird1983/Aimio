@@ -22,7 +22,9 @@ pub(crate) use aimio_markdown::typeset::{
     ActionKind, DisplayKey, DisplayOptions, Item, LaidDoc, UiState,
 };
 
-pub(crate) use adapters::{CpuiCodec, CpuiText, build_scene as scene, cpui_bitmap};
+pub(crate) use adapters::{
+    CpuiCodec, CpuiText, build_scene as scene, clear_cpui_bitmap_cache, cpui_bitmap,
+};
 pub(crate) use cache::{LayoutCache, LocalImageWant};
 pub(crate) use paint::{
     CpuiPaint, MediaChrome, PaintConfig, a11y_role, cpui_icon, paint_math_box, paint_media,

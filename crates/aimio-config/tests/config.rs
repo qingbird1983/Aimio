@@ -827,3 +827,56 @@ fn recent_workspaces_round_trip_and_old_config_defaults_to_empty() {
     assert!(loaded.recent_workspaces.is_empty());
     assert_eq!(loaded.workspaces, ["F:/notes"]);
 }
+
+#[test]
+fn missing_version_with_modern_fields_is_rejected_not_migrated() {
+    // 审计 45·9：误删 `"version": 8` 但保留 providers/features/shortcuts 的配置
+    // 不得按 v1 迁移覆写（会静默丢密钥/快捷键）。
+    let path = temp_path("missing-version-modern");
+    let original = r#"{"theme":"dark","providers":[{"id":"p","name":"P","kind":"openai","base_url":"https://x","api_key":"sk-secret"}],"shortcuts":{"save":"ctrl-s"}}"#;
+    std::fs::write(&path, original).unwrap();
+    let error = Config::load(&path).unwrap_err();
+    assert!(matches!(error, ConfigError::MissingVersion), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        original,
+        "rejected config stays untouched for caller backup"
+    );
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn config_with_utf8_bom_loads() {
+    // 审计 45·9：PowerShell 5.1 / 记事本写的 UTF-8 BOM 配置不再被 serde_json 拒。
+    let path = temp_path("bom");
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(br#"{"version":8,"theme":"dark"}"#);
+    std::fs::write(&path, bytes).unwrap();
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.theme, Theme::Dark);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn proxy_mode_accepts_capitalized_manual_and_rejects_malformed_proxy_hosts() {
+    // 审计 45·9：ProxyMode 宽容读取（"Manual" 不再报废整份配置）。
+    let path = temp_path("proxy-mode-case");
+    std::fs::write(
+        &path,
+        r#"{"version":8,"proxy":{"enabled":true,"mode":"Manual","address":"127.0.0.1:7890"}}"#,
+    )
+    .unwrap();
+    let config = Config::load(&path).unwrap();
+    assert_eq!(config.proxy.mode, aimio_config::ProxyMode::Manual);
+    assert_eq!(config.proxy.address, "127.0.0.1:7890");
+
+    // 非括号多冒号地址判非法（IPv6 必须 [::1]:port）。
+    for bad in ["::1:7890", "127.0.0.1:7890:9999"] {
+        assert_eq!(
+            aimio_config::normalize_proxy_address(bad),
+            Err(aimio_config::ProxyAddressError::Invalid),
+            "{bad} must be rejected"
+        );
+    }
+    let _ = std::fs::remove_file(&path);
+}

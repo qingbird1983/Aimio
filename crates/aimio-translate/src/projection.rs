@@ -117,6 +117,30 @@ fn table_shape_matches(
             .all(|(translated, original)| translated.len() == original.len())
 }
 
+/// 译文表格形状是否与原表一致（视图/导出与投影共用口径；形状不符回退原表）。
+pub(crate) fn table_translation_matches(source: &str, translation: &str) -> bool {
+    let Some((header, rows)) = import_table_cells(source) else {
+        return false;
+    };
+    let Some((translated_header, translated_rows)) = import_table_cells(translation) else {
+        return false;
+    };
+    table_shape_matches(&header, &rows, &translated_header, &translated_rows)
+}
+
+/// 仅含硬换行对象的段落：独占 `<br>` 被 importer 还原成的段落（对应 Verbatim 单元，
+/// 不参与译文投影，也不消费 Paragraph 单元——否则后续段落译文整段错位；审计 45·4）。
+fn is_break_only_paragraph(block: &Block) -> bool {
+    matches!(block.kind, BlockKind::Paragraph)
+        && !block.text.text.is_empty()
+        && block.text.text.chars().all(|ch| ch == OBJECT_CHAR)
+        && block
+            .text
+            .runs
+            .iter()
+            .all(|run| matches!(run.marks.inline, Some(InlineObject::Break { .. })))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn project_blocks(
     blocks: &mut [Block],
@@ -135,6 +159,9 @@ fn project_blocks(
             BlockKind::Paragraph | BlockKind::Heading { .. } => {
                 // 空容器补的可编辑空段落（无原文范围）不对应单元。
                 if block.text.is_empty() && block.source.is_empty() {
+                    continue;
+                }
+                if is_break_only_paragraph(block) {
                     continue;
                 }
                 let slot = slot_of(&block.kind).expect("text slot");
@@ -382,6 +409,70 @@ mod tests {
         assert_eq!(projected.blocks[0].kind, BlockKind::Paragraph);
         assert!(projected.blocks[0].text.text.contains("Hello"));
         assert!(projected.blocks[0].text.text.contains("你好世界"));
+    }
+
+    #[test]
+    fn standalone_br_and_callout_body_align_translations() {
+        // 审计 45·4：独占 `<br>` 还原成的段落不消费 Paragraph 单元，后续段落不错位。
+        let source = "First.\n\n<br>\n\nSecond.\n";
+        let doc = import(source).unwrap();
+        let unit_list = units(source);
+        let mut cache = TranslationCache::new();
+        let translatable: Vec<_> = unit_list.iter().filter(|u| u.is_translatable()).collect();
+        assert_eq!(translatable.len(), 2);
+        cache.insert(translatable[0].key(), "第一。");
+        cache.insert(translatable[1].key(), "第二。");
+        let projected = project_translation(
+            &doc,
+            &unit_list,
+            &cache,
+            ViewMode::TranslationOnly,
+            None,
+            "未译",
+            "翻译此段",
+        );
+        assert_eq!(projected.blocks[0].text.text, "第一。");
+        assert!(
+            projected.blocks[1]
+                .text
+                .runs
+                .iter()
+                .all(|run| matches!(run.marks.inline, Some(InlineObject::Break { .. }))),
+            "<br> block stays a break, not a translation"
+        );
+        assert_eq!(projected.blocks[2].text.text, "第二。");
+
+        // callout 头行不送译，正文与后续段落按序对齐。
+        for source in [
+            "> [!NOTE]\n>\n> Body.\n\nNext.\n",
+            "> [!NOTE]\n> Body.\n\nNext.\n",
+        ] {
+            let doc = import(source).unwrap();
+            let unit_list = units(source);
+            let translatable: Vec<_> = unit_list.iter().filter(|u| u.is_translatable()).collect();
+            let sources: Vec<&str> = translatable.iter().map(|u| u.source()).collect();
+            assert_eq!(sources, ["Body.", "Next."], "callout head is not a unit");
+            let mut cache = TranslationCache::new();
+            cache.insert(translatable[0].key(), "正文。");
+            cache.insert(translatable[1].key(), "下一段。");
+            let projected = project_translation(
+                &doc,
+                &unit_list,
+                &cache,
+                ViewMode::TranslationOnly,
+                None,
+                "未译",
+                "翻译此段",
+            );
+            assert_eq!(
+                projected.blocks[0].children[0].text.text, "正文。",
+                "callout body gets its own translation"
+            );
+            assert_eq!(
+                projected.blocks[1].text.text, "下一段。",
+                "next paragraph keeps its translation"
+            );
+        }
     }
 
     fn collect_ids(doc: &RichDoc) -> Vec<BlockId> {

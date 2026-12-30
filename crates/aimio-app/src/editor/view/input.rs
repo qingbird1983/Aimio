@@ -143,6 +143,15 @@ fn delete_key(app: &mut App, backspace: bool) -> bool {
         return state.replace(text, selection, "", Join::Never);
     }
     let caret = state.cursor.caret;
+    // CRLF 的 `\r`/`\n` 是一个换行整体：退格/删除都整体删掉，不留下半截换行
+    // （审计 45·6；光标异常落在 `\r|\n` 之间时同样整体删除）。
+    if caret > 0
+        && caret < text.len()
+        && text.as_bytes()[caret - 1] == b'\r'
+        && text.as_bytes()[caret] == b'\n'
+    {
+        return state.replace(text, caret - 1..caret + 1, "", Join::Deleting);
+    }
     let range = if backspace {
         model::prev_boundary(text, caret)..caret
     } else {
@@ -259,7 +268,8 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
                     delete_key(app, false);
                 }
                 Key::Enter if !readonly => {
-                    insert_text(app, "\n", Join::Typing);
+                    let newline = aimio_editor::preferred_newline(&app.editor);
+                    insert_text(app, newline, Join::Typing);
                 }
                 Key::Undo => {
                     app.run_editor_command(ui, EditorCommand::Undo, None);

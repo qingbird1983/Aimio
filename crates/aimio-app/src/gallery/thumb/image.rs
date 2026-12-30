@@ -5,14 +5,13 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant, SystemTime};
 
 use aimio_markdown::media::image::RasterImage;
+use aimio_markdown::media::image::decode::LOCAL_IMAGE_MAX_BYTES;
 use aimio_markdown::media::image::thumb::decode_thumb_scaled_raw;
 
 use crate::md_base::CpuiCodec;
 
 use super::scale::THUMB_W;
 
-/// 源图片读取上限（与查看器口径一致：256 MiB）。
-const MAX_SOURCE_BYTES: u64 = 256 * 1024 * 1024;
 /// 图片文件 stamp 重查最小间隔（render 每帧调用，避免每帧同步 metadata）。
 const STAMP_MIN_INTERVAL: Duration = Duration::from_secs(1);
 
@@ -40,7 +39,7 @@ pub(super) fn spawn_image_decode(
     std::thread::spawn(move || {
         let result = std::fs::metadata(&path)
             .ok()
-            .filter(|meta| meta.len() <= MAX_SOURCE_BYTES)
+            .filter(|meta| meta.len() <= LOCAL_IMAGE_MAX_BYTES)
             .and_then(|_| std::fs::read(&path).ok())
             .and_then(|bytes| decode_thumb_scaled_raw(&bytes, THUMB_W, &CpuiCodec).ok())
             .ok_or(());

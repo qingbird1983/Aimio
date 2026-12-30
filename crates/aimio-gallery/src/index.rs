@@ -187,52 +187,6 @@ fn docs_front(
     )
 }
 
-/// 工作区根的两层目录视图 → 根视图工作区卡片条目（所选格式当前层直接文件数 + 纸源只取 `.md`）。
-pub fn workspace_entry_from_listing(
-    root: &Path,
-    listing: &DirListing,
-    sort: SortSpec,
-    recent: RecentLookup<'_>,
-    formats: &[ContentFormat],
-) -> GalleryEntry {
-    let docs: Vec<ShallowDoc> = listing
-        .files
-        .iter()
-        .filter(|file| is_markdown_name(&file.name))
-        .map(|file| ShallowDoc {
-            name: file.name.clone(),
-            modified: file.modified,
-            created: file.created,
-        })
-        .collect();
-    let (front, layers) = if formats.contains(&ContentFormat::Md) {
-        docs_front(root, &docs, sort, recent)
-    } else {
-        (None, 0)
-    };
-    let times = std::fs::metadata(root).ok();
-    let to_secs = |time: Option<std::time::SystemTime>| {
-        time.and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|delta| delta.as_secs())
-    };
-    GalleryEntry {
-        path: root.to_path_buf(),
-        name: aimio_workspace::root_label(root),
-        kind: Kind::Directory,
-        child_count: listing
-            .files
-            .iter()
-            .filter(|file| aimio_workspace::is_selected(&root.join(&file.name), formats))
-            .count(),
-        front,
-        layers,
-        modified: to_secs(times.as_ref().and_then(|meta| meta.modified().ok())),
-        created: to_secs(times.as_ref().and_then(|meta| meta.created().ok())),
-        accessed: recent(root),
-        summary_loaded: true,
-    }
-}
-
 /// 工作区根轻摘要 → 根视图工作区卡片条目（所选格式当前层直接文件数 + 纸源只取 `.md`；不读子目录）。
 pub fn workspace_entry_from_root_summary(
     root: &Path,

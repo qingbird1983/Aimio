@@ -144,10 +144,14 @@ pub fn rename(path: &Path, name: &str) -> Result<PathBuf, FileError> {
     // 改名（café.md → CAFÉ.md）误判为「不同文件已存在」而拒绝（审计 43·10）。
     let same_ignore_case =
         target.to_string_lossy().to_lowercase() == path.to_string_lossy().to_lowercase();
-    if target.exists() && !same_ignore_case {
+    // 仅当目标与源确为同一文件时才走大小写两步 rename；大小写敏感目录中
+    // `a.md` 与 `A.md` 并存时不得绕过冲突检查覆盖另一文件（审计 45 附录）。
+    let case_only_same_file =
+        same_ignore_case && target.exists() && same_file_identity(path, &target);
+    if target.exists() && !case_only_same_file {
         return Err(FileError::AlreadyExists);
     }
-    if same_ignore_case {
+    if case_only_same_file {
         // Windows 不区分大小写:先改到空闲临时名,第二步失败自动回滚到原名。
         let temp = next_path(
             parent,
@@ -159,6 +163,14 @@ pub fn rename(path: &Path, name: &str) -> Result<PathBuf, FileError> {
         std::fs::rename(path, &target)?;
     }
     Ok(target)
+}
+
+/// 两个路径是否指向同一文件（规范化后相等；大小写敏感目录中不同大小写文件不等）。
+fn same_file_identity(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
 }
 
 /// 执行移动:同名不覆盖;跨盘返回 [`FileError::CrossDevice`]（不做「复制 + 删除」的半成品）。
@@ -245,9 +257,18 @@ const RESERVED_DEVICE_NAMES: &[&str] = &[
 ];
 
 fn is_reserved_device_name(name: &str) -> bool {
-    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
-    let stem = stem.trim_end_matches(' ');
-    RESERVED_DEVICE_NAMES.contains(&stem.to_ascii_lowercase().as_str())
+    // `NUL.tar.gz` / `con.tar.gz`：Windows 保留设备名看首个点前的分段（审计 45 附录）；
+    // 同时保留末段检查（`name.con` 之类带尾扩展形态）。
+    let first = name
+        .split_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .trim_end_matches(' ');
+    let last = name
+        .rsplit_once('.')
+        .map_or(name, |(stem, _)| stem)
+        .trim_end_matches(' ');
+    RESERVED_DEVICE_NAMES.contains(&first.to_ascii_lowercase().as_str())
+        || RESERVED_DEVICE_NAMES.contains(&last.to_ascii_lowercase().as_str())
 }
 
 /// 文件名合法性：非空、不含 Windows 保留字符与控制字符、不以空格 / 点结尾、

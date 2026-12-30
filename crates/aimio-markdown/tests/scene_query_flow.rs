@@ -255,7 +255,7 @@ fn query_maps_caret_selection_model_word_and_leaf_ranges() {
     assert!(!rects.is_empty());
     let text_rects = query::text_selection_rects(&laid, &MockText, (title, 0), (title, 6), None);
     assert_eq!(text_rects, rects);
-    let copied = query::selection_text(&laid, (title, 0), (title, 6));
+    let copied = query::selection_text(&laid, &doc, (title, 0), (title, 6));
     assert_eq!(copied, "Hello ");
     assert_eq!(query::block_text(&laid, 0), Some("Hello world"));
 
@@ -433,4 +433,52 @@ fn image_draw_ops_are_rect_culled_to_viewport() {
         .filter(|hit| matches!(hit.payload, HitPayload::ImageLightbox { .. }))
         .count();
     assert_eq!(lightbox_hits, 4, "hit regions keep every image");
+}
+
+/// 审计 45·3：窗口化排版下全选范围覆盖整篇模型（含离屏估算占位块），
+/// 滚动回收后选区仍能复制出模型文本。
+#[test]
+fn windowed_full_select_and_reclaimed_selection_keep_model_text() {
+    let mut markdown = String::new();
+    for index in 0..80 {
+        markdown.push_str(&format!("Paragraph {index} unique words.\n\n"));
+    }
+    let doc = import(&markdown).expect("import");
+    let style = style();
+    let codec = SizedCodec;
+    let mut cache = LayoutCache::default();
+    let env = env(&style, &codec, 400.0);
+    let laid = cache.layout(&doc, &env, Some((0.0, 700.0)), &UiState::default());
+    assert!(
+        laid.estimated.iter().filter(|&&value| value).count() > 0,
+        "offscreen blocks are estimated placeholders"
+    );
+    let (anchor, caret) = query::document_range_hit(&laid, &doc).expect("full range");
+    assert_eq!(anchor.0, doc.blocks[0].id);
+    assert_eq!(caret.0, doc.blocks.last().unwrap().id);
+    let text = query::selection_text(&laid, &doc, anchor, caret);
+    assert!(text.contains("Paragraph 0 unique words."));
+    assert!(
+        text.contains("Paragraph 79 unique words."),
+        "tail block must be included in full select"
+    );
+    let expected = doc
+        .blocks
+        .iter()
+        .map(|block| block.text.text.len())
+        .sum::<usize>()
+        + doc.blocks.len()
+        - 1;
+    assert_eq!(text.len(), expected, "full select covers every block");
+
+    // 选中首块后滚动到底部：首块被回收为估算占位，选区文本仍来自模型回退。
+    let first = doc.blocks[0].id;
+    let first_len = doc.blocks[0].text.text.len();
+    let laid_bottom = cache.layout(&doc, &env, Some((2000.0, 2700.0)), &UiState::default());
+    assert!(
+        laid_bottom.estimated[0],
+        "first block reclaimed as placeholder after scrolling away"
+    );
+    let text_after = query::selection_text(&laid_bottom, &doc, (first, 0), (first, first_len));
+    assert_eq!(text_after, "Paragraph 0 unique words.");
 }

@@ -195,6 +195,93 @@ impl Block {
     }
 }
 
+/// 块的可读纯文本近似（窗口化排版占位块的选区回退；不依赖 L1/L3）。
+///
+/// 回退文本用于离屏估算占位块（`LaidBlock.text` 为空）：段落/标题取行内文字，
+/// 容器递归子块、表格按单元格换行衔接，供全选/跨屏复制保留文档内容。
+pub fn block_plain_text(block: &Block) -> String {
+    fn inline_plain(rich: &RichText) -> String {
+        let mut out = String::new();
+        for run in &rich.runs {
+            match &run.marks.inline {
+                Some(InlineObject::Math(tex)) => out.push_str(tex),
+                Some(InlineObject::Image { alt, .. })
+                | Some(InlineObject::ImageRef { alt, .. }) => out.push_str(alt),
+                Some(InlineObject::FootnoteRef { identifier, .. }) => out.push_str(identifier),
+                Some(InlineObject::RawHtml { raw }) => out.push_str(raw),
+                Some(InlineObject::Break { hard }) => {
+                    out.push(if *hard { '\n' } else { ' ' });
+                }
+                None => out.push_str(rich.text.get(run.range.clone()).unwrap_or("")),
+            }
+        }
+        out
+    }
+    fn strip_html_text(raw: &str) -> String {
+        let mut out = String::new();
+        let mut rest = raw;
+        while let Some(start) = rest.find('<') {
+            out.push_str(&rest[..start]);
+            let Some(end) = rest[start..].find('>') else {
+                break;
+            };
+            rest = &rest[start + end + 1..];
+        }
+        out.push_str(rest);
+        out
+    }
+    match &block.kind {
+        BlockKind::Paragraph | BlockKind::Heading { .. } => inline_plain(&block.text),
+        BlockKind::CodeBlock { .. } => block.text.text.clone(),
+        BlockKind::Table { header, rows, .. } => {
+            let mut cells: Vec<String> = header.iter().map(inline_plain).collect();
+            for row in rows {
+                cells.extend(row.iter().map(inline_plain));
+            }
+            cells.join("\n")
+        }
+        BlockKind::MathBlock { tex } => tex.clone(),
+        BlockKind::Image { source } => source.clone(),
+        BlockKind::HtmlBlock { raw } => strip_html_text(raw),
+        BlockKind::Frontmatter { .. } | BlockKind::Definition { .. } => String::new(),
+        BlockKind::Raw { raw } => raw.clone(),
+        BlockKind::ThematicBreak => String::new(),
+        BlockKind::Blockquote { callout } => {
+            let mut parts = Vec::new();
+            if let Some(head) = callout {
+                let title = crate::document::callout::parse_head(&head.raw)
+                    .map(|(kind, _, title)| title.unwrap_or_else(|| kind.as_str().to_owned()))
+                    .unwrap_or_else(|| head.raw.clone());
+                if !title.is_empty() {
+                    parts.push(title);
+                }
+            }
+            for child in &block.children {
+                let text = block_plain_text(child);
+                if !text.is_empty() {
+                    parts.push(text);
+                }
+            }
+            parts.join("\n")
+        }
+        BlockKind::List { .. }
+        | BlockKind::ListItem { .. }
+        | BlockKind::FootnoteDefinition { .. } => {
+            let mut parts = Vec::new();
+            if !block.text.text.is_empty() {
+                parts.push(inline_plain(&block.text));
+            }
+            for child in &block.children {
+                let text = block_plain_text(child);
+                if !text.is_empty() {
+                    parts.push(text);
+                }
+            }
+            parts.join("\n")
+        }
+    }
+}
+
 /// 源码框块的文本字段（公式/HTML/frontmatter/定义/raw）；其余块返回 `None`。
 pub(crate) fn source_text(block: &Block) -> Option<&str> {
     match &block.kind {

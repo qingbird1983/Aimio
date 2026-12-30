@@ -124,6 +124,23 @@ fn run_line(line: &str, line_number: usize) -> (String, bool) {
         );
     };
     let argv = args_to_argv(args_obj);
+    // 内层 `output` 无宿主可写（顶层才写盘）：显式拒绝，不再静默丢弃后报 ok:true（审计 45 附录）。
+    if args_obj
+        .keys()
+        .any(|key| key.trim_start_matches('-') == "output")
+    {
+        return (
+            error_line(
+                &id,
+                command,
+                CliError::invalid_argument(
+                    "batch requests do not support `output`; write results with the top-level --output",
+                )
+                .with_details(json!({ "line": line_number })),
+            ),
+            false,
+        );
+    }
     let (envelope, ok) = match dispatch(command, &argv) {
         Ok((_args, response)) => (
             success_envelope(command, &response.data, &response.warnings),

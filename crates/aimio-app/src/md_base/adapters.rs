@@ -110,11 +110,136 @@ impl RasterCodec for CpuiCodec {
     }
 }
 
-/// 核心 `RasterImage` → cpui `Bitmap`（共享 RGBA 像素；`cpui::Bitmap` 每次构造会分配新 key，
-/// 绘制适配层按需构造）。
+/// 核心 `RasterImage` → cpui `Bitmap`（共享 RGBA 像素）。
+///
+/// `cpui::Bitmap` 每次构造会分配新 key；cpui 的缩小副本缓存按 `(bitmap.key(), size)`
+/// 索引（`context/images.rs`），每帧重建会让缩放缓存永不命中（审计 45·19）。这里按
+/// 像素 `Arc` 的稳定分配地址缓存 Bitmap 并做小 LRU（同时持有像素 Arc，避免地址复用
+/// 错配），同一张图跨帧/跨帧显示复用同一个 key。
+/// `cpui_bitmap` 缓存项：持有像素 Arc 保证分配地址在缓存期内不被复用（避免 key 冲撞）。
+struct BitmapCacheEntry {
+    _bytes: Arc<[u8]>,
+    bitmap: cpui::Bitmap,
+    tick: u64,
+    bytes: usize,
+}
+
+#[derive(Default)]
+struct BitmapCache {
+    map: std::collections::HashMap<(usize, usize, u32, u32), BitmapCacheEntry>,
+    clock: u64,
+    total_bytes: usize,
+}
+
+thread_local! {
+    static CPUI_BITMAP_CACHE: std::cell::RefCell<BitmapCache> =
+        std::cell::RefCell::new(BitmapCache::default());
+}
+
+const BITMAP_CACHE_MAX_ENTRIES: usize = 24;
+const BITMAP_CACHE_MAX_BYTES: usize = 96 * 1024 * 1024;
+
 pub(crate) fn cpui_bitmap(raster: &RasterImage) -> Option<cpui::Bitmap> {
     let (width, height) = raster.pixel_size();
-    cpui::Bitmap::from_rgba(width, height, raster.pixel_arc())
+    let bytes = raster.pixel_arc();
+    let key: (usize, usize, u32, u32) = (bytes.as_ptr() as usize, bytes.len(), width, height);
+    CPUI_BITMAP_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        cache.clock += 1;
+        let tick = cache.clock;
+        if let Some(entry) = cache.map.get_mut(&key) {
+            entry.tick = tick;
+            return Some(entry.bitmap.clone());
+        }
+        let bitmap = cpui::Bitmap::from_rgba(width, height, Arc::clone(&bytes))?;
+        let entry_bytes = bytes.len();
+        while !cache.map.is_empty()
+            && (cache.map.len() >= BITMAP_CACHE_MAX_ENTRIES
+                || cache.total_bytes.saturating_add(entry_bytes) > BITMAP_CACHE_MAX_BYTES)
+        {
+            let Some(oldest) = cache
+                .map
+                .iter()
+                .min_by_key(|(_, entry)| entry.tick)
+                .map(|(key, _)| *key)
+            else {
+                break;
+            };
+            if let Some(removed) = cache.map.remove(&oldest) {
+                cache.total_bytes = cache.total_bytes.saturating_sub(removed.bytes);
+            }
+        }
+        cache.total_bytes = cache.total_bytes.saturating_add(entry_bytes);
+        cache.map.insert(
+            key,
+            BitmapCacheEntry {
+                _bytes: bytes,
+                bitmap: bitmap.clone(),
+                tick,
+                bytes: entry_bytes,
+            },
+        );
+        Some(bitmap)
+    })
+}
+
+/// 清空 `cpui_bitmap` 缓存（文档关闭/切离时调用，随图片缓存生命周期释放）。
+pub(crate) fn clear_cpui_bitmap_cache() {
+    CPUI_BITMAP_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        cache.map.clear();
+        cache.total_bytes = 0;
+    });
+}
+
+#[cfg(test)]
+mod bitmap_cache_tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn raster(width: u32, height: u32) -> RasterImage {
+        RasterImage::from_rgba(
+            width,
+            height,
+            Arc::<[u8]>::from(vec![7u8; (width * height * 4) as usize]),
+        )
+        .expect("raster")
+    }
+
+    #[test]
+    fn same_pixel_allocation_reuses_bitmap_key() {
+        clear_cpui_bitmap_cache();
+        let image = raster(4, 4);
+        assert_eq!(CPUI_BITMAP_CACHE.with(|c| c.borrow().map.len()), 0);
+        let a = cpui_bitmap(&image).expect("bitmap");
+        let b = cpui_bitmap(&image.clone()).expect("bitmap");
+        assert_eq!(a.size(), b.size());
+        assert_eq!(
+            CPUI_BITMAP_CACHE.with(|c| c.borrow().map.len()),
+            1,
+            "clone shares pixel Arc → one cached cpui::Bitmap"
+        );
+        // 同一像素内容但不同分配（像素不同对象）应各自缓存，不误用旧 key。
+        let other = raster(4, 4);
+        let _ = cpui_bitmap(&other).expect("bitmap");
+        assert_eq!(CPUI_BITMAP_CACHE.with(|c| c.borrow().map.len()), 2);
+        clear_cpui_bitmap_cache();
+        assert_eq!(CPUI_BITMAP_CACHE.with(|c| c.borrow().map.len()), 0);
+    }
+
+    #[test]
+    fn cache_evicts_least_recently_used_entries() {
+        clear_cpui_bitmap_cache();
+        let images: Vec<RasterImage> = (0..(24 + 3)).map(|_| raster(2, 2)).collect();
+        for image in &images {
+            let _ = cpui_bitmap(image).expect("bitmap");
+        }
+        assert!(
+            CPUI_BITMAP_CACHE.with(|c| c.borrow().map.len()) <= 24,
+            "cache stays bounded"
+        );
+        clear_cpui_bitmap_cache();
+    }
 }
 
 pub(crate) struct Strings;

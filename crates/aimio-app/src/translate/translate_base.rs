@@ -31,8 +31,33 @@ pub(crate) struct TranslateViewState {
 }
 
 impl TranslateViewState {
+    /// 译文视图的阅读基座：与预览阅读同口径开启延迟本地/data 图片解码
+    /// （审计 45 附录：译文视图此前在 UI 帧同步读盘解码，分栏拖动逐帧重解）。
+    fn deferred_view() -> ReadingBase {
+        let mut view = ReadingBase::default();
+        view.set_deferred_images(true);
+        view
+    }
+
     pub(crate) fn last_layout(&self) -> Option<&crate::md_base::LaidDoc> {
         self.view.last_layout()
+    }
+
+    pub(crate) fn local_wanted(&self) -> Vec<crate::md_base::LocalImageWant> {
+        self.view.local_wanted()
+    }
+
+    pub(crate) fn local_settled(&self, url: &str, max_px: u32) -> bool {
+        self.view.local_settled(url, max_px)
+    }
+
+    pub(crate) fn apply_local_outcome(
+        &mut self,
+        url: &str,
+        max_px: u32,
+        outcome: aimio_markdown::media::image::LocalDecodeOutcome,
+    ) -> bool {
+        self.view.apply_local_outcome(url, max_px, outcome)
     }
 }
 
@@ -41,7 +66,7 @@ impl Default for TranslateViewState {
         Self {
             revision: u64::MAX,
             condition: None,
-            view: ReadingBase::default(),
+            view: Self::deferred_view(),
             scroll_view: (0.0, 1.0),
         }
     }
@@ -52,7 +77,7 @@ impl TranslateViewState {
     pub(crate) fn clear(&mut self) {
         self.revision = u64::MAX;
         self.condition = None;
-        self.view = ReadingBase::default();
+        self.view = Self::deferred_view();
     }
 
     fn prepare(&mut self, condition: &DocCondition, revision: u64) {

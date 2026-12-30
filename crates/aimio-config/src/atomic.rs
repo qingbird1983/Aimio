@@ -10,12 +10,9 @@ const TMP_SUFFIX: &str = ".aimio-tmp";
 fn temp_path_for(path: &Path) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let mut name = OsString::from(".");
-    match path.file_name() {
-        Some(file) => name.push(file),
-        None => name.push("aimio"),
-    }
-    name.push(format!(".{}.{seq}{TMP_SUFFIX}", std::process::id()));
+    // 临时名不再内嵌完整原名（审计 45·10）：合法近 255 字符的长文件名再加前缀/后缀
+    // 会超过单组件上限导致保存 InvalidFilename；短名 + pid + 递增序号同目录唯一即可。
+    let name = OsString::from(format!(".aimio-{}-{seq}{TMP_SUFFIX}", std::process::id()));
     match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join(name),
         _ => PathBuf::from(name),
@@ -115,6 +112,31 @@ mod tests {
         let c = temp_path_for(&dir.join("config.json"));
         let d = temp_path_for(&dir.join("config.json"));
         assert_ne!(c, d);
+        let name = c.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.ends_with(TMP_SUFFIX), "{name}");
+        assert!(
+            name.len() < 48,
+            "temp name must not embed full target name: {name}"
+        );
+    }
+
+    #[test]
+    fn long_valid_filename_saves_atomically() {
+        // 审计 45·10：240 字符合法长文件名加旧临时名后缀会超单组件上限保存失败。
+        let dir = std::env::temp_dir().join(format!("aimio-long-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let name = format!("{}.md", "a".repeat(237));
+        let path = dir.join(&name);
+        write_atomic(&path, b"long name content").expect("long filename saves");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "long name content");
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(TMP_SUFFIX))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

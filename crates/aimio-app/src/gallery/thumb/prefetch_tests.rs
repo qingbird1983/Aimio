@@ -1,5 +1,5 @@
 use super::*;
-use aimio_gallery::{MAX_BYTES, MAX_DOCS, PREFIX_BYTES, estimate_doc_bytes};
+use aimio_gallery::{MAX_BYTES, MAX_DOCS, TASK_BITMAP_BYTES};
 use cpui_test::{Harness, Role, Setup};
 use std::time::Duration;
 
@@ -172,7 +172,7 @@ fn large_directory_prefetches_visible_window_only_and_follows_scroll() {
         !initial.contains(&root.join("note-139.md")),
         "far card outside viewport/preload row must not be loaded"
     );
-    let budget = MAX_BYTES / estimate_doc_bytes(PREFIX_BYTES);
+    let budget = MAX_BYTES / TASK_BITMAP_BYTES;
     assert!(
         initial.len() <= budget.min(MAX_DOCS),
         "viewport tasks also respect the shared doc budget"

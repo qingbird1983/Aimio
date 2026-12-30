@@ -54,9 +54,11 @@ impl Cursor {
 }
 
 /// 逻辑行偏移表：`starts[i]` = 第 i 行起始字节；末尾空行也占一行（`"a\n"` 有 2 行）。
+/// `ends[i]` = 第 i 行内容结束（不含 `\n` 或 `\r\n` 换行符，CRLF 的 `\r` 留在行外）。
 #[derive(Debug, Clone)]
 pub struct LineIndex {
     starts: Vec<usize>,
+    ends: Vec<usize>,
     len: usize,
 }
 
@@ -64,6 +66,7 @@ impl Default for LineIndex {
     fn default() -> Self {
         Self {
             starts: vec![0],
+            ends: vec![0],
             len: 0,
         }
     }
@@ -71,14 +74,24 @@ impl Default for LineIndex {
 
 impl LineIndex {
     pub fn new(text: &str) -> Self {
+        let bytes = text.as_bytes();
         let mut starts = vec![0];
-        starts.extend(
-            text.bytes()
-                .enumerate()
-                .filter_map(|(at, byte)| (byte == b'\n').then_some(at + 1)),
-        );
+        let mut ends = Vec::new();
+        for (at, &byte) in bytes.iter().enumerate() {
+            if byte == b'\n' {
+                let end = if at > 0 && bytes[at - 1] == b'\r' {
+                    at - 1
+                } else {
+                    at
+                };
+                ends.push(end.max(*starts.last().unwrap_or(&0)));
+                starts.push(at + 1);
+            }
+        }
+        ends.push(text.len().max(*starts.last().unwrap_or(&0)));
         Self {
             starts,
+            ends,
             len: text.len(),
         }
     }
@@ -97,14 +110,15 @@ impl LineIndex {
             .partition_point(|&start| start <= pos)
             .saturating_sub(1)
     }
-    /// 逻辑行范围（不含换行符）。
+    /// 逻辑行范围（不含换行符；CRLF 的 `\r` 与 `\n` 都不属于行内容）。
     pub fn line_range(&self, line: usize) -> Range<usize> {
         let start = self.start_of(line);
         let end = self
-            .starts
-            .get(line + 1)
-            .map(|&next| next.saturating_sub(1))
+            .ends
+            .get(line)
+            .copied()
             .unwrap_or(self.len)
+            .min(self.len)
             .max(start);
         start..end
     }
@@ -387,6 +401,11 @@ impl EditorState {
         self.index.line_range(line)
     }
 
+    /// 取消「首帧滚动归零」标记：布局切换按显式预置偏移进入源码页时调用。
+    pub fn pin_scroll(&mut self) {
+        self.scroll_top = false;
+    }
+
     pub fn reset(&mut self, text: &str) {
         self.cursor = Cursor::at(0);
         self.history = History::default();
@@ -505,17 +524,22 @@ impl EditorState {
         if edits.is_empty() {
             return false;
         }
+        // 以原坐标 pos 对照各编辑的原始区间累计删除量（审计 45 附录：此前拿已偏移
+        // 的 out 与后续原始 edit.start/end 比较，多行选区坐标错位）。
         let shift = |pos: usize| -> usize {
-            let mut out = pos;
+            let mut removed = 0usize;
             for edit in &edits {
                 let end = edit.start + edit.before.len();
-                if out >= end {
-                    out -= edit.before.len();
-                } else if out > edit.start {
-                    out = edit.start;
+                if pos >= end {
+                    removed += edit.before.len();
+                } else if pos > edit.start {
+                    removed += pos - edit.start;
+                    break;
+                } else {
+                    break;
                 }
             }
-            out
+            pos.saturating_sub(removed)
         };
         let (start, end) = (shift(selection.start), shift(selection.end));
         let cursor_after = if !self.cursor.has_selection() {
@@ -536,6 +560,7 @@ impl EditorState {
 }
 
 /// 前后字符边界（按 Unicode 标量边界；不额外拆/合组合字符簇）。
+/// CRLF 视作一个换行单元：前进/后退都跳过整对 `\r\n`，不落在二者之间（审计 45·6）。
 pub fn prev_boundary(text: &str, pos: usize) -> usize {
     let pos = clamp_pos(text, pos);
     if pos == 0 {
@@ -545,7 +570,16 @@ pub fn prev_boundary(text: &str, pos: usize) -> usize {
     while prev > 0 && !text.is_char_boundary(prev) {
         prev -= 1;
     }
+    let bytes = text.as_bytes();
+    if bytes.get(prev) == Some(&b'\n') && prev > 0 && bytes[prev - 1] == b'\r' {
+        prev -= 1;
+    }
     prev
+}
+
+/// 文本换行风格：含 CRLF 即沿用 CRLF，否则 LF（源码编辑器插入新行/粘贴跟随文件）。
+pub fn preferred_newline(text: &str) -> &'static str {
+    if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
 pub use crate::word_nav::{next_boundary, word_left, word_right};

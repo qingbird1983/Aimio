@@ -348,6 +348,8 @@ fn append_inline_nodes(nodes: &[Node], doc: &Document, marks: &Marks, out: &mut 
                 "em" => next.italic = true,
                 "del" => next.delete = true,
                 "mark" => next.highlight = true,
+                "sub" => next.sub = true,
+                "sup" => next.sup = true,
                 _ => {}
             }
             append_inline_nodes(&nodes[index + 1..end], doc, &next, out);
@@ -375,6 +377,8 @@ fn formatting_tag(raw: &str) -> Option<(&'static str, bool)> {
         "em" | "i" => "em",
         "del" | "s" | "strike" => "del",
         "mark" => "mark",
+        "sub" => "sub",
+        "sup" => "sup",
         _ => return None,
     };
     Some((tag, closing))

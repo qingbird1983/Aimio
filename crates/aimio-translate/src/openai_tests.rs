@@ -391,3 +391,56 @@ impl std::io::Read for OneByteAtATime<'_> {
         Ok(1)
     }
 }
+
+    #[test]
+    fn finish_reason_values_other_than_stop_are_protocol_errors() {
+        // 审计 45·8：length/content_filter 截断/过滤不得当成功写入缓存。
+        let cancel = CancelToken::new();
+        for reason in ["length", "content_filter"] {
+            let body = format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"半截\"}},\"finish_reason\":\"{reason}\"}}]}}\n"
+            );
+            let error = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {})
+                .expect_err("truncated stream must fail");
+            assert!(
+                matches!(error, ProviderError::Protocol(_)),
+                "{reason}: {error:?}"
+            );
+        }
+        // 空串 finish_reason 不算结束，后续 chunk 仍被收集，直到 stop。
+        let body = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"你\"},\"finish_reason\":\"\"}]}\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"好\"},\"finish_reason\":\"stop\"}]}\n",
+        );
+        let out = read_sse_stream(std::io::Cursor::new(body), &cancel, &mut |_| {}).unwrap();
+        assert_eq!(out, "你好");
+    }
+
+    #[test]
+    fn long_error_messages_are_truncated() {
+        // 审计 45 附录：异常端点的超长 error.message / JSON error_reason 截断到 200 字符。
+        let long = "x".repeat(5000);
+        let line = format!(r#"data: {{"error":{{"message":"{long}"}}}}"#);
+        let error = parse_sse_data(&line).expect_err("error event");
+        match &error {
+            ProviderError::Protocol(detail) => {
+                assert!(detail.chars().count() <= 201, "truncated: {}", detail.len());
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+        let reason = crate::free::error_reason(
+            format!(r#"{{"error":{{"message":"{long}"}}}}"#).as_bytes(),
+        )
+        .expect("reason");
+        assert!(reason.chars().count() <= 201, "reason truncated");
+    }
+
+    #[test]
+    fn local_endpoint_handles_case_and_userinfo() {
+        // 审计 45 附录：scheme 大小写不敏感；先剥 userinfo 防 `localhost@evil` 误判。
+        assert!(is_local_endpoint("HTTP://LOCALHOST:11434/v1"));
+        assert!(is_local_endpoint("http://user:pass@localhost:11434/v1"));
+        assert!(!is_local_endpoint("http://localhost:80@evil.com/v1"));
+        assert!(!is_local_endpoint("https://example.com/v1"));
+        assert!(is_local_endpoint("http://[::1]:8080/v1"));
+    }

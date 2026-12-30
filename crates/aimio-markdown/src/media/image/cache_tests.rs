@@ -185,3 +185,103 @@ fn injected_remote_images_cover_upgrades_and_clear() {
         "cleared injections fall back to the session (empty) service"
     );
 }
+
+#[test]
+fn uppercase_schemes_follow_origin_classification() {
+    // 审计 45 附录：大写 HTTPS/DATA 与协议相对 `//` 必须与 classify_origin 同口径，
+    // 不能再掉进本地分支缓存 None。
+    let codec = crate::media::image::decode::tests::NoCodec;
+    let mut cache = ImageCache::default();
+    let content = Rc::new(ImageContent::Bitmap(
+        crate::media::image::RasterImage::from_rgba(
+            10,
+            1,
+            std::sync::Arc::<[u8]>::from(vec![255u8; 40]),
+        )
+        .unwrap(),
+    ));
+    assert!(cache.set_remote_image("HTTPS://example.com/a.png".to_owned(), content));
+    assert!(
+        cache
+            .load_image(&request("HTTPS://example.com/a.png", 100), &codec)
+            .is_some(),
+        "uppercase HTTPS hits remote injection"
+    );
+
+    let data = svg_url(20, 10).replacen("data:", "DATA:", 1);
+    assert!(
+        cache.load_image(&request(&data, 20), &codec).is_some(),
+        "uppercase DATA: decodes as data url"
+    );
+
+    assert!(
+        cache
+            .load_image(&request("//cdn.example/a.png", 100), &codec)
+            .is_none(),
+        "protocol-relative url is remote, not local"
+    );
+    assert!(!cache.local_settled("//cdn.example/a.png", 100));
+    assert!(!cache.local_settled("HTTPS://example.com/a.png", 100));
+    assert!(
+        crate::typeset::image::resolve_image(std::path::Path::new("/base"), "HTTPS://x/a.png")
+            .is_none()
+    );
+    assert!(
+        crate::typeset::image::resolve_image(
+            std::path::Path::new("/base"),
+            "DATA:image/png;base64,AA"
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn gif_stored_width_tracks_scaled_frame_not_logical_canvas() {
+    // 审计 45·20：2000×1000 GIF 按 400px 解码后帧宽 400，covers(1200) 必须为 false
+    // 才能触发变宽升级（此前 stored_width 返回逻辑画布 2000 恒真）。
+    let frame = crate::media::image::RasterImage::from_parts(
+        std::sync::Arc::<[u8]>::from(vec![0u8; 400 * 200 * 4]),
+        400,
+        200,
+        2000,
+        1000,
+    )
+    .expect("frame");
+    let gif = ImageContent::Gif(Rc::new(crate::media::image::GifAnimation {
+        width: 2000,
+        height: 1000,
+        frames: vec![crate::media::image::GifFrame {
+            pixels: frame,
+            delay_ms: 100,
+        }],
+        total_bytes: 400 * 200 * 4,
+    }));
+    assert_eq!(gif.stored_width(), 400.0);
+    assert_eq!(gif.size(), (2000.0, 1000.0));
+    assert!(!gif.covers(1200), "scaled 400px frames cannot cover 1200px");
+    assert!(gif.covers(400));
+
+    // 远程注入对比按存储宽升级：400px → 1200px 算升级。
+    let mut cache = ImageCache::default();
+    assert!(cache.set_remote_image("https://example.com/a.gif".to_owned(), Rc::new(gif)));
+    let larger = ImageContent::Gif(Rc::new(crate::media::image::GifAnimation {
+        width: 2000,
+        height: 1000,
+        frames: vec![crate::media::image::GifFrame {
+            pixels: crate::media::image::RasterImage::from_parts(
+                std::sync::Arc::<[u8]>::from(vec![0u8; 1200 * 600 * 4]),
+                1200,
+                600,
+                2000,
+                1000,
+            )
+            .expect("frame"),
+            delay_ms: 100,
+        }],
+        total_bytes: 1200 * 600 * 4,
+    }));
+    assert!(
+        cache.set_remote_image("https://example.com/a.gif".to_owned(), Rc::new(larger)),
+        "larger GIF frame counts as upgrade"
+    );
+}

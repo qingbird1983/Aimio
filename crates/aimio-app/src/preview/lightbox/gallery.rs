@@ -34,18 +34,30 @@ fn load(
     cache_root: Option<&Path>,
     proxy: Option<&str>,
 ) -> Result<DecodedImage, String> {
+    load_for_actions(item.source.as_deref(), &item.url, cache_root, proxy)
+}
+
+/// 按需高清加载一个图片源（本地源 / data URL / 远程，长边上限 2560）：
+/// 查看器图集切换与右键「复制图片 / 另存为」共用（审计 45 附录：不再复制/另存
+/// 预览显示分辨率的低清位图）。
+pub(crate) fn load_for_actions(
+    source: Option<&Path>,
+    url: &str,
+    cache_root: Option<&Path>,
+    proxy: Option<&str>,
+) -> Result<DecodedImage, String> {
+    use aimio_markdown::media::image::{is_data_url, is_remote_url};
     let limit = Some(ScaleTo::Edge(VIEWER_EDGE));
-    if let Some(path) = &item.source {
+    if let Some(path) = source {
         return decode::load_file_scaled_raw(path, limit, &CpuiCodec)
             .map_err(|_| "decode failed".to_owned());
     }
-    let url = item.url.trim();
-    if url.starts_with("data:") {
+    let url = url.trim();
+    if is_data_url(url) {
         return decode::decode_data_url_scaled_raw(url, limit, &CpuiCodec)
             .map_err(|_| "decode failed".to_owned());
     }
-    let lower = url.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//") {
+    if is_remote_url(url) {
         let root = cache_root.ok_or_else(|| "no remote cache directory".to_owned())?;
         return crate::md_base::remote::load_remote_image_raw(url, VIEWER_EDGE, root, proxy)
             .map_err(|_| "remote image unavailable".to_owned());

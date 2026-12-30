@@ -63,7 +63,8 @@ pub use link::{LinkContext, LinkContextMode, link_context};
 pub(crate) use model::table_cell_ref;
 pub use model::{
     Align, Block, BlockId, BlockKind, CalloutHead, DocPos, DocSelection, Eol, InlineObject,
-    LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, semantic_hash,
+    LinkTarget, Marks, OBJECT_CHAR, PlacePath, RichDoc, RichText, Run, block_plain_text,
+    semantic_hash,
 };
 pub use parse_rich::parse_rich;
 pub use paste::{looks_structured_markdown, paste_markdown};

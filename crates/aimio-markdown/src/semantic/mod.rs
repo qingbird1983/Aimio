@@ -196,18 +196,19 @@ pub enum InlineNode {
     },
 }
 
-/// 文本样式令牌（粗/斜/删/高亮；代码走对应节点；上下标双通道：HTML `<sub>/<sup>`
-/// 走容器节点、方言 `~x~/^x^` 走样式位；下划线仅 HTML `<u>/<ins>`；颜色为 HTML
-/// `style="color:…"` 的字面色，`0xRRGGBB`——research 44·C2 / Q-241·T4/T6）。
+/// 文本样式令牌（粗/斜/删/高亮；代码走对应节点；上下标：文档行内 HTML `<sub>/<sup>`
+/// 在导入期归一为样式位、与方言 `~x~/^x^` 同路，HTML 块内解析仍走容器节点，
+/// 两路在 L2 合流；下划线仅 HTML `<u>/<ins>`；颜色为 HTML `style="color:…"` 的字面色，
+/// `0xRRGGBB`——research 44·C2 / Q-241·T4/T6）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TextStyle {
     pub bold: bool,
     pub italic: bool,
     pub delete: bool,
     pub highlight: bool,
-    /// 下标样式位（方言 `~x~` 产出；HTML `<sub>` 走容器节点，两路在 L2 合流）。
+    /// 下标样式位（方言 `~x~` 与导入期归一的行内 `<sub>` 产出；HTML 块内 `<sub>` 走容器节点，两路在 L2 合流）。
     pub sub: bool,
-    /// 上标样式位（方言 `^x^` 产出；HTML `<sup>` 走容器节点，两路在 L2 合流）。
+    /// 上标样式位（方言 `^x^` 与导入期归一的行内 `<sup>` 产出；HTML 块内 `<sup>` 走容器节点，两路在 L2 合流）。
     pub sup: bool,
     /// 下划线样式位（HTML `<u>/<ins>` 产出；Markdown 无原生对应）。
     pub underline: bool,

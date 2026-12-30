@@ -7,15 +7,16 @@ use std::path::{Path, PathBuf};
 
 use aimio_i18n::t;
 use aimio_markdown::document::RichDoc;
+use aimio_markdown::media::image::ImageContent;
 use aimio_markdown::query;
-use aimio_markdown::scene::{AssetId, HitPayload, Point, Scene};
+use aimio_markdown::scene::{HitPayload, Point, Scene};
 use aimio_markdown::semantic::ImageGalleryItem;
 use aimio_workspace::{ImageMenuData, image_menu_data};
 use cpui::{IconName, Response, Ui};
 
 use crate::md_base::{CpuiText, LaidDoc};
 use crate::preview::image_actions::{PendingImageSave, image_content_at};
-use crate::preview::lightbox::{Lightbox, open_scene_image};
+use crate::preview::lightbox::{Lightbox, open_image_content};
 use crate::ui::menu_system::{Item, MenuBuilder, MenuSystem};
 
 use super::{LinkClick, PreviewAction, ReadingBase, Selection, click_link};
@@ -29,14 +30,15 @@ enum MenuKind {
 
 #[derive(Clone)]
 struct ImageContext {
-    asset: AssetId,
+    /// 打开菜单时的图片内容快照（克隆廉价）：执行动作时不再按 `AssetId` 回查当前
+    /// scene（审计 45·14：菜单打开期间延迟图片完成加载会让资产下标后移）。
+    content: Option<ImageContent>,
     url: String,
     raw_alt: String,
     title: Option<String>,
     link: Option<String>,
     source: Option<PathBuf>,
     data: ImageMenuData,
-    content_ready: bool,
 }
 
 /// 菜单打开期间的上下文快照（关闭后清空）。
@@ -103,26 +105,26 @@ fn image_context(scene: &Scene, base: &Path, payload: &HitPayload) -> Option<Ima
         Some(base),
     );
     Some(ImageContext {
-        asset: *asset,
+        content,
         url: url.clone(),
         raw_alt: raw_alt.clone(),
         title: title.clone(),
         link: link.clone(),
         source: source.clone(),
         data,
-        content_ready: content.is_some(),
     })
 }
 
 fn selection_hit(
     laid: &LaidDoc,
+    rich: &RichDoc,
     engine: &CpuiText<'_>,
     selection: Option<&Selection>,
     point: Point,
     viewport: (f32, f32),
 ) -> Option<String> {
     let selection = selection?;
-    let text = query::selection_text(laid, selection.anchor, selection.caret);
+    let text = query::selection_text(laid, rich, selection.anchor, selection.caret);
     if text.is_empty() {
         return None;
     }
@@ -176,6 +178,7 @@ pub(super) fn handle(
         && let Some(ctx) = open_context(
             laid,
             scene,
+            rich,
             base,
             state,
             engine,
@@ -204,7 +207,6 @@ pub(super) fn handle(
         command,
         &snapshot,
         laid,
-        scene,
         rich,
         base,
         state,
@@ -223,6 +225,7 @@ pub(super) fn handle(
 fn open_context(
     laid: &LaidDoc,
     scene: &Scene,
+    rich: &RichDoc,
     base: &Path,
     state: &ReadingBase,
     engine: &CpuiText<'_>,
@@ -253,7 +256,14 @@ fn open_context(
     {
         return None;
     }
-    if let Some(text) = selection_hit(laid, engine, state.selection.as_ref(), point, viewport) {
+    if let Some(text) = selection_hit(
+        laid,
+        rich,
+        engine,
+        state.selection.as_ref(),
+        point,
+        viewport,
+    ) {
         return Some(PreviewMenuState {
             kind: MenuKind::Selection,
             image: None,
@@ -265,7 +275,7 @@ fn open_context(
         kind: MenuKind::Blank,
         image: None,
         selection_text: String::new(),
-        blank: query::document_range_hit(laid).is_some(),
+        blank: query::document_range_hit(laid, rich).is_some(),
     })
 }
 
@@ -314,7 +324,7 @@ fn show<'c>(m: &mut MenuBuilder<'c, Command>, ctx: &PreviewMenuState) {
             m.item(
                 Item::new(t!("richtext-media-zoom"))
                     .icon(IconName::ZoomIn)
-                    .disabled(!image.content_ready),
+                    .disabled(image.content.is_none()),
                 Command::ZoomImage,
             );
             if image
@@ -331,7 +341,7 @@ fn show<'c>(m: &mut MenuBuilder<'c, Command>, ctx: &PreviewMenuState) {
             m.item(
                 Item::new(t!("preview-menu-copy-image"))
                     .icon(IconName::Copy)
-                    .disabled(!image.content_ready),
+                    .disabled(image.content.is_none()),
                 Command::CopyImage,
             );
             m.submenu(t!("preview-menu-copy-more"), |sub| {
@@ -354,7 +364,7 @@ fn show<'c>(m: &mut MenuBuilder<'c, Command>, ctx: &PreviewMenuState) {
             m.item(
                 Item::new(t!("preview-image-save-as"))
                     .icon(IconName::Download)
-                    .disabled(!image.content_ready),
+                    .disabled(!local && image.content.is_none()),
                 Command::SaveImageAs,
             );
             m.separator();
@@ -376,7 +386,6 @@ fn execute(
     command: Command,
     ctx: &PreviewMenuState,
     laid: &LaidDoc,
-    scene: &Scene,
     rich: &RichDoc,
     base: &Path,
     state: &mut ReadingBase,
@@ -391,7 +400,7 @@ fn execute(
             }
         }
         Command::SelectAll => {
-            if let Some((anchor, caret)) = query::document_range_hit(laid) {
+            if let Some((anchor, caret)) = query::document_range_hit(laid, rich) {
                 state.selection = Some(Selection { anchor, caret });
                 state.dragging = false;
                 ui.request_repaint();
@@ -401,6 +410,9 @@ fn execute(
             let Some(image) = ctx.image.as_ref() else {
                 return;
             };
+            let Some(content) = image.content.clone() else {
+                return;
+            };
             let meta = ImageGalleryItem {
                 url: image.url.clone(),
                 alt: image.raw_alt.clone(),
@@ -408,11 +420,10 @@ fn execute(
                 link: image.link.clone(),
                 source: image.source.clone(),
             };
-            open_scene_image(
+            open_image_content(
                 lightbox,
-                scene,
-                image.asset,
                 meta,
+                content,
                 Some((rich, base, ui.theme().is_dark())),
             );
         }
@@ -423,9 +434,13 @@ fn execute(
         }
         Command::CopyImage => {
             if let Some(image) = ctx.image.as_ref()
-                && let Some(content) = image_content_at(scene, image.asset)
+                && let Some(content) = image.content.clone()
             {
-                *action = Some(PreviewAction::CopyImage(content));
+                *action = Some(PreviewAction::CopyImage {
+                    content,
+                    source: image.source.clone(),
+                    url: image.url.clone(),
+                });
             }
         }
         Command::CopyRelativePath => {
@@ -459,7 +474,7 @@ fn execute(
             let content = if source.is_some() {
                 None
             } else {
-                image_content_at(scene, image.asset)
+                image.content.clone()
             };
             if source.is_none() && content.is_none() {
                 return;
@@ -467,6 +482,7 @@ fn execute(
             *action = Some(PreviewAction::SaveImage(PendingImageSave {
                 source,
                 content,
+                url: image.url.clone(),
                 default_name: image.data.default_save_name.clone(),
             }));
         }
@@ -488,5 +504,54 @@ fn execute(
                 super::open_in_default_app(path);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod image_snapshot_tests {
+    use super::*;
+    use aimio_markdown::media::image::RasterImage;
+    use aimio_markdown::scene::{AssetId, SceneAsset};
+    use std::sync::Arc;
+
+    fn raster(red: u8) -> RasterImage {
+        RasterImage::from_rgba(
+            2,
+            1,
+            Arc::<[u8]>::from(vec![red, 0, 0, 255, red, 0, 0, 255]),
+        )
+        .expect("raster")
+    }
+
+    #[test]
+    fn image_context_snapshots_content_not_asset_index() {
+        // 审计 45·14：菜单快照直接持图片内容，不按 AssetId 回查当前场景；
+        // 菜单打开期间延迟图完成加载使资产下标后移，动作仍作用于原图 B。
+        let b = raster(200);
+        let mut scene = Scene::default();
+        scene.assets.push(SceneAsset::Raster(b.clone()));
+        let payload = HitPayload::ImageLightbox {
+            asset: AssetId(0),
+            alt: "B".into(),
+            source: None,
+            anchor: None,
+            url: "b.png".into(),
+            raw_alt: "B".into(),
+            title: None,
+            link: None,
+        };
+        let snapshot = image_context(&scene, Path::new("."), &payload).expect("context");
+
+        // 模拟重排：A（延迟图）插入到 B 之前，旧下标 0 现在指向 A。
+        let mut reordered = Scene::default();
+        reordered.assets.push(SceneAsset::Raster(raster(10)));
+        reordered.assets.push(SceneAsset::Raster(b));
+        let current = image_content_at(&reordered, AssetId(0)).expect("A content");
+        assert_eq!(current.bytes(), 8);
+        match snapshot.content.expect("snapshot content") {
+            ImageContent::Bitmap(raster) => assert_eq!(raster.pixels()[0], 200, "still B"),
+            _ => panic!("expected bitmap"),
+        }
+        assert_eq!(snapshot.url, "b.png");
     }
 }

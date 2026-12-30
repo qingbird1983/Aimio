@@ -115,12 +115,18 @@ impl App {
         handled
     }
 
-    /// 粘贴文本（统一换行；替换选区或插入光标处）。命令层与键盘 IME 粘贴共用。
+    /// 粘贴文本（统一换行并沿用文件换行风格；替换选区或插入光标处）。命令层与键盘 IME 粘贴共用。
     pub(crate) fn paste_text(&mut self, raw: &str) -> bool {
         if raw.is_empty() {
             return false;
         }
-        let text = raw.replace("\r\n", "\n").replace('\r', "\n");
+        let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
+        let newline = aimio_editor::preferred_newline(&self.editor);
+        let text = if newline == "\n" {
+            normalized
+        } else {
+            normalized.replace('\n', newline)
+        };
         self.editor_cursor_replace(&text, Join::Never)
     }
 

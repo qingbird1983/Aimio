@@ -305,8 +305,21 @@ fn flush(pending: &mut String, out: &mut Vec<Segment>, texts: &mut Vec<String>) 
         }
     } else {
         for piece in split_long(&core) {
-            texts.push(piece.to_owned());
-            out.push(Segment::Translate(texts.len() - 1));
+            // 切点处空白抽成 Keep（审计 45·16）：restore 会 trim 每段译文，若把
+            // 切点空白留在 Translate 段尾，identity 往返也会丢空格（`wordword`）。
+            let trimmed_start = piece.trim_start();
+            let leading = piece.len() - trimmed_start.len();
+            let core_end = leading + trimmed_start.trim_end().len();
+            if leading > 0 {
+                push_keep(out, &piece[..leading]);
+            }
+            if core_end > leading {
+                texts.push(piece[leading..core_end].to_owned());
+                out.push(Segment::Translate(texts.len() - 1));
+            }
+            if core_end < piece.len() {
+                push_keep(out, &piece[core_end..]);
+            }
         }
     }
     push_keep(out, &trailing_text);
@@ -573,3 +586,6 @@ mod tests {
         assert!(restored.contains("[other-ref]"), "{restored}");
     }
 }
+
+#[cfg(test)]
+mod extra_tests;

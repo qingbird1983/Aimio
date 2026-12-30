@@ -291,3 +291,173 @@ fn settled_gallery_requests_no_more_repaints() {
     assert!(!out.repaint, "idle frames stay quiet");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+struct RetryProbe {
+    store: ThumbStore,
+    path: PathBuf,
+    now: Duration,
+    params: ThumbParams,
+}
+
+impl cpui::App for RetryProbe {
+    fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+        let _ = self.store.render_doc(
+            ui,
+            &self.path,
+            ThumbVariant::Doc,
+            Rect::new(0., 0., 208., 232.),
+            &self.params,
+            self.now,
+            false,
+            false,
+            true,
+            None,
+        );
+    }
+}
+
+fn retry_entry(
+    root: &Path,
+    rich: aimio_markdown::document::RichDoc,
+    ready_at: Duration,
+) -> (Entry, Rc<ThumbBitmap>) {
+    let bitmap = cpui::Bitmap::from_rgba(1, 1, vec![255u8; 4]).expect("bitmap");
+    let image = Rc::new(ThumbBitmap {
+        bitmap,
+        bytes: 4,
+        a11y: Vec::new(),
+    });
+    let entry = Entry {
+        kind: ThumbKind::Doc,
+        variant: Some(ThumbVariant::Doc),
+        modified: None,
+        state: State::Ready {
+            image: Rc::clone(&image),
+            retry: Some(RemoteRetry {
+                rich,
+                base: root.to_path_buf(),
+                ready_at,
+            }),
+        },
+        revealed_at: Some(Duration::ZERO),
+        last_used: 1,
+        last_stamp_at: None,
+    };
+    (entry, image)
+}
+
+#[test]
+fn remote_retry_is_throttled_until_ready_at() {
+    // 审计 45·12：退避等待期内不重栅格化（不再每帧吃满 RASTER_BUDGET）。
+    let root = temp_root("retry-throttle");
+    let path = root.join("doc.md");
+    std::fs::write(&path, "# Title\n\nBody\n").expect("write");
+    let rich = aimio_markdown::document::import("# Title\n\nBody\n").expect("import");
+    let start = Duration::from_secs(10);
+    let (entry, image) = retry_entry(&root, rich, start + Duration::from_secs(5));
+    let original = Rc::as_ptr(&image) as usize;
+    let mut store = ThumbStore::default();
+    store.begin_frame(start, 800.);
+    store.entries.insert(path.clone(), entry);
+    let setup = cpui_test::Setup::new()
+        .size(320, 320)
+        .fonts(crate::preview::fonts::document_fonts());
+    let mut harness = cpui_test::Harness::with(
+        setup,
+        RetryProbe {
+            store,
+            path: path.clone(),
+            now: start + Duration::from_secs(1),
+            params: test_params(),
+        },
+    );
+    harness.frame();
+    match &harness.app.store.entries[&path].state {
+        State::Ready { image, retry } => {
+            assert_eq!(
+                Rc::as_ptr(image) as usize,
+                original,
+                "retry before ready_at must not rasterize"
+            );
+            assert!(retry.is_some(), "retry kept for later");
+        }
+        other => {
+            let _ = other;
+            panic!("unexpected state")
+        }
+    }
+}
+
+#[test]
+fn remote_retry_yields_to_fresh_pending_cards_then_rasterizes() {
+    // 审计 45·12：retry 不优先占用未栅格化卡的预算；新卡完成后 retry 正常补图。
+    let root = temp_root("retry-yield");
+    let path = root.join("doc.md");
+    std::fs::write(&path, "# Title\n\nBody\n").expect("write");
+    let rich = aimio_markdown::document::import("# Title\n\nBody\n").expect("import");
+    let start = Duration::from_secs(10);
+    let (entry, image) = retry_entry(&root, rich.clone(), start + Duration::from_millis(500));
+    let original = Rc::as_ptr(&image) as usize;
+    let mut store = ThumbStore::default();
+    store.begin_frame(start, 800.);
+    store.entries.insert(path.clone(), entry);
+    let other = root.join("other.md");
+    store.entries.insert(
+        other.clone(),
+        Entry {
+            kind: ThumbKind::Doc,
+            variant: None,
+            modified: None,
+            state: State::DocPending {
+                rich,
+                base: root.clone(),
+            },
+            revealed_at: None,
+            last_used: 1,
+            last_stamp_at: None,
+        },
+    );
+    let setup = cpui_test::Setup::new()
+        .size(320, 320)
+        .fonts(crate::preview::fonts::document_fonts());
+    let mut harness = cpui_test::Harness::with(
+        setup,
+        RetryProbe {
+            store,
+            path: path.clone(),
+            now: start + Duration::from_secs(1),
+            params: test_params(),
+        },
+    );
+    harness.frame();
+    match &harness.app.store.entries[&path].state {
+        State::Ready { image, retry } => {
+            assert_eq!(
+                Rc::as_ptr(image) as usize,
+                original,
+                "retry must yield while another card is still DocPending"
+            );
+            assert!(retry.is_some());
+        }
+        other => {
+            let _ = other;
+            panic!("unexpected state")
+        }
+    }
+    harness.app.store.entries.remove(&other);
+    harness.frame();
+    match &harness.app.store.entries[&path].state {
+        State::Ready { image, retry } => {
+            assert_ne!(
+                Rc::as_ptr(image) as usize,
+                original,
+                "retry rasterizes once fresh cards are done"
+            );
+            assert!(retry.is_none(), "no remote images left → retry cleared");
+        }
+        other => {
+            let _ = other;
+            panic!("unexpected state")
+        }
+    }
+}

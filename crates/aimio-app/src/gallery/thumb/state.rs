@@ -29,6 +29,8 @@ pub(crate) const MAX_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENTRIES: usize = 256;
 /// 每帧最多离屏栅格化的文档数（首次补齐 / 远程徽标重试共用）。
 const RASTER_BUDGET: u32 = 2;
+/// 每帧最多重栅格化的远程 retry 卡数（独立于 RASTER_BUDGET，让位新卡）。
+const RETRY_BUDGET: u32 = 1;
 /// 同时在途的图片缩略解码线程上限。
 const MAX_IMAGE_IN_FLIGHT: usize = 4;
 /// 拉宽/拉窄停止多久后解除冻结（期间预取任务窗口不动，见 `prefetch::poll`）。
@@ -42,9 +44,11 @@ pub(crate) enum ThumbKind {
 }
 
 /// 远程徽标未决时保留的前缀模型：下一轮栅格化补图后释放。
+/// `ready_at` 为下次允许重栅格化的帧时钟（退避等待期内不重复栅格化）。
 struct RemoteRetry {
     rich: RichDoc,
     base: PathBuf,
+    ready_at: Duration,
 }
 
 enum State {
@@ -92,6 +96,8 @@ pub(crate) struct ThumbStore {
     frame_seq: u64,
     last_budget_now: Option<Duration>,
     raster_budget: u32,
+    /// 每帧重栅格化（远程 retry）独立小预算：不抢未栅格化新卡的 RASTER_BUDGET。
+    retry_budget: u32,
     render_key: Option<u64>,
     fonts_key: FontsKey,
 }
@@ -102,6 +108,7 @@ impl ThumbStore {
     pub(crate) fn begin_frame(&mut self, now: Duration, body: f32) -> Option<Duration> {
         self.frame_seq = self.frame_seq.wrapping_add(1).max(1);
         self.raster_budget = RASTER_BUDGET;
+        self.retry_budget = RETRY_BUDGET;
         let wake = self.update_resizing(now, body);
         self.enforce_bounds();
         wake
@@ -205,16 +212,42 @@ impl ThumbStore {
         if stale_variant {
             self.remove_entry(path);
         }
-        let needs_raster = self.entries.get(path).is_some_and(|entry| {
-            entry.kind == ThumbKind::Doc
-                && matches!(
-                    &entry.state,
-                    State::DocPending { .. } | State::Ready { retry: Some(_), .. }
-                )
+        let (fresh_needed, retry_ready_at) = match self.entries.get(path) {
+            Some(entry) if entry.kind == ThumbKind::Doc => match &entry.state {
+                State::DocPending { .. } => (true, None),
+                State::Ready {
+                    retry: Some(retry), ..
+                } => (false, Some(retry.ready_at)),
+                _ => (false, None),
+            },
+            _ => (false, None),
+        };
+        let retry_ready = retry_ready_at.is_some_and(|at| now >= at);
+        let has_fresh_pending = self.entries.iter().any(|(other, entry)| {
+            other.as_path() != path
+                && entry.kind == ThumbKind::Doc
+                && matches!(entry.state, State::DocPending { .. })
         });
-        if needs_raster && allow_raster && !defer && self.raster_budget > 0 {
-            self.raster_budget -= 1;
-            self.rasterize_entry(ui, path, variant, params, now, remote);
+        if allow_raster && !defer {
+            if fresh_needed && self.raster_budget > 0 {
+                self.raster_budget -= 1;
+                self.rasterize_entry(ui, path, variant, params, now, remote);
+            } else if retry_ready
+                && !has_fresh_pending
+                && self.raster_budget > 0
+                && self.retry_budget > 0
+            {
+                // retry 让位给未栅格化卡（不优先消耗 RASTER_BUDGET；审计 45·12）。
+                self.raster_budget -= 1;
+                self.retry_budget -= 1;
+                self.rasterize_entry(ui, path, variant, params, now, remote);
+            } else if let Some(ready_at) = retry_ready_at
+                && !retry_ready
+                && let Some(remaining) = ready_at.checked_sub(now)
+            {
+                // 退避/节流等待期内不重栅格化，只预约到期补一帧。
+                ui.request_repaint_after(remaining);
+            }
         }
         let (ready, revealed_at, failed) = match self.entries.get(path) {
             Some(entry) => match &entry.state {
@@ -315,6 +348,7 @@ impl ThumbStore {
         if self.last_budget_now != Some(now) {
             self.last_budget_now = Some(now);
             self.raster_budget = RASTER_BUDGET;
+            self.retry_budget = RETRY_BUDGET;
             if self.frame_seq == 0 {
                 self.frame_seq = 1;
             }
@@ -428,6 +462,7 @@ impl ThumbStore {
         self.last_resize_at = None;
         self.resizing = false;
         self.raster_budget = RASTER_BUDGET;
+        self.retry_budget = RETRY_BUDGET;
         self.last_budget_now = None;
     }
 

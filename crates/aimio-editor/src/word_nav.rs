@@ -8,8 +8,13 @@ pub fn next_boundary(text: &str, pos: usize) -> usize {
     if pos >= text.len() {
         return text.len();
     }
+    let bytes = text.as_bytes();
     let mut next = pos + 1;
     while next < text.len() && !text.is_char_boundary(next) {
+        next += 1;
+    }
+    // CRLF 视作一个换行单元（审计 45·6）：从 `\r` 前进直接越过 `\n`。
+    if bytes[pos] == b'\r' && bytes.get(next) == Some(&b'\n') {
         next += 1;
     }
     next
