@@ -35,7 +35,8 @@
 
 | 日期 | 范围 / 一句话结论 | 文档 |
 |---|---|---|
-| 2026-12-31 | Q-247 ~ Q-250 修复审计 45 全部 44 条发现（6 Must / 12 Should / 2 Nice + 附录 24）；所有者验收通过，随 v0.1.4 发布 | [调研 45](../research/45-ponytail-audit-2026-12-30.md) |
+| 2026-12-31 | Q-247 ~ Q-250 修复审计 45 全部 44 条发现（6 Must / 12 Should / 2 Nice + 附录 24）；所有者验收通过 | [调研 45](../research/45-ponytail-audit-2026-12-30.md) |
+| 2026-12-31 | **v0.1.4 发布**（0.1.3→0.1.4；手动发布，GitHub Actions runner 队列阻塞） | [GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.4) / [发布日志](../../../.github/release-notes/v0.1.4.md) |
 | 2026-12-30 | Q-240 / Q-241 Markdown 语法覆盖修复批与验收反馈二批；验收通过（遗留：`![[...]]`/`<details>`、笔记方言 B2~B8、D2 维护入口待裁决） | [调研 44](../research/44-syntax-coverage-inventory.md) |
 | 2026-12-30 | Q-242 双栏源码编辑 → 预览同步；验收通过 | [方案](../plans/q-242-split-source-preview-sync.md) |
 | 2026-12-30 | Q-243 含大量 SVG 的文件夹宫格缩略卡片闪烁修复（随 Q-244 统一管线收口）；验收通过 | — |
@@ -88,6 +89,7 @@
 
 ### 1.2 已发布里程碑摘要
 
+- **v0.1.4（2026-12-31）**：自 v0.1.3 以来累计交付（Markdown 语法覆盖 Q-240 / Q-241、双栏源码→预览同步 Q-242、宫格缩略图统一管线 Q-243 / Q-244、预览图片交互与放大查看器 Q-245、审计 43 全部发现、审计 45 全部 44 条 Q-247 ~ Q-250）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.4)、[发布日志](../../../.github/release-notes/v0.1.4.md)。
 - **v0.1.3（2026-12-30）**：自 v0.1.2 以来的累计交付（侧栏与工作区导航改造 Q-231 ~ Q-234、图标体系统一第一步、顶栏与侧栏微调、侧栏滚动容器化、预览 / 编辑体验修复批次、译文缓存写失败修复）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.3)、[发布日志](../../../.github/release-notes/v0.1.3.md)。
 - **v0.1.2（2026-12-29）**：自 v0.1.1 以来的累计交付（Phase-27 文档阅读偏好与字体切换、Q-226 代码块与 Mermaid 卡片统一、Phase-28 多格式内容查看、更新检测 403 修复与启动更新提示、Q-230 审计 40 修复 + CLI 小能力；发布日志机制上线）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.2)、[发布日志](../../../.github/release-notes/v0.1.2.md)。
 - **v0.1.1（2026-12-28）**：自 v0.1.0 以来的累计交付整合发布（Q-205-A/B、Q-206、Q-222、同文档重开修复、Q-223、Q-224）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.1)。
