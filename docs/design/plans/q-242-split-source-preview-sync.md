@@ -1,6 +1,6 @@
 # Q-242 双栏源码编辑 → 预览同步（防抖门控回归 + 活文档同步）
 
-- 状态：实现完成（2026-12-30，待所有者验收）
+- 状态：已验收（2026-12-30 所有者实机验收通过；安装版已重建，0.1.3 未升）
 - 日期：2026-12-30
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 · [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) ·
   [Phase-23 设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) · [standards/11](../standards/11-backend-first.md) ·
@@ -147,7 +147,8 @@ if self.editor == self.source {
 **实施结果（2026-12-30）**：实际新增 6 条 Harness（`crates/aimio-app/src/workspace/split_source_sync_tests.rs`，
 `panes.rs` 测试子模块注册），覆盖上面 1~8（1/2 合并为端到端一条；9 译文可选未补）；全量
 `cargo test --workspace` 1447 passed / 0 failed / 1 ignored（基线 1441 + 6）；
-fmt / clippy / check-size / check-secrets 通过。未重建安装版（待验收）。
+fmt / clippy / check-size / check-secrets 通过。验收（2026-12-30）：所有者实机验收通过；本地安装版重建
+`dist\aimio-0.1.3-setup.exe` 8,554,970 B（0.1.3 未升，仅本地，未推送）。
 
 ## 6. 明确不做 / 风险
 

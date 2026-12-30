@@ -40,13 +40,13 @@
 
 ### Fixed
 
-- **Q-242 双栏源码编辑 → 预览同步（所有者反馈：双栏下编辑源码文字，右栏渲染预览不显示/不及时跟着变；2026-12-30 实现完成，待所有者验收）**：
+- **Q-242 双栏源码编辑 → 预览同步（所有者反馈：双栏下编辑源码文字，右栏渲染预览不显示/不及时跟着变；2026-12-30 实现完成，所有者验收通过）**：
   - **防抖门控回归（Q-171 引入）**：`translate/mod.rs::debounce_source` 的 `if !mutated || self.editor == self.source` 在停手后的无信号帧清掉 `source_dirty_at`，200ms 计时永远不到期 → `apply_source` 不触发（`source`/大纲/翻译单元/预览解析全不更新）。改为门控只在 `!mutated && source_dirty_at.is_none()` 时 O(1) 早退，仅 `editor == source` 清计时；停手后到期帧照常 `apply_source`。
   - **整篇解析落地同步非编辑会话活文档**：`richtext/bridge.rs::install_parsed_rich` 原只在 `live_prefix` 首屏升级时替换活文档，普通文档丢弃新 `RichDoc`，分栏右栏继续渲染旧活文档（`rich_editor.editor.doc`）。新增：解锁编辑页（`layout == Preview && !page_locked`）仍不替换（保块 id/光标/撤销历史）；锁住阅读/源码/分栏下整篇解析文本与活文档不同时用 `RichEditor::new(rich)` 替换并同步 `synced_text`/`live_prefix`/aria/`focus_reset`；文本相同不替换（保住锁回后的块身份）。`base_reading.reset_doc()` 与译文投影重建沿用 `apply_parse_full` 既有顺序。
   - 滚动同步：实测无需改 `scroll_sync`（替换当帧 `reading_body` 用新布局重建 `viewport.record`，旧字节锚点让编辑器主导重对齐），由滚动回归测试锁定不跳顶/不反拖。
   - 回归：新增 6 条 Harness（`crates/aimio-app/src/workspace/split_source_sync_tests.rs`）：分栏输入/删除右栏跟随（磁盘未改 + dirty）、连续两批输入落最新、源码布局编辑后回预览显示新文、>32KB 长文档首屏前缀解析后同步、编辑页解锁期间后台解析不换活文档（块 id 保留+含编辑）、分栏滚动后编辑两侧不跳顶；既有 `editing_lock_keeps_single_live_document_and_disk_boundary` 保持绿。
   - 文档：[方案](docs/design/plans/q-242-split-source-preview-sync.md)。
-  - 自验（2026-12-30）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1447 passed / 0 failed / 1 ignored**（基线 1441 + 新增 6）；check-size / check-secrets 通过。**not run**：译文开启下的分栏源码编辑专项测试（方案可选项未补）、安装版重建（待所有者验收后按惯例重建）、push。
+  - 自验（2026-12-30）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1447 passed / 0 failed / 1 ignored**（基线 1441 + 新增 6）；check-size / check-secrets 通过。验收（2026-12-30）：所有者实机验收通过；本地安装版重建：release 构建（3m57s，`target\release\aimio.exe` 23,029,760 B，16:25:41，FileVersion 0.1.3）→ ISCC（4.5s）→ `dist\aimio-0.1.3-setup.exe` 8,554,970 B（16:25:51；0.1.3 未升；`sha256:0f9cc73c…3f5138`；仅本地，未推送）。**not run**：译文开启下的分栏源码编辑专项测试（方案可选项未补）、push。
 - **Q-241 验收反馈语法覆盖二批（所有者实机验收 Q-240 时实测 9 项反馈；2026-12-30 实现完成，待所有者验收）**：
   - **任务列表复选框随嵌套缩进（D1）**：复选框 x 此前按 `text_x - indent` 计算，恒等于层起点——子任务文字缩进而复选框不缩进。改与其他列表标记同锚（左缘距正文起点 `marker_offset`，`blocks_table.rs`），命中区 `Item::Task` 同步；补嵌套三级步进一致回归。
   - **链接引用定义行不再渲染（D2）**：`[ref]: url "title"` 此前排成可见源码卡。两态（阅读/编辑）均零高（GitHub 口径，定义只服务解析）；两态几何仍一致（ADR-0023 块表同构），`editable_pos` 与源码事务（`edit_source_block` 编辑/撤销）模型级保留，维护入口待所有者裁决是否恢复摘要行（Phase-20 M2「定义源码卡默认展开」让位，`phase23_guard` / `w4_content` / `phase20_m2` / 尾随空格等旧断言随新口径更新）。HTML 与纯文本派生出口同样跳过。
