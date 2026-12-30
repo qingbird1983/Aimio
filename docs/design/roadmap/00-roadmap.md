@@ -31,6 +31,7 @@
 | 范围 | 状态 / 一句话结论 |
 |---|---|
 | Q-239 修复审计 43 全部 44 条编号发现（Must 3：resolve_link 路径拒绝矩阵+UNC/盘符/`..` 测试、表格 cell 对象 `\|` 转义+roundtrip 测试、TeX `^/_/'` 长链深度钳制+测试；Should 17：侧栏扫描 waker、设置页清缓存后台化、Google 免费源多段聚合、refresh_catalog 上抛写盘错误、legacy 译文缓存复活、update digest 注释失真、重命名 Unicode 大小写折叠、IPC 读超时、管道名会话限定+创建失败诊断、lenient_enum 类型宽容、check-secrets 补 rs/iss 与盘符泛化、release.yml tag↔exe 版本比对、宫格旧 scan 树管线死代码约 150 行、CLI 契约补 `--paragraph-spacing`、mark_pending 字节记账、LayoutCache 键语言/主题维度、create_document 死代码；Nice 24：CP_UTF8、source_box char_boundary、CI action pin SHA、下载层 mock 测试、NAT64 前缀、代理探测 204 验证、保留设备名、edit_block 族与 update 死 API 删除等，详见[调研 43](../research/43-ponytail-audit-2026-12-30.md)） | ✅ 2026-12-30 所有者验收通过，安装版已重建（0.1.3 未升）；[调研 43](../research/43-ponytail-audit-2026-12-30.md) |
+| Q-240 Markdown 语法覆盖修复批（自测总档实测盘点 [调研 44](../research/44-syntax-coverage-inventory.md)：A1 行内公式 `$` 误吞中文正文、B1 可折叠 Callout `-`/`+`、B9 diff 语法高亮、C1 frontmatter 嵌套/列表展开失真、C2 行内 HTML `span style` 颜色；交付形态=五项修复+等价/回归测试；自验=全量门禁+自测档对应片段无头复测） | 未开始 |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 30）**
 
@@ -175,6 +176,9 @@
 | 编辑器 | **Q-204 统一标准后续项（余项，已全部验收闭环）**：菜单/下拉/三点/右键菜单面板高亮游走、高亮/光标接 `motion::glide`、组件阶梯逐项评估（设置页原生控件/弹层按钮）；SideSheet 评估无使用场景不建 | 标准已立（[组件标准](../ui/component-standards.md) / [动效标准](../ui/motion-standards.md)）；面板进出统一 Q-204-A 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-panel-motion.md)）；白名单手写迁移 Q-204-B 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-motion-outlet.md)）；颜色 token 守卫 Q-204-C 已于 2026-12-26 验收（见 §1；[方案](../plans/phase-24-q204-color-token-guard.md)）；截断 tooltip 守卫 Q-204-D 已于 2026-12-27 验收（见 §1；[方案](../plans/phase-24-q204-truncation-tooltip-guard.md)）；余项 Q-204-F~K 已于 2026-12-27 全部验收（见 §1；安装版已重建、0.1.0 未升）：F 列表时间列截断全文与 aria 标签守卫（[方案](../plans/phase-24-q204-aria-time-tooltips.md)）、G 下拉弹层与菜单面板高亮游走（[方案](../plans/phase-24-q204-glide-highlight.md)）、H 设置页左导航与快速打开弹层选中块高亮游走（[方案](../plans/phase-24-q204-glide-navigation-rows.md)）、I 编辑器光标平滑游走（[方案](../plans/phase-24-q204-glide-editor-caret.md)）、J 侧栏文件树选中高亮游走（[方案](../plans/phase-24-q204-glide-sidebar-row.md)）、K 组件阶梯逐项评估与原生控件无障碍名称收口（[方案](../plans/phase-24-q204-component-ladder.md)）；SideSheet 评估无使用场景不建、G-03/G-04 尺寸/状态回归测试留测试债务；统一浮层宿主 G-01 维持只收锚定输入浮层（2026-12-26 评估不并入菜单/下拉/模态） |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地（Q-155），待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
+| Markdown | **笔记方言批（WikiLink `[[…]]` / Obsidian 嵌入 `![[…]]` / 行内标签 `#tag` / `[TOC]` / 定义列表 / 原生上下标 `^^` `~~` / Emoji 短码）** | ⏳ 待裁决：[调研 44](../research/44-syntax-coverage-inventory.md) B2~B8 自测档实测全部字面输出；范围与深度待所有者裁决（WikiLink 是否接工作区解析、`[TOC]` 是否渲染大纲块、上下标与 GFM 单波浪删除线冲突取哪边）；落地前先在[覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md)加台账行再实现 |
+| Markdown | **CJK 标点定界符方言**（中文标点紧贴粗斜体不生效 `**《x》**y`、粗体跨组合并 `**（x）**与**【y】**`） | ⏳ 待裁决：[调研 44](../research/44-syntax-coverage-inventory.md) A2/A3；GitHub 同样不生效属 CommonMark 规范行为，做中文宽容须偏离规范——裁决通过后先小实验（L1 边界规则+等价矩阵全量回归评估破坏面）再立项 |
+| CLI | **`export --to html` 出口完善**（引用式链接/图片解析、HTML 注释过滤） | 未实现：仅影响 CLI/Agent 消费者，UI 渲染正常（[调研 44](../research/44-syntax-coverage-inventory.md) C3）；低优先 |
 
 ### 3.2 部分实现（已有基础，缺后续）
 
