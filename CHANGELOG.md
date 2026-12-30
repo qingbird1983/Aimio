@@ -40,12 +40,12 @@
 
 ### Fixed
 
-- **Q-239 修复审计 43 全部 44 条编号发现（2026-12-30 实施完成，自验全绿；待所有者验收）**：
+- **Q-239 修复审计 43 全部 44 条编号发现（2026-12-30 所有者验收通过；安装版已重建，0.1.3 未升）**：
   - **Must 3**：`resolve_link` 补与 `resolve_local_file` 同款路径拒绝矩阵（UNC / 盘符 / 绝对路径 / `..` 逃逸；Ctrl+点击恶意文档不再触发内网凭据外泄与任意盘文档打开，补拒绝矩阵测试）；表格 cell 对象（图片 alt / 链接 url·title / 行内公式 tex / 行内 HTML）重序列化转义 `|`（tex 用 `\vert `、HTML 用 `&#124;`，一次 cell 编辑不再塌表丢内容，补 4 对象往返稳定测试）；TeX `^/_/'` 长链平铺进既有 Row（树深 O(1)，5000 个 `^` 不再栈溢出崩进程，补长链测试）。
   - **Should 17**：侧栏扫描线程补 waker 唤醒；设置页清缓存磁盘删除后台化（线程+mpsc+waker）；Google 免费源多段响应拼接（缺文本拒绝写缓存，补解析单测）；`refresh_catalog` 写盘失败上抛（`CatalogError::Save`）；legacy 译文缓存不再回读（清理面批量删 recent 残留）；update digest 注释与行为对齐；重命名大小写折叠改全 Unicode；IPC 重写 overlapped + 连接/读双超时（补僵死客户端存活测试）；管道名拼会话 id + 创建失败诊断；`lenient_enum` 非字符串回 Default（补类型错误用例）；check-secrets 补 `rs iss` 与盘符泛化（存量 6 文档盘符路径改写去标识）；release.yml 加 tag↔exe 版本比对；宫格旧 scan 树管线成批删除（约 200 行）+ `Highlights::sync` / `create_document` 删除 + 两处注释修正；CLI 契约补 `--paragraph-spacing`；`mark_pending` 扣减记账（补测试）；LayoutCache 失效接语言/主题切换。
   - **Nice 24**：CLI 启动设 UTF-8 码页；source_box 三入口补 char_boundary 校验；错误消息空格清理；CI action pin SHA；首帧等待 100ms→16ms；翻译批次换新计数 Arc；选区翻译取消句柄挂 App+提示；API key 移进点击分支；子窗口 remember 队列回根写盘；译文视图静止不挂节拍；保存前目标被外部删除改报错；文件名拦保留设备名；根匹配两入口统一 key；三处取舍留档；`edit_block` 登记测试公共面；LayoutCache 64MiB 字节高水位；`move_horizontal` 游标化（摊销 O(1)）；SSRF 补 NAT64 变体；代理探测 204 验证；update 死 API 收回 crate 内；下载层 mock 端到端测试×5；`hosts_match` IPv6 bracket。
   - 文档：[调研 43](docs/design/research/43-ponytail-audit-2026-12-30.md)（44 条明细）。
-  - 自验（2026-12-30）：fmt / clippy -D warnings 通过；全量 **1420 passed / 0 failed**（基线 1412 + 净增 8）；check-size 通过（6 个超限文件按 tests/类型组拆分：links/files/platform 测试外移、inline 对象出口拆 `inline_objects.rs`、cache 支持类型拆 `cache_support.rs`、document 缓存作用域拆 `document_cache_scope.rs`）；check-secrets 通过（1280 文件，扫描面含 rs/iss）。**not run**：安装版重建（待验收）、push。
+  - 自验（2026-12-30）：fmt / clippy -D warnings 通过；全量 **1420 passed / 0 failed**（基线 1412 + 净增 8）；check-size 通过（6 个超限文件按 tests/类型组拆分：links/files/platform 测试外移、inline 对象出口拆 `inline_objects.rs`、cache 支持类型拆 `cache_support.rs`、document 缓存作用域拆 `document_cache_scope.rs`）；check-secrets 通过（1280 文件，扫描面含 rs/iss）。验收（2026-12-30）：所有者通知验收通过；release 构建（4m17s）→ ISCC（5.0s）→ `distimio-0.1.3-setup.exe` 8,544,549 B（0.1.3 未升；仅本地，未推送）。**not run**：push。
 
 - **Q-238 预览 / 编辑体验修复批次（所有者点名 5 条；2026-12-30 全部实现完成，待所有者验收）**：
   - **仅译文模式有序列表未回填**：`aimio-translate::projection::project_blocks` 递归容器（列表 / 引用 / callout / 脚注定义）后把子块变化通过 `semantic_hash(block)` 回写到祖先容器 `origin_hash`；此前顶层容器缓存键不变，`typeset` 排版缓存复用旧布局，仅译文视图显示原文（对照 / 分栏因宽度变化换缓存而正常）。补 `nested_list_translation_refreshes_container_origin_hash` 回归。
