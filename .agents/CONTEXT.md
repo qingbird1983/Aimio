@@ -1,58 +1,44 @@
 # 工作上下文交接卡
 
-- 更新：2026-12-30 · 会话主题：**Q-244 宫格缩略图统一管线（已验收、合入 main、安装版已重建）** · 当前分支 `main`
+- 更新：2026-12-30 · 会话主题：**Q-245 预览图片交互、查看器升级与预览右键菜单（实现完成，待所有者实机验收）** · 当前分支 `main`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
-- 治理：T2（标准），模板版本 v2.1；版本 **0.1.3（已发布，未升）**；仓库 `qingbird1983/Aimio`（public）。
-- `main`（-Q-244 已合入）：`276e417`（Q-243）→ `df1b379`（Q-244 统一缩略管线）→ `2da2698`（前纸横版档位修正）→ 本轮文档收尾提交。
-  所有者 2026-12-30 实机验收 Q-244 通过（「可以用，像素够用了」）；实验分支 `q-244-gallery-thumb-pipeline` 可保留/删除。
-  本地安装版已重建：`dist\aimio-0.1.3-setup.exe`（版本号未升；未 push）。
+- 治理：T2（标准），模板版本 v2.1；版本 **0.1.3（未升）**；仓库 `qingbird1983/Aimio`（public）。
+- `main`：`218f03e`（Q-244 验收文档）→ `35584ba`（Q-245 实现，含核心/工作区/app/测试/CHANGELOG/roadmap/pages/visual-baseline/plan）→ 本轮文档收尾提交。
+- Q-245 尚未获得所有者实机验收；**验收通过后再重建安装版**（`dist\aimio-0.1.3-setup.exe`，版本号未升）。未 push、未建分支。
+- Q-245 批注已拆 Q-246（本轮未做，待所有者决定是否立项）。
 
-## Q-244 实现事实（已落地）
+## Q-245 实现事实（已落地，提交 `35584ba`）
 
-- 缩略图部门 `gallery/thumb/`：所有卡片缩略内容统一产出**固定低清位图**——文档卡 `256×288`、文件夹前纸
-  横版条带 `256×160`（`ThumbVariant::FolderFront`，贴图按条带宽等比缩放、顶对齐裁切）、图片按宽 256 后台解码、
-  GIF 只首帧（核心 `media/image/thumb.rs::decode_thumb_scaled_raw`）。
-- 文档离屏栅格化：`state.rs` + `state_doc.rs` 的 `ThumbStore`（统一缓存表、按实际位图字节记账 32 MiB/256 条、
-  LRU 保护本帧、`render_doc` 按帧预算 `RASTER_BUDGET=2` 触发 `raster::rasterize_doc`)；`raster.rs` 按
-  `(variant, fonts_key)` 每档各缓存一个 `Offscreen` target；`draw.rs` 贴位图（文档/图片 contain，前纸
-  `draw_folder_front` 顶对齐裁切）+ 缩略内 a11y 被动节点映射；`base_render.rs::render_document` 返回过滤后的
-  `(remote_pending, Vec<A11yNode>)`，结构守卫要求 `base_render.rs` 含字面 `scene.a11y` 且禁子串 `paint_doc`。
-- `prefetch.rs` 只解析走文档缩略的路径（`wants_doc_thumb`：md/未登记文本），图片由 `render_image` 独占解码条目；
-  `insert_prefetched_rich` 忽略图片条目，防止预取↔图片互相覆盖死循环。
-- `card/mod.rs`：命中层压到缩略层之上（缩略位图就绪切换不丢点击）；悬停几何/按压用 `ui.local` 缓存上一帧；
-  右键 `hit.secondary_clicked() || r.secondary_clicked()`。
-- 前纸档位：`Entry.variant` 记录已栅格化档位，请求档位不同即移除重建；`scale.rs` 的 `doc_scale` 仅测试保留。
-- 体积：`decode.rs` 紧贴 600 行；`state.rs` 拆分后 ~465 行，`state_doc.rs` 为 `state.rs` 的 `#[path]` 子模块
-  （其方法用 `pub(crate)`、thumb 层模块导入用 `super::super::...`）；测试访问器在 `state_tests.rs` 的 `impl ThumbStore`。
-- 结构守卫已更新：`legacy_preview_fallback_and_second_layout_stay_deleted` 检查 `state_doc.rs` 含
-  `raster::rasterize_doc(`；`reading_and_thumb_overlays_only_consume_core_scene_and_query` 检查 `base_render.rs` 含
-  `md_base::scene(`、`md_base::CpuiPaint`、`scene.a11y`。
-- 本机 `bash` 命令在 Windows pwsh 下需用 `C:\Program Files\Git\bin\bash.exe` 跑 `scripts/check-size` / `check-secrets`。
-- 安装版构建：`cargo build --release -p aimio --locked`（release 走本机代理 7897）→
-  Inno Setup 6 的 `ISCC.exe`（本机安装在用户目录 `AppData\Local\Programs\Inno Setup 6\`，不在 Program Files）执行
-  `installer\aimio.iss` → `dist\aimio-0.1.3-setup.exe`。
-- 其它长期注意：不要自动启动 Aimio GUI 或桌面 bat；并发跑两次 `cargo test --workspace` 会互踩；文档不写本机绝对
-  路径（check-secrets 会拦盘符路径）；cpui 快照补丁 13 文件。
+- 核心 `aimio-markdown`：`media/image/viewer.rs` 增 `Orientation`（旋转/翻转几何 + 单测）；新 `media/image/transform.rs`（`transform_rgba` 纯函数 RGBA 旋转/翻转）、`media/image/encode.rs`（`encode_rgba_png` / `encode_content_png`，直连 `png` 0.18，已在 Cargo.lock）；新 `semantic/gallery.rs`（`ImageGalleryItem`/`image_gallery`/`gallery_index`，与 `normalize_layout` 同源覆盖块图/行内/链接图/HTML/表格，跳过空/未解析）；`document::image_markdown`；`query::document_range_hit`（已排块全文全选范围）与 `query::hit_is_control` 纳入图片命中；`Item::Image`/`HitPayload::ImageLightbox` 携带 `url/raw_alt/title/link`；预览图片槽在 `style.still=false` 时也登记且 `finish_block_chrome` 在预览也生成按钮几何。
+- 工作区 `aimio-workspace`：新 `image_menu.rs`（`ImageMenuData`/`image_menu_data`：相对/绝对路径、默认另存名、复制 Markdown 文本，纯计算+单测；data URL 默认 `image.png`，Windows 路径用原生分隔符）。
+- app `aimio-app`：
+  - `preview/lightbox/` 拆为 `mod.rs`（状态/打开入口/图集上下文）、`render.rs`（顶层 `ui.overlay(Place::Fill)` 渲染帧、缩放/平移/旋转/键盘/切页/后台上限补解码）、`toolbar.rs`（顶部胶囊 + 底部工具条 + 旋转翻转五项面板 + `on_toolbar` 命中带）、`gallery.rs`（本地/data/远程切页加载线程 + `load_remote_image_raw`）、`tests.rs`。
+  - 滚轮隔离根因：查看器改顶层 overlay 层；`w5_table_lightbox` 改为真实 `reading_scroll_offset()` 断言（原 a11y rect 是假阳性）。
+  - 缩放 10%~800% 绝对比例（复用 `viewer::{fit_scale,clamp_scale,wheel_scale,zoom_around,clamp_pan,image_rect}`；fit 只缩不放）；图集循环翻页/顶部 `文件名 · alt`（Mermaid `Mermaid · label`）/计数；工具条含翻页、−/比例/+/适应、旋转与翻转、打开源文件、关闭（禁用置灰）；Mermaid 白底 `tokens::lightbox_diagram_bg()` + 12px 留白；双击遮罩守卫用 `overlay.clicks() < 2`。
+  - 预览悬停：`ReadingBase.media_hover` 由上一帧几何 `query::media_hover_at` 计算→`UiState.media_hover`；共享 `preview/media_chrome.rs`（自 `richtext/overlay.rs` 移出）经 `PaintConfig.media_chrome` 在 `paint_ops` 之后绘制；`ActionKind::MediaZoom`/`CodeZoom` 预览走 `open_media_zoom_gallery`（图片带图集、图表打开矢量查看器）。链接图左键/双击 `click_link`，普通图单击/双击打开查看器。
+  - 预览右键菜单：`reading_base/context_menu.rs`（打开时快照上下文：空白/选区/图片；`ui::menu_system::context` 挂阅读画布；空白=全选，选区=复制/复制为纯文本/全选，图片=放大查看/打开链接(仅链接图)/复制图片/复制更多▸(相对·绝对·Markdown)/另存为…/在文件夹中显示/用默认应用打开；非图片 Action 按钮上不弹；`Ctrl+A` 改 `document_range_hit` 全文全选）；`PreviewAction` 定义在 `preview/image_actions.rs`（`reading_base` 只重导出，守结构守卫）。
+  - 图片动作 `preview/image_actions.rs`：`copy_image_async`/`poll_image_copy`（后台 PNG 编码 + `ui.copy_image(ClipboardImage::from_png)` + toast）、`prompt_image_save_as`/`save_image_as`（`FileAction::SaveImage` 对话框，本地源复制原字节、远程/data 写 PNG；取消清 pending）；`app.rs` 帧首 `poll_image_copy`；`panes.rs`/`translate_base.rs` take/restore `app.menu` 并执行 `map.preview_action`。
+  - 测试钩子（`lib.rs::Offscreen`）：`reading_scroll_offset()`、`message()`；`background_pending` 纳入 `preview_image_copy` 与 `lightbox.loading()`。i18n 新键在 `zh-CN/en-US preview.ftl`。
+- 测试：新增 `crates/aimio-app/tests/q245_preview_image.rs` 6 条（悬停按钮/图集/顶部信息/键盘、缩放边界+旋转+打开源文件按钮、图片右键复制路径/Markdown/图片/另存、空白·选区菜单与 Ctrl+A 全文、链接图点击与右键菜单、Mermaid 白底+禁用旋转）；`w5_table_lightbox` 更新关闭按钮/800% 上限/真滚动偏移回归；核心 `encode/transform/viewer/gallery`、workspace `image_menu` 单测。
+- 文档：plan `docs/design/plans/q-245-preview-image-viewer-and-context-menu.md`、roadmap Q-245 行、`ui/visual-baseline.md` 图片行、`ui/pages.md` 新行、`CHANGELOG.md`；新 pitfall `P-076-q245-preview-viewer-guards.md`。
+- 长期注意：Windows pwsh 下用 `C:\Program Files\Git\bin\bash.exe` 跑 `scripts/check-size`/`check-secrets`；安装版构建 = `cargo build --release -p aimio --locked` → Inno Setup 6 `ISCC.exe`（用户目录 `AppData\Local\Programs\Inno Setup 6\`）→ `installer\aimio.iss`；不要自动启动 Aimio GUI/桌面 bat；并发两份 `cargo test --workspace` 会互踩；文档禁写盘符绝对路径（check-secrets 会拦）；cpui 快照补丁 13 文件。
 
 ## 下一轮（按优先级）
 
-1. 待所有者指定下一项工作（说「开始」即按指示规划/实施）。
-2. 可选收尾/候选：Q-243 条目可在 roadmap 标注由 Q-244 接替；Q-241 遗留 `![[...]]` 与 `<details>/<summary>`（待裁决）；
-   笔记方言 B2~B8；D2 定义维护入口取舍；`links.rs::toggle_task_at` 的 `editor_external_change()` 清空活文档
-   （分栏点任务复选框短暂骨架）。
+1. 所有者实机验收 Q-245（重点：预览图片悬停/右键/查看器滚轮隔离/翻页/旋转/右键菜单）；验收通过后主动重建安装版并更新 roadmap 状态。
+2. Q-246 图片批注是否立项（Q-245 方案里保留 D4 工具条批注位预留）；Q-241 遗留 `![[...]]` 与 `<details>/<summary>` 待裁决；笔记方言 B2~B8；D2 定义维护入口取舍；`links.rs::toggle_task_at` 外部修改清空活文档。
 3. push / 发布未做（需所有者明确要求）。
 
 ## 未决问题
 
+- Q-246 批注模型/压平与导出范围待所有者确认立项。
 - Q-241 遗留待所有者裁决：`![[...]]`、`<details>/<summary>`；笔记方言 B2~B8；D2 定义维护入口。
 
 ## 自验（本轮）
 
-- **passed**：Q-244 全量 `cargo test --workspace` **1450 passed / 0 failed**（退出码 0，含结构守卫 16 项）；
-  `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；`scripts/check-size`
-  （仅既有活文档软上限 WARN 164 篇）/ `scripts/check-secrets` 通过。
-- **passed（实机验收）**：所有者确认统一管线「可以用，像素够用了」；前纸比例修正后复验通过。
-- **passed（安装版）**：`cargo build --release -p aimio --locked` + ISCC → `dist\aimio-0.1.3-setup.exe`（8,567,513 B，2026-12-30 18:48；0.1.3 未升）。
-- **not run**：push / tag / 发布（未获所有者明确要求）。
+- **passed**：全量 `cargo test --workspace --no-fail-fast` **1467 passed / 0 failed / 1 ignored**（退出码 0，含结构守卫 16 项、新 `q245_preview_image` 6 条、`w5_table_lightbox` 3 条、workspace `image_menu` 3 条）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`scripts/check-size`（全部通过，仅既有活文档软上限 WARN）、`scripts/check-secrets`（通过）。
+- **passed（自动行为）**：q245_preview_image / w5_table_lightbox / 核心与工作区新增单测。
+- **not run**：所有者实机验收（含亮暗两主题目测 / `shot` 自查未补跑）；安装版重建（等验收）；push / tag / 发布（未获明确要求）。
