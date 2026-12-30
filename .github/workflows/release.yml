@@ -78,5 +78,17 @@ jobs:
           if [ -f "$NOTES" ]; then
             NOTES_ARGS=(--notes-file "$NOTES")
           fi
-          gh release create "$GITHUB_REF_NAME" "$ASSET" \
-            --title "$TITLE" "${NOTES_ARGS[@]}" "${PRERELEASE[@]}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # 已存在（如手动发布后重跑）：覆盖资产并同步标题与说明。
+            gh release upload "$GITHUB_REF_NAME" "$ASSET" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "$TITLE"
+            if [ -f "$NOTES" ]; then
+              gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
+            fi
+            if [ "${#PRERELEASE[@]}" -gt 0 ]; then
+              gh release edit "$GITHUB_REF_NAME" --prerelease
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "$ASSET" \
+              --title "$TITLE" "${NOTES_ARGS[@]}" "${PRERELEASE[@]}"
+          fi
