@@ -154,8 +154,8 @@ fn link_reference_definition_renders_zero_height() {
 fn dialect_sub_sup_and_underline_reach_spans() {
     // Q-241·T4/T6 排版贯通:方言下标/上标有 shift 与缩小字号;`<u>` 有下划线 span;
     // 上下标本身不带下划线(下划线唯一入口是 `<u>`/`<ins>`,方言/HTML 两条上下标路都不产出)。
-    let doc =
-        import("H~2~O 与 x^2^ 与 <sub>2</sub> 与 <sup>2</sup> 与 <u>下划线</u>\n").expect("import");
+    let doc = import("H~2~O 与 x^2^ 与 <sub>2</sub> 与 <sup>2</sup> 与 <u>下划线</u> 后续文本\n")
+        .expect("import");
     let style = style();
     let codec = EmptyCodec;
     let laid =
@@ -180,6 +180,19 @@ fn dialect_sub_sup_and_underline_reach_spans() {
     assert!(
         spans.iter().any(|span| span.underline),
         "<u> content gets an underlined span"
+    );
+    let tail_unmarked = laid.blocks.iter().any(|block| {
+        block.spans.iter().any(|span| {
+            !span.underline
+                && block
+                    .text
+                    .get(span.range.clone())
+                    .is_some_and(|text| text.contains("后续文本"))
+        })
+    });
+    assert!(
+        tail_unmarked,
+        "</u> closes the underline before following text"
     );
     assert!(
         spans

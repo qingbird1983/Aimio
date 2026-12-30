@@ -6,6 +6,7 @@
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
 - 治理：T2（标准），模板版本 v2.1；版本 **0.1.3（已发布）**；仓库 `qingbird1983/Aimio`（public）。
+- **Q-241 验收反馈修复（2026-12-30）**：行内 HTML `<u>`/`<ins>` 下划线溢出到段尾——`semantic/inline_build.rs::close_html_tag` 缺 `u`/`ins` 配对臂（落入颜色帧通配查不到帧，`</u>` 不关帧）；补 `underline` 帧配对，`typeset_flow` 守护改 `<u>下划线</u> 后续文本` 并断言后续文本无下划线。`aimio-markdown` 全量测试绿。
 - **Q-241 六项已实现（2026-12-30，测试目标全绿）**：
   - **D1 复选框缩进**：`blocks_table.rs` 任务复选框改与其他标记同锚（`text_x - marker_offset`，旧 `text_x - indent` 恒等层起点）；hit 区宽同步 `marker_offset`。
   - **D2 定义两态零高**：`layout.rs LayoutFamily::Definition { .. } => 0.0`（GitHub 口径；两态块表同构保 ADR-0023）；HTML/纯文本派生出口跳过；`editable_pos` 与 `edit_source_block` 事务模型级保留。**取舍待所有者表态**：所见即所得页内无定义维护入口（恢复方案 = Frontmatter 式折叠摘要行，现成模式）；phase23_guard / w4_content / phase20_m2（核心+app）/ 尾随空格 / cli 样例旧断言随新口径更新。

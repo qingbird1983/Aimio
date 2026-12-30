@@ -206,6 +206,9 @@ fn close_html_tag(frames: &mut Vec<Frame>, out: &mut Vec<SourcedInline>, name: &
         "mark" => frames
             .iter()
             .rposition(|frame| matches!(&frame.kind, FrameKind::Format(style) if style.highlight)),
+        "u" | "ins" => frames
+            .iter()
+            .rposition(|frame| matches!(&frame.kind, FrameKind::Format(style) if style.underline)),
         "kbd" => frames
             .iter()
             .rposition(|frame| matches!(frame.kind, FrameKind::Kbd)),
