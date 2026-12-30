@@ -33,6 +33,87 @@ fn parse_align(raw: &str) -> Option<Align> {
     }
 }
 
+/// 行内 `style` 属性的文字颜色（`color: <value>`）→ `0xRRGGBB`。
+///
+/// 支持：`#rgb` / `#rrggbb`、`rgb(r, g, b)`（0~255）、CSS 基本命名色小集合；
+/// 其余值（`rgba`、`hsl`、`currentColor` 等）返回 `None` 保持默认色。
+pub(crate) fn style_color_from_pairs(attrs: &[(String, String)]) -> Option<u32> {
+    let style = attr(attrs, "style")?;
+    for declaration in style.split(';') {
+        let Some((key, value)) = declaration.split_once(':') else {
+            continue;
+        };
+        if key.trim().eq_ignore_ascii_case("color") {
+            return parse_color(value);
+        }
+    }
+    None
+}
+
+pub(super) fn style_color(element: &Element) -> Option<u32> {
+    style_color_from_pairs(&element.attrs)
+}
+
+/// 颜色值解析（`#hex` / `rgb()` / CSS 基本命名色）→ `0xRRGGBB`。
+fn parse_color(raw: &str) -> Option<u32> {
+    let value = raw.trim().trim_end_matches("!important").trim();
+    if let Some(hex) = value.strip_prefix('#') {
+        let digits = hex.chars().filter(|c| c.is_ascii_hexdigit()).count();
+        if digits != hex.len() {
+            return None;
+        }
+        return match hex.len() {
+            3 => {
+                let mut rgb = 0u32;
+                for ch in hex.chars() {
+                    let v = ch.to_digit(16)?;
+                    // 半字节扩成两位（`a` → 0xaa）逐字符推进。
+                    rgb = (rgb << 8) | (v << 4) | v;
+                }
+                Some(rgb)
+            }
+            6 => u32::from_str_radix(hex, 16).ok(),
+            _ => None,
+        };
+    }
+    if let Some(inner) = value
+        .strip_prefix("rgb(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .or_else(|| {
+            value
+                .strip_prefix("RGB(")
+                .and_then(|rest| rest.strip_suffix(')'))
+        })
+    {
+        let mut channels = [0u32; 3];
+        for (slot, part) in inner.split(',').take(3).enumerate() {
+            channels[slot] = part.trim().parse::<u32>().ok().filter(|v| *v <= 255)?;
+        }
+        let all = inner.split(',').count() == 3;
+        return all.then(|| channels[0] << 16 | channels[1] << 8 | channels[2]);
+    }
+    let named = match value.to_ascii_lowercase().as_str() {
+        "black" => 0x000000,
+        "white" => 0xffffff,
+        "red" => 0xff0000,
+        "green" => 0x008000,
+        "lime" => 0x00ff00,
+        "blue" => 0x0000ff,
+        "yellow" => 0xffff00,
+        "cyan" | "aqua" => 0x00ffff,
+        "magenta" | "fuchsia" => 0xff00ff,
+        "orange" => 0xffa500,
+        "purple" => 0x800080,
+        "pink" => 0xffc0cb,
+        "brown" => 0xa52a2a,
+        "gray" | "grey" => 0x808080,
+        "silver" => 0xc0c0c0,
+        "gold" => 0xffd700,
+        _ => return None,
+    };
+    Some(named)
+}
+
 /// 单元格显式 `width` 属性 / 内联 `style=width`（px 或百分比）。
 pub(super) fn width_from_pairs(attrs: &[(String, String)]) -> Option<ImageSizing> {
     if let Some(raw) = attr(attrs, "width")

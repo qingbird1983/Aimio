@@ -265,6 +265,9 @@ pub(crate) fn ui_state(
     for &id in &state.frontmatter_open {
         ui.block_mut(id).frontmatter_open = true;
     }
+    for &id in &state.callout_toggled {
+        ui.block_mut(id).callout_toggled = true;
+    }
     if let Some(id) = state.hover {
         if let Some(media) = state.hover_media {
             // 媒体悬停走瞬时通道（不进排版缓存键，场景/覆盖层即时消费）。
@@ -482,6 +485,11 @@ pub(super) fn apply_action(
         ActionKind::FrontmatterToggle => {
             if !app.rich_editor.frontmatter_open.remove(&scope) {
                 app.rich_editor.frontmatter_open.insert(scope);
+            }
+        }
+        ActionKind::CalloutFold => {
+            if !app.rich_editor.callout_toggled.remove(&scope) {
+                app.rich_editor.callout_toggled.insert(scope);
             }
         }
         ActionKind::CalloutEdit => {

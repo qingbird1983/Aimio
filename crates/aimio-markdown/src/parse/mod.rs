@@ -24,7 +24,7 @@ use std::any::Any;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use markdown::ParseOptions;
+use markdown::{ParseOptions, mdast};
 
 pub use node::{Align, Node, NodeKind};
 pub use outline::{Heading, outline};
@@ -272,11 +272,14 @@ impl Document {
         options.constructs.math_flow = true;
         options.constructs.math_text = true;
         let parsed = catch_unwind(AssertUnwindSafe(|| markdown::to_mdast(source, &options)));
-        let root = match parsed {
+        let mut root = match parsed {
             Ok(Ok(root)) => root,
             Ok(Err(message)) => return Err(ParseError::Syntax(message.to_string())),
             Err(payload) => return Err(ParseError::Panic(panic_message(payload.as_ref()))),
         };
+        // 行内公式边界校验（research 44·A1）：解析库 math(text) 无边界规则，
+        // 价格类文本 `$10 ,晚饭花了 $20` 会被吞进公式——落地前先收紧。
+        demote_loose_math_text(&mut root, source);
         let whole = 0..source.len();
         let mut root = Node::from_mdast(root, &whole, source, 0);
         root.split_highlights(source);
@@ -306,6 +309,53 @@ impl Document {
     /// 节点对应的原文切片。
     pub fn slice(&self, node: &Node) -> &str {
         self.source.get(node.range()).unwrap_or_default()
+    }
+}
+
+/// 行内公式 `$…$` 的边界校验（research 44·A1）：开 `$` 右侧与闭 `$` 左侧
+/// 有一侧紧贴空白即降级回普通文本（字面保留原切片，`Document::slice` 仍可回原文）。
+///
+/// 解析库 math(text) 照搬 code(text) 状态机，无任何边界规则；本仓库按 GitHub
+/// 数学语法（`$` 与内容之间不得有空白）收紧。双美元行内公式 `$$…$$` 定界显式，
+/// 不做校验。遍历用显式栈而非递归（审计 20·1 同款坑）：mdast 树可达上万层深，
+/// 递归在 2MiB 后台线程栈上先于 from_mdast 的深度折叠溢出。
+fn demote_loose_math_text(root: &mut mdast::Node, source: &str) {
+    let mut stack: Vec<&mut mdast::Node> = vec![root];
+    while let Some(node) = stack.pop() {
+        demote_loose_math_text_single(node, source);
+        if let Some(children) = node.children_mut() {
+            for child in children.iter_mut() {
+                stack.push(child);
+            }
+        }
+    }
+}
+
+/// 对单个节点做行内公式边界校验（`demote_loose_math_text` 的逐节点步骤）。
+fn demote_loose_math_text_single(node: &mut mdast::Node, source: &str) {
+    let mdast::Node::InlineMath(math) = node else {
+        return;
+    };
+    let position = match math.position.as_ref() {
+        Some(position) => position.clone(),
+        None => return,
+    };
+    let slice = match source.get(position.start.offset..position.end.offset) {
+        Some(slice) => slice,
+        None => return,
+    };
+    // 内容 = 去掉首尾定界符（均须存在且为 `$`；双美元开头为显式定界，放行）。
+    if !slice.starts_with('$') || !slice.ends_with('$') || slice.starts_with("$$") {
+        return;
+    }
+    let inner = &slice[1..slice.len() - 1];
+    let loose = inner.chars().next().is_some_and(char::is_whitespace)
+        || inner.chars().next_back().is_some_and(char::is_whitespace);
+    if loose {
+        *node = mdast::Node::Text(mdast::Text {
+            value: slice.to_owned(),
+            position: Some(position),
+        });
     }
 }
 

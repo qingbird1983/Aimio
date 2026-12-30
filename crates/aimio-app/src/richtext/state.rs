@@ -42,6 +42,8 @@ pub(crate) struct RichEditorState {
     pub(crate) unwrapped: HashSet<BlockId>,
     pub(crate) code_collapsed: HashSet<BlockId>,
     pub(crate) frontmatter_open: HashSet<BlockId>,
+    /// 用户点击过折叠切换的 callout（XOR 文档 fold 标记；research 44·B1）。
+    pub(crate) callout_toggled: HashSet<BlockId>,
     pub(crate) copied: HashMap<BlockId, Duration>,
     pub(crate) hover: Option<BlockId>,
     pub(crate) lang_hover: Option<BlockId>,

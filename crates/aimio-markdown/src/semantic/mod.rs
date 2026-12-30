@@ -16,6 +16,7 @@ mod inline_atoms;
 mod inline_build;
 
 use crate::document::RichDoc;
+use crate::document::callout::CalloutFold;
 use crate::document::callout::CalloutKind;
 use crate::document::meta::DocMeta;
 
@@ -88,6 +89,8 @@ pub enum BlockFamily {
     Callout {
         kind: CalloutKind,
         title: Option<String>,
+        /// 折叠标记（Obsidian 方言；阅读态标题栏点击切换，research 44·B1）。
+        fold: CalloutFold,
     },
     CodeBlock {
         lang: Option<String>,
@@ -191,13 +194,16 @@ pub enum InlineNode {
     },
 }
 
-/// 文本样式令牌（粗/斜/删/高亮；颜色/代码/上下标走对应节点或 L2 样式）。
+/// 文本样式令牌（粗/斜/删/高亮；代码/上下标走对应节点；颜色为 HTML
+/// `style="color:…"` 的字面色，`0xRRGGBB`——research 44·C2）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TextStyle {
     pub bold: bool,
     pub italic: bool,
     pub delete: bool,
     pub highlight: bool,
+    /// 字面色覆盖（无 = 跟随正文色）；Markdown 侧不产出，仅 HTML style 入口。
+    pub color: Option<u32>,
 }
 
 /// 链接目标：引用在 L1 解析；定义缺失保留未解析标识。

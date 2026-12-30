@@ -231,11 +231,10 @@ pub(super) fn layout_frontmatter_summary(
     let gap = 2.0 * z;
     let metrics = ctx.engine.font_metrics(text_font);
     let line_h = (metrics.ascent + metrics.descent).ceil();
-    let entries: Vec<(&str, &str)> = raw
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(key, value)| (key.trim(), value.trim()))
-        .collect();
+    // 展开卡走轻量 YAML 子集解析（research 44·C1）：嵌套键合并为点分路径、
+    // 列表项逐行输出——此前逐行 `split_once(':')` 会把无冒号的列表项整行丢弃、
+    // 嵌套缩进层级丢失。
+    let entries = crate::document::meta::frontmatter_entries(raw);
     let rows_h = entries.len() as f32 * line_h + entries.len().saturating_sub(1) as f32 * gap;
     let card_h = pad_y * 2.0 + rows_h;
     let card_y = origin_y + row_h;
@@ -254,18 +253,18 @@ pub(super) fn layout_frontmatter_summary(
     let mut y = card_y + pad_y;
     for (key, value) in entries {
         let baseline = y + inline::baseline_in(&metrics, line_h);
-        let key_w = ctx.engine.width(text_font, key);
+        let key_w = ctx.engine.width(text_font, &key);
         out.items.push(Item::Text {
             x: origin_x + pad_x,
             baseline_y: baseline,
-            text: key.to_owned(),
+            text: key,
             font: text_font,
             color: colors.caption,
         });
         out.items.push(Item::Text {
             x: origin_x + pad_x + key_w + 8.0 * z,
             baseline_y: baseline,
-            text: value.to_owned(),
+            text: value,
             font: text_font,
             color: colors.text,
         });
@@ -302,6 +301,9 @@ pub(super) fn layout_frontmatter_block(
 }
 
 /// 读态 callout 卡片（预览同口径：圆角底/描边、左内边距 16z、图标列 24z、标题+正文列 8z 间距）。
+///
+/// 折叠（research 44·B1）：`-`/`+` 标记给出默认态，用户点击标题栏切换
+/// （`BlockUiState.callout_toggled` XOR 文档默认）；折叠时只渲染标题栏不排子块。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_callout(
     ctx: &Ctx<'_>,
@@ -309,6 +311,7 @@ pub(super) fn layout_callout(
     block: &LayoutBlock,
     kind: crate::document::CalloutKind,
     title: Option<&str>,
+    fold: crate::document::CalloutFold,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -343,24 +346,51 @@ pub(super) fn layout_callout(
         false,
         Align::Left,
     );
+    // 折叠态 = 文档默认 XOR 用户切换（app 点击时翻转 toggled，无需查询当前值）。
+    let collapsed =
+        (fold == crate::document::CalloutFold::Collapsed) != ctx.ui.of(out.id).callout_toggled;
+    let foldable = fold != crate::document::CalloutFold::None;
+    let chevron_x = content_x - gap - 12.0 * z;
+    let head_h = title_laid.height.max(body.line_height);
+    if foldable {
+        // 折叠标记：标题行 chevron + 窄区点击切换折叠（阅读/编辑态都生成，
+        // research 44·B1——编辑态若只有 CalloutEdit，默认折叠将无法展开）。
+        out.items.push(Item::Action {
+            kind: super::types::ActionKind::CalloutFold,
+            rect: Rect::new(origin_x + pad, origin_y + pad, 12.0 * z, head_h),
+            payload: String::new(),
+        });
+        out.items.push(Item::NativeIcon {
+            name: if collapsed {
+                crate::scene::IconName::ChevronRight
+            } else {
+                crate::scene::IconName::ChevronDown
+            },
+            rect: Rect::new(chevron_x, origin_y + pad + 3.0, 12.0, 12.0),
+            color: tone.ink,
+        });
+    }
     if ctx.options.editing {
-        // 编辑态 callout 头部命中：点击标题/头部打开类型与标题面板（阅读态不生成）。
+        // 编辑态标题区命中：点击打开类型与标题面板（避开 chevron 折叠窄区）。
+        let edit_x = if foldable { content_x } else { origin_x + pad };
         out.items.push(Item::Action {
             kind: super::types::ActionKind::CalloutEdit,
             rect: Rect::new(
-                origin_x + pad,
+                edit_x,
                 origin_y + pad,
-                (width - pad * 2.0).max(1.0),
-                title_laid.height.max(body.line_height),
+                (origin_x + width - pad - edit_x).max(1.0),
+                head_h,
             ),
             payload: String::new(),
         });
     }
     let mut y = origin_y + pad + title_laid.height;
-    for child in &block.children {
-        y += gap;
-        let h = layout_block_into(ctx, out, child, content_x, y, content_w, env);
-        y += h;
+    if !collapsed {
+        for child in &block.children {
+            y += gap;
+            let h = layout_block_into(ctx, out, child, content_x, y, content_w, env);
+            y += h;
+        }
     }
     let height = y + pad - origin_y;
     // 底色 → 描边 → 图标（描边须叠在底色之上）。

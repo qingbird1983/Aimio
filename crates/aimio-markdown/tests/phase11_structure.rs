@@ -1,6 +1,6 @@
 //! Phase-11 W0 模型规则测试：结构编辑 / 转换插入 / 输入规则 / pending 与链接 / 行内对象 / `<br>`。
 
-use aimio_markdown::document::callout::{CalloutKind, format_head, parse_head};
+use aimio_markdown::document::callout::{CalloutFold, CalloutKind, format_head, parse_head};
 use aimio_markdown::document::convert::{BlockTarget, InsertBlock};
 use aimio_markdown::document::flow;
 use aimio_markdown::document::rules::{RuleTrigger, apply_block_rule, detect_block_rule};
@@ -1521,7 +1521,11 @@ fn callout_head_and_inline_object_edits() {
     assert_eq!(format_head(CalloutKind::Tip, None), "[!TIP]");
     assert_eq!(
         parse_head("[!note] 标题"),
-        Some((CalloutKind::Note, Some("标题".to_owned())))
+        Some((
+            CalloutKind::Note,
+            CalloutFold::None,
+            Some("标题".to_owned())
+        ))
     );
     assert_eq!(parse_head("[!BOGUS]"), None);
 

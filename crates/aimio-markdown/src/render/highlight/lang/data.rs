@@ -52,6 +52,15 @@ pub(super) static TOML: Language = Language {
     ..CODE
 };
 
+/// Unified diff：行结构语言，整行按行首标记分类，无常规词法（`diff` 字段）。
+pub(super) static DIFF: Language = Language {
+    id: "diff",
+    name: "Diff",
+    extensions: &["diff", "patch"],
+    diff: true,
+    ..BASE
+};
+
 pub(super) static YAML: Language = Language {
     id: "yaml",
     name: "YAML",

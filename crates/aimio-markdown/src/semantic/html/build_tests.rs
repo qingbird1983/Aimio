@@ -198,3 +198,65 @@ fn html_image_width_scales_px_once_but_percent_not_twice() {
             < 1e-4
     );
 }
+
+#[test]
+fn span_style_color_becomes_piece_color() {
+    // research 44·C2：`style="color:…"` 此前在通配透传臂被丢弃。
+    let blocks = blocks_of(
+        r#"<span style="color:#ff8800">橙色</span> 与 <span style="color:red">红</span>"#,
+        false,
+    );
+    let Block::Rich { pieces, .. } = &blocks[0] else {
+        panic!("expected rich block");
+    };
+    assert_eq!(pieces.len(), 3);
+    assert_eq!(pieces[0].text, "橙色");
+    assert_eq!(pieces[0].color, Some(0xff8800));
+    assert_eq!(pieces[1].text, " 与 ");
+    assert_eq!(pieces[1].color, None);
+    assert_eq!(pieces[2].text, "红");
+    assert_eq!(pieces[2].color, Some(0xff0000));
+}
+
+#[test]
+fn style_color_accepts_hex_rgb_and_named_values() {
+    let color_of = |html: &str| {
+        let blocks = blocks_of(html, false);
+        let Block::Rich { pieces, .. } = &blocks[0] else {
+            panic!("expected rich block");
+        };
+        pieces[0].color
+    };
+    assert_eq!(
+        color_of(r#"<span style="color: #abc">x</span>"#),
+        Some(0xaabbcc)
+    );
+    assert_eq!(
+        color_of(r#"<span style="color: rgb(12, 34, 56)">x</span>"#),
+        Some(0x0c2238)
+    );
+    assert_eq!(
+        color_of(r#"<span style="color: Purple">x</span>"#),
+        Some(0x800080)
+    );
+    // 不认识的值保持默认色。
+    assert_eq!(
+        color_of(r#"<span style="color: currentColor">x</span>"#),
+        None
+    );
+    assert_eq!(
+        color_of(r#"<span style="color: hsl(0, 1, 1)">x</span>"#),
+        None
+    );
+    // 嵌套 span：内层颜色覆盖外层。
+    let nested = blocks_of(
+        r#"<span style="color:red">外<span style="color:blue">内</span></span>"#,
+        false,
+    );
+    let Block::Rich { pieces, .. } = &nested[0] else {
+        panic!("expected rich block");
+    };
+    assert_eq!(pieces.len(), 2);
+    assert_eq!(pieces[0].color, Some(0xff0000));
+    assert_eq!(pieces[1].color, Some(0x0000ff));
+}

@@ -312,6 +312,11 @@ fn handle_scene_hits(
                                 state.frontmatter_open.insert(*scope);
                             }
                         }
+                        ActionKind::CalloutFold => {
+                            if !state.callout_toggled.remove(scope) {
+                                state.callout_toggled.insert(*scope);
+                            }
+                        }
                         ActionKind::MediaSourceToggle
                         | ActionKind::MediaSourceClose
                         | ActionKind::MediaSourceCopy

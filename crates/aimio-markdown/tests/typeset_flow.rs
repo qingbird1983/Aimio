@@ -129,6 +129,52 @@ fn block_flow_covers_mixed_families_with_ports_only() {
 }
 
 #[test]
+fn callout_fold_marker_collapses_children_and_toggles_back() {
+    // research 44·B1：`-` 默认折叠（只渲染标题栏不排子块），标题栏点击恢复展开。
+    let doc = import("> [!NOTE]- 折叠标题\n> 正文内容第一行\n> 正文内容第二行\n").expect("import");
+    let style = style();
+    let codec = EmptyCodec;
+    let mut cache = LayoutCache::default();
+    let folded = cache.layout(&doc, &env(&style, &codec, 400.0), None, &UiState::default());
+    let callout_folded = &folded.blocks[0];
+
+    let doc_open =
+        import("> [!NOTE]- 折叠标题\n> 正文内容第一行\n> 正文内容第二行\n").expect("import");
+    let mut ui = UiState::default();
+    ui.block_mut(doc_open.blocks[0].id).callout_toggled = true;
+    let expanded = cache.layout(&doc_open, &env(&style, &codec, 400.0), None, &ui);
+    let callout_expanded = &expanded.blocks[0];
+
+    assert!(
+        callout_expanded.height > callout_folded.height,
+        "collapsed callout must be shorter than toggled-open"
+    );
+    // 折叠态不含正文文字；展开态含。
+    let folded_text: String = callout_folded
+        .items
+        .iter()
+        .map(|item| match item {
+            Item::Text { text, .. } => text.as_str(),
+            _ => "",
+        })
+        .collect();
+    assert!(folded_text.contains("折叠标题"));
+    assert!(!folded_text.contains("正文内容"), "children hidden");
+    let expanded_text: String = callout_expanded
+        .items
+        .iter()
+        .map(|item| match item {
+            Item::Text { text, .. } => text.as_str(),
+            _ => "",
+        })
+        .collect();
+    assert!(
+        expanded_text.contains("正文内容"),
+        "children shown after toggle"
+    );
+}
+
+#[test]
 fn windowed_layout_estimates_offscreen_and_relays_after_scroll() {
     let mut markdown = String::new();
     for index in 0..120 {

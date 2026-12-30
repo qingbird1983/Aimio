@@ -16,7 +16,7 @@ mod tree;
 mod build_tests;
 
 pub use align::track_align;
-pub(crate) use attrs::{attr, image_attrs_from_pairs};
+pub(crate) use attrs::{attr, image_attrs_from_pairs, style_color_from_pairs};
 pub(crate) use parse::Token;
 pub use preview_text::preview_text;
 pub use table::{HtmlTableCell, HtmlTableRow};

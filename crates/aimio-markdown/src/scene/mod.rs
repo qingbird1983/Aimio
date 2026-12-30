@@ -23,6 +23,8 @@ pub enum ActionKind {
     CodeLanguage,
     FrontmatterToggle,
     TableCopy,
+    /// callout 标题栏折叠切换（`-`/`+` 标记；阅读态生成，research 44·B1）。
+    CalloutFold,
     CalloutEdit,
     MediaSourceToggle,
     MediaSourceClose,

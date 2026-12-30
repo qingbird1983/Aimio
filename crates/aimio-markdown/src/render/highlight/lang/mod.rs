@@ -1,7 +1,7 @@
 // Adapted from plinth-syntax (Apache-2.0, see licenses/plinth/): https://github.com/DEEIX-AI/plinth
 //! Language rules trimmed/adapted from plinth-syntax (Apache-2.0).
 //! Selected languages: Python, Rust, JavaScript, TypeScript, Go, C, C++, Java,
-//! Shell, TOML, YAML, JSON, HTML, CSS, SQL, Markdown, Mermaid, LaTeX.
+//! Shell, TOML, YAML, JSON, HTML, CSS, SQL, Markdown, Mermaid, LaTeX, Diff.
 
 mod code;
 mod data;
@@ -58,6 +58,9 @@ pub struct Language {
     pub macros: bool,
     /// 反斜杠命令语言（LaTeX）：`\cmd` 作为关键字、`\%` 等转义成对跳过。
     pub backslash_commands: bool,
+    /// 行结构语言（unified diff）：整行按行首标记分类（`+` 插入 / `-` 删除 /
+    /// `@@` hunk 头），不做常规词法。
+    pub diff: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +150,7 @@ const BASE: Language = Language {
     capitalized_types: false,
     macros: false,
     backslash_commands: false,
+    diff: false,
 };
 
 const CODE: Language = Language {
@@ -176,6 +180,7 @@ static ALL: &[&Language] = &[
     &MARKDOWN,
     &MERMAID,
     &LATEX,
+    &DIFF,
 ];
 
 pub(crate) fn find(key: &str) -> Option<&'static Language> {

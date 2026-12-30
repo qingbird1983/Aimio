@@ -4,7 +4,7 @@
 //! 顶层循环同时维护跨块 HTML 对齐状态栈（`<div align="center">` 开、`</div>` 闭），
 //! 规则与旧预览 `preview/html/align.rs` 同源；`HtmlBlock` 经纯 HTML 解析拆为内部子块。
 
-use crate::document::callout::{CalloutKind, parse_head};
+use crate::document::callout::{CalloutFold, CalloutKind, parse_head};
 use crate::document::meta::{self, DocMeta, normalize_label};
 use crate::document::{
     Align as DocAlign, Block as DocBlock, BlockKind, InlineObject, OBJECT_CHAR, PlacePath, RichDoc,
@@ -147,9 +147,12 @@ fn normalize_block_layout(
         BlockKind::Blockquote { callout } => {
             let family = match callout {
                 Some(head) => {
-                    let (kind, title) = parse_head(&head.raw)
-                        .unwrap_or((CalloutKind::Note, Some(head.raw.trim().to_owned())));
-                    LayoutFamily::Callout { kind, title }
+                    let (kind, fold, title) = parse_head(&head.raw).unwrap_or((
+                        CalloutKind::Note,
+                        CalloutFold::None,
+                        Some(head.raw.trim().to_owned()),
+                    ));
+                    LayoutFamily::Callout { kind, title, fold }
                 }
                 None => LayoutFamily::Blockquote,
             };

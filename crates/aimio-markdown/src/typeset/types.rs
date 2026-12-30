@@ -49,6 +49,8 @@ pub struct BlockUiState {
     pub copied: bool,
     /// frontmatter 展开态。
     pub frontmatter_open: bool,
+    /// callout 折叠态被用户切换过（XOR 文档 fold 标记 = 实际折叠；research 44·B1）。
+    pub callout_toggled: bool,
     /// 横向滚动区偏移（逻辑像素整数）。
     pub scroll_x: i32,
     /// 智能标记显示：该顶层块内的光标位置（`MarkVisibility::Smart` 用；其它模式忽略）。

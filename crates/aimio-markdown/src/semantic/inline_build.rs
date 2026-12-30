@@ -15,6 +15,11 @@ enum FrameKind {
     MarkLink(LinkTarget),
     HtmlLink(LinkTarget),
     Format(TextStyle),
+    /// 行内 HTML `style="color:…"` 的字面色帧（research 44·C2）；`tag` 供闭标签配对。
+    Color {
+        color: u32,
+        tag: String,
+    },
     Kbd,
     Sub,
     Sup,
@@ -123,6 +128,8 @@ fn image_from_html_attrs(
 }
 
 fn open_html_tag(frames: &mut Vec<Frame>, name: &str, attrs: &[(String, String)]) {
+    // `style="color:…"` 并入格式帧；纯颜色标签（span 等）建独立的颜色帧。
+    let color = html::style_color_from_pairs(attrs);
     let kind = match name {
         "a" => {
             let href = html::attr(attrs, "href")
@@ -138,25 +145,37 @@ fn open_html_tag(frames: &mut Vec<Frame>, name: &str, attrs: &[(String, String)]
         }
         "strong" | "b" => FrameKind::Format(TextStyle {
             bold: true,
+            color,
             ..TextStyle::default()
         }),
         "em" | "i" => FrameKind::Format(TextStyle {
             italic: true,
+            color,
             ..TextStyle::default()
         }),
         "del" | "s" | "strike" => FrameKind::Format(TextStyle {
             delete: true,
+            color,
             ..TextStyle::default()
         }),
         "mark" => FrameKind::Format(TextStyle {
             highlight: true,
+            color,
             ..TextStyle::default()
         }),
         "kbd" => FrameKind::Kbd,
         "sub" => FrameKind::Sub,
         "sup" => FrameKind::Sup,
         "code" | "samp" | "tt" => FrameKind::Code,
-        _ => return,
+        _ => {
+            let Some(color) = color else {
+                return;
+            };
+            FrameKind::Color {
+                color,
+                tag: name.to_owned(),
+            }
+        }
     };
     frames.push(Frame {
         kind,
@@ -193,7 +212,10 @@ fn close_html_tag(frames: &mut Vec<Frame>, out: &mut Vec<SourcedInline>, name: &
         "code" | "samp" | "tt" => frames
             .iter()
             .rposition(|frame| matches!(frame.kind, FrameKind::Code)),
-        _ => None,
+        // 颜色帧按开标签名配对（`</span>` 关最近的 span 颜色帧）。
+        _ => frames
+            .iter()
+            .rposition(|frame| matches!(&frame.kind, FrameKind::Color { tag, .. } if tag == name)),
     };
     if let Some(index) = index {
         close_frames_through(frames, out, index);
@@ -203,8 +225,11 @@ fn close_html_tag(frames: &mut Vec<Frame>, out: &mut Vec<SourcedInline>, name: &
 fn format_style(frames: &[Frame]) -> TextStyle {
     let mut style = TextStyle::default();
     for frame in frames {
-        if let FrameKind::Format(extra) = &frame.kind {
-            style = combine_styles(style, *extra);
+        match &frame.kind {
+            FrameKind::Format(extra) => style = combine_styles(style, *extra),
+            // 颜色帧按嵌套顺序覆盖（后帧 = 内层）。
+            FrameKind::Color { color, .. } => style.color = Some(*color),
+            _ => {}
         }
     }
     style
@@ -216,6 +241,8 @@ fn combine_styles(left: TextStyle, right: TextStyle) -> TextStyle {
         italic: left.italic || right.italic,
         delete: left.delete || right.delete,
         highlight: left.highlight || right.highlight,
+        // 嵌套颜色内层覆盖（右为帧自身样式）。
+        color: right.color.or(left.color),
     }
 }
 
@@ -324,7 +351,7 @@ fn finish_frame(frame: Frame) -> Vec<SourcedInline> {
     match frame.kind {
         FrameKind::MarkLink(target) => finish_link(target, frame.children, false),
         FrameKind::HtmlLink(target) => finish_link(target, frame.children, true),
-        FrameKind::Format(_) => frame.children,
+        FrameKind::Format(_) | FrameKind::Color { .. } => frame.children,
         FrameKind::Kbd => wrap_container(frame.children, |children| InlineNode::Kbd { children }),
         FrameKind::Sub => wrap_container(frame.children, |children| InlineNode::Sub { children }),
         FrameKind::Sup => wrap_container(frame.children, |children| InlineNode::Sup { children }),

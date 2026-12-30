@@ -262,7 +262,7 @@ fn html_block(block: &Block) -> String {
             let kind_attr = callout
                 .as_ref()
                 .and_then(|head| {
-                    crate::document::parse_head(&head.raw).map(|(kind, _)| kind.as_str())
+                    crate::document::parse_head(&head.raw).map(|(kind, _, _)| kind.as_str())
                 })
                 .map(|kind| format!(" data-callout=\"{}\"", escape_html(kind)))
                 .unwrap_or_default();

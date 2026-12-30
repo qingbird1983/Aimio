@@ -3,7 +3,7 @@
 //! 约定：等价断言比较整个 `SemanticBlock`（不含原文范围/BlockId/语法来源），
 //! 即「不同写法 → 相同语义节点/属性」。
 
-use aimio_markdown::document::callout::CalloutKind;
+use aimio_markdown::document::callout::{CalloutFold, CalloutKind};
 use aimio_markdown::document::{import, meta::doc_meta};
 use aimio_markdown::semantic::image::*;
 use aimio_markdown::semantic::*;
@@ -396,6 +396,22 @@ fn html_align_spellings_normalize_to_same_align() {
     assert_eq!(visible("居中"), paragraph_block(vec![plain("居中")], None));
 }
 
+// ---------- 行内 HTML 颜色（research 44·C2） ----------
+
+#[test]
+fn html_span_style_color_becomes_text_style_color() {
+    let inlines = paragraph_inlines(r#"<span style="color:#ff8800">橙色</span>"#);
+    let InlineNode::Text { style, .. } = &inlines[0] else {
+        panic!("expected text node: {inlines:#?}");
+    };
+    assert_eq!(style.color, Some(0xff8800));
+    // Markdown 侧不产出颜色：普通文本节点无色。
+    let InlineNode::Text { style, .. } = plain("橙色") else {
+        panic!("expected text node");
+    };
+    assert_eq!(style.color, None);
+}
+
 // ---------- 块族 ----------
 
 #[test]
@@ -462,11 +478,32 @@ fn code_math_lists_callout_frontmatter_footnotes_map_to_semantic_families() {
         callout.family,
         BlockFamily::Callout {
             kind: CalloutKind::Note,
-            title: Some("标题".into())
+            title: Some("标题".into()),
+            fold: CalloutFold::None,
         }
     );
     assert_eq!(callout.children.len(), 1);
     assert_eq!(callout.children[0].inlines, vec![plain("正文")]);
+
+    // 折叠标记（Obsidian 方言，research 44·B1）：`-`/`+` 从标题剥离并归一。
+    let collapsed = single("> [!TIP]-\n> 折叠正文");
+    assert_eq!(
+        collapsed.family,
+        BlockFamily::Callout {
+            kind: CalloutKind::Tip,
+            title: None,
+            fold: CalloutFold::Collapsed,
+        }
+    );
+    let expanded = single("> [!WARNING]+ 顺手展开\n> 正文");
+    assert_eq!(
+        expanded.family,
+        BlockFamily::Callout {
+            kind: CalloutKind::Warning,
+            title: Some("顺手展开".into()),
+            fold: CalloutFold::Expanded,
+        }
+    );
 
     let blocks = visible("---\ntitle: T\n---\n\n正文");
     assert!(

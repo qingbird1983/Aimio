@@ -24,6 +24,8 @@ pub(crate) struct InlineStyle {
     pub(crate) link_title: Option<String>,
     /// raw 中第几个有 href 的 `<a>` 开标签（与 `image_link_html` 文本锚点序一致）。
     pub(crate) link_anchor: Option<u32>,
+    /// 行内 `style="color:…"` 的字面色（`0xRRGGBB`，research 44·C2）。
+    pub(crate) color: Option<u32>,
     pub(crate) align: Option<Align>,
 }
 
@@ -39,6 +41,8 @@ pub struct Piece {
     pub link: Option<String>,
     pub link_title: Option<String>,
     pub link_anchor: Option<u32>,
+    /// 行内 `style="color:…"` 的字面色（`0xRRGGBB`）。
+    pub color: Option<u32>,
     /// 展示文字 → HTML raw 的源片段（空白折叠后仍逐字映射；分隔空格为空 = 合成）。
     pub source: Vec<SourcePiece>,
 }
@@ -241,8 +245,15 @@ fn collect_element(
                 flush_runs(blocks, runs, &next);
             }
         }
-        // 行内容器（span 等）与未知标签：保留文字内容，透传样式。
-        _ => collect(&element.children, blocks, runs, style, dark, anchors),
+        // 行内容器（span 等）与未知标签：保留文字内容，透传样式；
+        // `style="color:…"` 的字面色并入下一层（research 44·C2）。
+        _ => {
+            let mut next = style.clone();
+            if let Some(color) = super::attrs::style_color(element) {
+                next.color = Some(color);
+            }
+            collect(&element.children, blocks, runs, &next, dark, anchors)
+        }
     }
 }
 
@@ -306,6 +317,7 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
         && last.link == style.link
         && last.link_title == style.link_title
         && last.link_anchor == style.link_anchor
+        && last.color == style.color
     {
         // 合成字符（如 `<br>` 产生的空格）先补 None 占位，保持 text 与 source 等长，
         // 否则整段映射退化为 Synthetic、后续真实文字也不可落光标。
@@ -329,6 +341,7 @@ fn push_text(text: &str, source: &[SourcePiece], runs: &mut Vec<Piece>, style: &
         link: style.link.clone(),
         link_title: style.link_title.clone(),
         link_anchor: style.link_anchor,
+        color: style.color,
         source: flat_source,
     });
 }

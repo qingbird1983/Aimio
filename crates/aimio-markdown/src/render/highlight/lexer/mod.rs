@@ -3,6 +3,7 @@
 
 mod core;
 mod data;
+mod diff;
 mod markdown;
 mod markup;
 mod more1;
@@ -223,13 +224,9 @@ pub enum TokenKind {
     Emphasis,
     Strong,
     Link,
-    /// diff 类 token,词法子集不产出(`diff_lines`/`log_lines` 语言分支未启用);
-    /// `document_theme` 的配色映射按全枚举穷尽匹配需要它们(审计 13·Lean 顺延核对)。
-    #[allow(dead_code)]
+    /// diff 行 token：`diff` 语言行结构分支产出（lexer/diff.rs）。
     Inserted,
-    #[allow(dead_code)]
     Deleted,
-    #[allow(dead_code)]
     Warning,
 }
 

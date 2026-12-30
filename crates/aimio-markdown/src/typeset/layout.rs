@@ -464,12 +464,13 @@ pub(super) fn layout_block_into(
             ctx, out, block, *ordered, *start, origin_x, origin_y, width, env,
         ),
         LayoutFamily::Blockquote => layout_quote(ctx, out, block, origin_x, origin_y, width, env),
-        LayoutFamily::Callout { kind, title } => layout_callout(
+        LayoutFamily::Callout { kind, title, fold } => layout_callout(
             ctx,
             out,
             block,
             *kind,
             title.as_deref(),
+            *fold,
             origin_x,
             origin_y,
             width,

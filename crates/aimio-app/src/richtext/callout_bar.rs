@@ -3,7 +3,7 @@
 //! 切换类型保留原标题。面板由统一锚定浮层宿主承载，不再占正文流。
 
 use aimio_i18n::t;
-use aimio_markdown::document::{BlockId, BlockKind, CalloutKind, parse_head};
+use aimio_markdown::document::{BlockId, BlockKind, CalloutFold, CalloutKind, parse_head};
 use cpui::{Align, Key, Rect, Response, Ui};
 
 use crate::app::App;
@@ -43,9 +43,13 @@ pub(crate) fn open(app: &mut App, block: BlockId) {
         else {
             return None;
         };
-        Some(parse_head(&head.raw).unwrap_or((CalloutKind::Note, Some(head.raw.trim().to_owned()))))
+        Some(parse_head(&head.raw).unwrap_or((
+            CalloutKind::Note,
+            CalloutFold::None,
+            Some(head.raw.trim().to_owned()),
+        )))
     });
-    let Some((kind, title)) = parsed else {
+    let Some((kind, _fold, title)) = parsed else {
         return;
     };
     if let Some(editor) = app.rich_editor.editor.as_mut() {

@@ -118,6 +118,7 @@ fn cell_pieces(
                 link: None,
                 link_title: None,
                 link_anchor: None,
+                color: None,
                 // 合成空格无 raw 对应，占位保持 source 与 text 等长（后续文字映射不退化）。
                 source: vec![SourcePiece::even(1, None)],
             });

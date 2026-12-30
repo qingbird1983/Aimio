@@ -40,7 +40,7 @@ pub use activity::{SelectionActivity, selection_activity};
 pub use block_ops::{
     BlockMove, block_markdown, can_move_block, delete_block, move_block, move_block_to,
 };
-pub use callout::{CalloutKind, format_head, parse_head};
+pub use callout::{CalloutFold, CalloutKind, format_head, parse_head};
 pub use clipboard::{rich_text_slice_markdown, selection_markdown};
 pub use convert::{
     BlockTarget, ConvertOptions, InsertBlock, can_convert_target, can_insert_block, insert_block,

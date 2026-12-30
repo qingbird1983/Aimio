@@ -84,6 +84,8 @@ fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
         italic: left.italic || right.italic,
         delete: left.delete || right.delete,
         highlight: left.highlight || right.highlight,
+        // 容器样式为左、节点自身为右：颜色内层覆盖。
+        color: right.color.or(left.color),
     }
 }
 
@@ -112,7 +114,8 @@ fn flatten_node(
             sup: ctx.sup,
             link: ctx.link.clone(),
             link_markup: ctx.link_markup.clone(),
-            color: None,
+            // HTML style color 的字面色（0xRRGGBB）→ L2 场景色（research 44·C2）。
+            color: style.color.map(Color::hex),
             source: source.clone(),
         });
     };

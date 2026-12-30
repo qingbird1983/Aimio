@@ -7,7 +7,9 @@ use std::ops::Range;
 
 use crate::document::{BlockId, PlacePath};
 
-use super::{Align, BlockFamily, CalloutKind, DiagramKind, ImageNode, ImageSizing, InlineNode};
+use super::{
+    Align, BlockFamily, CalloutFold, CalloutKind, DiagramKind, ImageNode, ImageSizing, InlineNode,
+};
 
 /// 语义文本片段在源 `RichText.text` 中的连续偏移（`None` = 合成/HTML 无模型位置）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,6 +127,8 @@ pub enum LayoutFamily {
     Callout {
         kind: CalloutKind,
         title: Option<String>,
+        /// 折叠标记（Obsidian 方言；阅读态标题栏点击切换，research 44·B1）。
+        fold: CalloutFold,
     },
     CodeBlock {
         lang: Option<String>,
@@ -243,9 +247,10 @@ impl LayoutBlock {
             },
             LayoutFamily::ListItem { checked } => BlockFamily::ListItem { checked: *checked },
             LayoutFamily::Blockquote => BlockFamily::Blockquote,
-            LayoutFamily::Callout { kind, title } => BlockFamily::Callout {
+            LayoutFamily::Callout { kind, title, fold } => BlockFamily::Callout {
                 kind: *kind,
                 title: title.clone(),
+                fold: *fold,
             },
             LayoutFamily::CodeBlock { lang, source } => BlockFamily::CodeBlock {
                 lang: lang.clone(),

@@ -70,6 +70,13 @@ pub(super) fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'stat
                 "richtext-frontmatter-expand"
             }
         }
+        ActionKind::CalloutFold => {
+            if state.callout_toggled {
+                "richtext-callout-fold"
+            } else {
+                "richtext-callout-expand"
+            }
+        }
         ActionKind::CalloutEdit => "richtext-callout-edit",
         ActionKind::MediaSourceToggle => {
             if state.source_reveal == 0 {

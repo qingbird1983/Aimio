@@ -290,6 +290,54 @@ fn math_flow_and_text_parse_with_ranges() {
 }
 
 #[test]
+fn inline_math_with_blank_edge_falls_back_to_literal_text() {
+    // research 44·A1：解析库 math(text) 无边界规则，价格文本两侧 `$` 之间的
+    // 空白边界会把中间中文吞进公式。按 GitHub 数学语法收紧：`$` 与内容紧贴
+    // 才成公式，否则字面保留。
+    let source = "午饭花了 $10 ,晚饭花了 $20 ,不应变斜体。\n";
+    let doc = Document::parse(source).unwrap();
+    assert!(
+        !all_nodes(&doc)
+            .iter()
+            .any(|node| matches!(node.kind(), NodeKind::InlineMath { .. })),
+        "loose edges must not form inline math"
+    );
+    assert_eq!(doc.slice(&doc.blocks()[0]), source.trim_end());
+}
+
+#[test]
+fn inline_math_boundary_rules() {
+    // 开边界空白 → 字面。
+    let doc = Document::parse("前 $ x$ 后\n").unwrap();
+    assert!(
+        !all_nodes(&doc)
+            .iter()
+            .any(|node| matches!(node.kind(), NodeKind::InlineMath { .. }))
+    );
+    // 闭边界空白 → 字面。
+    let doc = Document::parse("前 $x $ 后\n").unwrap();
+    assert!(
+        !all_nodes(&doc)
+            .iter()
+            .any(|node| matches!(node.kind(), NodeKind::InlineMath { .. }))
+    );
+    // 紧贴边界 → 正常公式。
+    let doc = Document::parse("前 $E=mc^2$ 后\n").unwrap();
+    assert!(
+        all_nodes(&doc)
+            .iter()
+            .any(|node| matches!(node.kind(), NodeKind::InlineMath { value } if value == "E=mc^2"))
+    );
+    // 双美元行内公式定界显式，不受校验影响。
+    let doc = Document::parse("前 $$ x $$ 后\n").unwrap();
+    assert!(
+        all_nodes(&doc).iter().any(
+            |node| matches!(node.kind(), NodeKind::InlineMath { value } if value.trim() == "x")
+        )
+    );
+}
+
+#[test]
 fn highlight_splits_text_and_keeps_offsets() {
     let source = "前 ==重点== 后 与 ==未闭合\n\n另一段 ==二== 结束\n";
     let doc = Document::parse(source).unwrap();

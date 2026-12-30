@@ -102,6 +102,7 @@ impl RichEditorState {
         self.unwrapped.clear();
         self.code_collapsed.clear();
         self.frontmatter_open.clear();
+        self.callout_toggled.clear();
         self.copied.clear();
         self.hover = None;
         self.lang_hover = None;

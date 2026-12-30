@@ -228,6 +228,7 @@ mod tests {
         // 清单里的其余常用语言可按 id / 扩展名 / name 解析。
         for fence in [
             "go", "c", "cpp", "c++", "java", "toml", "yaml", "html", "css", "rs", "ts", "golang",
+            "diff", "patch",
         ] {
             assert!(resolve_fence(fence).is_some(), "{fence} should resolve");
         }
@@ -238,6 +239,49 @@ mod tests {
         );
         assert_eq!(language_label(None, None), "Text");
         assert_eq!(language_label(Some("  "), None), "Text");
+    }
+
+    #[test]
+    fn diff_classifies_lines_by_marker() {
+        // research 44·B9：`diff` 围栏此前无词法分支，整块纯文本；现在按行首标记分类。
+        let src = "\
+diff --git a/src/lib.rs b/src/lib.rs
+index 3a4b5c6..7d8e9f0 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -12,3 +12,4 @@ fn main() {
+fn kept() {}
++fn added() {}
+-fn removed() {}
+\\ No newline at end of file
+";
+        let lines = tokens_by_line("diff", src);
+        assert!(has_kind(
+            &lines[0],
+            "diff --git a/src/lib.rs b/src/lib.rs",
+            TokenKind::Comment
+        ));
+        assert!(has_kind(
+            &lines[1],
+            "index 3a4b5c6..7d8e9f0 100644",
+            TokenKind::Comment
+        ));
+        assert!(has_kind(&lines[2], "--- a/src/lib.rs", TokenKind::Comment));
+        assert!(has_kind(&lines[3], "+++ b/src/lib.rs", TokenKind::Comment));
+        assert!(has_kind(
+            &lines[4],
+            "@@ -12,3 +12,4 @@ fn main() {",
+            TokenKind::Warning
+        ));
+        // 上下文行不着色（默认文本）。
+        assert!(lines[5].is_empty());
+        assert!(has_kind(&lines[6], "+fn added() {}", TokenKind::Inserted));
+        assert!(has_kind(&lines[7], "-fn removed() {}", TokenKind::Deleted));
+        assert!(has_kind(
+            &lines[8],
+            "\\ No newline at end of file",
+            TokenKind::Comment
+        ));
     }
 
     #[test]

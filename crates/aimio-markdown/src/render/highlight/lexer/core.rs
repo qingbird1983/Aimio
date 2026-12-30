@@ -42,6 +42,10 @@ impl Lexer<'_> {
             return self.markup_line(state);
         }
 
+        if self.language.diff {
+            return self.diff_line();
+        }
+
         let n = self.chars.len();
 
         if self.language.markdown
