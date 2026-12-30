@@ -28,7 +28,7 @@ fn icon_center(snapshot: &cpui_render::Snapshot, width: f32, row: Rect) -> i32 {
             .count()
     };
     let limit = (row.x + 120.) as i32;
-    // 从高亮左缘 14 起扫（彩标左缘 = 高亮 + 2，Q-236 二轮），普通行图标墨迹在 24 之后不受影响。
+    // 从高亮左缘 14 起扫（彩标左缘 = 高亮 + 5：中心对齐下方图标槽），普通行图标墨迹在 24 之后不受影响。
     let start = (14..limit)
         .find(|&x| dark(x) >= 2 && dark(x + 1) >= 2)
         .unwrap_or_else(|| panic!("no icon ink found in {row:?}"));
@@ -100,11 +100,11 @@ fn tree_expands_with_animation_guides_and_level_indentation() {
     let ws_icon_left = icon_center(snapshot, width, workspace);
     let a_icon_left = icon_center(snapshot, width, a);
     let sub_icon_left = icon_center(snapshot, width, sub_depth2);
-    // 首行彩标 24、左缘 = 高亮 + 2（Q-236 二轮）：墨迹中心比普通文件图标左移约 3px；
+    // 首行彩标 24、左缘 = 高亮 + 5：彩标墨迹中心与普通文件图标中心竖向对齐；
     // 文件行图标仍与资料库分组行同中心。
     assert!(
-        library_icon_left - ws_icon_left >= 2 && library_icon_left - ws_icon_left <= 4,
-        "initial badge sits closer to the highlight left edge: library={library_icon_left} workspace={ws_icon_left}"
+        (library_icon_left - ws_icon_left).abs() <= 2,
+        "initial badge center aligns with folder icons: library={library_icon_left} workspace={ws_icon_left}"
     );
     assert!(
         (a_icon_left - library_icon_left).abs() <= 2 && (a_icon_left - sub_icon_left).abs() <= 2,

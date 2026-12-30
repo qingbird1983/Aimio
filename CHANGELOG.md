@@ -40,6 +40,7 @@
 
 ### Fixed
 
+- **侧栏微调：详情首行首字母彩标中心与下方文件夹图标中心竖向对齐（2026-12-30 所有者反馈）**：彩标左缘 = 高亮 + 5（`sidebar/paint.rs`，Q-236 二轮 +2 → +5），彩标中心（高亮 +17）与目录行图标槽中心（高亮 14 + 缩进 8 + 槽半宽 9）竖向对齐，胶囊宽公式随 row_pad 自适应；Harness 断言同步（`sidebar_tree` 旧「彩标左移约 3px」改中心对齐 ±2、`reveal_tests` 滑行采样点 42→45 移入新空隙、墨迹扫描注释更新）。自验（2026-12-30）：fmt / clippy 通过；`aimio-app` 全量通过（sidebar_tree / reveal / pill Harness 像素级断言）；check-size / check-secrets 通过。**not run**：push、安装版重建（随下次版本轮打包）。
 - **Q-239 修复审计 43 全部 44 条编号发现（2026-12-30 所有者验收通过；安装版已重建，0.1.3 未升）**：
   - **Must 3**：`resolve_link` 补与 `resolve_local_file` 同款路径拒绝矩阵（UNC / 盘符 / 绝对路径 / `..` 逃逸；Ctrl+点击恶意文档不再触发内网凭据外泄与任意盘文档打开，补拒绝矩阵测试）；表格 cell 对象（图片 alt / 链接 url·title / 行内公式 tex / 行内 HTML）重序列化转义 `|`（tex 用 `\vert `、HTML 用 `&#124;`，一次 cell 编辑不再塌表丢内容，补 4 对象往返稳定测试）；TeX `^/_/'` 长链平铺进既有 Row（树深 O(1)，5000 个 `^` 不再栈溢出崩进程，补长链测试）。
   - **Should 17**：侧栏扫描线程补 waker 唤醒；设置页清缓存磁盘删除后台化（线程+mpsc+waker）；Google 免费源多段响应拼接（缺文本拒绝写缓存，补解析单测）；`refresh_catalog` 写盘失败上抛（`CatalogError::Save`）；legacy 译文缓存不再回读（清理面批量删 recent 残留）；update digest 注释与行为对齐；重命名大小写折叠改全 Unicode；IPC 重写 overlapped + 连接/读双超时（补僵死客户端存活测试）；管道名拼会话 id + 创建失败诊断；`lenient_enum` 非字符串回 Default（补类型错误用例）；check-secrets 补 `rs iss` 与盘符泛化（存量 6 文档盘符路径改写去标识）；release.yml 加 tag↔exe 版本比对；宫格旧 scan 树管线成批删除（约 200 行）+ `Highlights::sync` / `create_document` 删除 + 两处注释修正；CLI 契约补 `--paragraph-spacing`；`mark_pending` 扣减记账（补测试）；LayoutCache 失效接语言/主题切换。

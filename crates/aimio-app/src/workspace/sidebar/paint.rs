@@ -299,11 +299,11 @@ pub(crate) fn render_row(
 ) -> RowView {
     let theme = ui.theme();
     let icon_slot = nav_icon_slot(&theme);
-    // 详情首行彩标 24（高亮−4）、左缘=高亮+2（Q-236 二轮），行缩进随之 2；其余行槽 18、缩进 8。
+    // 详情首行彩标 24（高亮−4）、左缘=高亮+5：中心与下方目录行图标槽中心（高亮+17）竖向对齐；其余行槽 18、缩进 8。
     let badge_size = (theme.row_height - 2.).max(icon_slot) - 4.;
     let initial = matches!(row.badge, Some(RowBadge::Initial { .. }));
     let slot_w = if initial { badge_size } else { icon_slot };
-    let row_pad = if initial { 2. } else { NAV_PAD_INNER };
+    let row_pad = if initial { 5. } else { NAV_PAD_INNER };
     let row_h = row_h.clamp(0., full_height);
     let width = ui.available_width();
     let label = row.label.clone();

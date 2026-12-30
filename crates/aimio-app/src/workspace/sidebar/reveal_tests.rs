@@ -205,8 +205,8 @@ fn sidebar_tree_selection_highlight_glides_between_rows() {
     let root_row = harness.get(Role::TreeItem, &root_name).rect();
     let sub_row = harness.get(Role::TreeItem, "sub").rect();
     // Q-234：详情首行选中块缩成名字胶囊，在胶囊内采样（子目录行仍为整行块）；
-    // x=42 落在彩标（16..40，Q-236 二轮左移）与文本之间的空隙，不撞常驻彩标色。
-    let x = root_row.x + 42.;
+    // x=45 落在彩标（19..43：左缘=高亮+5，中心对齐下方图标槽）与文本之间的空隙，不撞常驻彩标色。
+    let x = root_row.x + 45.;
     let root_top = (x, root_row.y + 5.);
     let root_bottom = (x, root_row.y + root_row.h - 5.);
     let sub_bottom = (x, sub_row.y + sub_row.h - 5.);
