@@ -63,6 +63,7 @@ fn byte_budget_evicts_least_recently_used_and_protects_current_frame() {
     let bytes = MAX_BYTES / 2;
     let ready = |last_used| Entry {
         kind: ThumbKind::Doc,
+        variant: None,
         modified: None,
         state: State::Ready {
             image: Rc::new(ThumbBitmap {
@@ -101,6 +102,7 @@ fn replace_and_remove_keep_byte_bookkeeping() {
     let path = PathBuf::from("a.md");
     let make = |bytes: usize, used: u64| Entry {
         kind: ThumbKind::Doc,
+        variant: None,
         modified: None,
         state: State::Ready {
             image: Rc::new(ThumbBitmap {

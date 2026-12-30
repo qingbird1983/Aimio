@@ -2,7 +2,7 @@
 //! **固定低清位图**并进同一张缓存表；卡片只贴位图（+ 骨架/占位），窗口缩放只缩放位图，
 //! 不重解码/不重排版。统一按实际位图字节记账（32 MiB / 256 条，LRU 且保护本帧在用）。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -15,11 +15,10 @@ use cpui::{Rect, Ui};
 
 use crate::md_base::cpui_bitmap;
 
-use super::draw::{ThumbBitmap, draw_contained, render_placeholder_kind};
+use super::draw::{ThumbBitmap, draw_contained, draw_folder_front, render_placeholder_kind};
 use super::image::{file_stamp, spawn_image_decode, stamp_due};
 use super::prefetch::PrefetchState;
-use super::raster;
-use super::scale::{FontsKey, ThumbParams};
+use super::scale::{FontsKey, ThumbParams, ThumbVariant};
 
 pub(crate) use super::parse::{build_thumb_rich, parse_document};
 
@@ -69,6 +68,8 @@ enum State {
 
 struct Entry {
     kind: ThumbKind,
+    /// 文档条目已栅格化用的档位（`None` = 尚未栅格化）；请求档位不同则丢弃重建。
+    variant: Option<ThumbVariant>,
     modified: Option<SystemTime>,
     state: State,
     /// 就绪帧时钟（`ui.elapsed`）；用于 180ms 淡入。`None` 视为立即显示。
@@ -163,16 +164,28 @@ impl ThumbStore {
         defer: bool,
         remote: Option<&mut crate::md_base::remote::RemoteImages>,
     ) -> bool {
-        self.render_doc(ui, path, area, params, now, animate, defer, true, remote)
+        self.render_doc(
+            ui,
+            path,
+            ThumbVariant::Doc,
+            area,
+            params,
+            now,
+            animate,
+            defer,
+            true,
+            remote,
+        )
     }
 
-    /// 在卡片缩略区 `area` 画文档/文件夹前纸缩略图；返回是否已处理
-    /// （`true` = 已画骨架/位图；`false` = 解析失败/空文档，由调用方画异常占位）。
+    /// 在卡片缩略区 `area` 画文档/文件夹前纸缩略图（按 `variant` 固定档位栅格化）；
+    /// 返回是否已处理（`true` = 已画骨架/位图；`false` = 解析失败/空文档，由调用方画异常占位）。
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render_doc(
         &mut self,
         ui: &mut Ui<'_>,
         path: &Path,
+        variant: ThumbVariant,
         area: Rect,
         params: &ThumbParams,
         now: Duration,
@@ -186,6 +199,12 @@ impl ThumbStore {
         }
         self.budget_tick(now);
         self.touch(path);
+        let stale_variant = self.entries.get(path).is_some_and(|entry| {
+            entry.kind == ThumbKind::Doc && entry.variant.is_some_and(|used| used != variant)
+        });
+        if stale_variant {
+            self.remove_entry(path);
+        }
         let needs_raster = self.entries.get(path).is_some_and(|entry| {
             entry.kind == ThumbKind::Doc
                 && matches!(
@@ -195,7 +214,7 @@ impl ThumbStore {
         });
         if needs_raster && allow_raster && !defer && self.raster_budget > 0 {
             self.raster_budget -= 1;
-            self.rasterize_entry(ui, path, params, now, remote);
+            self.rasterize_entry(ui, path, variant, params, now, remote);
         }
         let (ready, revealed_at, failed) = match self.entries.get(path) {
             Some(entry) => match &entry.state {
@@ -218,7 +237,11 @@ impl ThumbStore {
         };
         super::skeleton::render(ui, area, if ready.is_some() { 1. - progress } else { 1. });
         if let Some(image) = ready {
-            draw_contained(ui, area, &image, progress);
+            if variant == ThumbVariant::FolderFront {
+                draw_folder_front(ui, area, &image, progress);
+            } else {
+                draw_contained(ui, area, &image, progress);
+            }
             if progress < 1. && animate {
                 ui.request_repaint();
             }
@@ -256,6 +279,7 @@ impl ThumbStore {
                     path.to_path_buf(),
                     Entry {
                         kind: ThumbKind::Image,
+                        variant: None,
                         modified,
                         state: State::ImageQueued,
                         revealed_at: None,
@@ -301,61 +325,6 @@ impl ThumbStore {
         let seq = self.frame_seq.max(1);
         if let Some(entry) = self.entries.get_mut(path) {
             entry.last_used = seq;
-        }
-    }
-
-    /// 文档离屏栅格化（一次成 256×288 位图）；远程徽标未决时保留 RichDoc 下轮补图。
-    fn rasterize_entry(
-        &mut self,
-        ui: &mut Ui<'_>,
-        path: &Path,
-        params: &ThumbParams,
-        now: Duration,
-        remote: Option<&mut crate::md_base::remote::RemoteImages>,
-    ) {
-        let Some(entry) = self.entries.get_mut(path) else {
-            return;
-        };
-        let taken = std::mem::replace(&mut entry.state, State::DocFailed);
-        let (rich, base, old_image) = match taken {
-            State::DocPending { rich, base } => (rich, base, None),
-            State::Ready {
-                image,
-                retry: Some(retry),
-            } => (retry.rich, retry.base, Some(image)),
-            other => {
-                entry.state = other;
-                return;
-            }
-        };
-        let had_image = old_image.is_some();
-        let fonts_key = self.fonts_key.clone();
-        let result = raster::rasterize_doc(rich, &base, params, ui.theme(), remote, &fonts_key);
-        match result {
-            Some((bitmap, pending, rich, a11y)) => {
-                let bytes = bitmap_bytes(&bitmap);
-                let image = Rc::new(ThumbBitmap {
-                    bitmap,
-                    bytes,
-                    a11y,
-                });
-                let retry = pending.then_some(RemoteRetry { rich, base });
-                let old_bytes = old_image.as_ref().map_or(0, |old| old.bytes);
-                self.total_bytes = self
-                    .total_bytes
-                    .saturating_sub(old_bytes)
-                    .saturating_add(bytes);
-                entry.state = State::Ready { image, retry };
-                if !had_image {
-                    entry.revealed_at = Some(now);
-                }
-            }
-            None => {
-                entry.state = match old_image {
-                    Some(image) => State::Ready { image, retry: None },
-                    None => State::DocFailed,
-                };
-            }
         }
     }
 
@@ -409,96 +378,6 @@ impl ThumbStore {
             .values()
             .filter(|entry| matches!(entry.state, State::ImagePending(_)))
             .count()
-    }
-
-    /// 后台解析结果入统一缓存：同路径同 mtime 且类别一致则跳过；否则置待栅格化/失败。
-    pub(super) fn insert_prefetched_rich(
-        &mut self,
-        path: PathBuf,
-        modified: Option<SystemTime>,
-        rich: Option<(RichDoc, PathBuf)>,
-        _now: Duration,
-    ) {
-        // 图片卡条目由 `render_image` 独占管理：迟到的文档预取结果不得覆盖它。
-        if self
-            .entries
-            .get(&path)
-            .is_some_and(|entry| entry.kind == ThumbKind::Image)
-        {
-            return;
-        }
-        if let Some(cached) = self.entries.get(&path) {
-            let up_to_date = cached.kind == ThumbKind::Doc
-                && cached.modified == modified
-                && matches!(
-                    (&cached.state, rich.is_some()),
-                    (State::DocPending { .. }, true)
-                        | (State::Ready { .. }, true)
-                        | (State::DocFailed, false)
-                );
-            if up_to_date {
-                return;
-            }
-        }
-        let state = match rich {
-            Some((rich, base)) => State::DocPending { rich, base },
-            None => State::DocFailed,
-        };
-        let seq = self.frame_seq.max(1);
-        self.replace_entry(
-            path,
-            Entry {
-                kind: ThumbKind::Doc,
-                modified,
-                state,
-                revealed_at: None,
-                last_used: seq,
-                last_stamp_at: None,
-            },
-        );
-    }
-
-    /// 该路径是否已有统一缓存条目（文档或图片；预取据此判「无需再解析」）。
-    pub(super) fn has_doc(&self, path: &Path) -> bool {
-        self.entries.contains_key(path)
-    }
-
-    /// 只保留当前目录任务窗口内的**文档**缓存（图片条目交给预算 LRU 淘汰）。
-    pub(super) fn retain_docs(&mut self, tasks: &[PathBuf]) {
-        let keep: HashSet<&PathBuf> = tasks.iter().collect();
-        let removed: Vec<PathBuf> = self
-            .entries
-            .iter()
-            .filter(|(path, entry)| entry.kind == ThumbKind::Doc && !keep.contains(path))
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in removed {
-            self.remove_entry(&path);
-        }
-    }
-
-    /// 供后台 mtime 校验的缓存快照（路径 + 当前记录的 modified）。
-    pub(super) fn stat_marks(&self, tasks: &[PathBuf]) -> Vec<(PathBuf, Option<SystemTime>)> {
-        tasks
-            .iter()
-            .filter_map(|path| {
-                let entry = self.entries.get(path.as_path())?;
-                (entry.kind == ThumbKind::Doc).then(|| (path.clone(), entry.modified))
-            })
-            .collect()
-    }
-
-    /// 应用后台校验结果：只有缓存记录仍与校验时的旧值一致才移除（审计 20·5）。
-    pub(super) fn apply_stale_marks(&mut self, stale: Vec<(PathBuf, Option<SystemTime>)>) {
-        for (path, old) in stale {
-            if self
-                .entries
-                .get(&path)
-                .is_some_and(|entry| entry.kind == ThumbKind::Doc && entry.modified == old)
-            {
-                self.remove_entry(&path);
-            }
-        }
     }
 
     fn enforce_bounds(&mut self) {
@@ -568,6 +447,9 @@ fn bitmap_bytes(bitmap: &cpui::Bitmap) -> usize {
     let (w, h) = bitmap.size();
     (w as usize).saturating_mul(h as usize).saturating_mul(4)
 }
+
+#[path = "state_doc.rs"]
+mod doc;
 
 #[cfg(test)]
 #[path = "state_tests.rs"]

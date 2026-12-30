@@ -3,8 +3,6 @@
 use aimio_markdown::scene::{A11yNode, A11yRole};
 use cpui::{Rect, Sizing, Ui};
 
-use super::scale::{THUMB_H, THUMB_W};
-
 /// 统一缩略位图（文档/图片共用同一产物形状）。
 pub(super) struct ThumbBitmap {
     pub(super) bitmap: cpui::Bitmap,
@@ -30,6 +28,32 @@ pub(super) fn draw_contained(ui: &mut Ui<'_>, area: Rect, image: &ThumbBitmap, o
     let h = h.max(1.);
     let x = area.x + (area.w - w) * 0.5;
     let y = area.y + (area.h - h) * 0.5;
+    draw_bitmap(ui, x, y, w, h, image, opacity);
+}
+
+/// 文件夹前纸缩略：按可见条带宽度等比缩放、顶对齐贴在条带内（超出条带底部的部分裁掉，
+/// 与旧实现 `overflow_hidden` 口径一致：悬停纸张上移时露出更多行，不重排）。
+pub(super) fn draw_folder_front(ui: &mut Ui<'_>, area: Rect, image: &ThumbBitmap, opacity: f32) {
+    let (bw, bh) = image.bitmap.size();
+    if bw == 0 || bh == 0 {
+        return;
+    }
+    let w = area.w.max(1.);
+    let h = (w * bh as f32 / bw as f32).max(1.);
+    ui.column()
+        .absolute()
+        .left(area.x)
+        .top(area.y)
+        .w(w)
+        .h(area.h.max(1.))
+        .overflow_hidden()
+        .children(|ui| {
+            draw_bitmap(ui, 0., 0., w, h, image, opacity);
+        });
+}
+
+fn draw_bitmap(ui: &mut Ui<'_>, x: f32, y: f32, w: f32, h: f32, image: &ThumbBitmap, opacity: f32) {
+    let (bw, bh) = image.bitmap.size();
     ui.column()
         .absolute()
         .left(x)
@@ -40,11 +64,11 @@ pub(super) fn draw_contained(ui: &mut Ui<'_>, area: Rect, image: &ThumbBitmap, o
         .children(|ui| {
             let _ = ui.image(&image.bitmap).size(w, h);
             // 保留缩略内容的读屏语义（被动画布不抢命中；命中层压在缩略层之上）。
-            if image.a11y.is_empty() {
+            if image.a11y.is_empty() || bw == 0 || bh == 0 {
                 return;
             }
-            let sx = w / THUMB_W as f32;
-            let sy = h / THUMB_H as f32;
+            let sx = w / bw as f32;
+            let sy = h / bh as f32;
             for node in &image.a11y {
                 let rect = Rect::new(
                     node.rect.x * sx,

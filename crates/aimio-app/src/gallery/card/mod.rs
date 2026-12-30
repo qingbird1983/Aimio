@@ -213,6 +213,7 @@ pub(super) fn card_view(
                     && !state.render_doc(
                         ui,
                         &front.path,
+                        gallery_thumb::scale::ThumbVariant::FolderFront,
                         area,
                         params,
                         now,
@@ -237,6 +238,7 @@ pub(super) fn card_view(
                         if !state.render_doc(
                             ui,
                             &card.path,
+                            gallery_thumb::scale::ThumbVariant::Doc,
                             area,
                             params,
                             now,

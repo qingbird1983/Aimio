@@ -636,8 +636,9 @@ fn legacy_preview_fallback_and_second_layout_stay_deleted() {
     let translate_view = read("translate/translate_view.rs");
     assert!(translate_view.contains("translate_base::render("));
     let thumb_state = read("gallery/thumb/state.rs");
+    let thumb_state_doc = read("gallery/thumb/state_doc.rs");
     assert!(
-        thumb_state.contains("raster::rasterize_doc("),
+        thumb_state_doc.contains("raster::rasterize_doc("),
         "thumbnails rasterize through the single thumbnail department"
     );
     let thumb_raster = read("gallery/thumb/raster.rs");

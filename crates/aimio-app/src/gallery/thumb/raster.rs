@@ -1,4 +1,4 @@
-//! 缩略图部门 · 文档缩略离屏栅格化（Q-244）：`RichDoc` → 固定 256×288 低清位图。
+//! 缩略图部门 · 文档缩略离屏栅格化（Q-244）：`RichDoc` → 固定低清档位图。
 //!
 //! 用 cpui `Offscreen` 复用转场快照同一套离屏机制（固定 target 保留字形/文本光栅缓存）；
 //! 文档缩略只在离屏栅格化时走一次正文同管线排版（`base_render::render_document`），
@@ -13,11 +13,12 @@ use aimio_markdown::scene::A11yNode;
 use cpui::{Context, Offscreen, Ui};
 
 use super::base_render;
-use super::scale::{FontsKey, THUMB_H, THUMB_W, ThumbParams, ThumbScale};
+use super::scale::{FontsKey, ThumbParams, ThumbScale, ThumbVariant};
 use crate::md_base::LayoutCache;
 use crate::md_base::remote::RemoteImages;
 
 struct DocTarget {
+    variant: ThumbVariant,
     fonts_key: FontsKey,
     target: Offscreen,
 }
@@ -29,8 +30,8 @@ struct DocJob {
 }
 
 thread_local! {
-    /// 复用的离屏文档缩略 target（固定 256×288@1x；同 UI 线程专用）。
-    static DOC_TARGET: RefCell<Option<DocTarget>> = const { RefCell::new(None) };
+    /// 复用的离屏文档缩略 target（文档卡 256×288 / 文件夹前纸 256×160，各一槽，同 UI 线程专用）。
+    static DOC_TARGETS: RefCell<Vec<DocTarget>> = const { RefCell::new(Vec::new()) };
     /// 本次栅格化的文档 job（`'static` App 经线程本地槽读取）。
     static DOC_JOB: RefCell<Option<DocJob>> = const { RefCell::new(None) };
     /// 本次栅格化借用的远程图片会话（同步归还宿主 `RemoteImages`）。
@@ -39,24 +40,35 @@ thread_local! {
     static DOC_A11Y: RefCell<Vec<A11yNode>> = const { RefCell::new(Vec::new()) };
 }
 
-fn with_target<R>(fonts_key: &FontsKey, run: impl FnOnce(&mut Offscreen) -> R) -> Option<R> {
-    DOC_TARGET.with(|slot| {
+fn with_target<R>(
+    variant: ThumbVariant,
+    fonts_key: &FontsKey,
+    run: impl FnOnce(&mut Offscreen) -> R,
+) -> Option<R> {
+    DOC_TARGETS.with(|slot| {
         let mut slot = slot.borrow_mut();
-        let rebuild = slot
-            .as_ref()
-            .is_none_or(|entry| entry.fonts_key != *fonts_key);
-        if rebuild {
-            let fonts = crate::preview::fonts::document_fonts_for(
-                fonts_key.0.as_deref(),
-                fonts_key.1.as_deref(),
-            );
-            let target = Offscreen::with_fonts(THUMB_W as f32, THUMB_H as f32, 1.0, &fonts).ok()?;
-            *slot = Some(DocTarget {
-                fonts_key: fonts_key.clone(),
-                target,
-            });
-        }
-        slot.as_mut().map(|entry| run(&mut entry.target))
+        let index = slot
+            .iter()
+            .position(|entry| entry.variant == variant && entry.fonts_key == *fonts_key);
+        let index = match index {
+            Some(index) => index,
+            None => {
+                let (w, h) = variant.size();
+                let fonts = crate::preview::fonts::document_fonts_for(
+                    fonts_key.0.as_deref(),
+                    fonts_key.1.as_deref(),
+                );
+                let target = Offscreen::with_fonts(w as f32, h as f32, 1.0, &fonts).ok()?;
+                slot.retain(|entry| entry.variant != variant);
+                slot.push(DocTarget {
+                    variant,
+                    fonts_key: fonts_key.clone(),
+                    target,
+                });
+                slot.len() - 1
+            }
+        };
+        Some(run(&mut slot[index].target))
     })
 }
 
@@ -95,20 +107,21 @@ impl cpui::App for DocRasterApp {
     }
 }
 
-/// 把 `rich` 栅格化为固定 `THUMB_W × THUMB_H` RGBA 位图；
+/// 把 `rich` 按 `variant` 栅格化为固定低清档位图（文档 256×288 / 前纸 256×160）；
 /// 返回 `(位图, 远程图片仍未决需重试, 归还的 RichDoc, 缩略内无障碍节点)`；
 /// 失败返回 None（`RichDoc` 随之丢弃）。
 pub(super) fn rasterize_doc(
     rich: RichDoc,
     base: &Path,
     params: &ThumbParams,
+    variant: ThumbVariant,
     theme: cpui::Theme,
     remote: Option<&mut RemoteImages>,
     fonts_key: &FontsKey,
 ) -> Option<(cpui::Bitmap, bool, RichDoc, Vec<A11yNode>)> {
     let mut cache = LayoutCache::default();
     cache.set_base_path(Some(base.to_path_buf()));
-    let scale = params.doc_scale();
+    let scale = variant.scale(params);
     let mut remote_ref = remote;
     let taken_remote = remote_ref.as_mut().map(|r| std::mem::take(&mut **r));
     DOC_REMOTE.with(|slot| *slot.borrow_mut() = taken_remote);
@@ -120,7 +133,7 @@ pub(super) fn rasterize_doc(
             scale,
         });
     });
-    let rendered: Option<(cpui::Bitmap, bool)> = with_target(fonts_key, |target| {
+    let rendered: Option<(cpui::Bitmap, bool)> = with_target(variant, fonts_key, |target| {
         let mut app = DocRasterApp;
         let mut ctx = Context::new(theme);
         // 首帧布局（rect 未定），第二帧稳定后取快照（同转场快照口径）。

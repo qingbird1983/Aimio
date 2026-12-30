@@ -1,6 +1,6 @@
 //! Q-244 统一缩略管线回归：静止零重绘、窗口缩放不重栅格化、渲染键失效、文档位图有内容。
 
-use super::super::scale::{THUMB_H, THUMB_W};
+use super::super::scale::{FOLDER_THUMB_H, FOLDER_THUMB_W, THUMB_H, THUMB_W, ThumbVariant};
 use super::*;
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,7 @@ fn test_params() -> ThumbParams {
 struct DocProbe {
     store: ThumbStore,
     path: PathBuf,
+    variant: ThumbVariant,
     area: Rect,
     params: ThumbParams,
 }
@@ -34,14 +35,16 @@ struct DocProbe {
 impl cpui::App for DocProbe {
     fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
         let now = ui.elapsed();
-        let _ = self.store.render(
+        let _ = self.store.render_doc(
             ui,
             &self.path,
+            self.variant,
             self.area,
             &self.params,
             now,
             false,
             false,
+            true,
             None,
         );
     }
@@ -94,6 +97,7 @@ fn doc_thumbnail_rasterizes_once_and_reuses_bitmap_across_card_sizes() {
         DocProbe {
             store,
             path: path.clone(),
+            variant: ThumbVariant::Doc,
             area: Rect::new(0., 0., 208., 232.),
             params: test_params(),
         },
@@ -134,6 +138,77 @@ fn doc_thumbnail_rasterizes_once_and_reuses_bitmap_across_card_sizes() {
             .unwrap_or(0);
         assert_eq!(ptr, before, "bitmap reused at {area:?}");
         assert_eq!(harness.app.store.total_bytes, bytes_before);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// 文件夹前纸缩略用横版条带档位（256×160，显示时按条带宽等比缩放顶对齐裁切），
+/// 不再是竖版文档位图被 contain 缩成中间一小块；换卡片尺寸复用同一张位图。
+#[test]
+fn folder_front_thumbnail_uses_wide_band_and_reuses_across_card_sizes() {
+    let root = temp_root("folder-front");
+    let path = root.join("index.md");
+    std::fs::write(
+        &path,
+        "# Folder Doc\n\nBody paragraph text for the folder front paper thumbnail.\n\n- item one\n- item two\n",
+    )
+    .expect("write md");
+    let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    let mut store = ThumbStore::default();
+    store.insert_prefetched(
+        path.clone(),
+        modified,
+        parse_document(&path),
+        Duration::ZERO,
+    );
+    let setup = cpui_test::Setup::new()
+        .size(320, 320)
+        .fonts(crate::preview::fonts::document_fonts());
+    let mut harness = cpui_test::Harness::with(
+        setup,
+        DocProbe {
+            store,
+            path: path.clone(),
+            variant: ThumbVariant::FolderFront,
+            area: Rect::new(0., 0., 136., 43.2),
+            params: test_params(),
+        },
+    );
+    assert!(
+        wait_doc_ready(&mut harness, &path, 10_000),
+        "folder front raster ready"
+    );
+    let image = ready_image(&harness.app.store, &path).expect("ready");
+    assert_eq!(image.bitmap.size(), (FOLDER_THUMB_W, FOLDER_THUMB_H));
+    assert_eq!(
+        harness.app.store.total_bytes,
+        (FOLDER_THUMB_W * FOLDER_THUMB_H * 4) as usize
+    );
+    let ink = image
+        .bitmap
+        .rgba()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| px[0] < 200 && px[1] < 200 && px[2] < 200)
+        .count();
+    assert!(ink > 100, "folder front thumbnail paints text, ink={ink}");
+    let before = Rc::as_ptr(&image) as usize;
+    drop(image);
+    // 静止 / 悬停（条带高度变化）都只缩放/裁切同一张位图。
+    for area in [
+        Rect::new(0., 0., 136., 67.2),
+        Rect::new(0., 0., 180., 52.),
+        Rect::new(0., 0., 136., 43.2),
+    ] {
+        harness.app.area = area;
+        for _ in 0..3 {
+            harness.frame();
+        }
+        let ptr = ready_image(&harness.app.store, &path)
+            .map(|img| Rc::as_ptr(&img) as usize)
+            .unwrap_or(0);
+        assert_eq!(ptr, before, "folder front bitmap reused at {area:?}");
     }
     let _ = std::fs::remove_dir_all(&root);
 }

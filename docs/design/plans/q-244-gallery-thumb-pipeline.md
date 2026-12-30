@@ -22,13 +22,14 @@
 
 - **统一产物**：所有卡片缩略内容（Markdown/文档、文件夹前纸、图片、GIF、SVG、未来的新类型）统一产出
   **低清 RGBA 小位图**（`cpui::Bitmap`）；卡片缩略区只 `contain` 贴这张位图 + 骨架/占位。
-- **固定低清档**：文档/文件夹位图固定 `256×288` 像素、图片位图按宽 `256` 等比缩放（GIF 只取首帧）。
+- **固定低清档**：文档卡位图固定 `256×288`、文件夹前纸横版条带 `256×160`（贴图时按可见条带宽等比缩放、
+  顶对齐裁切）、图片位图按宽 `256` 等比缩放（GIF 只取首帧）。
   与卡片显示尺寸、窗口宽度、DPI 解耦：**窗口拉大拉小只缩放这张位图，不再重解码/重排版**。
 - **最小内存占比**：统一按实际位图字节（`w*h*4`）记账，总预算 32 MB、条数上限 256，LRU 淘汰（本帧使用保护）；
   覆盖/替换先扣旧再计新；切目录/离开宫格/切列表原地清空；文档缩略不再常驻 `RichDoc`（栅格化后即释放，
   仅远程徽标未决的文档暂留前缀模型重试）。
 - **文档缩略离屏栅格化**：后台线程只读文件前缀 + 解析 `RichDoc`（现有 `prefetch`）；UI 帧按预算（每帧 ≤2 张）
-  用 cpui `Offscreen`（复用固定 `256×288` 离屏 target）套现有 `LayoutCache`+`Scene`+`CpuiPaint` 画一次成位图，
+  用 cpui `Offscreen`（固定档位 target 各一槽复用：文档 256×288 / 前纸 256×160）套现有 `LayoutCache`+`Scene`+`CpuiPaint` 画一次成位图，
   之后所有帧只贴图。主题/字体/阅读排版偏好变化（渲染键变化）→ 整缓存作废重建。
 - **图片缩略**：后台线程统一 `decode_thumb`（新增核心 `decode_thumb_scaled_raw`：PNG/JPEG/WebP 缩放解码、
   SVG 按 256 宽光栅、**GIF 只解首帧**），同时最多 4 个在途；文件 stamp 节流（1s）变化才重解。
@@ -43,12 +44,13 @@
 |---|---|
 | `aimio-markdown/media/image/thumb.rs` | 新增 `decode_thumb_scaled_raw`（GIF 首帧缩略解码，其余复用 `decode` 缩放解码；`decode.rs` 保持 ≤600 行） |
 | `gallery/thumb/parse.rs` | 从旧 `state.rs` 抽出文档前缀读取/解析/`build_thumb_rich`（后台线程用） |
-| `gallery/thumb/scale.rs` | 固定低清档常量（`THUMB_W=256`/`THUMB_H=288`）、`ThumbParams::thumb_scale`、`render_key` |
+| `gallery/thumb/scale.rs` | 固定低清档常量（文档 `THUMB_W=256`/`THUMB_H=288`、前纸 `FOLDER_THUMB_W=256`/`FOLDER_THUMB_H=160`）、`ThumbVariant`、`ThumbParams::at`、`render_key` |
 | `gallery/thumb/base_render.rs` | 文档缩略绘制核心 `render_document`（离屏 UI 上走正文同管线；产出缩略内无障碍节点） |
-| `gallery/thumb/raster.rs` | 离屏栅格化：复用 `256×288` `Offscreen` target + `Context`，`RichDoc` → RGBA 位图 + a11y 节点 |
+| `gallery/thumb/raster.rs` | 离屏栅格化：按档位复用 `Offscreen` target + `Context`，`RichDoc` → RGBA 位图 + a11y 节点 |
 | `gallery/thumb/state.rs` | 统一 `ThumbStore`：单缓存表（文档/图片同表）、预算与 LRU、删旧的矢量渲染/`ImageThumbs` 双轨 |
+| `gallery/thumb/state_doc.rs` | 文档条目的后台结果落地、预取缓存管理（mtime 校验/窗口回收）与离屏栅格化入口 |
 | `gallery/thumb/image.rs` | 图片缩略后台解码任务（固定 256 宽、GIF 首帧、stamp 节流） |
-| `gallery/thumb/draw.rs` | 缩略区贴位图（contain + 缩略内 a11y 映射）与类型/异常占位 |
+| `gallery/thumb/draw.rs` | 缩略区贴位图（文档/图片 contain；文件夹前纸按宽贴顶裁切；缩略内 a11y 映射）与类型/异常占位 |
 | `gallery/thumb/prefetch.rs` | 文档后台预取线程（保留现有任务窗口/取消/stat 校验）；仅 md/未登记文本入队，图片/文本占位不经解析 |
 | `gallery/card/mod.rs` | 卡片缩略区消费 `ThumbStore` 位图；命中层压到缩略层之上（稳定整卡点击目标） |
 | `gallery/snapshot.rs` | 转场快照贴位图/骨架，不触发栅格化（`allow_raster=false`） |

@@ -11,6 +11,10 @@ use crate::preview::document_theme::ReadingStyle;
 /// 文档缩略位图固定像素尺寸（低清档；约 288 KiB/张）。
 pub(crate) const THUMB_W: u32 = 256;
 pub(crate) const THUMB_H: u32 = 288;
+/// 文件夹前纸缩略位图固定像素尺寸：竖版文档条带（宽 256、高 160 逻辑）；
+/// 显示时按前纸可见条带宽度等比缩放、顶对齐裁切，条带高随悬停露出更多行。
+pub(crate) const FOLDER_THUMB_W: u32 = 256;
+pub(crate) const FOLDER_THUMB_H: u32 = 160;
 
 /// 文档缩略字体配置键（文档字体, 代码字体）；变化时离屏 target 重建、缩略缓存作废。
 pub(crate) type FontsKey = (Option<String>, Option<String>);
@@ -18,6 +22,38 @@ pub(crate) type FontsKey = (Option<String>, Option<String>);
 /// 文档缩略离屏排版用固定逻辑区域（1x 光栅，物理 = 逻辑）。
 pub(crate) fn doc_area() -> Rect {
     Rect::new(0., 0., THUMB_W as f32, THUMB_H as f32)
+}
+
+/// 文件夹前纸缩略离屏排版区域（横版条带）。
+pub(crate) fn folder_area() -> Rect {
+    Rect::new(0., 0., FOLDER_THUMB_W as f32, FOLDER_THUMB_H as f32)
+}
+
+/// 缩略位图形状：文档卡竖版 256×288；文件夹前纸横版条带 256×100（各自匹配卡片缩略区比例）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ThumbVariant {
+    Doc,
+    FolderFront,
+}
+
+impl ThumbVariant {
+    pub(crate) fn size(self) -> (u32, u32) {
+        match self {
+            Self::Doc => (THUMB_W, THUMB_H),
+            Self::FolderFront => (FOLDER_THUMB_W, FOLDER_THUMB_H),
+        }
+    }
+
+    pub(crate) fn area(self) -> Rect {
+        match self {
+            Self::Doc => doc_area(),
+            Self::FolderFront => folder_area(),
+        }
+    }
+
+    pub(crate) fn scale(self, params: &ThumbParams) -> ThumbScale {
+        params.at(self.area())
+    }
 }
 
 /// 每帧由宫格从当前阅读偏好与主题推导的缩略渲染参数。
@@ -54,7 +90,8 @@ impl ThumbParams {
         }
     }
 
-    /// 文档缩略位图的固定排版参数（256×288 低清档）。
+    /// 文档缩略位图的固定排版参数（256×288 低清档；保留给旧调用/测试）。
+    #[cfg(test)]
     pub(crate) fn doc_scale(&self) -> ThumbScale {
         self.at(doc_area())
     }
