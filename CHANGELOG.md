@@ -40,6 +40,11 @@
 
 ### Fixed
 
+- **Q-243 含大量 SVG 的文件夹宫格图片缩略卡片持续闪烁（所有者反馈；2026-12-30 实现完成，待所有者验收）**：
+  - **根因**：图片卡缩略缓存 `ImageThumbs` 的预算记账 `estimate_bytes` 按 `content.size()`（原图**逻辑尺寸**，SVG/PNG 为 1280×820 等）估内存，而非按解码后**实际存储像素**（缩略只按卡片宽约 200px 解码，单张 ~120KB）。22 张图的文件夹被高估成 ~74MB，超过 64MB 预算 → `enforce_bounds` 每批解码完成就逐出最早就绪的可见卡片 → 下一帧重新解码 → 再逐出，循环不止（卡片在占位图标 ↔ 缩略图之间反复切换闪烁）。改为按 `ImageContent::bytes()`（存储位图字节 / GIF 帧总字节）记账。
+  - **顺带**：① `replace_entry` 替换带在途解码的旧条目时归还在途名额（原泄漏 `in_flight` 计数）；② cpui `Bitmap` 存入 `ImageThumb` 跨帧复用（原每帧 `cpui_bitmap` 新建 → 新 key 被视为新图片，每帧触发缩放/损坏重绘，且违反 cpui `Bitmap` 文档「跨帧保留，仅像素变化时重建」口径）。
+  - 回归测试（`gallery/thumb/image_tests.rs`，红-绿验证过）：22 张 1280×820 逻辑尺寸 SVG 同屏渲染全部就绪且稳定留在缓存（修前 15/22 就绪并循环逐出）；存储字节按实际像素记账；替换在途条目归还名额。
+  - 自验（2026-12-30）：`cargo test -p aimio-app --lib image_tests` 10/10 通过；全量 `cargo test --workspace` **1423 passed / 0 failed**；`scripts/check-size`（既有 163 篇 WARN）/ `check-secrets` 通过。**not run**：实机验收（由所有者打开 `F:\Warehouse\Github\ArcMD\docs\images\readme` 目测）、安装版重建（待验收后按惯例）、push。
 - **Q-242 双栏源码编辑 → 预览同步（所有者反馈：双栏下编辑源码文字，右栏渲染预览不显示/不及时跟着变；2026-12-30 实现完成，所有者验收通过）**：
   - **防抖门控回归（Q-171 引入）**：`translate/mod.rs::debounce_source` 的 `if !mutated || self.editor == self.source` 在停手后的无信号帧清掉 `source_dirty_at`，200ms 计时永远不到期 → `apply_source` 不触发（`source`/大纲/翻译单元/预览解析全不更新）。改为门控只在 `!mutated && source_dirty_at.is_none()` 时 O(1) 早退，仅 `editor == source` 清计时；停手后到期帧照常 `apply_source`。
   - **整篇解析落地同步非编辑会话活文档**：`richtext/bridge.rs::install_parsed_rich` 原只在 `live_prefix` 首屏升级时替换活文档，普通文档丢弃新 `RichDoc`，分栏右栏继续渲染旧活文档（`rich_editor.editor.doc`）。新增：解锁编辑页（`layout == Preview && !page_locked`）仍不替换（保块 id/光标/撤销历史）；锁住阅读/源码/分栏下整篇解析文本与活文档不同时用 `RichEditor::new(rich)` 替换并同步 `synced_text`/`live_prefix`/aria/`focus_reset`；文本相同不替换（保住锁回后的块身份）。`base_reading.reset_doc()` 与译文投影重建沿用 `apply_parse_full` 既有顺序。

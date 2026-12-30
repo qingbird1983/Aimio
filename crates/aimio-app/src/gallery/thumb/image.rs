@@ -21,8 +21,8 @@ const MAX_SOURCE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_TARGET_WIDTH: u32 = 1024;
 /// 容量兜底（审计 40·1）：条数上限，与 md 微缩 `MAX_DOCS` 同量级。
 const MAX_ENTRIES: usize = 128;
-/// 容量兜底（审计 40·1）：估算位图字节总上限。缩略按目标宽 ≤1024 解码，
-/// 方图单张约 4 MB、竖长图约 6 MB，64 MB 约容纳 10~30 张，滚过的更早条目按就绪序逐出。
+/// 容量兜底（审计 40·1 / Q-243）：按**存储位图**字节记账（缩略已按目标宽 ≤1024 解码），
+/// 64 MB 约容纳数百张缩略，滚过的更早条目按就绪序逐出。
 const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 /// 同时在途解码上限（审计 40·1）：限制峰值内存（源字节 + 解码输出）与线程数。
 const MAX_IN_FLIGHT: usize = 8;
@@ -45,6 +45,8 @@ struct ImageThumb {
     stamp: (Option<u128>, u64),
     target_w: u32,
     content: Option<Rc<ImageContent>>,
+    /// 跨帧复用的 cpui 位图（每帧新建会换 key，被当作新图片反复缩放上传/重绘）。
+    bitmap: Option<cpui::Bitmap>,
     pending: Option<Receiver<Result<DecodedImage, ()>>>,
     failed: bool,
     /// content 就绪时的顺序号（0 = 未就绪，不参与逐出排序）。
@@ -104,8 +106,9 @@ impl ImageThumbs {
             self.in_flight += 1;
         }
         let content = entry.content.clone();
-        if let Some(content) = content {
-            draw_thumb(ui, &content, area);
+        let bitmap = entry.bitmap.clone();
+        if let (Some(content), Some(bitmap)) = (content, bitmap) {
+            draw_thumb(ui, &content, &bitmap, area);
         } else {
             super::state::render_placeholder_kind(ui, area, FileKind::Image);
         }
@@ -118,7 +121,8 @@ impl ImageThumbs {
             match rx.try_recv() {
                 Ok(Ok(decoded)) => {
                     let content = Rc::new(decoded.into_content());
-                    ready_bytes += estimate_bytes(&content);
+                    ready_bytes += content.bytes();
+                    entry.bitmap = content_bitmap(&content);
                     entry.content = Some(content);
                     entry.pending = None;
                     entry.failed = false;
@@ -160,12 +164,15 @@ impl ImageThumbs {
         }
     }
 
-    /// 整体替换条目（stamp 变化重置）：同步扣减旧条目的预算字节。
+    /// 整体替换条目（stamp 变化重置）：同步扣减旧条目的预算字节与在途名额。
     fn replace_entry(&mut self, path: &Path, fresh: ImageThumb) {
-        if let Some(old) = self.entries.insert(path.to_path_buf(), fresh)
-            && let Some(content) = &old.content
-        {
-            self.total_bytes = self.total_bytes.saturating_sub(estimate_bytes(content));
+        if let Some(old) = self.entries.insert(path.to_path_buf(), fresh) {
+            if old.pending.is_some() {
+                self.in_flight = self.in_flight.saturating_sub(1);
+            }
+            if let Some(content) = &old.content {
+                self.total_bytes = self.total_bytes.saturating_sub(content.bytes());
+            }
         }
     }
 
@@ -174,17 +181,20 @@ impl ImageThumbs {
         if let Some(old) = self.entries.remove(path)
             && let Some(content) = &old.content
         {
-            self.total_bytes = self.total_bytes.saturating_sub(estimate_bytes(content));
+            self.total_bytes = self.total_bytes.saturating_sub(content.bytes());
         }
     }
 }
 
-/// 估算已就绪位图的内存字节（RGBA 每像素 4 字节）。
-fn estimate_bytes(content: &ImageContent) -> usize {
-    let (w, h) = content.size();
-    (w.max(0.) as usize)
-        .saturating_mul(h.max(0.) as usize)
-        .saturating_mul(4)
+/// 存储位图 → cpui 位图（GIF 取首帧）；与 content 同生命周期只建一次。
+fn content_bitmap(content: &ImageContent) -> Option<cpui::Bitmap> {
+    match content {
+        ImageContent::Bitmap(raster) => cpui_bitmap(raster),
+        ImageContent::Gif(animation) => animation
+            .frames
+            .first()
+            .and_then(|frame| cpui_bitmap(&frame.pixels)),
+    }
 }
 
 /// stamp 是否到期重查：无记录必查；距上次不足最小间隔跳过（render 每帧进入）。
@@ -231,7 +241,7 @@ fn spawn_decode(
 }
 
 /// 在缩略区内按 contain 居中绘制（不裁切；GIF 只画首帧）。
-fn draw_thumb(ui: &mut Ui<'_>, content: &ImageContent, area: Rect) {
+fn draw_thumb(ui: &mut Ui<'_>, content: &ImageContent, bitmap: &cpui::Bitmap, area: Rect) {
     let (iw, ih) = content.size();
     if iw <= 0. || ih <= 0. {
         return;
@@ -248,18 +258,7 @@ fn draw_thumb(ui: &mut Ui<'_>, content: &ImageContent, area: Rect) {
         .w(w)
         .h(h)
         .disabled(true)
-        .children(|ui| match content {
-            ImageContent::Bitmap(raster) => {
-                if let Some(bitmap) = cpui_bitmap(raster) {
-                    let _ = ui.image(&bitmap).size(w, h);
-                }
-            }
-            ImageContent::Gif(animation) => {
-                if let Some(frame) = animation.frames.first()
-                    && let Some(bitmap) = cpui_bitmap(&frame.pixels)
-                {
-                    let _ = ui.image(&bitmap).size(w, h);
-                }
-            }
+        .children(|ui| {
+            let _ = ui.image(bitmap).size(w, h);
         });
 }

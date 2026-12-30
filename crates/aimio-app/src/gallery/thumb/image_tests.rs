@@ -107,13 +107,12 @@ fn budget_bookkeeping_tracks_replace_and_remove() {
     thumbs
         .entries
         .insert(path.clone(), ready_entry(content(3., 5.), 1));
-    thumbs.total_bytes = estimate_bytes(
-        thumbs
-            .entries
-            .get(&path)
-            .and_then(|e| e.content.as_ref())
-            .expect("entry"),
-    );
+    thumbs.total_bytes = thumbs
+        .entries
+        .get(&path)
+        .and_then(|e| e.content.as_ref())
+        .expect("entry")
+        .bytes();
     assert_eq!(thumbs.total_bytes, 60);
     // stamp 变化整条重置：旧条目字节被扣减，记账回到 0。
     thumbs.replace_entry(&path, ImageThumb::default());
@@ -198,9 +197,103 @@ fn stamp_due_throttles_per_interval() {
 }
 
 #[test]
-fn estimate_bytes_matches_rgba_layout() {
-    assert_eq!(estimate_bytes(&content(3., 5.)), 3 * 5 * 4);
-    assert_eq!(estimate_bytes(&content(1024., 1024.)), 1024 * 1024 * 4);
+fn stored_bytes_count_packed_pixels_not_logical_size() {
+    assert_eq!(content(3., 5.).bytes(), 3 * 5 * 4);
+    assert_eq!(content(1024., 1024.).bytes(), 1024 * 1024 * 4);
+    // 1280×820 逻辑尺寸的缩略（SVG/PNG 按卡片宽解码）只按实际存储像素记账（Q-243）。
+    let raster = aimio_markdown::media::image::RasterImage::from_parts(
+        std::sync::Arc::<[u8]>::from(vec![0u8; 16 * 8 * 4]),
+        16,
+        8,
+        1280,
+        820,
+    )
+    .expect("valid raster");
+    assert_eq!(ImageContent::Bitmap(raster).bytes(), 16 * 8 * 4);
+}
+
+/// 替换在途条目时归还并发名额（旧线程结果被丢弃，不再占 MAX_IN_FLIGHT）。
+#[test]
+fn replace_entry_releases_in_flight_slot_of_pending_thumb() {
+    let mut thumbs = ImageThumbs::default();
+    let path = PathBuf::from("changing.svg");
+    let (_tx, rx) = std::sync::mpsc::channel();
+    thumbs.entries.insert(
+        path.clone(),
+        ImageThumb {
+            pending: Some(rx),
+            ..ImageThumb::default()
+        },
+    );
+    thumbs.in_flight = 1;
+    thumbs.replace_entry(&path, ImageThumb::default());
+    assert_eq!(thumbs.in_flight, 0, "slot returned");
+}
+
+/// 大逻辑尺寸 SVG 一屏 22 张（如 1280×820 截图）：按原图逻辑尺寸记账会超过 64 MB
+/// 预算而互相逐出、反复重解码（卡片在占位↔图片间持续闪烁，Q-243）。
+/// 修后按存储像素记账，全部就绪并稳定留在缓存。
+#[test]
+fn large_logical_svg_folder_settles_without_eviction_thrash() {
+    const CARDS: usize = 22;
+    let root = temp_root("svg-folder");
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820"><rect width="1280" height="820" fill="#3366cc"/></svg>"##;
+    for i in 0..CARDS {
+        std::fs::write(root.join(format!("shot{i}.svg")), svg).expect("write svg");
+    }
+    struct Probe {
+        root: PathBuf,
+        thumbs: ImageThumbs,
+    }
+    impl cpui::App for Probe {
+        fn ui(&mut self, ui: &mut cpui::Ui<'_>) {
+            for i in 0..CARDS {
+                let path = self.root.join(format!("shot{i}.svg"));
+                self.thumbs
+                    .render(ui, &path, Rect::new(0., 0., 200., 128.), false);
+            }
+        }
+    }
+    let probe = Probe {
+        root: root.clone(),
+        thumbs: ImageThumbs::default(),
+    };
+    let setup = cpui_test::Setup::new()
+        .size(320, 320)
+        .fonts(crate::preview::fonts::document_fonts());
+    let mut harness = cpui_test::Harness::with(setup, probe);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut settled = false;
+    while Instant::now() < deadline {
+        harness.settle();
+        let thumbs = &harness.app.thumbs;
+        if thumbs.entries.len() == CARDS
+            && thumbs
+                .entries
+                .values()
+                .all(|e| e.content.is_some() && e.pending.is_none())
+        {
+            settled = true;
+            break;
+        }
+    }
+    let thumbs = &harness.app.thumbs;
+    let ready = thumbs
+        .entries
+        .values()
+        .filter(|e| e.content.is_some() && e.pending.is_none())
+        .count();
+    assert!(
+        settled,
+        "all {CARDS} thumbnails settle without eviction thrash (ready {ready}/{CARDS})"
+    );
+    assert!(thumbs.total_bytes <= MAX_TOTAL_BYTES);
+    assert!(
+        thumbs.total_bytes < 8 * 1024 * 1024,
+        "stored pixels only, got {} bytes",
+        thumbs.total_bytes
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// 一屏 12 张卡全部可见：在途解码受上限约束，最终全部就绪。
