@@ -40,14 +40,14 @@
 
 ### Fixed
 
-- **Q-244 宫格缩略图统一管线（缩略图部门；2026-12-30 实验分支 `q-244-gallery-thumb-pipeline` 实现完成，待所有者实机判断合入/回退，`main` 未动）**：
+- **Q-244 宫格缩略图统一管线（缩略图部门；2026-12-30 实现并合入 main，所有者实机验收通过「可以用，像素够用了」；顺带修正文件夹前纸横版条带比例）**：
   - **统一产物**：所有卡片缩略内容（文档/文件夹前纸、PNG/JPEG/WebP/SVG/GIF）统一产出**固定低清位图**——文档卡 `256×288`、文件夹前纸横版条带 `256×160`（贴图时按条带宽等比缩放、顶对齐裁切，悬停纸张上移露出更多行）、图片按宽 `256` 等比、GIF 只取首帧（新增核心 `media/image/thumb.rs::decode_thumb_scaled_raw`，GIF 首帧不合成全帧；阅读/查看器全帧动画不受影响）。卡片缩略区只贴位图 + 骨架/类型占位。
   - **文档离屏栅格化一次**：后台预取只读前缀 + 解析 `RichDoc`；UI 帧按预算（每帧 ≤2 张）用 cpui `Offscreen`（固定档位 target 各一槽复用；复用转场快照离屏机制）套现有 `LayoutCache`/`Scene`/`CpuiPaint` 画一次成位图并缓存，随后释放 `RichDoc`；保留缩略内文本/图片无障碍节点（贴图时等比映射）。主题/排版偏好/文档字体变化（渲染键）→ 整批作废重建。
   - **统一缓存与内存**：一张缓存表（文档/图片同表），按实际位图字节记账（32 MiB / 256 条，LRU 且保护本帧在用；替换/移除先扣旧再计新，消除旧计数泄漏）；切目录/离开宫格/切列表原地清空并取消在途任务。图片后台解码上限 4 在途、文件 stamp 1s 节流变化才重解。
   - **窗口缩放不再重解/重排**：固定低清档与卡片尺寸/窗口/DPI 解耦，拉大拉小只缩放位图（可能略糊）；删除旧矢量缩略每帧重排/`frozen`/`reflow_budget`/`ImageThumbs` 独立缓存；预取任务只解析走文档缩略的路径（`md`/未登记文本），不再把图片路径当文档解析造成「预取↔图片解码」互相覆盖死循环。
   - **顺手修复**：① 预取把图片路径反复解析并与图片解码互相覆盖条目 → `wants_doc_thumb` 过滤 + 图片条目由 `render_image` 独占；② 缩略位图就绪切换命中目标导致按下/释放跨帧丢点击 → 卡片命中层移到缩略层之上（命中目标恒为同一画布；悬停按钮仍在其上）；③ 缩略位图（`ui.image`）每帧新建的持续重绘隐患（`ThumbBitmap` 跨帧复用）；④ 静止帧不再有 `request_repaint`（新增回归测试）；⑤ 所有者实机反馈：文件夹前纸缩略图只有纸张中间一小块 → 前纸改用横版条带档位（`ThumbVariant::FolderFront`）按宽贴顶裁切，不再拿竖版文档位图 contain 在横条带里。
   - 回归/新增测试：`gallery/thumb/image_tests.rs`（22 张 1280×820 SVG 同屏稳定、GIF 110 帧只解首帧、换卡片尺寸复用位图不重解、预算 LRU 保护本帧、替换/移除记账不漏）、`gallery/thumb/pipeline_tests.rs`（文档缩略离屏栅格化一次且含实际排版内容、换尺寸复用位图、文件夹前纸用 256×160 横版档位且换尺寸复用、渲染键失效、端到端静止零重绘）、`media/image/thumb.rs`（GIF 首帧缩略解码）；`decode.rs` 保持 ≤600 行（`thumb.rs` 新文件）。结构守卫更新（缩略经 `raster::rasterize_doc` 走基座）。
-  - 自验（2026-12-30）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1450 passed / 0 failed**（退出码 0）；`check-size`（仅既有活文档软上限 WARN）/ `check-secrets` 通过。**not run**：实机验收（待所有者运行分支版本，打开含大量 SVG 的图片文件夹拉大拉小/划过/静止看 CPU）、安装版重建、push。
+  - 自验（2026-12-30）：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 通过；全量 `cargo test --workspace` **1450 passed / 0 failed**（退出码 0）；`check-size`（仅既有活文档软上限 WARN）/ `check-secrets` 通过。验收（2026-12-30）：所有者实机确认统一缩略管线「可以用，像素够用了」；前纸比例修正后复验通过，分支合入 main；安装版重建 `dist\aimio-0.1.3-setup.exe` 8,567,513 B（0.1.3 未升；仅本地）。**not run**：push / 发布。
 - **Q-243 含大量 SVG 的文件夹宫格图片缩略卡片持续闪烁（所有者反馈；2026-12-30 实现完成，待所有者验收）**：
   - **根因**：图片卡缩略缓存 `ImageThumbs` 的预算记账 `estimate_bytes` 按 `content.size()`（原图**逻辑尺寸**，SVG/PNG 为 1280×820 等）估内存，而非按解码后**实际存储像素**（缩略只按卡片宽约 200px 解码，单张 ~120KB）。22 张图的文件夹被高估成 ~74MB，超过 64MB 预算 → `enforce_bounds` 每批解码完成就逐出最早就绪的可见卡片 → 下一帧重新解码 → 再逐出，循环不止（卡片在占位图标 ↔ 缩略图之间反复切换闪烁）。改为按 `ImageContent::bytes()`（存储位图字节 / GIF 帧总字节）记账。
   - **顺带**：① `replace_entry` 替换带在途解码的旧条目时归还在途名额（原泄漏 `in_flight` 计数）；② cpui `Bitmap` 存入 `ImageThumb` 跨帧复用（原每帧 `cpui_bitmap` 新建 → 新 key 被视为新图片，每帧触发缩放/损坏重绘，且违反 cpui `Bitmap` 文档「跨帧保留，仅像素变化时重建」口径）。
