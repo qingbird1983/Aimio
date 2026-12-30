@@ -66,35 +66,33 @@ pub(crate) fn poll_offscreen_unlock(app: &mut App) {
 
 impl App {
     /// 后台解析落地：把富文档装入唯一活文档会话（预览/编辑同读这份 `RichDoc`）。
-    /// 已有活文档且是页面编辑产生的（长度不短于解析结果/正在编辑）时只刷新解析派生数据，
-    /// 不用重新导入的结果替换，避免块 id 重排与光标/滚动跳位；空会话或首屏前缀升级为
-    /// 整篇解析时装入新文档。
+    /// 解锁编辑页是活文档真源：解析结果只刷新 units/outline/脚注，不替换活文档
+    /// （避免块 id 重排与光标/滚动跳位）；锁住阅读 / 源码 / 分栏等非编辑会话下，
+    /// 整篇解析的文本与活文档不同时替换，保证预览与源码编辑一致（Q-242）；
+    /// 文本相同不替换，保住锁回编辑页后的块身份与撤销历史。
     pub(crate) fn install_parsed_rich(&mut self, rich: RichDoc, prefix: bool) {
         if self.rich_editor.editor.is_none() {
-            self.rich_editor.editor = Some(RichEditor::new(rich));
-            self.rich_editor.synced_text =
-                self.rich_editor.editor.as_ref().unwrap().doc.source.clone();
-            self.rich_editor.live_prefix = prefix;
-            self.rich_editor.rebuild_aria_value();
-            self.rich_editor.focus_reset();
+            self.install_live_rich(rich, prefix);
             return;
         }
-        // 已有活文档：只有首屏前缀遇到整篇解析时升级一次；编辑产物/已整篇的
-        // 后台派生解析只刷新 units/outline/脚注，不替换编辑中的文档与块 id。
-        let upgrade = !prefix
-            && self.rich_editor.live_prefix
-            && !self.is_editing_page()
-            && self
-                .rich_editor
-                .editor
-                .as_ref()
-                .is_some_and(|editor| editor.doc.source.len() < rich.source.len());
-        if !upgrade {
+        // 编辑会话持有活文档（含暂离文档表面、锁态残留时）：不替换。
+        if self.layout == Layout::Preview && !self.page_locked {
             return;
         }
+        let Some(editor) = self.rich_editor.editor.as_ref() else {
+            return;
+        };
+        // 首屏前缀只接首次装入，不降级/不覆盖已有活文档；整篇解析按源码差异替换。
+        let replace = !prefix && editor.doc.source != rich.source;
+        if replace {
+            self.install_live_rich(rich, false);
+        }
+    }
+
+    fn install_live_rich(&mut self, rich: RichDoc, prefix: bool) {
+        self.rich_editor.synced_text = rich.source.clone();
         self.rich_editor.editor = Some(RichEditor::new(rich));
-        self.rich_editor.synced_text = self.rich_editor.editor.as_ref().unwrap().doc.source.clone();
-        self.rich_editor.live_prefix = false;
+        self.rich_editor.live_prefix = prefix;
         self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
     }

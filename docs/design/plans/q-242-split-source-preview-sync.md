@@ -1,6 +1,6 @@
 # Q-242 双栏源码编辑 → 预览同步（防抖门控回归 + 活文档同步）
 
-- 状态：方案定稿（待实现）
+- 状态：实现完成（2026-12-30，待所有者验收）
 - 日期：2026-12-30
 - 关联：[00-roadmap.md](../roadmap/00-roadmap.md) §1.1 · [ADR-0023](../adr/ADR-0023-single-live-document-preview-baseline.md) ·
   [Phase-23 设计稿 00](../specs/phase-23/00-unified-preview-baseline.md) · [standards/11](../standards/11-backend-first.md) ·
@@ -100,15 +100,15 @@ if self.editor == self.source {
   `rebuild_translation_projection()` 基于新活文档重建投影；大纲/脚注同批已更新。
 - 保留函数名 `install_parsed_rich`（`tests/phase23_guard.rs` 断言）并更新注释。
 
-### 3.3 分栏滚动同步不被替换打乱（同源保护）
+### 3.3 分栏滚动同步不被替换打乱（实测结论：无需改代码）
 
-- 替换活文档后 `viewport.anchor` / `scroll_sync_anchor` 还引用旧文档的块与字节；右栏
+- 替换活文档后 `viewport.anchor` / `scroll_sync_anchor` 仍引用旧文档的块与字节；右栏
   `last_layout` 被 reset，下一帧 `scroll_sync::tick` 可能由旧锚点换算出的错位字节反拖左栏。
-- 最小做法（复用现有字节锚点工具，不写新算法）：替换前用旧活文档 + `base_reading.last_layout()`
-  把右栏 `viewport.anchor` 经 `anchor_to_byte` 换成源码字节（`base_reading.reset_doc()` 之前）；
-  替换后把 `scroll_sync_anchor` 重置到该源码字节（或编辑器当前视口顶字节）并等一帧回声，
-  右栏按下一帧新 laid 的 `viewport.record` 重建锚点。实现细节按 `scroll_sync` 现状落，
-  验收以「不跳回文首、不反拖编辑器」为准。
+- **实现实测（2026-12-30）**：现有机制已足够——替换当帧 `reading_body` 用新布局重建
+  `viewport.record` 锚点，`scroll_sync` 旧字节与编辑器新顶字节比较时编辑器主导（`ToRight`）
+  重对齐，不触发反拖；`split_source_edit_keeps_both_scroll_positions` 回归测试锁定
+  （两侧滚动后编辑，双栏位置不跳回顶部、不被拉走）。因此未改动 `scroll_sync` 代码；
+  若后续长文编辑实测出现反拖再按原预案用字节锚点复位。
 
 ## 4. 后端归属判定（standards/11）
 
@@ -143,6 +143,11 @@ if self.editor == self.source {
 
 交付形态：两处修复 + 滚动同步保护（如需）+ Harness 回归 + CHANGELOG/看板/CONTEXT 更新。
 安装版按所有者验收后重建（0.1.3 默认不升版本号）。
+
+**实施结果（2026-12-30）**：实际新增 6 条 Harness（`crates/aimio-app/src/workspace/split_source_sync_tests.rs`，
+`panes.rs` 测试子模块注册），覆盖上面 1~8（1/2 合并为端到端一条；9 译文可选未补）；全量
+`cargo test --workspace` 1447 passed / 0 failed / 1 ignored（基线 1441 + 6）；
+fmt / clippy / check-size / check-secrets 通过。未重建安装版（待验收）。
 
 ## 6. 明确不做 / 风险
 

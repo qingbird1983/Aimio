@@ -367,3 +367,7 @@ fn render_editor_pane(app: &mut App, ui: &mut cpui::Ui<'_>) {
 #[cfg(test)]
 #[path = "panes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "split_source_sync_tests.rs"]
+mod split_source_sync_tests;
