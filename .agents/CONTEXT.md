@@ -1,6 +1,6 @@
 # 本轮工作交接（薄入口）
 
-- 日期：2026-12-31 · 会话主题：**Phase-29 M2：TextDoc 接入 App/源码页 + 统一块级源码展开层** · 分支 `phase-29-unified-source-truth`
+- 日期：2026-12-31 · 会话主题：**Phase-29 M2：TextDoc 接入 App/源码页 + 统一块级源码卡收拢与源码卡编辑** · 分支 `phase-29-unified-source-truth`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -9,27 +9,26 @@
 - M2 本轮提交：
   1. `f12ed79` `aimio-editor::TextDoc` 统一文本内核（文本/LineIndex/选区/文本补丁撤销历史/合并分组）；`TextPatch` 改名避开旧 `TextEdit`。
   2. `7085f4e` `aimio-markdown::query` 源码查询（`hit_source`、`caret_rect_for_source`、`selection_rects_for_source`、`selection_text_source`、`double_click_expand_target`、`SourceExpandKind`）；`aimio-config::Config.editor_expand_kinds`（缺省 ALL + serde 缺字段回退 ALL）。
-  3. `1ce06a2` App/源码页接入 `TextDoc`：
-     - `App.text: TextDoc` 为唯一可变文本；`App.editor` 暂保留为只读同步快照（M3 删除）。
-     - 源码页选区/输入/删除/缩进/查找替换全部/撤销重做/选区拖拽经 `TextDoc`；`source_editor: EditorState` 仅作视图态（layout/highlight/scroll/focus/IME）并用 `sync_text(&TextDoc)`/`ensure_layout(&TextDoc)`。
-     - 富编辑会话 `sync_rich_to_app` 以公共前后缀最小差异补丁 `TextEdit` 写回 `TextDoc`（不再 `invalidate` 清史）；`ensure_rich_session`/`poll_session`/选区交接/保存/翻译防抖均改读 `TextDoc`。
-     - 源码命令测试、查找测试、split 同步回归测试、富文本外部改写测试迁移到 `TextDoc`/新写回入口。
-  4. `782898e` 统一块级源码展开层与编辑页双击路由：
-     - `LayoutGroup.source: Range<usize>` 记录顶层块源码范围；`layout_group_top` 在 `SourceDisplay.expanded == Some(block)` 时追加统一块源码卡（`source_box::layout_block_source`，源码卡复用 `layout_source_card`，复制/关闭按钮，行号按整篇源文本绝对行号；frontmatter 收起专门源框并走统一卡；`LayoutFamily` 中媒体/HTML/Mermaid 暂走既有专门卡）。
-     - 源码卡行号 gutter 与 `push_line_numbers` 在 `typeset/source_card.rs`；HTML/媒体/Mermaid 源卡也带行号；`source_box` 删除 `append_source_card`/`layout_editable_source`，仅保留媒体槽登记。
-     - 编辑页 `SourceDisplay.expanded` 是唯一展开真源：`richtext/blocks.rs::media_reveals` 以 display 同步 `source_open/fading/source_media` 动画态；`toggle_source` 公开；点击展开块外部先关闭；双击非可编辑渲染块经 `double_click_expand_target` + `config.editor_expand_kinds` 门控切换展开；富编辑/文档替换后 `retain_expanded_block` 清理失效展开目标。
-     - 新测试：`crates/aimio-markdown/tests/phase29_block_source.rs`（统一卡+绝对行号+预览/编辑几何一致、frontmatter 统一卡）；`crates/aimio-app/src/richtext/tests_phase29.rs`（双击展开/收起、`editor_expand_kinds` 门控）。
-  5. `b88600d` 设置页接入：`settings/settings_expand.rs` 通用页「双击展开源码块」摘要按钮 + 目标类型复选弹窗（10 类 `SourceExpandKind`，修改即写盘），双语文案与设置测试 `settings/expand_tests.rs`。
+  3. `1ce06a2` App/源码页接入 `TextDoc`：`App.text` 为唯一可变文本；源码页选区/输入/删除/缩进/查找替换/撤销重做/拖拽经 `TextDoc`；富编辑写回改最小差异补丁 `TextEdit`。
+  4. `782898e` 统一块级源码展开层与编辑页双击路由：`LayoutGroup.source`、`source_box::layout_block_source`、全文绝对行号、`SourceDisplay.expanded` 唯一展开真源、双击展开经 `double_click_expand_target` + `config.editor_expand_kinds` 门控。
+  5. `b88600d` 设置页「双击展开源码块」目标类型复选弹窗（10 类 `SourceExpandKind`，修改即写盘）。
+  6. `3794b64` 统一块级源码卡收拢与源码卡直写 `TextDoc`：
+     - 全部顶层块（段落/标题/列表/引用/代码/表格/公式/图片/HTML/Mermaid/frontmatter）共用一张块下源码卡：`LaidBlock.source_card: Option<SourceCardMap>`（卡正文 `text_range` ↔ 整篇源字节 `source_range`）；删除独立 `<img>` 标签卡、Mermaid 内联源码区与 `layout_block_source_chrome`，`MediaSourceToggle` 一律块级（payload 空）；HTML 块不再有每图源码按钮，媒体槽只保留自身缩放按钮。
+     - `query::{source_card_hit, source_card_caret_rect, source_card_selection_rects, in_source_card}`；源码卡命中只认 `source_card` 行，模型 `hit_editable_pos` 排除源码卡区域；源码卡内双击/三击正常选词/选块。
+     - `aimio-editor::source_box` 改为选区钳制在块源区间的纯计算 `TextEdit` 构造器（`insert_edit`/`backspace_edit`/`delete_edit`/`delete_selection_edit`/`move_horizontal`/`move_line_edge`/`word_selection`/`clamp_selection`），删除旧 `SourceContext`/`source_context`/`source_*` parse 式 API。
+     - App 源码卡焦点态（`RichEditorState.source_focus/source_drag_anchor/source_drag_origin`）：`richtext/input_source.rs` 统一经 `App.text.apply(TextEdit)` 提交，再由 `aimio-markdown::document::reparse_preserving_ids` 重建派生 `RichDoc` 并用 `RichEditor::adopt_doc` 保留顶层块 id/子块位置 id，同步 `synced_text`/aria/`App.editor`/dirty。点击/拖选/双击选词/IME/退格/删除/Enter/Tab/撤销重做/Home·End/复制剪切粘贴全部走 `TextDoc`；`Escape` 收起并把模型光标移到块外；打开源码卡不改写模型选区。
+     - HTML 渲染表格单元格原地编辑仍保留：模型光标落在 HTML 等源码型块时，`input_source::active_target` 同样把编辑直接送 `TextDoc` 源字节，不再走模型块字段事务。
+     - 测试：`phase29_block_source`（全块类 `SourceCardMap` 映射、`reparse_preserving_ids` 块身份保持、全文行号）；`richtext::tests_phase29`（Mermaid/公式统一卡直写 `TextDoc` + 撤销、双击展开门控）；旧 Phase-22 专用源码卡断言按统一卡口径迁移。
 
 ## 边界与未完成（下一步）
 
-- `RichEditor` 仍是过渡编辑规划器：富编辑自身保留 doc/history；源码卡内编辑（HTML/图片/Mermaid/公式等）仍走 `richtext/input_source.rs` + `SourceContext`/`RichEditor::edit_source_block`，不是直接编辑 `TextDoc`；普通块通用源码卡当前只读（frontmatter/definition 可编辑）。
-- 统一展开层已覆盖任意顶层块的显示/行号/路由，但 HTML/图片/公式/Mermaid 仍用各自 `MediaSlot`/`block_source` 专门源码卡（共享 `layout_source_card`/`SourceDisplay`）；后续需按 M2 继续收拢为唯一块级源码卡并去掉专用媒体槽源码目标（`ReadingBase.source_target`/`source_media` 过渡态）。
+- `source_open`/`source_fading`/`source_media`、`UiState.source_reveal/source_media` 与 `ReadingBase.source_target` 仍是过渡动画/旧目标状态：生产路径已恒为块级（`None`），统一卡布局不读 `source_reveal`；后续清理这些私有状态，补齐统一卡展开/收起动画（如需）。
+- 源码卡 IME 预编辑当前不显示预编辑字符占位（提交后正常写入 `TextDoc`），待接入共享瞬态层；`source_card_hit` 只命中源码卡行内区域（卡 padding 不落焦点）。
+- `reparse_preserving_ids` 目前每次源码卡编辑整篇重解析 + `source_map` 重建（已标 `shortcut:`）；M3 局部重解析后替换。
+- `RichEditor` 仍是过渡编辑规划器（自身保留 doc/history/`edit_source_block` 供 CLI 与行内公式浮层等旧入口）；`App.editor` 快照与 `EditorState` 旧字段保留到 M3；`RichEditor.history` 与 `TextDoc` 历史在源码卡/正文交替编辑时未完全合栈。
 - `MarkerVisibility`/`SourceDisplay.marker_pins`/`MarkerTransient.reveal_ranges` 尚未接入实际标记渲染/光标 reveal（编辑页 Smart 仍经 `BlockUiState.caret`）。
-- `TextDoc.selection` 与 `RichEditor.selection` 在非布局切换期间仍双份；M4 统一会话选区与阅读页选区同步。
-- `App.editor` 旧快照与 `EditorState` 旧游标/历史字段/API 仍供测试与过渡；M3 删除。
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过，无失败）、`scripts/check-size`（超限 0，活文档告警仍在）、`scripts/check-secrets`（1333 文件通过）。
-- **not run**：安装包重建/UI 目测（本轮未改发布态与视觉基准，无版本号升级）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过，app lib 442 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（1334 文件通过）。
+- **not run**：安装包重建/UI 目测（本轮未改发布态与版本号；视觉仅新增/收拢统一源码卡，建议目测 HTML 块层级与长源码卡滚动）。
