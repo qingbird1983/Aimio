@@ -272,6 +272,55 @@ fn blur_clears_remote_watch() {
     assert!(state.remote_watch.is_empty());
 }
 
+#[test]
+fn layout_switch_keeps_selection_between_preview_and_source() {
+    let (mut harness, root) = open_document(
+        "phase29-selection-switch",
+        "# 标题\n\nAlpha **bold** omega.\n\nTail.\n",
+    );
+    let source = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("editor")
+        .doc
+        .source
+        .clone();
+    let a = source.find("Alpha").unwrap() + 1;
+    let b = source.find("omega").unwrap() + 2;
+    harness.app.rich_editor.editor.as_mut().unwrap().selection =
+        aimio_markdown::document::SourceSelection::new(a, b);
+    harness.app.set_layout(Layout::Source);
+    harness.frame();
+    harness.settle();
+    assert_eq!(harness.app.source_editor.cursor.anchor, a);
+    assert_eq!(harness.app.source_editor.cursor.caret, b);
+
+    let c = source.find("bold").unwrap();
+    let d = c + "bo".len();
+    harness.app.source_editor.cursor = crate::editor::model::Cursor {
+        anchor: c,
+        caret: d,
+    };
+    harness.app.set_layout(Layout::Preview);
+    harness.frame();
+    harness.settle();
+    let selection = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("editor")
+        .selection;
+    assert_eq!(
+        selection,
+        aimio_markdown::document::SourceSelection::new(c, d),
+        "source page selection returns to preview unchanged"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// 审计 45 附录：预览→源码→预览切换保留滚动锚点（不再被新滚动容器从 0 覆盖回文首）。
 #[test]
 fn layout_switch_keeps_scroll_anchor_between_preview_and_source() {

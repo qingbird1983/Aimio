@@ -112,6 +112,32 @@ impl App {
     /// 任何切换前都登记阅读视口锚点，并在切出/切入源码页与阅读页时把当前视口顶位置
     /// 换算成对侧坐标预置（审计 45 附录：此前新滚动容器从 0 覆盖 `viewport.anchor`，
     /// 切布局回文首）。
+    pub(crate) fn sync_editor_selection_to_source_cursor(&mut self) {
+        let Some(selection) = self
+            .rich_editor
+            .editor
+            .as_ref()
+            .map(|editor| editor.selection)
+        else {
+            return;
+        };
+        let snapped = selection.snapped(&self.editor);
+        self.source_editor.cursor = crate::editor::model::Cursor {
+            anchor: snapped.anchor,
+            caret: snapped.caret,
+        };
+        self.source_editor.preferred_x = None;
+    }
+
+    pub(crate) fn sync_source_cursor_to_editor_selection(&mut self) {
+        let cursor = self.source_editor.cursor;
+        let source = aimio_markdown::document::SourceSelection::new(cursor.anchor, cursor.caret);
+        let source = source.snapped(&self.editor);
+        if let Some(editor) = self.rich_editor.editor.as_mut() {
+            editor.selection = source.snapped(&editor.doc.source);
+        }
+    }
+
     pub(crate) fn set_layout(&mut self, layout: Layout) {
         if layout == self.layout {
             return;
@@ -132,6 +158,19 @@ impl App {
                 self.flush_rich_to_reading();
             }
             self.page_locked = true;
+        }
+        if (previous == Layout::Source
+            || (previous == Layout::Split
+                && layout == Layout::Preview
+                && self.source_editor.focused))
+            && layout != Layout::Source
+        {
+            self.sync_source_cursor_to_editor_selection();
+        }
+        if (layout == Layout::Source && previous != Layout::Source)
+            || (layout == Layout::Split && previous == Layout::Preview)
+        {
+            self.sync_editor_selection_to_source_cursor();
         }
         self.viewport.keep_anchor();
         if layout != Layout::Split {
