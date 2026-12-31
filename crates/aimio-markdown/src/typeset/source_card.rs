@@ -8,7 +8,7 @@ use crate::scene::{Color, FontSpec as Font};
 
 use super::layout::{BuiltBlock, Ctx};
 use super::text::TextEngineExt;
-use super::types::{BlockUiState, Item};
+use super::types::Item;
 
 /// 源字节位置对应的 1-based 全文行号（按 `\n` 计数，CRLF 与源码页一致）。
 pub(super) fn line_number_at(source: &str, byte: usize) -> usize {
@@ -92,16 +92,10 @@ pub(super) struct CachedSourceCard {
     pub(super) btn_top: f32,
 }
 
-pub(super) fn perf_key_tail(
-    ctx: &Ctx<'_>,
-    ui: &BlockUiState,
-    hasher: &mut std::collections::hash_map::DefaultHasher,
-) {
+pub(super) fn perf_key_tail(ctx: &Ctx<'_>, hasher: &mut std::collections::hash_map::DefaultHasher) {
     ctx.options.mark_visibility.hash(hasher);
-    if let Some(caret) = &ui.caret {
-        caret.block.hash(hasher);
-        caret.offset.hash(hasher);
-    }
+    ctx.display.marker_pins.hash(hasher);
+    ctx.transient.reveal_ranges.hash(hasher);
 }
 
 pub(super) fn shift_item_y(item: &mut Item, delta: f32) {

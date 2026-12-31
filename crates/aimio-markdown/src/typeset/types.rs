@@ -30,8 +30,6 @@ pub struct BlockUiState {
     pub callout_toggled: bool,
     /// 横向滚动区偏移（逻辑像素整数）。
     pub scroll_x: i32,
-    /// 智能标记显示：该顶层块内的光标位置（`MarkVisibility::Smart` 用；其它模式忽略）。
-    pub caret: Option<DocPos>,
     /// 媒体块源码块展开进度（0..=1000 量化；0 折叠、1000 展开、中间值为动画帧）。
     pub source_reveal: u16,
     /// 源码卡当前展开目标：`None` = 块级源码（HTML 块）或唯一媒体槽（公式/图表/独占图片）；

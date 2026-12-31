@@ -50,9 +50,6 @@ pub(super) fn layout_list(
     let indent = depth as f32 * spec.indent;
     let text_x = origin_x + indent;
     let avail = (width - indent).max(20.0);
-    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
-        .then(|| ctx.ui.of(out.id).caret)
-        .flatten();
     let mut y = origin_y;
     for (item_index, item) in block.children.iter().enumerate() {
         if item_index > 0 {
@@ -69,13 +66,9 @@ pub(super) fn layout_list(
         }
         let marker_x = text_x - spec.marker_offset;
         let line_top = y;
-        let head_revealed = smart_caret.as_ref().is_some_and(|caret| {
-            caret.offset == 0
-                && item
-                    .children
-                    .first()
-                    .is_some_and(|child| caret.path == child.path)
-        });
+        let head_revealed = ctx
+            .block_prefix_range(out.id, item)
+            .is_some_and(|range| ctx.marker_visible(&range));
         let marker_baseline = || {
             let font = Font::ui(spec.marker_size);
             line_top + inline::baseline_in(&ctx.engine.font_metrics(font), typo.body.line_height)

@@ -208,13 +208,7 @@ fn html_text_block_smart_markup_never_turns_rendered_appearance_into_markdown_st
     let doc = import(&format!("{TEXT_RAW}\n\nTail\n")).unwrap();
     let id = doc.blocks[0].id;
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
-    let mut ui = UiState::default();
-    // 光标在展开的 HTML 源码卡内（raw 中 `<strong>` 内容起点），等价编辑页点击源码卡文字。
-    ui.block_mut(id).caret = Some(DocPos {
-        block: id,
-        path: PlacePath::Text,
-        offset: TEXT_RAW.find("Arc 风格").expect("strong text offset"),
-    });
+    let ui = UiState::default();
     let display = SourceDisplay {
         expanded: Some(id),
         ..Default::default()

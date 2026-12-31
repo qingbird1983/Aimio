@@ -189,6 +189,8 @@ impl LayoutCache {
                 width: env.width.max(1.0),
                 options: env.options,
                 display: env.display,
+                transient: env.transient,
+                doc,
                 meta,
                 highlight: &self.highlight,
                 source_cards: &self.source_cards,

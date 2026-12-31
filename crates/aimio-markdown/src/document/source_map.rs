@@ -424,6 +424,55 @@ impl SourceMap {
         }
     }
 
+    /// 同一叶内模型显示区间 → 整篇源码字节范围。
+    ///
+    /// 起点跳过元素开标记（与 `to_source` 一致）；终点取前一个内容段的源末端，不跨过闭标记。
+    pub fn to_source_range(
+        &self,
+        doc: &RichDoc,
+        pos: &DocPos,
+        range: std::ops::Range<usize>,
+    ) -> std::ops::Range<usize> {
+        let start_pos = DocPos {
+            offset: range.start,
+            ..pos.clone()
+        };
+        let start = self.to_source(doc, &start_pos);
+        if range.end <= range.start {
+            return start..start;
+        }
+        let end = resolve(doc, pos).and_then(|resolved| {
+            let leaf = self.leaf_entry(resolved.block.id, resolved.cell)?;
+            leaf.segments.iter().find_map(|seg| {
+                let display_start = seg.display.start as usize;
+                let display_end = seg.display.end as usize;
+                if display_start < range.end && range.end <= display_end {
+                    let within = range.end - display_start;
+                    let display_len = display_end - display_start;
+                    let source_len = (seg.source.end - seg.source.start) as usize;
+                    let source_start = seg.source.start as usize;
+                    Some(if display_len == source_len {
+                        source_start + within
+                    } else {
+                        source_start + source_len
+                    })
+                } else {
+                    None
+                }
+            })
+        });
+        let end = end.unwrap_or_else(|| {
+            self.to_source(
+                doc,
+                &DocPos {
+                    offset: range.end,
+                    ..pos.clone()
+                },
+            )
+        });
+        start..end.max(start)
+    }
+
     /// 从整篇源码字节换算到最近的显示位置（吸附规则见设计稿）。
     pub fn from_source(&self, doc: &RichDoc, byte: usize) -> DocPos {
         let byte = byte.min(doc.source.len());

@@ -11,12 +11,12 @@ use crate::document::BlockId;
 /// 源码标记显隐：显示参数，不是编辑资格（整页所有块始终可编辑）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum MarkVisibility {
-    /// 默认：外观=渲染结果（标记不占排版位置）。
+    /// 默认：外观=渲染结果（标记不占排版位置）；仅 `SourceDisplay.marker_pins` 固定区间显示。
     #[default]
     Hidden,
     /// 显式全显：标记以次要色排入（核心测试/特殊场景；编辑设置走 `Smart`）。
     Shown,
-    /// 智能识别：默认按渲染外观，仅光标落处的元素显示标记（见 `BlockUiState.caret`）。
+    /// 智能识别：默认按渲染外观，仅 `MarkerTransient.reveal_ranges`（及手动 pin）覆盖的元素显示标记。
     Smart,
 }
 
@@ -176,6 +176,21 @@ impl MarkerTransient {
         };
         &EMPTY
     }
+}
+
+/// 元素源区间是否被手动固定或瞬态 reveal 覆盖（端点相接也算；空区间不显示）。
+pub(super) fn marker_range_visible(
+    pins: &[Range<usize>],
+    reveal: &[Range<usize>],
+    range: &Range<usize>,
+) -> bool {
+    if range.is_empty() {
+        return false;
+    }
+    let hit = |visible: &Range<usize>| {
+        !visible.is_empty() && visible.start <= range.end && range.start <= visible.end
+    };
+    pins.iter().any(hit) || reveal.iter().any(hit)
 }
 
 #[cfg(test)]

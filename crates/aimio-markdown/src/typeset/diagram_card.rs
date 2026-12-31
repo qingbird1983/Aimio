@@ -22,6 +22,7 @@ pub(super) fn layout_mermaid_card(
     origin_x: f32,
     origin_y: f32,
     width: f32,
+    fence: Option<std::ops::Range<usize>>,
 ) -> f32 {
     let expanded = ctx.display.is_expanded(out.id);
     let typo = &ctx.style.typo;
@@ -126,7 +127,6 @@ pub(super) fn layout_mermaid_card(
     code_card::push_header(
         ctx,
         out,
-        path,
         origin_x,
         origin_y,
         width,
@@ -140,6 +140,7 @@ pub(super) fn layout_mermaid_card(
             zoom: diagram_open,
             source: diagram_open.then_some(expanded),
         },
+        fence,
     );
     code_card::set_hover_ring(ctx, out, origin_x, origin_y, width, height, spec);
     height

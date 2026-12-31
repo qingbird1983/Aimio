@@ -15,7 +15,7 @@ use super::style::RenderStyle;
 use super::wrap::wrap_styled;
 
 use super::inline_spans::build_spans;
-use super::types::{MarkVisibility, ModelMap, Span};
+use super::types::{ModelMap, Span};
 
 #[derive(Clone)]
 pub struct InlineLine {
@@ -44,10 +44,14 @@ pub(crate) struct Leaf<'a> {
     pub(crate) atoms: &'a [FlatInline],
     pub(crate) media: &'a crate::media::MediaEnv<'a>,
     pub(crate) cell: bool,
-    pub(crate) mark_visibility: MarkVisibility,
-    /// 智能标记显示：光标位置（仅 `MarkVisibility::Smart` 传入其所在块的 caret）。
-    pub(crate) caret: Option<&'a DocPos>,
+    pub(crate) doc: &'a crate::document::RichDoc,
+    /// 显式全显（`MarkVisibility::Shown`）；其余模式仅显示 pin / 瞬态 reveal 覆盖的标记。
+    pub(crate) shown_all: bool,
+    pub(crate) pins: &'a [Range<usize>],
+    pub(crate) reveal: &'a [Range<usize>],
     pub(crate) heading_level: Option<u8>,
+    /// 标题前缀 `# ` 的整篇源字节区间（固定显隐/光标 reveal 用）。
+    pub(crate) heading_prefix: Option<Range<usize>>,
 }
 
 /// 空表格单元格（编辑态）占位行：零宽字符 + `Anchor` 映射 + `atom_w` 覆盖单元格内宽，

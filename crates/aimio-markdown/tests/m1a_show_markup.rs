@@ -56,11 +56,9 @@ fn lay_smart(
     let text = MockText;
     let codec = common::EmptyCodec;
     let localizer = KeyLocalizer;
-    let mut ui = UiState::default();
-    if let Some(caret) = caret {
-        let block = caret.block;
-        ui.block_mut(block).caret = Some(caret);
-    }
+    let transient = caret.map_or_else(MarkerTransient::default, |caret| MarkerTransient {
+        reveal_ranges: query::marker_reveal_ranges(doc, &caret),
+    });
     let env = LayoutEnv {
         style: &style,
         text: &text,
@@ -73,11 +71,11 @@ fn lay_smart(
             ..Default::default()
         },
         display: SourceDisplay::empty(),
-        transient: MarkerTransient::empty(),
+        transient: &transient,
         base_path: None,
         scale_factor: 1.0,
     };
-    cache.layout(doc, &env, None, &ui)
+    cache.layout(doc, &env, None, &UiState::default())
 }
 
 #[test]

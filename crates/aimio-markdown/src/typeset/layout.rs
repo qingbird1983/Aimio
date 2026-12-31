@@ -4,9 +4,10 @@
 //! 行盒/折行/列宽沿用现行 `Typography` 口径；L3 不读取 `RawHtml`/`OBJECT_CHAR`/`HtmlBlock.raw`。
 
 use std::cell::RefCell;
+use std::ops::Range;
 
 use crate::document::meta::DocMeta;
-use crate::document::{BlockId, PlacePath, RichDoc};
+use crate::document::{BlockId, DocPos, PlacePath, RichDoc};
 use crate::media::MediaEnv;
 use crate::ports::{Localizer, TextEngine};
 use crate::render::highlight::HighlightCache;
@@ -49,6 +50,8 @@ pub(super) struct Ctx<'a> {
     pub(super) width: f32,
     pub(super) options: crate::typeset::DisplayOptions,
     pub(super) display: &'a SourceDisplay,
+    pub(super) transient: &'a super::MarkerTransient,
+    pub(super) doc: &'a RichDoc,
     pub(super) meta: &'a DocMeta,
     pub(super) highlight: &'a RefCell<HighlightCache>,
     pub(super) source_cards: &'a RefCell<super::media_card::SourceCardCache>,
@@ -57,6 +60,61 @@ pub(super) struct Ctx<'a> {
     pub(super) ui: &'a super::types::UiState,
     /// 模型源码镜像（仅用于任务标记/公式回退无障碍等原文范围，不解析 AST）。
     pub(super) source: &'a str,
+}
+
+impl Ctx<'_> {
+    /// 标记显隐唯一入口：`Shown` 全显；其余仅显示 pin / 瞬态 reveal 覆盖的源区间。
+    pub(super) fn marker_visible(&self, range: &std::ops::Range<usize>) -> bool {
+        if self.options.mark_visibility == crate::typeset::types::MarkVisibility::Shown {
+            return true;
+        }
+        super::display::marker_range_visible(
+            &self.display.marker_pins,
+            &self.transient.reveal_ranges,
+            range,
+        )
+    }
+
+    /// 块级前缀标记（标题 `# `、引用 `>`、列表标记/任务框）的整篇源码区间。
+    pub(super) fn block_prefix_range(
+        &self,
+        top_id: BlockId,
+        block: &LayoutBlock,
+    ) -> Option<std::ops::Range<usize>> {
+        if block.source.is_empty() || block.source.start >= self.source.len() {
+            return None;
+        }
+        let content = first_inline_path(block)?;
+        let content_source = self.doc.source_map().to_source(
+            self.doc,
+            &DocPos {
+                block: top_id,
+                path: content.clone(),
+                offset: 0,
+            },
+        );
+        let start = self.source[..block.source.start.min(self.source.len())]
+            .rfind('\n')
+            .map_or(0, |index| index + 1);
+        (content_source > start && content_source <= self.source.len())
+            .then_some(start..content_source)
+    }
+
+    /// 源码起始字节所在首行区间（代码围栏/语言行）。
+    pub(super) fn line_range(&self, start: usize) -> Option<std::ops::Range<usize>> {
+        let rest = self.source.get(start..)?;
+        let end = rest
+            .find('\n')
+            .map_or(self.source.len(), |offset| start + offset);
+        (end > start && end <= self.source.len()).then_some(start..end)
+    }
+}
+
+fn first_inline_path(block: &LayoutBlock) -> Option<&PlacePath> {
+    if !block.inlines.is_empty() {
+        return Some(&block.path);
+    }
+    block.children.first().and_then(first_inline_path)
 }
 
 #[derive(Clone, Copy)]
@@ -257,7 +315,7 @@ pub(super) fn append_inline_at(
 ) -> inline::InlineLayout {
     append_inline_impl(
         ctx, out, path, atoms, font, size, color, line_h, origin_x, origin_y, width, None,
-        strike_all, align, None,
+        strike_all, align, None, None,
     )
 }
 
@@ -278,6 +336,7 @@ pub(super) fn append_heading_inline_at(
     strike_all: bool,
     align: Align,
     level: u8,
+    heading_prefix: Option<Range<usize>>,
 ) -> inline::InlineLayout {
     append_inline_impl(
         ctx,
@@ -295,6 +354,7 @@ pub(super) fn append_heading_inline_at(
         strike_all,
         align,
         Some(level),
+        heading_prefix,
     )
 }
 
@@ -315,19 +375,20 @@ pub(super) fn append_inline_impl(
     strike_all: bool,
     align: Align,
     heading_level: Option<u8>,
+    heading_prefix: Option<Range<usize>>,
 ) -> inline::InlineLayout {
-    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
-        .then(|| ctx.ui.of(out.id).caret)
-        .flatten();
     let leaf = inline::Leaf {
         block: out.id,
         path,
         atoms,
         media: ctx.media,
         cell: false,
-        mark_visibility: ctx.options.mark_visibility,
-        caret: smart_caret.as_ref(),
+        doc: ctx.doc,
+        shown_all: ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Shown,
+        pins: &ctx.display.marker_pins,
+        reveal: &ctx.transient.reveal_ranges,
         heading_level,
+        heading_prefix,
     };
     let laid = inline::layout(
         &leaf,
@@ -386,6 +447,7 @@ pub(super) fn layout_block_into(
             let font = Font::ui(spec.size).weight(typo.heading_weight);
             let color = linear_color(ctx, env);
             let align = block.align.unwrap_or(env.align);
+            let heading_prefix = ctx.block_prefix_range(out.id, block);
             let laid = append_heading_inline_at(
                 ctx,
                 out,
@@ -401,15 +463,26 @@ pub(super) fn layout_block_into(
                 env.task_done,
                 align,
                 *level,
+                heading_prefix,
             );
             laid.height
         }
         LayoutFamily::CodeBlock { lang, source } => {
+            let fence = ctx.line_range(block.source.start);
             if lang
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
-                layout_mermaid_card(ctx, out, &block.path, source, origin_x, origin_y, width)
+                layout_mermaid_card(
+                    ctx,
+                    out,
+                    &block.path,
+                    source,
+                    origin_x,
+                    origin_y,
+                    width,
+                    fence,
+                )
             } else {
                 layout_code(
                     ctx,
@@ -420,6 +493,7 @@ pub(super) fn layout_block_into(
                     origin_y,
                     width,
                     lang.as_deref(),
+                    fence,
                 )
             }
         }
@@ -434,9 +508,16 @@ pub(super) fn layout_block_into(
             env,
         ),
         LayoutFamily::Diagram { kind, source } => match kind {
-            DiagramKind::Mermaid => {
-                layout_mermaid_card(ctx, out, &block.path, source, origin_x, origin_y, width)
-            }
+            DiagramKind::Mermaid => layout_mermaid_card(
+                ctx,
+                out,
+                &block.path,
+                source,
+                origin_x,
+                origin_y,
+                width,
+                ctx.line_range(block.source.start),
+            ),
         },
         LayoutFamily::ImageBlock(image) => {
             source_box::layout_image_media(ctx, out, block, image, origin_x, origin_y, width, env)

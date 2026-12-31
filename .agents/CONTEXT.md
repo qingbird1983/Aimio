@@ -19,11 +19,17 @@
      - App 源码卡焦点态（`RichEditorState.source_focus/source_drag_anchor/source_drag_origin`）：`richtext/input_source.rs` 统一经 `App.text.apply(TextEdit)` 提交，再由 `aimio-markdown::document::reparse_preserving_ids` 重建派生 `RichDoc` 并用 `RichEditor::adopt_doc` 保留顶层块 id/子块位置 id，同步 `synced_text`/aria/`App.editor`/dirty。点击/拖选/双击选词/IME/退格/删除/Enter/Tab/撤销重做/Home·End/复制剪切粘贴全部走 `TextDoc`；`Escape` 收起并把模型光标移到块外；打开源码卡不改写模型选区。
      - HTML 渲染表格单元格原地编辑仍保留：模型光标落在 HTML 等源码型块时，`input_source::active_target` 同样把编辑直接送 `TextDoc` 源字节，不再走模型块字段事务。
      - 测试：`phase29_block_source`（全块类 `SourceCardMap` 映射、`reparse_preserving_ids` 块身份保持、全文行号）；`richtext::tests_phase29`（Mermaid/公式统一卡直写 `TextDoc` + 撤销、双击展开门控）；旧 Phase-22 专用源码卡断言按统一卡口径迁移。
-  7. 本轮未提交/待提交（2026-12-31）渲染区手势总表冲突清理：
+  7. `3093c15` 渲染区手势总表冲突清理（2026-12-31）：
      - 渲染区双击统一走 `double_click_expand_target`（含可编辑文本块），删除 `apply_pointer_word` 双击/三击选词选块回退；源码卡内双击/三击选词/选块保留。
      - 单击公式渲染体（行内与块级）不再弹浮层；删除块公式浮层 `MathTarget::Block`/`open_block`/`block_math_at`/`block_math_anchor`/`leave_block_math`（`inline_edit.rs` 只剩行内公式锚定浮层）；行内公式仅在右键「编辑公式」或对象选区按 Enter 打开。Block 公式编辑走统一源码卡（双击展开）。
      - 键盘进入媒体块不再自动展开源码卡（删 `open_media_source_if_folded`）；键盘进入折叠代码块仍自动展开（`apply_move` 保留 `code_collapsed.remove`）。
      - 清理 `richtext-block-math-label` 文案键（中/英）；旧测试迁移为统一卡/对象选区 Enter/非连续点击口径（测试重放同点点击改为 `Harness::advance` 超过双击阈值）。
+  8. 本轮标记显隐区间化（2026-12-31，待收尾提交）：
+     - 新增 `query::marker_reveal_ranges(doc, caret)`（`query/markers.rs`，经 `query/source.rs` 重导出）：光标所在行内样式/链接/行内代码元素 → 整篇源字节范围；块级前缀 reveal（标题 `# `、引用 `>`、列表标记/任务框、代码围栏首行）。
+     - `SourceMap::to_source_range`：模型显示区间 → 整篇源字节区间，终点取前一个内容段末端（不跨过闭标记），供标记范围判断。
+     - typeset 统一走源区间显隐：`Ctx` 持有 `doc` + `transient`；`Ctx::marker_visible` 只认 `SourceDisplay.marker_pins` 与 `MarkerTransient.reveal_ranges`（`MarkVisibility::Shown` 仍全显）；行内 `reveal_flags` 由元素源范围与可见区间相交驱动；标题前缀/引用 `>`/列表 marker/任务框/代码围栏 pill 同口径；预览 `Hidden` 也吃 `marker_pins`。
+     - 删除 `BlockUiState.caret`（不再允许编辑页按块光标重算标记）；编辑页 `render.rs` 每帧用显示选区光标构造 `MarkerTransient`（`show_markup` + 聚焦 + 非源码卡焦点）；`source_card` 缓存尾部改哈希 `marker_pins`/`reveal_ranges`；`SourceDisplay.shift_edits` 接线到正文同步差异（`sync_rich_to_app`）、源码页 `editor_replace`/`editor_replace_batch`、源码卡 `commit`。
+     - 测试：`phase29_markers.rs`（reveal 区间覆盖行内+块级前缀、`marker_pins` 在隐藏预览与编辑 Smart reveal 同文本/同高度/tops、无关 pin 不显标记）；`m1a_show_markup.rs` 改为 `marker_reveal_ranges` 驱动；`phase22_html_source.rs` 去除 `UiState.caret`。
 
 ## 边界与未完成（下一步）
 
@@ -32,10 +38,11 @@
 - `reparse_preserving_ids` 目前每次源码卡编辑整篇重解析 + `source_map` 重建（已标 `shortcut:`）；M3 局部重解析后替换。
 - `RichEditor` 仍是过渡编辑规划器（自身保留 doc/history/`edit_source_block` 供 CLI 与行内公式浮层等旧入口）；`App.editor` 快照与 `EditorState` 旧字段保留到 M3；`RichEditor.history` 与 `TextDoc` 历史在源码卡/正文交替编辑时未完全合栈。
 - **不可编辑对象单击“仅选中”的视觉选中态尚未实现**：当前单击图片/公式/HTML/frontmatter 等仅无动作（不弹层/不放大/不展开/不跳转），未落下块选中态也无选中边框；需与所有者定视觉样式后补 `selected_block` 状态与覆盖层绘制。
-- `MarkerVisibility`/`SourceDisplay.marker_pins`/`MarkerTransient.reveal_ranges` 尚未接入实际标记渲染/光标 reveal（编辑页 Smart 仍经 `BlockUiState.caret`）——M2 剩余最大项。
+- 标记显隐当前已覆盖旧 Smart 路径：行内 bold/italic/delete/highlight/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。`sub`/`sup` 仅在 `marker_reveal_ranges` 里返回 reveal 区间，typeset 尚无对应合成标记（沿用旧 Smart 口径）。
+- **手动固定/取消标记（`marker_pins`）的 UI 手势尚未定稿/实现**：核心已支持区间固定并在预览/编辑生效（含源码偏移平移），但 app 还没有右键/选区入口；需所有者定交互后再接 UI。撤销/重做直接调用 `TextDoc::undo/redo` 时不回移/恢复 pin（正向编辑已接线）。
 - 源码卡内双击/三击选词/选块路径当前无独立 app 测试（`input_source::select_word/select_all` 有实现），可补在 `tests_phase29`。
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 441 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（1334 文件通过）。
-- **not run**：安装包重建/UI 目测（本轮未改发布态与版本号；手势改动的实机观感需所有者走查）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 441 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（1336 文件通过）。
+- **not run**：安装包重建/UI 目测（本轮未改发布态与版本号；手势与标记显隐的实机观感需所有者走查）。

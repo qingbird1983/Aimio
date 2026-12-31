@@ -374,7 +374,7 @@ pub(super) fn layout_source_card(
     ctx.style.colors.is_dark.hash(&mut hasher);
     language.map(|language| language.id).hash(&mut hasher);
     source.hash(&mut hasher);
-    perf_key_tail(ctx, ui, &mut hasher);
+    perf_key_tail(ctx, &mut hasher);
     let key = hasher.finish();
     let cached = ctx.source_cards.borrow().entries.get(&key).cloned();
     let cached = match cached {
@@ -407,6 +407,7 @@ pub(super) fn layout_source_card(
                 Some(first_w),
                 false,
                 Align::Left,
+                None,
                 None,
             );
             super::source_card::push_line_numbers(

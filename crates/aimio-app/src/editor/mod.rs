@@ -39,9 +39,11 @@ impl App {
     pub(crate) fn editor_replace(&mut self, range: Range<usize>, with: &str, join: Join) -> bool {
         let start = aimio_editor::clamp_pos(self.text.text(), range.start);
         let selection_after = SourceSelection::caret(start + with.len());
+        let shifts = (range.clone(), with.len());
         let edit = aimio_editor::TextEdit::new(range, with, selection_after, Self::join_kind(join));
         let changed = self.text.apply(edit);
         if changed {
+            self.display.shift_edits(shifts.0, shifts.1);
             self.sync_editor_snapshot();
         }
         changed
@@ -54,8 +56,16 @@ impl App {
         selection_after: SourceSelection,
         kind: EditKind,
     ) -> bool {
+        let mut shifts: Vec<(Range<usize>, usize)> = edits
+            .iter()
+            .map(|(range, with)| (range.clone(), with.len()))
+            .collect();
         let changed = self.text.apply_batch(edits, selection_after, kind);
         if changed {
+            shifts.sort_by_key(|(range, _)| range.start);
+            for (range, inserted) in shifts {
+                self.display.shift_edits(range, inserted);
+            }
             self.sync_editor_snapshot();
         }
         changed

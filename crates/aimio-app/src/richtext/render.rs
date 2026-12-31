@@ -48,7 +48,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     // 媒体源码卡展开进度：每帧对可折叠源码的媒体块登记 fold key（首次展开从 0 起动画）。
     let reveals = blocks::media_reveals(ui, &mut app.rich_editor, &mut app.display);
     let code_folds = blocks::code_fold_progress(ui, &app.rich_editor);
-    let mut ui_state = blocks::ui_state(&app.rich_editor, now, &reveals, &code_folds);
+    let ui_state = blocks::ui_state(&app.rich_editor, now, &reveals, &code_folds);
     let view_h = if app.rich_editor.view_h > 1.0 {
         app.rich_editor.view_h
     } else {
@@ -63,7 +63,23 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         composed,
         underline: preedit_underline,
         display_selection,
-    } = preedit_state(app, ui, &mut ui_state);
+    } = preedit_state(app, ui);
+
+    // 标记显隐统一走源区间：光标接触元素的 reveal 只作当前视图瞬态输入。
+    let transient = if app.config.show_markup
+        && app.rich_editor.focused
+        && app.rich_editor.source_focus.is_none()
+    {
+        let doc = composed.as_ref().map_or_else(
+            || &app.rich_editor.editor.as_ref().expect("rich session").doc,
+            |temp| &temp.doc,
+        );
+        aimio_markdown::typeset::MarkerTransient {
+            reveal_ranges: query::marker_reveal_ranges(doc, &display_selection.caret),
+        }
+    } else {
+        aimio_markdown::typeset::MarkerTransient::default()
+    };
 
     let laid = layout_editing_document(
         app,
@@ -73,6 +89,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         geo,
         viewport,
         composed.as_ref(),
+        &transient,
         &ui_state,
     );
 
@@ -261,11 +278,7 @@ struct PreeditState {
     display_selection: aimio_markdown::document::DocSelection,
 }
 
-fn preedit_state(
-    app: &App,
-    ui: &Ui<'_>,
-    ui_state: &mut aimio_markdown::typeset::UiState,
-) -> PreeditState {
+fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
     let mut composed: Option<aimio_markdown::document::RichEditor> = None;
     let mut preedit_underline: Option<aimio_markdown::document::DocSelection> = None;
     if app.rich_editor.focused
@@ -300,12 +313,6 @@ fn preedit_state(
             .expect("rich session")
             .doc_selection(),
     };
-    // 智能标记只在聚焦编辑时跟随光标显现；未聚焦时保留的默认/旧选区不提前显示标记。
-    if app.config.show_markup && app.rich_editor.focused && app.rich_editor.source_focus.is_none() {
-        let caret = display_selection.caret.clone();
-        let block = caret.block;
-        ui_state.block_mut(block).caret = Some(caret);
-    }
     PreeditState {
         composed,
         underline: preedit_underline,
@@ -322,6 +329,7 @@ fn layout_editing_document(
     geo: aimio_markdown::render::reading::ReadingGeometry,
     viewport: (f32, f32),
     composed: Option<&aimio_markdown::document::RichEditor>,
+    transient: &aimio_markdown::typeset::MarkerTransient,
     ui_state: &aimio_markdown::typeset::UiState,
 ) -> aimio_markdown::typeset::LaidDoc {
     let base = app.image_base.clone();
@@ -348,7 +356,7 @@ fn layout_editing_document(
                 ..Default::default()
             },
             &app.display,
-            aimio_markdown::typeset::MarkerTransient::empty(),
+            transient,
             viewport,
             ui_state,
         );

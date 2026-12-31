@@ -2,7 +2,6 @@
 //! 卡片底/边框、折叠按钮、语言名胶囊、右侧操作按钮（横滚/复制/放大/源码）。
 //! 几何/文案在排版期算好，悬停显隐与悬停底色由场景按瞬时 `UiState` 消费（不重排）。
 
-use crate::document::PlacePath;
 use crate::scene::{Color, Corners, FontSpec as Font, IconName, Rect};
 
 use super::inline;
@@ -103,7 +102,6 @@ pub(super) fn set_hover_ring(
 pub(super) fn push_header(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    path: &PlacePath,
     origin_x: f32,
     origin_y: f32,
     width: f32,
@@ -114,6 +112,7 @@ pub(super) fn push_header(
     copied: bool,
     value: &str,
     extras: HeaderExtras,
+    fence: Option<std::ops::Range<usize>>,
 ) {
     let spec = &ctx.style.typo.code;
     let colors = ctx.style.colors;
@@ -155,7 +154,7 @@ pub(super) fn push_header(
         payload: String::new(),
     });
     push_language_chip(
-        ctx, out, path, origin_x, origin_y, header_h, label, lang, spec,
+        ctx, out, origin_x, origin_y, header_h, label, lang, spec, fence,
     );
     push_header_buttons(
         ctx, out, origin_x, origin_y, width, header_h, wrap, copied, value, extras,
@@ -166,21 +165,18 @@ pub(super) fn push_header(
 fn push_language_chip(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    path: &PlacePath,
     origin_x: f32,
     origin_y: f32,
     header_h: f32,
     label: &str,
     lang: Option<&str>,
     spec: &crate::render::typography::CodeSpec,
+    fence: Option<std::ops::Range<usize>>,
 ) {
     let colors = ctx.style.colors;
-    let ui = ctx.ui.of(out.id);
-    let fence_shown = ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart
-        && ui
-            .caret
-            .as_ref()
-            .is_some_and(|caret| caret.path == *path && caret.offset == 0);
+    let fence_shown = fence
+        .as_ref()
+        .is_some_and(|range| ctx.marker_visible(range));
     let pill_label = if fence_shown {
         format!("```{}", lang.unwrap_or(""))
     } else {

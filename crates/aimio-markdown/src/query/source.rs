@@ -3,6 +3,10 @@
 //! 所有页面只在此处把视图命中/绘制换算成整篇源字节；展开入口按块类统一路由，
 //! 核心不按单个块类写特例。
 
+#[path = "markers.rs"]
+mod markers;
+pub use markers::marker_reveal_ranges;
+
 use serde::{Deserialize, Serialize};
 
 use super::*;

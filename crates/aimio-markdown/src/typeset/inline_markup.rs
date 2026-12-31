@@ -10,7 +10,7 @@ use super::inline::font_box;
 use super::inline_flat::{FlatInline, FlatNode};
 use super::types::{ModelMap, Span};
 
-/// 智能标记显示：单个原子在光标落处是否显现哪类标记。
+/// 标记显隐：单个原子是否显现哪类标记。
 #[derive(Clone, Copy, Default)]
 pub(super) struct RevealFlags {
     pub(super) bold: bool,
@@ -21,8 +21,21 @@ pub(super) struct RevealFlags {
     pub(super) link: bool,
 }
 
+impl RevealFlags {
+    pub(super) fn all() -> Self {
+        Self {
+            bold: true,
+            italic: true,
+            delete: true,
+            highlight: true,
+            code: true,
+            link: true,
+        }
+    }
+}
+
 /// 原子的模型字节范围（`InlineSource` 投影；合成内容无范围）。
-fn atom_model_range(atom: &FlatInline) -> Option<Range<usize>> {
+pub(super) fn atom_model_range(atom: &FlatInline) -> Option<Range<usize>> {
     match &atom.source {
         crate::semantic::source::InlineSource::Text(pieces) => {
             let mut found: Option<Range<usize>> = None;
@@ -43,11 +56,11 @@ fn atom_model_range(atom: &FlatInline) -> Option<Range<usize>> {
     }
 }
 
-/// 连续为真的样式 run：光标落在 run 内或紧贴两端时整段显现标记。
+/// 连续为真的样式 run：源区间被 pin/reveal 覆盖时整段显现标记。
 fn mark_bool_runs(
     atoms: &[FlatInline],
     ranges: &[Option<Range<usize>>],
-    caret: usize,
+    visible: &dyn Fn(&Range<usize>) -> bool,
     flags: &mut [RevealFlags],
     predicate: impl Fn(&FlatInline) -> bool,
     apply: impl Fn(&mut RevealFlags),
@@ -68,7 +81,7 @@ fn mark_bool_runs(
             }
             index += 1;
         }
-        if lo <= caret && caret <= hi {
+        if lo != usize::MAX && lo <= hi && visible(&(lo..hi)) {
             for flag in &mut flags[start..index] {
                 apply(flag);
             }
@@ -76,11 +89,11 @@ fn mark_bool_runs(
     }
 }
 
-/// 连续同一链接目标的 run：光标落入链接文字范围时显现 `[` 与 `](url)`。
+/// 连续同一链接目标的 run：源区间被 pin/reveal 覆盖时显现 `[` 与 `](url)`。
 fn mark_link_runs(
     atoms: &[FlatInline],
     ranges: &[Option<Range<usize>>],
-    caret: usize,
+    visible: &dyn Fn(&Range<usize>) -> bool,
     flags: &mut [RevealFlags],
 ) {
     let mut index = 0usize;
@@ -99,7 +112,7 @@ fn mark_link_runs(
             }
             index += 1;
         }
-        if lo <= caret && caret <= hi {
+        if lo != usize::MAX && lo <= hi && visible(&(lo..hi)) {
             for flag in &mut flags[start..index] {
                 flag.link = true;
             }
@@ -107,51 +120,54 @@ fn mark_link_runs(
     }
 }
 
-/// 智能标记：光标偏移 → 每个原子的标记显现状态。
-pub(super) fn smart_flags(atoms: &[FlatInline], caret: usize) -> Vec<RevealFlags> {
-    let ranges: Vec<Option<Range<usize>>> = atoms.iter().map(atom_model_range).collect();
+/// 区间驱动的标记显隐：每个原子的源区间是否被 pin/reveal 覆盖。
+pub(super) fn visible_flags(
+    atoms: &[FlatInline],
+    ranges: &[Option<Range<usize>>],
+    visible: &dyn Fn(&Range<usize>) -> bool,
+) -> Vec<RevealFlags> {
     let mut flags = vec![RevealFlags::default(); atoms.len()];
     mark_bool_runs(
         atoms,
-        &ranges,
-        caret,
+        ranges,
+        visible,
         &mut flags,
         |a| a.style.bold,
         |f| f.bold = true,
     );
     mark_bool_runs(
         atoms,
-        &ranges,
-        caret,
+        ranges,
+        visible,
         &mut flags,
         |a| a.style.italic,
         |f| f.italic = true,
     );
     mark_bool_runs(
         atoms,
-        &ranges,
-        caret,
+        ranges,
+        visible,
         &mut flags,
         |a| a.style.delete,
         |f| f.delete = true,
     );
     mark_bool_runs(
         atoms,
-        &ranges,
-        caret,
+        ranges,
+        visible,
         &mut flags,
         |a| a.style.highlight,
         |f| f.highlight = true,
     );
     mark_bool_runs(
         atoms,
-        &ranges,
-        caret,
+        ranges,
+        visible,
         &mut flags,
         |a| matches!(a.node, FlatNode::InlineCode(_)),
         |f| f.code = true,
     );
-    mark_link_runs(atoms, &ranges, caret, &mut flags);
+    mark_link_runs(atoms, ranges, visible, &mut flags);
     flags
 }
 

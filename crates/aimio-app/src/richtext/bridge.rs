@@ -402,6 +402,7 @@ impl App {
                 aimio_markdown::document::EditKind::Other,
             );
             self.text.apply(edit);
+            self.display.shift_edits(start..old_end, new_end - start);
             self.rich_editor.synced_text = exported;
             self.rich_editor.rebuild_aria_value();
             self.sync_editor_snapshot();

@@ -366,16 +366,9 @@ pub(super) fn layout_quote(
     let mut y = origin_y;
     let mut quote_env = env;
     quote_env.quote_depth += 1;
-    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
-        .then(|| ctx.ui.of(out.id).caret)
-        .flatten();
-    let head_revealed = smart_caret.as_ref().is_some_and(|caret| {
-        caret.offset == 0
-            && block
-                .children
-                .first()
-                .is_some_and(|child| caret.path == child.path)
-    });
+    let head_revealed = ctx
+        .block_prefix_range(out.id, block)
+        .is_some_and(|range| ctx.marker_visible(&range));
     for (index, child) in block.children.iter().enumerate() {
         if index > 0 {
             y += typo.block_gap;

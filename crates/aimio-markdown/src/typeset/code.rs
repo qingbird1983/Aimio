@@ -22,6 +22,7 @@ pub(super) fn layout_code(
     origin_y: f32,
     width: f32,
     lang: Option<&str>,
+    fence: Option<std::ops::Range<usize>>,
 ) -> f32 {
     use crate::render::highlight::{TokenKind, language_label, resolve_fence};
     let _ = TokenKind::Text;
@@ -182,7 +183,6 @@ pub(super) fn layout_code(
     code_card::push_header(
         ctx,
         out,
-        path,
         origin_x,
         origin_y,
         width,
@@ -193,6 +193,7 @@ pub(super) fn layout_code(
         ui.copied,
         value,
         HeaderExtras::default(),
+        fence,
     );
     code_card::set_hover_ring(ctx, out, origin_x, origin_y, width, height, spec);
     height

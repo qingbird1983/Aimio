@@ -170,10 +170,6 @@ fn layout_table_cell(
     let typo = &ctx.style.typo;
     let spec = &typo.table;
     let colors = ctx.style.colors;
-    let ui = ctx.ui.of(out.id);
-    let smart_caret = (ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Smart)
-        .then_some(ui.caret.clone())
-        .flatten();
     let inner_w = (col_w - spec.pad_x * 2.0).max(1.0);
     let atoms = flatten_inlines(&cell.inlines);
     let mut images: Vec<ImageNode> = Vec::new();
@@ -285,9 +281,12 @@ fn layout_table_cell(
             atoms: &text_atoms,
             media: ctx.media,
             cell: true,
-            mark_visibility: ctx.options.mark_visibility,
-            caret: smart_caret.as_ref(),
+            doc: ctx.doc,
+            shown_all: ctx.options.mark_visibility == crate::typeset::types::MarkVisibility::Shown,
+            pins: &ctx.display.marker_pins,
+            reveal: &ctx.transient.reveal_ranges,
             heading_level: None,
+            heading_prefix: None,
         };
         Some(inline::layout(
             &leaf,

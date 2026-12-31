@@ -12,10 +12,11 @@ use crate::scene::{Color, FontSpec as Font};
 use crate::typeset::footnote::FOOTNOTE_DEF_PREFIX;
 use crate::typeset::style::RenderStyle;
 
+use super::display::marker_range_visible;
 use super::inline::{Leaf, font_box};
 use super::inline_flat::{FlatInline, FlatNode, image_object_label};
-use super::inline_markup::smart_flags;
-use super::types::{MarkVisibility, ModelMap, Span};
+use super::inline_markup::{atom_model_range, visible_flags};
+use super::types::{ModelMap, Span};
 #[derive(Clone)]
 struct SpanStyle {
     font: Font,
@@ -282,21 +283,24 @@ pub(super) fn build_spans(
     let mut text = String::new();
     let mut spans: Vec<Span> = Vec::new();
     let colors = style.colors;
-    let smart = leaf.mark_visibility == MarkVisibility::Smart;
-    let markup = leaf.mark_visibility != MarkVisibility::Hidden;
-    let leaf_caret = smart
-        .then_some(leaf.caret)
-        .flatten()
-        .filter(|pos| pos.block == leaf.block && pos.path == *leaf.path);
-    let flags = leaf_caret
-        .map(|pos| smart_flags(leaf.atoms, pos.offset))
-        .unwrap_or_default();
-    let mut marker_state = super::inline_markup::RunState::default();
-    let show_heading = match leaf.mark_visibility {
-        MarkVisibility::Hidden => false,
-        MarkVisibility::Shown => true,
-        MarkVisibility::Smart => leaf_caret.is_some_and(|pos| pos.offset == 0),
+    let visible = |range: &Range<usize>| marker_range_visible(leaf.pins, leaf.reveal, range);
+    let flags = if leaf.shown_all {
+        vec![super::inline_markup::RevealFlags::all(); leaf.atoms.len()]
+    } else {
+        let ranges: Vec<Option<Range<usize>>> = leaf
+            .atoms
+            .iter()
+            .map(|atom| atom_source_range(leaf, atom))
+            .collect();
+        visible_flags(leaf.atoms, &ranges, &visible)
     };
+    let mut marker_state = super::inline_markup::RunState::default();
+    let show_heading = leaf.heading_level.is_some()
+        && (leaf.shown_all
+            || leaf
+                .heading_prefix
+                .as_ref()
+                .is_some_and(&visible as &dyn Fn(&Range<usize>) -> bool));
     if show_heading && let Some(level) = leaf.heading_level {
         let prefix = super::inline_markup::heading_prefix(level);
         super::inline_markup::push_marker(
@@ -309,47 +313,53 @@ pub(super) fn build_spans(
         );
     }
     for (index, atom) in leaf.atoms.iter().enumerate() {
-        if markup {
-            let mut next = super::inline_markup::RunState::from_atom(atom).unwrap_or_default();
-            if smart {
-                let flag = flags.get(index).copied().unwrap_or_default();
-                next.bold &= flag.bold;
-                next.italic &= flag.italic;
-                next.delete &= flag.delete;
-                next.highlight &= flag.highlight;
-                next.code &= flag.code;
-                if !flag.link {
-                    next.link_markup = None;
-                }
-            }
-            super::inline_markup::transition(
-                &mut text,
-                &mut spans,
-                &marker_state,
-                &next,
-                base_font,
-                colors.caption,
-                engine,
-            );
-            marker_state = next;
+        let mut next = super::inline_markup::RunState::from_atom(atom).unwrap_or_default();
+        let flag = flags.get(index).copied().unwrap_or_default();
+        next.bold &= flag.bold;
+        next.italic &= flag.italic;
+        next.delete &= flag.delete;
+        next.highlight &= flag.highlight;
+        next.code &= flag.code;
+        if !flag.link {
+            next.link_markup = None;
         }
+        super::inline_markup::transition(
+            &mut text,
+            &mut spans,
+            &marker_state,
+            &next,
+            base_font,
+            colors.caption,
+            engine,
+        );
+        marker_state = next;
         push_atom_content(
             leaf, atom, &mut text, &mut spans, base_font, size, base_color, style, engine,
             strike_all,
         );
     }
-    if markup {
-        super::inline_markup::transition(
-            &mut text,
-            &mut spans,
-            &marker_state,
-            &super::inline_markup::RunState::default(),
-            base_font,
-            colors.caption,
-            engine,
-        );
-    }
+    super::inline_markup::transition(
+        &mut text,
+        &mut spans,
+        &marker_state,
+        &super::inline_markup::RunState::default(),
+        base_font,
+        colors.caption,
+        engine,
+    );
     (text, spans)
+}
+
+/// 行内原子的整篇源字节范围（经 `SourceMap` 把模型偏移换算成源码字节）。
+fn atom_source_range(leaf: &Leaf<'_>, atom: &FlatInline) -> Option<Range<usize>> {
+    let range = atom_model_range(atom)?;
+    let pos = DocPos {
+        block: leaf.block,
+        path: leaf.path.clone(),
+        offset: range.start,
+    };
+    let source = leaf.doc.source_map().to_source_range(leaf.doc, &pos, range);
+    (source.end > source.start).then_some(source)
 }
 
 #[allow(clippy::too_many_arguments)]
