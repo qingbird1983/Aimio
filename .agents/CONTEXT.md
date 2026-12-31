@@ -19,16 +19,17 @@
      - 源码卡行号 gutter 与 `push_line_numbers` 在 `typeset/source_card.rs`；HTML/媒体/Mermaid 源卡也带行号；`source_box` 删除 `append_source_card`/`layout_editable_source`，仅保留媒体槽登记。
      - 编辑页 `SourceDisplay.expanded` 是唯一展开真源：`richtext/blocks.rs::media_reveals` 以 display 同步 `source_open/fading/source_media` 动画态；`toggle_source` 公开；点击展开块外部先关闭；双击非可编辑渲染块经 `double_click_expand_target` + `config.editor_expand_kinds` 门控切换展开；富编辑/文档替换后 `retain_expanded_block` 清理失效展开目标。
      - 新测试：`crates/aimio-markdown/tests/phase29_block_source.rs`（统一卡+绝对行号+预览/编辑几何一致、frontmatter 统一卡）；`crates/aimio-app/src/richtext/tests_phase29.rs`（双击展开/收起、`editor_expand_kinds` 门控）。
+  5. `b88600d` 设置页接入：`settings/settings_expand.rs` 通用页「双击展开源码块」摘要按钮 + 目标类型复选弹窗（10 类 `SourceExpandKind`，修改即写盘），双语文案与设置测试 `settings/expand_tests.rs`。
 
 ## 边界与未完成（下一步）
 
 - `RichEditor` 仍是过渡编辑规划器：富编辑自身保留 doc/history；源码卡内编辑（HTML/图片/Mermaid/公式等）仍走 `richtext/input_source.rs` + `SourceContext`/`RichEditor::edit_source_block`，不是直接编辑 `TextDoc`；普通块通用源码卡当前只读（frontmatter/definition 可编辑）。
 - 统一展开层已覆盖任意顶层块的显示/行号/路由，但 HTML/图片/公式/Mermaid 仍用各自 `MediaSlot`/`block_source` 专门源码卡（共享 `layout_source_card`/`SourceDisplay`）；后续需按 M2 继续收拢为唯一块级源码卡并去掉专用媒体槽源码目标（`ReadingBase.source_target`/`source_media` 过渡态）。
-- 设置页尚未增加 `editor_expand_kinds` 目标类型复选与 i18n；`MarkerVisibility`/`SourceDisplay.marker_pins`/`MarkerTransient.reveal_ranges` 尚未接入实际标记渲染/光标 reveal。
+- `MarkerVisibility`/`SourceDisplay.marker_pins`/`MarkerTransient.reveal_ranges` 尚未接入实际标记渲染/光标 reveal（编辑页 Smart 仍经 `BlockUiState.caret`）。
 - `TextDoc.selection` 与 `RichEditor.selection` 在非布局切换期间仍双份；M4 统一会话选区与阅读页选区同步。
 - `App.editor` 旧快照与 `EditorState` 旧游标/历史字段/API 仍供测试与过渡；M3 删除。
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过，无失败）、`scripts/check-size`（超限 0，活文档告警仍在）、`scripts/check-secrets`（1331 文件通过）。
+- **passed**：`cargo fmt --all`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过，无失败）、`scripts/check-size`（超限 0，活文档告警仍在）、`scripts/check-secrets`（1333 文件通过）。
 - **not run**：安装包重建/UI 目测（本轮未改发布态与视觉基准，无版本号升级）。
