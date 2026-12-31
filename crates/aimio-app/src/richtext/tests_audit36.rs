@@ -133,6 +133,7 @@ fn removing_html_image_clears_out_of_range_source_media() {
     let state = &mut harness.app.rich_editor;
     state.source_open = Some(block_id);
     state.source_media.insert(block_id, Some(1));
+    harness.app.display.expand(block_id);
     harness.settle();
     assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
     assert_eq!(

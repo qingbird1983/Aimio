@@ -49,6 +49,14 @@ pub(super) fn handle_pointer_input(
         let ctrl_on_link = ui.input().command
             && hits::link_cursor(scene, (rect.x, rect.y), Point::new(local_x, local_y));
         if pressed && canvas.pressed() && inside {
+            if !on_action && let Some(expanded) = app.display.expanded {
+                let clicked = query::block_at(laid, Point::new(local_x, local_y))
+                    .and_then(|index| laid.blocks.get(index))
+                    .map(|block| block.id);
+                if clicked != Some(expanded) {
+                    blocks::close_source(app, expanded);
+                }
+            }
             if on_action || ctrl_on_link {
                 // 代码卡/表格操作按钮或 Ctrl+点击链接：不落光标、不开始拖选。
             } else if let Some(pos) = inline_edit::object_pos_at(scene, local_x, local_y)
@@ -139,14 +147,25 @@ pub(super) fn handle_pointer_input(
     let clicked_on_action = pointer
         .is_some_and(|pt| blocks::point_on_action(scene, Point::new(pt.0 - rect.x, pt.1 - rect.y)));
     if canvas.clicked() && !empty_doc && !clicked_on_action && !opened_link {
-        if let Some(pt) = pointer
-            && let Some(pos) = hit_at(app, pt.0 - rect.x, pt.1 - rect.y)
-        {
-            if canvas.clicks() >= 3 {
-                apply_pointer_word(app, pos, true);
+        let mut expand = None;
+        if let Some(pt) = pointer {
+            let point = Point::new(pt.0 - rect.x, pt.1 - rect.y);
+            if let Some(pos) = hit_at(app, point.x, point.y) {
+                if canvas.clicks() >= 3 {
+                    apply_pointer_word(app, pos, true);
+                } else if canvas.double_clicked() {
+                    apply_pointer_word(app, pos, false);
+                }
             } else if canvas.double_clicked() {
-                apply_pointer_word(app, pos, false);
+                expand = app.rich_editor.editor.as_ref().and_then(|editor| {
+                    query::double_click_expand_target(&editor.doc, laid, point, |kind| {
+                        app.config.editor_expand_kinds.contains(&kind)
+                    })
+                });
             }
+        }
+        if let Some(block) = expand {
+            blocks::toggle_source(app, block, None);
         }
         redraw = true;
     }

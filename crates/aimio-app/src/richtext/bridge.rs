@@ -95,6 +95,17 @@ impl App {
         self.rich_editor.live_prefix = prefix;
         self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
+        self.retain_expanded_block();
+    }
+
+    /// 展开目标块被删除/合并后收起共享源码展开状态。
+    fn retain_expanded_block(&mut self) {
+        self.display.retain_blocks(|id| {
+            self.rich_editor
+                .editor
+                .as_ref()
+                .is_some_and(|editor| editor.doc.find_block(id).is_some())
+        });
     }
 
     /// 当前是否处于解锁编辑页且编辑页真的可见（文档内容表面 + Preview + 未锁；
@@ -373,24 +384,58 @@ impl App {
         Ok(())
     }
 
-    /// 编辑事务落位后写回唯一文本真源 `TextDoc`，刷新快照与 dirty；同步 `synced_text` 防误判外部修改。
+    /// 编辑事务落位后以最小差异补丁写回唯一文本真源 `TextDoc`，刷新快照与 dirty。
     pub(crate) fn sync_rich_to_app(&mut self) {
-        let Some(exported) = self
-            .rich_editor
-            .editor
-            .as_ref()
-            .map(|editor| editor.export().to_owned())
-        else {
+        let Some((exported, selection)) = self.rich_editor.editor.as_ref().map(|editor| {
+            let exported = editor.export().to_owned();
+            let selection = editor.selection.snapped(&exported);
+            (exported, selection)
+        }) else {
             return;
         };
         if self.text.text() != exported {
-            // 富编辑撤销栈仍归 RichEditor；写回时保持源码选区并清空旧补丁历史。
-            self.text.invalidate(exported);
-            self.rich_editor.synced_text = self.text.text().to_owned();
+            let (start, old_end, new_end) = diff_bounds(self.text.text(), &exported);
+            let edit = aimio_editor::TextEdit::new(
+                start..old_end,
+                &exported[start..new_end],
+                selection,
+                aimio_markdown::document::EditKind::Other,
+            );
+            self.text.apply(edit);
+            self.rich_editor.synced_text = exported;
             self.rich_editor.rebuild_aria_value();
             self.sync_editor_snapshot();
             // 防抖代次信号(审计 27·14):投影变了,翻译防抖需要重新比对。
             self.editor_mutated = true;
         }
+        self.retain_expanded_block();
     }
+}
+
+/// 求新旧源文本的最小替换区间：公共 UTF-8 边界前缀/后缀，返回 `(start, old_end, new_end)`。
+fn diff_bounds(old: &str, new: &str) -> (usize, usize, usize) {
+    let old_bytes = old.as_bytes();
+    let new_bytes = new.as_bytes();
+    let mut prefix = 0usize;
+    let max_prefix = old_bytes.len().min(new_bytes.len());
+    while prefix < max_prefix && old_bytes[prefix] == new_bytes[prefix] {
+        prefix += 1;
+    }
+    while prefix > 0 && (!old.is_char_boundary(prefix) || !new.is_char_boundary(prefix)) {
+        prefix -= 1;
+    }
+    let mut suffix = 0usize;
+    let max_suffix = (old_bytes.len() - prefix).min(new_bytes.len() - prefix);
+    while suffix < max_suffix
+        && old_bytes[old_bytes.len() - 1 - suffix] == new_bytes[new_bytes.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    while suffix > 0
+        && (!old.is_char_boundary(old_bytes.len() - suffix)
+            || !new.is_char_boundary(new_bytes.len() - suffix))
+    {
+        suffix -= 1;
+    }
+    (prefix, old_bytes.len() - suffix, new_bytes.len() - suffix)
 }

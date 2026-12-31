@@ -110,6 +110,8 @@ pub(super) fn layout_mermaid_card(
                 radius: 0.0,
             });
             let language = media_card::source_language(MediaKind::Mermaid, source);
+            let first_line =
+                Some(super::source_card::line_number_at(ctx.source, out.source_start) + 1);
             let source_h = media_card::layout_source_card(
                 ctx,
                 out,
@@ -124,6 +126,7 @@ pub(super) fn layout_mermaid_card(
                 true,
                 &ui,
                 true,
+                first_line,
             );
             height = base_h + 1.0 + source_h;
         }

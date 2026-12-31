@@ -67,6 +67,7 @@ pub fn normalize_group(
     LayoutGroup {
         id: block.id,
         from_html,
+        source: block.source.clone(),
         edit_source,
         blocks,
     }

@@ -2,81 +2,83 @@
 //! 公式/图片排版同时登记统一 `MediaSlot`，供源码/放大按钮与命中消费。
 
 use crate::document::{DocPos, PlacePath};
-use crate::scene::{Align, FontSpec as Font, Rect};
+use crate::scene::Rect;
 use crate::semantic::image::ImageNode;
-use crate::semantic::source::LayoutBlock;
-use crate::typeset::inline_flat::synthetic_text;
-use crate::typeset::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at};
+use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
+use crate::typeset::layout::{BlockEnv, BuiltBlock, Ctx};
 use crate::typeset::media_card as mc;
 use crate::typeset::media_card::MediaSpec;
 use crate::typeset::types::{Item, MediaKind, MediaLink};
 
-/// 追加源码框卡片（Definition 等非媒体块沿用）：mono 源码文本 + 卡片底/描边。
-#[allow(clippy::too_many_arguments)]
-fn append_source_card(
+/// 统一块级源码展开层：共享 `SourceDisplay.expanded` 指向当前顶层块时，
+/// 在其下追加一张与源码页同源（同文本/同行号）的块源码卡。
+/// 已有专门源码卡/媒体槽的块（HTML/Mermaid/公式/图片）暂走既有路径。
+pub(super) fn layout_block_source(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
-    path: &PlacePath,
-    source: &str,
-    origin_x: f32,
-    origin_y: f32,
-    card_w: f32,
+    group: &LayoutGroup,
+    height: f32,
 ) -> f32 {
-    let spec = &ctx.style.typo.code;
-    let colors = ctx.style.colors;
-    let pad_x = spec.fallback_pad_x;
-    let pad_y = spec.fallback_pad_y;
-    let items_before = out.items.len();
-    let atoms = synthetic_text(source);
-    let laid = append_inline_at(
+    if !ctx.display.is_expanded(out.id)
+        || group.from_html
+        || out.block_source.is_some()
+        || !out.media.is_empty()
+    {
+        return height;
+    }
+    let family = group.blocks.first().map(|block| &block.family);
+    if matches!(
+        family,
+        Some(
+            LayoutFamily::MathBlock { .. }
+                | LayoutFamily::Diagram { .. }
+                | LayoutFamily::ImageBlock(_)
+                | LayoutFamily::RawFallback { .. }
+        )
+    ) {
+        return height;
+    }
+    let Some(source) = ctx.source.get(group.source.clone()) else {
+        return height;
+    };
+    if source.is_empty() {
+        return height;
+    }
+    let ui = ctx.ui.of(out.id);
+    let card_y = height + mc::source_gap(ctx);
+    let editable = matches!(
+        family,
+        Some(LayoutFamily::Frontmatter { .. } | LayoutFamily::Definition { .. })
+    );
+    let language = match family {
+        Some(LayoutFamily::Frontmatter { .. }) => crate::render::highlight::resolve_fence("yaml"),
+        _ => crate::render::highlight::resolve_fence("markdown"),
+    };
+    let first_line = Some(super::source_card::line_number_at(
+        ctx.source,
+        group.source.start,
+    ));
+    let visible = mc::layout_source_card(
         ctx,
         out,
-        path,
-        &atoms,
-        Font::source(spec.size),
-        spec.size,
-        colors.code_text,
-        spec.line_height,
-        origin_x + pad_x,
-        origin_y + pad_y,
-        (card_w - pad_x * 2.0).max(1.0),
+        &PlacePath::Text,
+        source,
+        language,
+        0,
+        0.0,
+        card_y,
+        ctx.width,
+        1000,
+        editable,
+        &ui,
         false,
-        Align::Left,
+        first_line,
     );
-    let card_h = pad_y * 2.0 + laid.height;
-    out.items.insert(
-        items_before.min(out.items.len()),
-        Item::Fill {
-            rect: Rect::new(origin_x, origin_y, card_w, card_h),
-            color: colors.code_fill,
-            radius: spec.fallback_radius,
-        },
-    );
-    out.items.insert(
-        (items_before + 1).min(out.items.len()),
-        Item::Border {
-            rect: Rect::new(origin_x, origin_y, card_w, card_h),
-            color: colors.code_border,
-            width: spec.border,
-            radius: spec.fallback_radius,
-            inside: true,
-        },
-    );
-    card_h
-}
-
-/// 可定位模型文本的源码卡片（frontmatter 等共享源码显示）。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn layout_editable_source(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    path: &PlacePath,
-    source: &str,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-) -> f32 {
-    append_source_card(ctx, out, path, source, origin_x, origin_y, width.max(40.0))
+    if visible > 0.0 {
+        card_y + visible
+    } else {
+        height
+    }
 }
 
 fn added_media_rect(out: &BuiltBlock, items_before: usize) -> Option<Rect> {

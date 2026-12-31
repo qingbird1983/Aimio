@@ -558,11 +558,10 @@ mod m2b;
 #[path = "tests_m3.rs"]
 mod m3;
 
-#[path = "tests_regressions.rs"]
-mod regressions;
-
 #[path = "tests_m1a.rs"]
 mod m1a;
+#[path = "tests_regressions.rs"]
+mod regressions;
 
 #[path = "tests_phase20_m1.rs"]
 mod phase20_m1;
@@ -592,7 +591,8 @@ mod phase22_html_edit;
 mod audit36;
 #[path = "tests_phase22_links.rs"]
 mod phase22_links;
-
+#[path = "tests_phase29.rs"]
+mod phase29;
 #[path = "tests_q201.rs"]
 mod q201;
 

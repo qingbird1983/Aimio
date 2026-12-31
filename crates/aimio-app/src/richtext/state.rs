@@ -112,7 +112,11 @@ pub(crate) fn source_card_editable(doc: &RichDoc, block: BlockId, _target: Optio
         return false;
     };
     match &source.kind {
-        BlockKind::Image { .. } | BlockKind::HtmlBlock { .. } => true,
+        BlockKind::Image { .. }
+        | BlockKind::HtmlBlock { .. }
+        | BlockKind::Frontmatter { .. }
+        | BlockKind::Raw { .. }
+        | BlockKind::Definition { .. } => true,
         BlockKind::CodeBlock { lang } => lang
             .as_deref()
             .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")),

@@ -283,9 +283,13 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         // 统一公式：源码卡顶 = 当前块内容下边（height）向下 8px（动画按进度滑入）。
         let card_y = height + source_gap(ctx) * progress;
         let language = source_language(kind, &source);
+        let first_line = Some(super::source_card::line_number_at(
+            ctx.source,
+            out.source_start + offset,
+        ));
         let visible = layout_source_card(
             ctx, out, &path, &source, language, offset, x, card_y, width, reveal, editable, &ui,
-            false,
+            false, first_line,
         );
         if visible > 0.0 {
             let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
@@ -296,25 +300,9 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
     if let Some(source) = out.block_source.clone()
         && ui.source_open_block(expanded)
     {
-        let card_y = height + source_gap(ctx);
-        let visible = layout_source_card(
-            ctx,
-            out,
-            &PlacePath::Text,
-            &source.text,
-            crate::render::highlight::resolve_fence("html"),
-            0,
-            0.0,
-            card_y,
-            ctx.width,
-            1000,
-            source.editable,
-            &ui,
-            false,
-        );
-        if visible > 0.0 {
-            total_h = total_h.max(card_y + visible);
-        }
+        total_h = total_h.max(super::source_card::layout_block_source_chrome(
+            ctx, out, &source, height, &ui,
+        ));
     }
     total_h
 }
@@ -421,6 +409,7 @@ pub(super) fn layout_source_card(
     editable: bool,
     ui: &BlockUiState,
     inline: bool,
+    first_line: Option<usize>,
 ) -> f32 {
     if reveal == 0 {
         return 0.0;
@@ -435,8 +424,10 @@ pub(super) fn layout_source_card(
     // 右上角按钮组固定：首行正文在复制钮左侧 8z 处换行，后续行用满卡宽（可延伸到按钮下方）。
     let close_x = origin_x + card_w - 4.0 * z - BTN;
     let copy_x = close_x - BTN_GAP - BTN;
-    let text_x = origin_x + pad_x;
-    let full_w = (card_w - pad_x * 2.0).max(1.0);
+    let gutter =
+        super::source_card::gutter_width(ctx.engine, Font::source(spec.size), first_line, source);
+    let text_x = origin_x + pad_x + gutter;
+    let full_w = (card_w - pad_x * 2.0 - gutter).max(1.0);
     let first_w = (copy_x - 8.0 * z - text_x).max(1.0);
     // 静态正文按内容键缓存（以 y=0 排版）；动画帧只克隆、裁剪与平移，不重排文本/重高亮。
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -445,6 +436,7 @@ pub(super) fn layout_source_card(
     origin_x.to_bits().hash(&mut hasher);
     card_w.to_bits().hash(&mut hasher);
     first_w.to_bits().hash(&mut hasher);
+    first_line.hash(&mut hasher);
     spec.size.to_bits().hash(&mut hasher);
     spec.line_height.to_bits().hash(&mut hasher);
     colors.code_text.r.to_bits().hash(&mut hasher);
@@ -483,6 +475,15 @@ pub(super) fn layout_source_card(
                 false,
                 Align::Left,
                 None,
+            );
+            super::source_card::push_line_numbers(
+                &mut temp,
+                ctx.engine,
+                Font::source(spec.size),
+                colors.caption,
+                text_x,
+                first_line,
+                source,
             );
             let content_h = laid.height;
             let full_h = (pad_y * 2.0 + content_h).max(BTN + RING_PAD * z);

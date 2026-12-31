@@ -208,7 +208,7 @@ pub(super) fn layout_frontmatter_summary(
     row_h
 }
 
-/// frontmatter：折叠为摘要行；共享显示状态展开时在摘要行下接可编辑源码框（预览/编辑一致）。
+/// frontmatter：折叠为摘要行；展开源码由统一块级源码卡在摘要下方追加。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_frontmatter_block(
     ctx: &Ctx<'_>,
@@ -219,20 +219,7 @@ pub(super) fn layout_frontmatter_block(
     origin_y: f32,
     width: f32,
 ) -> f32 {
-    let head = layout_frontmatter_summary(ctx, out, path, raw, origin_x, origin_y, width);
-    if !ctx.display.is_expanded(out.id) {
-        return head;
-    }
-    let body = super::source_box::layout_editable_source(
-        ctx,
-        out,
-        path,
-        raw,
-        origin_x,
-        origin_y + head,
-        width,
-    );
-    head + body
+    layout_frontmatter_summary(ctx, out, path, raw, origin_x, origin_y, width)
 }
 
 /// 读态 callout 卡片（预览同口径：圆角底/描边、左内边距 16z、图标列 24z、标题+正文列 8z 间距）。

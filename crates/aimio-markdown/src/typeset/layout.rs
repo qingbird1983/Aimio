@@ -83,6 +83,7 @@ impl BlockEnv {
 /// 顶层分组排版（单块或 HTML 展开多块共享一个 `LaidBlock`/`BlockId`）。
 pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv) -> LaidBlock {
     let mut out = BuiltBlock::new(group.id);
+    out.source_start = group.source.start;
     let height = if group.from_html {
         layout_html_group(
             ctx,
@@ -104,6 +105,8 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
     } else {
         height
     };
+    // 统一源码展开层：任意顶层块在共享 `SourceDisplay.expanded` 指向时追加块源码卡。
+    let height = source_box::layout_block_source(ctx, &mut out, group, height);
     let scroll_x = ctx.ui.of(group.id).scroll_x as f32;
     super::scroll_clip::apply(&mut out.items, &out.scrolls, scroll_x, ctx.engine);
     super::scroll_clip::apply_leaves(&mut out.leaves, &out.scrolls, scroll_x);
@@ -123,6 +126,8 @@ pub(super) struct BlockSource {
 #[derive(Clone)]
 pub(super) struct BuiltBlock {
     pub(super) id: BlockId,
+    /// 顶层块源码范围在整篇源文本中的起点（行号 gutter 按它换算）。
+    pub(super) source_start: usize,
     pub(super) items: Vec<Item>,
     pub(super) text: String,
     pub(super) spans: Vec<Span>,
@@ -145,6 +150,7 @@ impl BuiltBlock {
     pub(super) fn new(id: BlockId) -> Self {
         Self {
             id,
+            source_start: 0,
             items: Vec::new(),
             text: String::new(),
             spans: Vec::new(),

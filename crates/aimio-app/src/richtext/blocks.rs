@@ -52,15 +52,6 @@ pub(crate) fn is_media_source_block(
         .is_some_and(|block| is_media_source_kind(&block.kind))
 }
 
-/// 可折叠源码卡的块：媒体块（公式/图表/独占图片）+ HTML 属性块 + 行内徽标/图片所在段落与表格。
-fn is_source_fold_kind(kind: &BlockKind) -> bool {
-    is_media_source_kind(kind)
-        || matches!(
-            kind,
-            BlockKind::HtmlBlock { .. } | BlockKind::Paragraph | BlockKind::Table { .. }
-        )
-}
-
 /// 源码卡媒体目标仍存在：HTML 块按 raw 中现存 `<img>` 序号，其它媒体按上一帧排版槽数。
 fn source_target_valid(state: &RichEditorState, block: BlockId, target: u32) -> bool {
     let Some(editor) = state.editor.as_ref() else {
@@ -88,23 +79,28 @@ pub(crate) fn media_reveals(
     let fold_ids: Vec<BlockId> = state
         .editor
         .as_ref()
-        .map(|editor| {
-            editor
-                .doc
-                .blocks
-                .iter()
-                .filter(|block| is_source_fold_kind(&block.kind))
-                .map(|block| block.id)
-                .collect()
-        })
+        .map(|editor| editor.doc.blocks.iter().map(|block| block.id).collect())
         .unwrap_or_default();
-    let previous_open = state.source_open;
-    state.source_open = state.source_open.filter(|id| fold_ids.contains(id));
-    if let Some(id) = previous_open
-        && state.source_open != Some(id)
-        && display.expanded == Some(id)
+    if let Some(id) = display.expanded
+        && !fold_ids.contains(&id)
     {
         display.collapse();
+    }
+    // `SourceDisplay.expanded` 是展开目标的唯一真源；这里只同步视图动画状态。
+    let target = display.expanded;
+    if target != state.source_open {
+        match target {
+            Some(id) => {
+                state.source_open = Some(id);
+                state.source_fading = None;
+                state.source_media.entry(id).or_insert(None);
+            }
+            None => {
+                if let Some(previous) = state.source_open.take() {
+                    state.source_fading = Some(previous);
+                }
+            }
+        }
     }
     state.source_fading = state
         .source_fading
@@ -159,7 +155,7 @@ pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
         return;
     }
     let open = app.rich_editor.editor.as_ref().is_some_and(|editor| {
-        is_media_source_block(&editor.doc, block) && app.rich_editor.source_open != Some(block)
+        is_media_source_block(&editor.doc, block) && app.display.expanded != Some(block)
     });
     if open {
         app.rich_editor.source_fading = None;
@@ -176,16 +172,11 @@ fn collapse_if_expanded(display: &mut aimio_markdown::typeset::SourceDisplay, bl
     }
 }
 
-/// Esc 优先收起光标所在媒体块的源码卡并回焦；处理则返回 true。
+/// Esc 优先收起光标所在块的源码卡并回焦；处理则返回 true。
 pub(crate) fn escape_close_source(app: &mut App) -> bool {
     let source_block = app.rich_editor.editor.as_ref().and_then(|editor| {
         let block = editor.doc_selection().caret.block;
-        (app.rich_editor.source_open == Some(block)
-            && editor
-                .doc
-                .find_block(block)
-                .is_some_and(|found| is_source_fold_kind(&found.kind)))
-        .then_some(block)
+        (app.display.expanded == Some(block)).then_some(block)
     });
     let Some(block) = source_block else {
         return false;
@@ -363,7 +354,8 @@ fn caret_in_block(app: &App, block: BlockId) -> bool {
 }
 
 pub(crate) fn close_source(app: &mut App, block: BlockId) {
-    let was_open = app.rich_editor.source_open == Some(block);
+    let was_open =
+        app.rich_editor.source_open == Some(block) || app.display.expanded == Some(block);
     if was_open {
         app.rich_editor.source_open = None;
         app.rich_editor.source_fading = Some(block);
@@ -391,8 +383,8 @@ pub(crate) fn close_source(app: &mut App, block: BlockId) {
 }
 
 /// 点击源码按钮：同目标再点收起；不同目标/块立即切换（全页只保留一个源码框，不共存）。
-fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
-    let same = app.rich_editor.source_open == Some(block)
+pub(crate) fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
+    let same = app.display.expanded == Some(block)
         && app.rich_editor.source_media.get(&block).copied().flatten() == target;
     if same {
         close_source(app, block);
@@ -414,7 +406,12 @@ fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
             None => None,
         })
         .map(|slot| (slot.source_editable, slot.source_offset));
-    let editable = target_slot.is_none_or(|(editable, _)| editable);
+    let editable = target_slot.is_some_and(|(editable, _)| editable)
+        || app
+            .rich_editor
+            .editor
+            .as_ref()
+            .is_some_and(|editor| super::source_card_editable(&editor.doc, block, target));
     if editable && let Some(editor) = app.rich_editor.editor.as_mut() {
         let offset = target_slot.map_or(0, |(_, offset)| offset);
         editor.select_caret(DocPos {

@@ -341,6 +341,8 @@ fn semantic_node(node: &InlineNode) -> InlineNode {
 pub struct LayoutGroup {
     pub id: BlockId,
     pub from_html: bool,
+    /// 顶层块在整篇源文本中的字节范围；统一源码展开层据此取块源码。
+    pub source: Range<usize>,
     /// HTML 顶层块原文（编辑态块级源码卡内容；不依赖展开子块是否存在）。
     pub edit_source: Option<String>,
     pub blocks: Vec<LayoutBlock>,
