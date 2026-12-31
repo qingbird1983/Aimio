@@ -1081,6 +1081,22 @@ fn phase29_unified_selection_and_display_guards() {
         !selection_overlay.contains("caret_rect_for_source("),
         "readonly preview must not paint a collapsed caret marker"
     );
+    let blocks = read("richtext/blocks.rs");
+    let render = read("richtext/render.rs");
+    let reading = read("workspace/reading_base/mod.rs");
+    assert!(
+        blocks.contains("fn source_fold_progress(")
+            && render.contains("source_fold_progress(")
+            && reading.contains("fn source_fold_progress("),
+        "source card expand/collapse fold progress is driven by the shared motion fold on both pages"
+    );
+    assert!(
+        blocks.contains("fn keep_source_viewport(")
+            && blocks.contains("keep_source_viewport(app)")
+            && blocks.contains("app.viewport.pending_anchor = app.viewport.anchor")
+            && blocks.contains("app.rich_editor.follow = false"),
+        "source card toggle/layout keeps the viewport anchored instead of scrolling to the card"
+    );
     let src = crate_root().join("src");
     let mut files = Vec::new();
     collect_rs(&src, &mut files);

@@ -37,6 +37,8 @@ pub(crate) struct ReadingBase {
     ///（选区不在此：统一由 `TextDoc.selection` 持有）。
     unwrapped: HashSet<BlockId>,
     code_collapsed: HashSet<BlockId>,
+    /// 源码卡展开/收叠动效驱动的块（`SourceDisplay.expanded` 是唯一展开态）。
+    source_folding: HashSet<BlockId>,
     frontmatter_open: HashSet<BlockId>,
     /// 用户点击过折叠切换的 callout（XOR 文档 fold 标记 = 实际折叠；research 44·B1）。
     callout_toggled: HashSet<BlockId>,
@@ -131,6 +133,7 @@ impl ReadingBase {
     pub(crate) fn reset_doc(&mut self) {
         self.unwrapped.clear();
         self.code_collapsed.clear();
+        self.source_folding.clear();
         self.frontmatter_open.clear();
         self.callout_toggled.clear();
         self.copied.clear();
@@ -216,6 +219,34 @@ fn code_fold_progress(
         }
     }
     folded
+}
+
+/// 源码卡展开/收叠进度：统一 `motion::fold`（每块独立键）驱动，返回仍在动画中的块进度。
+fn source_fold_progress(
+    ui: &mut Ui<'_>,
+    state: &mut ReadingBase,
+    target: Option<BlockId>,
+) -> HashMap<BlockId, u16> {
+    if let Some(id) = target
+        && !state.source_folding.contains(&id)
+    {
+        // 首次见键时 cpui 会直接落在目标态；先 snap 到 0 才有展开动效。
+        crate::ui::motion::snap(ui, ("source-fold", id), 0.0);
+        state.source_folding.insert(id);
+    }
+    let ids: Vec<BlockId> = state.source_folding.iter().copied().collect();
+    let mut folding = HashMap::new();
+    for id in ids {
+        let open = target == Some(id);
+        let progress = crate::ui::motion::fold(ui, ("source-fold", id), open);
+        let q = (progress.clamp(0.0, 1.0) * 1000.0).round() as u16;
+        if !open && q == 0 {
+            state.source_folding.remove(&id);
+        } else if !(open && q >= 1000) {
+            folding.insert(id, q);
+        }
+    }
+    folding
 }
 
 /// 阅读页基座渲染入口（在滚动内容列内调用）；返回 `OutlineMap`（大纲/脚注跳转与链接动作）。
@@ -306,6 +337,8 @@ pub(crate) fn render_document(
         ui.request_repaint();
     }
     let code_folds = code_fold_progress(ui, state);
+    let expanded = display.expanded;
+    let source_folds = source_fold_progress(ui, state, expanded);
 
     let mut ui_state = md_base::UiState {
         hide_table_copy: true,
@@ -318,6 +351,9 @@ pub(crate) fn render_document(
         let block = ui_state.block_mut(id);
         block.code_folded = folded;
         block.code_collapsed = state.code_collapsed.contains(&id);
+    }
+    for (&id, &progress) in &source_folds {
+        ui_state.block_mut(id).source_fold = Some(progress);
     }
     for &id in &state.frontmatter_open {
         ui_state.block_mut(id).frontmatter_open = true;

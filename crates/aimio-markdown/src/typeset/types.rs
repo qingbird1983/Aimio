@@ -32,6 +32,9 @@ pub struct BlockUiState {
     pub scroll_x: i32,
     /// 统一源码卡处于编辑激活态（焦点在源码卡内且编辑页聚焦 → 蓝色 1px 发丝焦点环）。
     pub source_active: bool,
+    /// 源码卡展开/收叠动效进度（0..=1000：0 收起、1000 完全展开）；`None` 表示无动画
+    /// 覆盖，按 `SourceDisplay.expanded` 直接完全展开或收起。
+    pub source_fold: Option<u16>,
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座）；块表进入排版缓存键，

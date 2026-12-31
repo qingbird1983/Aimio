@@ -7,6 +7,12 @@
 
 ### Added
 
+- **Phase-29 M4 验收后修复：双击展开只向下展开不跳 + 展开/收叠动效（2027-01-01，所有者要求）**：
+  - 视口稳定：双击展开/收叠、源码按钮切换与 Esc 收起源码卡时锁定当前视口锚点并清 `follow`（`richtext/blocks.rs::keep_source_viewport`），不再把画面滚到源码卡起点；源码卡只在块下方增高/收叠，展开块及其上方内容静止、下方内容按新高度下移/上收。
+  - 展开/收叠动效：统一走 `ui::motion::fold`（≈0.2s，`reduce_motion` 直达终态）；每块动画进度经 `BlockUiState.source_fold: Option<u16>`（0..=1000）进入排版缓存键，`source_box`/`media_card::layout_source_card` 按进度裁卡高与可见文本（动画帧不产 `SourceCardMap`/文本行/命中，头部按钮仅在卡高足够时出现）；`SourceDisplay.expanded` 仍是唯一展开态；编辑页与阅读页各自由每块键驱动收叠动画（旧块留在活跃集播完收起，进度归零移除；首见目标键先 `motion::snap(…, 0.0)` 播放入场）。
+  - 缓存收敛：块级缓存键按块记录展开布尔（`BlockCacheKey.expanded`/`EstimateKey.expanded`），跨块 `view_hash` 不再哈希 `SourceDisplay.expanded`，展开/收起只重排该块、不使其它块与估算失效。
+  - 守卫与测试：app `phase29_unified_selection_and_display_guards` 断言源码卡 fold 进度接线与视口锚点保护；markdown `phase29_guard` 断言 `BlockUiState.source_fold` 存在且源码卡布局读它；新增 `richtext::tests_phase29::{source_card_expand_and_collapse_animate_without_scrolling_viewport, double_click_expand_near_viewport_bottom_keeps_upper_content_still}`、`reading_base::tests_source::base_media_source_toggle_expands_with_fold_animation`、`audit36_markdown::source_card_fold_frames_clip_height_and_only_invalidate_expanded_block`；全量 workspace 测试、fmt、clippy `-D warnings`、check-size、check-secrets 通过。
+  - 安装版（2027-01-01）：重建 `dist/aimio-0.1.4-setup.exe` 8,842,676 B（2027-01-01 02:17:10，sha256 `d266a20b84d4372e269e1b1e08497e2cdddd150c5e9e9f1691c300485114895e`）与 `target/release/aimio.exe` 24,314,880 B（02:17:05），版本 0.1.4 不升。
 - **Phase-29 M4 分栏右栏选区同步、守卫与收尾（2027-01-01）**：
   - 阅读页/分栏右栏读写唯一规范选区 `TextDoc.selection`：`panes::reading_body` 以 `app.text.selection()` 为输入传给 `render_document`，帧末变化时写回 `TextDoc` 并镜像派生规划器选区；分栏右栏点击/拖选/双击/三击/Ctrl+A 后置 `source_editor.refocus=true` + `follow=true`，焦点归左栏源码编辑器并把光标行滚入视口（reveal），左栏移动光标右栏高亮每帧读取同一选区跟随。
   - 非解锁编辑页（源码页/分栏/锁定阅读）帧首由 `TextDoc.selection` 同步 `EditPlanner.selection` 副本；解锁编辑页内仍由 `handle_input`/`with_editor` 维护两份选区，帧首不覆盖页内对象/浮层选区。

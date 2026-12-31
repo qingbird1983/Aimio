@@ -512,3 +512,72 @@ fn narrow_badge_buttons_do_not_overflow_left_of_media_slot() {
         );
     }
 }
+
+#[test]
+fn source_card_fold_frames_clip_height_and_only_invalidate_expanded_block() {
+    let doc = import("<div>E = mc^2</div>\n\nTail paragraph.\n").unwrap();
+    let id = doc.blocks[0].id;
+    let style = RenderStyle::new(
+        false,
+        16,
+        1.625,
+        aimio_markdown::scene::Color::hex(0x1f2329),
+    );
+    let open_display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let open_env = LayoutEnv {
+        style: &style,
+        text: &MockText,
+        codec: &common::EmptyCodec,
+        localizer: &common::KeyLocalizer,
+        width: 400.0,
+        options: DisplayOptions {
+            editing: true,
+            ..DisplayOptions::default()
+        },
+        display: &open_display,
+        transient: MarkerTransient::empty(),
+        base_path: None,
+        scale_factor: 1.0,
+    };
+    let closed_env = LayoutEnv {
+        display: SourceDisplay::empty(),
+        ..open_env
+    };
+    let mut cache = LayoutCache::default();
+    let closed_h = cache
+        .layout(&doc, &closed_env, None, &UiState::default())
+        .blocks[0]
+        .height;
+    let full_h = cache
+        .layout(&doc, &open_env, None, &UiState::default())
+        .blocks[0]
+        .height;
+    assert!(full_h > closed_h + 10.0);
+    let mut previous = closed_h;
+    for progress in [250u16, 500, 750] {
+        let mut ui = UiState::default();
+        ui.block_mut(id).source_fold = Some(progress);
+        let laid = cache.layout(&doc, &open_env, None, &ui);
+        let height = laid.blocks[0].height;
+        assert!(
+            height > previous && height < full_h,
+            "fold frame {progress}/1000 grows between closed and open: {previous} -> {height} -> {full_h}"
+        );
+        assert!(
+            laid.blocks[0].source_card.is_none() && !laid.blocks[0].text.contains("<div>"),
+            "animated fold frames are not editable/hit-testable"
+        );
+        previous = height;
+    }
+    // 展开/收起只让展开块失效缓存；其它块保持命中。
+    let mut cache = LayoutCache::default();
+    let _ = cache.layout(&doc, &closed_env, None, &UiState::default());
+    let _ = cache.layout(&doc, &open_env, None, &UiState::default());
+    assert_eq!(
+        cache.last_misses, 1,
+        "expanding a source card re-lays out only that block"
+    );
+}

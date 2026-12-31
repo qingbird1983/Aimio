@@ -47,7 +47,18 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     }
     blocks::retain_expanded_block(&app.rich_editor, &mut app.display);
     let code_folds = blocks::code_fold_progress(ui, &app.rich_editor);
-    let ui_state = blocks::ui_state(&app.rich_editor, now, &code_folds, app.display.expanded);
+    let source_folds = blocks::source_fold_progress(
+        ui,
+        &mut app.rich_editor.source_folding,
+        app.display.expanded,
+    );
+    let ui_state = blocks::ui_state(
+        &app.rich_editor,
+        now,
+        &code_folds,
+        app.display.expanded,
+        &source_folds,
+    );
     let view_h = if app.rich_editor.view_h > 1.0 {
         app.rich_editor.view_h
     } else {

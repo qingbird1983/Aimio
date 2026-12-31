@@ -37,7 +37,7 @@
 
 | 效果 | 预设 / API | 用法（属性 → 函数） | 当前状态 |
 |---|---|---|---|
-| 展开 / 收起（垂直/水平/树/折叠头） | `motion::fold(ui,key,open)` / `fold_vertical(...)` + `reveal(progress)` | 高度/宽度/字块缩放乘 `fold` 进度；内容显隐用 `reveal`（70% 前不显） | 已用于设置导航、目录、侧栏树、设置折叠区、侧栏显隐；`fold_vertical` 已用于模型区折叠 |
+| 展开 / 收起（垂直/水平/树/折叠头） | `motion::fold(ui,key,open)` / `fold_vertical(...)` + `reveal(progress)` | 高度/宽度/字块缩放乘 `fold` 进度；内容显隐用 `reveal`（70% 前不显） | 已用于设置导航、目录、侧栏树、设置折叠区、侧栏显隐；`fold_vertical` 已用于模型区折叠；统一源码卡展开/收叠（`source_fold` 0..=1000 裁卡高，编辑页/阅读页每块键；首见目标键先 `motion::snap(…, 0.0)` 播放入场） |
 | 下拉 / 弹出面板（菜单、快速打开、选择列表、工具栏浮层） | `motion::fold(ui,key,open)` → 进度 0..1 | `opacity = progress`；可选 `dy = motion::slot(progress, 4.0)`（下方 4px 滑入）或 `scale = 0.98 + 0.02*progress` | `quick_open` 已接 `fold`；锚定输入浮层（Q-201-A）入场已接 `fold`（opacity，关闭即清）；`menu_system`/`popup_list`/`selection_toolbar` 已接 `fold`（Q-204-A，2026-12-26 验收） |
 | 弹窗面板（原生 dialog / 自绘模态） | 原生 `ui.dialog` 内建 `float_shown`（`theme.motion`）或 `motion::fold` + `scrim` | 遮罩淡入 + 面板 progress（opacity + 4px 上浮）；关闭反向；`reduce_motion` 直显 | 原生 dialog 已用内建；自绘模态（图片灯箱）已接 `fold` + 遮罩淡入（Q-204-A） |
 | 左侧 / 右侧滑面板（侧滑抽屉、边栏） | `motion::fold(ui,key,open)` | `dx = motion::slot(progress, width)`（左滑入）或负值（右滑入）；内容随宽度/位移；不改变主内容布局 | 侧栏/目录已有 fold/reveal；通用侧滑面板（SideSheet）留 Q-204 余项 |
@@ -54,7 +54,7 @@
 
 ## 4. 状态与联动规则
 
-- 展开/折叠中途反向：`ui.animate_with` 自动从当前进度反向；`fold_vertical` 收起归零后不再声明内容。
+- 展开/折叠中途反向：`ui.animate_with` 自动从当前进度反向；`fold_vertical` 收起归零后不再声明内容；统一源码卡收叠动画期间只裁高度/可见文本，动画帧不生成编辑映射与命中，归零后移除。
 - 面板打开期间内容可交互：`fold` 返回进度，旧内容立即按最终状态布局，透明度/位移只做视觉过渡。
 - 关闭清理：面板关闭后状态必须清空（搜索词/焦点/游离草稿），下次打开从 `progress=0` 重新进入。
 - 与滚动联动：面板内滚动由 `ui.scroll` 负责（原生滚动行为），不做惯性自造；程序滚动统一 0.32s。

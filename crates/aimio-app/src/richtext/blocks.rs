@@ -2,7 +2,7 @@
 //! 代码卡/表格/源码框的按钮与横滚区全部来自基座 `Scene.hits`（`Action`/`ScrollRegion`），
 //! 本模块只渲染透明可访问按钮/滚动代理并转发到模型事务，不自算块几何。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use aimio_markdown::document::{BlockId, BlockKind};
@@ -180,12 +180,42 @@ pub(crate) fn code_fold_progress(
     folded
 }
 
+/// 源码卡展开/收叠进度：统一 `motion::fold`（每块独立键）驱动，返回仍在动画中的块进度。
+/// `target` 是唯一展开态；旧块会留在 `active` 里播完收起，进度归零后移出。
+pub(crate) fn source_fold_progress(
+    ui: &mut Ui<'_>,
+    active: &mut HashSet<BlockId>,
+    target: Option<BlockId>,
+) -> HashMap<BlockId, u16> {
+    if let Some(id) = target
+        && !active.contains(&id)
+    {
+        // 首次见键时 cpui 会直接落在目标态；先 snap 到 0 才有展开动效。
+        crate::ui::motion::snap(ui, ("source-fold", id), 0.0);
+        active.insert(id);
+    }
+    let ids: Vec<BlockId> = active.iter().copied().collect();
+    let mut folding = HashMap::new();
+    for id in ids {
+        let open = target == Some(id);
+        let progress = crate::ui::motion::fold(ui, ("source-fold", id), open);
+        let q = (progress.clamp(0.0, 1.0) * 1000.0).round() as u16;
+        if !open && q == 0 {
+            active.remove(&id);
+        } else if !(open && q >= 1000) {
+            folding.insert(id, q);
+        }
+    }
+    folding
+}
+
 /// 本帧交互态（传给基座排版与场景生成）。
 pub(crate) fn ui_state(
     state: &RichEditorState,
     now: Duration,
     code_folds: &HashMap<BlockId, u16>,
     expanded: Option<BlockId>,
+    source_folds: &HashMap<BlockId, u16>,
 ) -> UiState {
     let mut ui = UiState::default();
     for &id in &state.unwrapped {
@@ -195,6 +225,9 @@ pub(crate) fn ui_state(
         let block = ui.block_mut(id);
         block.code_folded = folded;
         block.code_collapsed = state.code_collapsed.contains(&id);
+    }
+    for (&id, &progress) in source_folds {
+        ui.block_mut(id).source_fold = Some(progress);
     }
     for &id in &state.frontmatter_open {
         ui.block_mut(id).frontmatter_open = true;
@@ -270,6 +303,13 @@ fn caret_in_block(app: &App, block: BlockId) -> bool {
         .is_some_and(|editor| editor.doc_selection().caret.block == block)
 }
 
+/// 展开/收叠源码卡只向下改变块下方高度：锁定视口锚点，避免光标跟随把画面拉去
+/// 源码卡起点或收叠后视口跳动；`follow` 一并清掉（本帧双击 press 会重新置位）。
+fn keep_source_viewport(app: &mut App) {
+    app.rich_editor.follow = false;
+    app.viewport.pending_anchor = app.viewport.anchor;
+}
+
 pub(crate) fn close_source(app: &mut App, block: BlockId) {
     collapse_if_expanded(&mut app.display, block);
     if app.rich_editor.source_focus == Some(block) {
@@ -277,6 +317,7 @@ pub(crate) fn close_source(app: &mut App, block: BlockId) {
     }
     app.rich_editor.selected_block = None;
     app.rich_editor.preferred_x = None;
+    keep_source_viewport(app);
 }
 
 /// 点击源码按钮：同块再点收起；不同块立即切换（全页只保留一个统一块级源码卡，不共存）。
@@ -291,6 +332,7 @@ pub(crate) fn toggle_source(app: &mut App, block: BlockId, _target: Option<u32>)
         super::input_source::focus_card(app, block, range.start, false);
     }
     app.rich_editor.preferred_x = None;
+    keep_source_viewport(app);
 }
 
 pub(super) fn apply_action(

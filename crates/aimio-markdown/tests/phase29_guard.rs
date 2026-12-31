@@ -75,4 +75,15 @@ fn retired_editor_session_and_history_stay_deleted() {
         display.contains("pub struct MarkerTransient"),
         "MarkerTransient stays the transient reveal input"
     );
+    let types = fs::read_to_string(root.join("typeset/types.rs")).expect("typeset/types.rs");
+    assert!(
+        types.contains("pub source_fold: Option<u16>"),
+        "source card fold animation is a per-block UiState frame, not a second expanded state"
+    );
+    let source_box =
+        fs::read_to_string(root.join("typeset/source_box.rs")).expect("typeset/source_box.rs");
+    assert!(
+        source_box.contains("ui.source_fold") && source_box.contains("ctx.display.is_expanded"),
+        "source card layout reads fold progress and falls back to the shared SourceDisplay"
+    );
 }

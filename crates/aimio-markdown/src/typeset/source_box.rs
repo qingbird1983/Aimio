@@ -19,7 +19,14 @@ pub(super) fn layout_block_source(
     group: &LayoutGroup,
     height: f32,
 ) -> f32 {
-    if !ctx.display.is_expanded(out.id) {
+    let ui = ctx.ui.of(out.id);
+    // 动画帧按 `BlockUiState.source_fold` 过渡；无需动画的调用按共享 `SourceDisplay` 直接开合。
+    let open = match ui.source_fold {
+        Some(progress) => progress.min(1000),
+        None if ctx.display.is_expanded(out.id) => 1000,
+        None => 0,
+    };
+    if open == 0 {
         return height;
     }
     let family = group.blocks.first().map(|block| &block.family);
@@ -32,8 +39,8 @@ pub(super) fn layout_block_source(
     if source.is_empty() {
         return height;
     }
-    let ui = ctx.ui.of(out.id);
-    let card_y = height + mc::source_gap(ctx);
+    let ratio = open as f32 / 1000.0;
+    let card_y = height + mc::source_gap(ctx) * ratio;
     let language = match family {
         Some(LayoutFamily::Frontmatter { .. }) => crate::render::highlight::resolve_fence("yaml"),
         Some(LayoutFamily::MathBlock { .. }) => crate::render::highlight::resolve_fence("latex"),
@@ -58,14 +65,17 @@ pub(super) fn layout_block_source(
         ctx.width,
         &ui,
         first_line,
+        open,
     );
     if visible > 0.0 {
-        let text_end = text_base + source.len();
-        if out.text.len() >= text_end && &out.text[text_base..text_end] == source {
-            out.source_card = Some(SourceCardMap {
-                text_range: text_base..text_end,
-                source_range: group.source.clone(),
-            });
+        if open >= 1000 {
+            let text_end = text_base + source.len();
+            if out.text.len() >= text_end && &out.text[text_base..text_end] == source {
+                out.source_card = Some(SourceCardMap {
+                    text_range: text_base..text_end,
+                    source_range: group.source.clone(),
+                });
+            }
         }
         card_y + visible
     } else {

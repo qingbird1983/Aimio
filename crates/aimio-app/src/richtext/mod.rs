@@ -103,6 +103,7 @@ impl RichEditorState {
         self.last_origin = None;
         self.unwrapped.clear();
         self.code_collapsed.clear();
+        self.source_folding.clear();
         self.frontmatter_open.clear();
         self.callout_toggled.clear();
         self.copied.clear();

@@ -9,7 +9,7 @@ use cpui_test::{Harness, Role};
 
 use crate::app::App;
 
-use super::{editor_rect, open_document, unlock};
+use super::{editor_rect, open_document, open_document_with, unlock};
 
 fn html_block_point(harness: &Harness<App>) -> (f32, f32) {
     let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
@@ -310,6 +310,120 @@ fn math_unified_source_card_edits_text_doc() {
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.text.text(), markdown);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn source_card_expand_and_collapse_animate_without_scrolling_viewport() {
+    let markdown = "```mermaid\ngraph TD\nA-->B\nC-->D\n```\n\nTail paragraph.\n";
+    let (mut harness, root) = open_document_with("phase29-fold-anim", markdown, true);
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    let center = {
+        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+        let origin = super::editor_rect(&harness);
+        let rect = laid.blocks[0].media[0].rect;
+        (
+            origin.x + rect.x + rect.width * 0.5,
+            origin.y + laid.tops[0] + rect.y + rect.height * 0.5,
+        )
+    };
+    let collapsed_top = harness.app.rich_editor.laid.as_ref().unwrap().tops[1];
+    let offset_before = harness.app.viewport.offset();
+
+    // 双击展开：动效中间帧高度介于收起与完全展开之间；画面不滚动。
+    harness.click_at(center);
+    harness.click_at(center);
+    harness.advance(Duration::from_millis(80));
+    assert_eq!(harness.app.display.expanded, Some(block_id));
+    let mid_top = harness.app.rich_editor.laid.as_ref().unwrap().tops[1];
+    assert!(
+        mid_top > collapsed_top + 0.5,
+        "expanding card has partial height: {collapsed_top} -> {mid_top}"
+    );
+    harness.settle();
+    let open_top = harness.app.rich_editor.laid.as_ref().unwrap().tops[1];
+    assert!(
+        open_top > mid_top + 0.5,
+        "expanding card finishes taller: {mid_top} -> {open_top}"
+    );
+    assert!(
+        (harness.app.viewport.offset() - offset_before).abs() < 1.0,
+        "double-click expand must not scroll the viewport: {offset_before} -> {}",
+        harness.app.viewport.offset()
+    );
+
+    // 再次双击收起：同样有收叠中间帧，视口保持不动。
+    harness.advance(Duration::from_millis(600));
+    let offset_open = harness.app.viewport.offset();
+    harness.click_at(center);
+    harness.click_at(center);
+    harness.advance(Duration::from_millis(80));
+    assert_eq!(harness.app.display.expanded, None);
+    let closing_top = harness.app.rich_editor.laid.as_ref().unwrap().tops[1];
+    assert!(
+        closing_top < open_top - 0.5 && closing_top > collapsed_top + 0.5,
+        "collapsing card has partial height: {open_top} -> {closing_top}"
+    );
+    harness.settle();
+    let closed_top = harness.app.rich_editor.laid.as_ref().unwrap().tops[1];
+    assert!((closed_top - collapsed_top).abs() < 0.5);
+    assert!(
+        (harness.app.viewport.offset() - offset_open).abs() < 1.0,
+        "double-click collapse must not scroll the viewport: {offset_open} -> {}",
+        harness.app.viewport.offset()
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn double_click_expand_near_viewport_bottom_keeps_upper_content_still() {
+    let mut markdown = String::from("```rust\n");
+    for i in 0..40 {
+        markdown.push_str(&format!("fn line_{i}() {{}}\n"));
+    }
+    markdown.push_str("```\n\nTail paragraph.\n");
+    let (mut harness, root) = open_document_with("phase29-expand-still", &markdown, true);
+    unlock(&mut harness);
+    let layout = harness.app.rich_editor.laid.as_ref().unwrap();
+    assert!(
+        layout.blocks[0].height > harness.app.rich_editor.view_h,
+        "tall first block puts its source card below the viewport bottom"
+    );
+    let origin = super::editor_rect(&harness);
+    let line = layout.blocks[0]
+        .lines
+        .iter()
+        .find(|line| layout.blocks[0].text[line.range.clone()].contains("line_10"))
+        .expect("code line");
+    let click_point = (
+        origin.x + line.left + 20.0,
+        origin.y + layout.tops[0] + line.top + line.line_h * 0.5,
+    );
+    let offset_before = harness.app.viewport.offset();
+    let tail_top_before = layout.tops[1];
+    double_click(&mut harness, click_point);
+    let layout = harness.app.rich_editor.laid.as_ref().unwrap();
+    assert_eq!(harness.app.display.expanded, Some(layout.blocks[0].id));
+    assert!(
+        layout.blocks[0].source_card.is_some(),
+        "double click expands the source card below the viewport-filling block"
+    );
+    assert!(
+        layout.tops[0].abs() < 0.01,
+        "the expanded block's own top stays put: {}",
+        layout.tops[0]
+    );
+    assert!(
+        layout.tops[1] > tail_top_before + 100.0,
+        "the card grows downward and pushes following content down ({tail_top_before} -> {})",
+        layout.tops[1]
+    );
+    assert!(
+        (harness.app.viewport.offset() - offset_before).abs() < 1.0,
+        "expanding with the card below the viewport must not scroll: {offset_before} -> {}",
+        harness.app.viewport.offset()
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

@@ -1,6 +1,6 @@
 # 本轮工作交接（薄入口）
 
-- 日期：2027-01-01 · 会话主题：**Phase-29 M4 分栏右栏选区同步 + 守卫 + 收尾（待所有者实机验收）** · 分支 `phase-29-unified-source-truth`
+- 日期：2027-01-01 · 会话主题：**Phase-29 M4 验收后修复：双击展开/收叠源码卡不跳 + fold 动效** · 分支 `phase-29-unified-source-truth`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -72,17 +72,25 @@
       - 测试：`split_source_sync_tests::split_right_preview_selection_syncs_to_left_source_editor`（右栏点击/拖选写唯一选区、焦点回左栏、`follow` 消费、左栏点击后右栏同段落区域像素随共享选区改变）；`reading_base::tests::base_selection_copy_and_double_click_work` 增断言 `text.selection == editor.selection`；全量 workspace 测试（app lib 447 passed）、fmt、clippy、check-size、check-secrets、`cargo test -p xtask` 通过。
       - P3 已定（所有者 2027-01-01 验收后明确取消折叠光标）：只读预览（锁定阅读页/分栏右栏）只画选区高亮，`selection.is_empty()` 时不绘制覆盖层；`selection.rs` 只承载选区高亮，`overlay.rs` 571 行；守卫禁止 `selection.rs` 出现 `caret_rect_for_source(`。
 
+   16. 双击展开源码不跳 + 展开/收叠动效（2027-01-01，所有者验收后新要求）：
+       - 视口稳定：`richtext/blocks.rs::keep_source_viewport`（`follow=false` + `viewport.pending_anchor = viewport.anchor`）接在 `close_source` 与 `toggle_source`（双击/源码按钮切换/Esc 收起均经此）；双击展开只向下增高源码卡，展开块及上方内容静止，不再被 press 遗留的 `follow` 滚到源码卡起点；下方块随新高度平移。
+       - 动效：`UiState`/`BlockUiState.source_fold: Option<u16>`（0..=1000 展开进度；`None` 按 `SourceDisplay.expanded` 直接完全开合）进入块缓存键；`source_box::layout_block_source` 按进度算 `card_y = height + gap * p`、完整高度 `layout_source_card(..., open)` 动画帧只裁卡高/可见文本（不产 `SourceCardMap`/文本行/命中，按钮仅在 `btn_y + BTN <= 可见底` 时画），完整帧走原路径；`SourceDisplay.expanded` 仍唯一展开态。编辑页 `blocks::source_fold_progress`（`RichEditorState.source_folding` 活跃集）与阅读页 `reading_base::source_fold_progress`（`ReadingBase.source_folding`）由 `ui::motion::fold(("source-fold", id), open)` 驱动，首见目标键先 `motion::snap(…, 0.0)` 播放入场；旧块留在活跃集播完收起到 q==0 移除；完成后展开块不写 `Some`（走 display 完整路径）。`reset_doc`/`focus_reset` 清空活跃集。
+       - 缓存：`BlockCacheKey`/`EstimateKey` 增按块 `expanded: bool`，`view_hash` 不再哈希 `SourceDisplay.expanded`（仍哈希 `marker_pins`/`transient`）；展开/收起只重排该块，其它块缓存与估算保持；动画帧仍按 `ui_signature` 变化只重排受影响块。
+       - 守卫：app `phase29_unified_selection_and_display_guards` 断言 `blocks::source_fold_progress`/`render`/`reading_base` 接线与 `keep_source_viewport` 锚点/清 follow；markdown `phase29_guard` 断言 `BlockUiState.source_fold: Option<u16>` 与 `source_box` 读 `source_fold`/`display.is_expanded`。
+       - 测试：`richtext::tests_phase29::{source_card_expand_and_collapse_animate_without_scrolling_viewport, double_click_expand_near_viewport_bottom_keeps_upper_content_still}`（motion=true；后者用超高代码块使源码卡落在视口外，断言展开/收起不滚动、块顶不动、后续块下移）；`reading_base::tests_source::base_media_source_toggle_expands_with_fold_animation`；核心 `audit36_markdown::source_card_fold_frames_clip_height_and_only_invalidate_expanded_block`（动画帧高度随进度递增、无编辑映射、展开只 miss 1 块）。
+
 ## 边界与未完成（下一步）
 
-- M4 已获所有者验收通过（2027-01-01）；验收后按要求尝试补右栏折叠光标，但所有者随即明确取消，已移除折叠光标（最终为只读预览只画选区高亮）。安装版按最终状态重建（版本 0.1.4 不升）。发布需所有者明确要求。
-- 安装版（2027-01-01 构建）：`dist/aimio-0.1.4-setup.exe` 8,839,748 B（2027-01-01 01:50:40，sha256 `f4338ff857141030abe10616c7478a16399da2c034bf50685c7b437a9697ef74`）；`target/release/aimio.exe` 24,307,200 B（01:50:34）。
+- M4 已获所有者验收通过（2027-01-01）；验收后依次：曾按要求补右栏折叠光标 → 所有者随即取消（已移除，只读预览只画选区高亮）；本次按要求修复双击展开上下乱跳（只向下展开、视口锚定不滚）并加展开/收叠 fold 动效。安装版按最终状态重建（版本 0.1.4 不升）。发布需所有者明确要求。
+- 安装版（2027-01-01 构建）：`dist/aimio-0.1.4-setup.exe` 8,842,676 B（2027-01-01 02:17:10，sha256 `d266a20b84d4372e269e1b1e08497e2cdddd150c5e9e9f1691c300485114895e`）；`target/release/aimio.exe` 24,314,880 B（02:17:05）。
 - 可选后续（未列入当前阶段）：`EditPlan`/规划函数改纯输出 `TextEdit`、正文 `EditPlanner::apply` 改用 `reparse_blocks` 统一派生；增量重解析局部块类扩展（列表/引用/表格等）；长文档性能验收（`cargo xtask bench` 已知 parse 超预算，markdown 1.0 限制）。
 - 增量重解析当前局部覆盖仅段落/标题/代码块；表格/列表/引用/公式/HTML/frontmatter/图片块内编辑仍回退整篇（结果正确，后续按对拍扩展）。未变块按值 clone 未做结构共享（`shortcut:`）。
+- 源码卡展开动效：动画帧（`source_fold` 0..999）不可编辑/不可命中、无头部按钮（卡高足够时显示复制/关闭按钮）；已完成展开（`None`/1000）走原完整路径。阅读页与编辑页各自持有动画活跃集（同帧独立键，视觉同步）；切页回来若展开块仍存在会按新页首次入场播放一次展开动效。`SourceDisplay` 展开切换瞬间骨架 display 变化走一次全量窗口循环（其它块块缓存命中，不再重排）。
 - `EditPlanner`（原 `RichEditor`）规划器实例仍持派生 `RichDoc` + 规范选区 + 待定样式 + 待提交 `TextEdit` 队列，但无历史/导出接口（`document::mod` 不再导出 `History`/`MAX_HISTORY_*`）。撤销/重做后的派生重建走 `reparse` 的 id 映射（交换块按位置匹配可能对调 id，选区经源字节恢复不受影响）。
 - 标记显隐当前覆盖：行内 bold/italic/delete/highlight/sub/sup/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。
 - 选中态口径：块级整块环（不细分块内子对象）；`query::block_at` 命中哪块就选哪块，块间空白清空选中。固定标记入口仅在编辑页渲染区可编辑文字处右键；源码卡内、预览/阅读页尚未提供固定入口。取消固定按“与候选区间相交”移除 pin（可能连带移除重叠的相邻固定）；undo/redo 与编辑区间相交时 pin 丢弃（不保留 pin 历史）。
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 447 passed；markdown `phase29_reparse` 4 条含 300 步随机对拍）、`scripts/check-size`、`scripts/check-secrets`、`cargo test -p xtask` 7 passed。
-- **安装版**：M4 验收态（无折叠光标）已重建 `dist/aimio-0.1.4-setup.exe` 8,839,748 B（2027-01-01 01:50:40，`sha256:f4338ff857141030abe10616c7478a16399da2c034bf50685c7b437a9697ef74`）；`target/release/aimio.exe` 24,307,200 B（01:50:34）；版本 0.1.4 不升。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 450 passed；markdown `audit36_markdown` 新增 fold 动画帧/单块失效测试）、`scripts/check-size`、`scripts/check-secrets`、`cargo test -p xtask` 7 passed。
+- **安装版**：本次（双击展开不跳 + 展开/收叠 fold 动效）已重建 `dist/aimio-0.1.4-setup.exe` 8,842,676 B（2027-01-01 02:17:10，`sha256:d266a20b84d4372e269e1b1e08497e2cdddd150c5e9e9f1691c300485114895e`）；`target/release/aimio.exe` 24,314,880 B（02:17:05）；版本 0.1.4 不升。

@@ -321,7 +321,8 @@ fn push_source_button(
 }
 
 /// 统一块级源码卡：高度随源码行数自适应；复制 / 关闭按钮位于右上角与首行源码同行，
-/// 首行正文让出按钮列，换行后恢复全宽。返回卡高。
+/// 首行正文让出按钮列，换行后恢复全宽。`open` 为展开进度（0..=1000）；动画中间帧
+/// 只画可见高度内的背景/文本（不产生编辑映射/命中/可用按钮）。返回可见卡高。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_source_card(
     ctx: &Ctx<'_>,
@@ -335,6 +336,7 @@ pub(super) fn layout_source_card(
     width: f32,
     ui: &BlockUiState,
     first_line: Option<usize>,
+    open: u16,
 ) -> f32 {
     let spec = &ctx.style.typo.code;
     let colors = ctx.style.colors;
@@ -431,49 +433,77 @@ pub(super) fn layout_source_card(
         }
     };
     let full_h = cached.full_h;
+    let open = open.min(1000);
+    let animated = open < 1000;
+    let visible_h = if animated {
+        full_h * (open as f32 / 1000.0)
+    } else {
+        full_h
+    };
     let btn_y = origin_y + cached.btn_top;
     let copy_rect = Rect::new(copy_x, btn_y, BTN, BTN);
     let close_rect = Rect::new(close_x, btn_y, BTN, BTN);
     out.items.push(Item::Fill {
-        rect: Rect::new(origin_x, origin_y, card_w, full_h),
+        rect: Rect::new(origin_x, origin_y, card_w, visible_h),
         color: colors.code_fill,
         radius,
     });
     let active = ui.source_active;
     out.items.push(Item::Border {
-        rect: Rect::new(origin_x, origin_y, card_w, full_h),
+        rect: Rect::new(origin_x, origin_y, card_w, visible_h),
         color: if active {
             ctx.style.ui_accent
         } else {
             colors.code_border
         },
         width: if active { 1.0 } else { spec.border },
-        radius,
+        radius: if animated {
+            radius.min(visible_h * 0.5)
+        } else {
+            radius
+        },
         inside: true,
     });
-    let (copy_icon, copied) = if ui.copied {
-        (IconName::Check, true)
-    } else {
-        (IconName::Copy, false)
-    };
-    push_source_button(
-        ctx,
-        out,
-        copy_rect,
-        ActionKind::MediaSourceCopy,
-        copy_icon,
-        copied,
-        source.to_owned(),
-    );
-    push_source_button(
-        ctx,
-        out,
-        close_rect,
-        ActionKind::MediaSourceClose,
-        IconName::Close,
-        false,
-        String::new(),
-    );
+    // 动画帧卡面还不够高时不放头部按钮，避免图标溢出卡面。
+    if btn_y + BTN <= origin_y + visible_h + 0.5 {
+        let (copy_icon, copied) = if ui.copied {
+            (IconName::Check, true)
+        } else {
+            (IconName::Copy, false)
+        };
+        push_source_button(
+            ctx,
+            out,
+            copy_rect,
+            ActionKind::MediaSourceCopy,
+            copy_icon,
+            copied,
+            source.to_owned(),
+        );
+        push_source_button(
+            ctx,
+            out,
+            close_rect,
+            ActionKind::MediaSourceClose,
+            IconName::Close,
+            false,
+            String::new(),
+        );
+    }
+    if animated {
+        // 展开/收叠动画帧：只画可见高度内的文本，不生成编辑映射/行/叶/命中。
+        let visible_bottom = origin_y + visible_h;
+        for item in &cached.temp.items {
+            if item_bottom(item) <= visible_bottom + 0.5
+                && !matches!(item, Item::Label { .. } | Item::Action { .. })
+            {
+                let mut item = item.clone();
+                shift_item_y(&mut item, origin_y);
+                out.items.push(item);
+            }
+        }
+        return visible_h;
+    }
     for item in &cached.temp.items {
         let mut item = item.clone();
         shift_item_y(&mut item, origin_y);

@@ -40,7 +40,8 @@ pub(super) fn align_code(align: Align) -> u8 {
 
 pub(super) fn view_hash(display: &SourceDisplay, transient: &MarkerTransient) -> u64 {
     let mut hasher = DefaultHasher::new();
-    display.hash(&mut hasher);
+    // 展开态按块进入块缓存键（只让展开/收起的块失效），这里只哈希跨块的显示状态。
+    display.marker_pins.hash(&mut hasher);
     transient.hash(&mut hasher);
     hasher.finish()
 }

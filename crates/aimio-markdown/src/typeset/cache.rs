@@ -58,6 +58,8 @@ struct BlockCacheKey {
     /// 共享显示状态 + 视图瞬态的哈希；变化时块级缓存必须失效。
     view: u64,
     align: u8,
+    /// 本块是否展开源码卡（展开/收起只失效该块）。
+    expanded: bool,
     ui: BlockUiState,
 }
 
@@ -77,6 +79,7 @@ struct EstimateKey {
     options: DisplayOptions,
     view: u64,
     align: u8,
+    expanded: bool,
     ui: BlockUiState,
 }
 
@@ -95,6 +98,7 @@ impl BlockCacheKey {
             options: self.options,
             view: self.view,
             align: self.align,
+            expanded: self.expanded,
             ui: self.ui.clone(),
         }
     }
@@ -382,6 +386,7 @@ impl LayoutCache {
                 options: env.options,
                 view,
                 align: align_code(core_align),
+                expanded: env.display.is_expanded(block.id),
                 ui: ui.of(block.id),
             };
             let cached = self

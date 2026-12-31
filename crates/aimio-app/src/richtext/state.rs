@@ -41,6 +41,8 @@ pub(crate) struct RichEditorState {
     /// 横滚偏移 / 换文档归零标记。
     pub(crate) unwrapped: HashSet<BlockId>,
     pub(crate) code_collapsed: HashSet<BlockId>,
+    /// 源码卡展开/收叠动效驱动的块（`display.expanded` 是唯一展开态；这里只是动画键的活跃集）。
+    pub(crate) source_folding: HashSet<BlockId>,
     pub(crate) frontmatter_open: HashSet<BlockId>,
     /// 用户点击过折叠切换的 callout（XOR 文档 fold 标记；research 44·B1）。
     pub(crate) callout_toggled: HashSet<BlockId>,
