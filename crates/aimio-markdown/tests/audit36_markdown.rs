@@ -396,9 +396,12 @@ fn empty_rendering_html_blocks_keep_placeholder_height_and_source_entry() {
             "{raw:?}: hover exposes block source toggle hit"
         );
 
-        let mut opened_ui = UiState::default();
-        opened_ui.block_mut(id).source_reveal = 1000;
-        let opened = lay(&doc, 400.0, true, &opened_ui);
+        let opened_display = SourceDisplay {
+            expanded: Some(id),
+            ..Default::default()
+        };
+        let opened =
+            common::lay_with_display(&doc, 400.0, true, &UiState::default(), &opened_display);
         let opened_block = &opened.blocks[0];
         assert!(
             opened_block.text.contains(raw.trim()),

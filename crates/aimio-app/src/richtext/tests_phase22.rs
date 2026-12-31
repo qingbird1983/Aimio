@@ -293,7 +293,7 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(block_id));
+    assert!(harness.app.display.expanded == Some(block_id));
     let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
     let map = block
         .source_card
@@ -408,13 +408,12 @@ fn image_block_source_card_is_editable() {
     let toggle = action_point(&harness, ActionKind::MediaSourceToggle).expect("source toggle");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(block_id));
+    assert!(harness.app.display.expanded == Some(block_id));
     let active_border = source_border_color(&harness);
     // Phase-29：点击展开源码块外部先关闭当前源码块。
     let (tx, ty) = super::paragraph_screen_point(&harness, "Tail");
     harness.click_at((tx, ty));
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, None);
     assert_eq!(harness.app.display.expanded, None);
     // 重新展开源码卡并点击源码文字：激活编辑并恢复蓝色焦点环。
     harness.move_to(media[0]);

@@ -168,10 +168,7 @@ fn button_rects(anchor: Rect, count: usize, inset: f32) -> Vec<Rect> {
 fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
     let z = z(ctx);
     let colors = ctx.style.colors;
-    let open = ctx
-        .ui
-        .of(out.id)
-        .source_open_block(ctx.display.is_expanded(out.id));
+    let open = ctx.display.is_expanded(out.id);
     let table_copy = out
         .chrome
         .iter()
@@ -324,7 +321,7 @@ fn push_source_button(
 }
 
 /// 统一块级源码卡：高度随源码行数自适应；复制 / 关闭按钮位于右上角与首行源码同行，
-/// 首行正文让出按钮列，换行后恢复全宽。`reveal` 为 0..=1000 展开进度，返回可见卡高。
+/// 首行正文让出按钮列，换行后恢复全宽。返回卡高。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_source_card(
     ctx: &Ctx<'_>,
@@ -336,13 +333,9 @@ pub(super) fn layout_source_card(
     origin_x: f32,
     origin_y: f32,
     width: f32,
-    reveal: u16,
     ui: &BlockUiState,
     first_line: Option<usize>,
 ) -> f32 {
-    if reveal == 0 {
-        return 0.0;
-    }
     let spec = &ctx.style.typo.code;
     let colors = ctx.style.colors;
     let z = z(ctx);
@@ -441,21 +434,14 @@ pub(super) fn layout_source_card(
     let btn_y = origin_y + cached.btn_top;
     let copy_rect = Rect::new(copy_x, btn_y, BTN, BTN);
     let close_rect = Rect::new(close_x, btn_y, BTN, BTN);
-    let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
-    let visible_h = if reveal >= 1000 {
-        full_h
-    } else {
-        full_h * progress
-    };
-    let full = reveal >= 1000;
     out.items.push(Item::Fill {
-        rect: Rect::new(origin_x, origin_y, card_w, visible_h),
+        rect: Rect::new(origin_x, origin_y, card_w, full_h),
         color: colors.code_fill,
         radius,
     });
-    let active = ui.source_active && reveal >= 1000;
+    let active = ui.source_active;
     out.items.push(Item::Border {
-        rect: Rect::new(origin_x, origin_y, card_w, visible_h),
+        rect: Rect::new(origin_x, origin_y, card_w, full_h),
         color: if active {
             ctx.style.ui_accent
         } else {
@@ -465,40 +451,35 @@ pub(super) fn layout_source_card(
         radius,
         inside: true,
     });
-    if reveal >= 1000 {
-        let (copy_icon, copied) = if ui.copied {
-            (IconName::Check, true)
-        } else {
-            (IconName::Copy, false)
-        };
-        push_source_button(
-            ctx,
-            out,
-            copy_rect,
-            ActionKind::MediaSourceCopy,
-            copy_icon,
-            copied,
-            source.to_owned(),
-        );
-        push_source_button(
-            ctx,
-            out,
-            close_rect,
-            ActionKind::MediaSourceClose,
-            IconName::Close,
-            false,
-            String::new(),
-        );
-    }
+    let (copy_icon, copied) = if ui.copied {
+        (IconName::Check, true)
+    } else {
+        (IconName::Copy, false)
+    };
+    push_source_button(
+        ctx,
+        out,
+        copy_rect,
+        ActionKind::MediaSourceCopy,
+        copy_icon,
+        copied,
+        source.to_owned(),
+    );
+    push_source_button(
+        ctx,
+        out,
+        close_rect,
+        ActionKind::MediaSourceClose,
+        IconName::Close,
+        false,
+        String::new(),
+    );
     for item in &cached.temp.items {
-        if !full && item_bottom(item) > visible_h + 0.5 {
-            continue;
-        }
         let mut item = item.clone();
         shift_item_y(&mut item, origin_y);
         out.items.push(item);
     }
-    if full && !cached.temp.text.is_empty() {
+    if !cached.temp.text.is_empty() {
         if !out.text.is_empty() {
             out.text.push('\n');
         }
@@ -524,7 +505,7 @@ pub(super) fn layout_source_card(
             out.leaves.push(leaf);
         }
     }
-    visible_h
+    full_h
 }
 
 pub(super) fn source_gap(ctx: &Ctx<'_>) -> f32 {

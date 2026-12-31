@@ -45,10 +45,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if blocks::refresh_hover(&mut app.rich_editor, ui.pointer()) {
         ui.request_repaint();
     }
-    // 媒体源码卡展开进度：每帧对可折叠源码的媒体块登记 fold key（首次展开从 0 起动画）。
-    let reveals = blocks::media_reveals(ui, &mut app.rich_editor, &mut app.display);
+    blocks::retain_expanded_block(&app.rich_editor, &mut app.display);
     let code_folds = blocks::code_fold_progress(ui, &app.rich_editor);
-    let ui_state = blocks::ui_state(&app.rich_editor, now, &reveals, &code_folds);
+    let ui_state = blocks::ui_state(&app.rich_editor, now, &code_folds, app.display.expanded);
     let view_h = if app.rich_editor.view_h > 1.0 {
         app.rich_editor.view_h
     } else {

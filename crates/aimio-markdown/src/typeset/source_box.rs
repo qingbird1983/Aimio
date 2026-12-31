@@ -56,7 +56,6 @@ pub(super) fn layout_block_source(
         0.0,
         card_y,
         ctx.width,
-        1000,
         &ui,
         first_line,
     );

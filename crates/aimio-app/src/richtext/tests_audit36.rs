@@ -1,8 +1,7 @@
-//! 审计 36 app 侧回归：只读源码卡收起保持光标、越界 source_media 清理、选区移除链接、
+//! 审计 36 app 侧回归：只读源码卡收起保持光标、选区移除链接、
 //! 图片右键无死项、读失败文档解锁拦截、失焦清远程观察表。
 
 use aimio_i18n::tr;
-use aimio_markdown::document::{BlockKind, EditKind};
 use aimio_markdown::scene::{ActionKind, HitPayload};
 use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
@@ -78,7 +77,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
     let toggle = source_toggle_point(&harness, "").expect("badge source toggle");
     harness.click_at(toggle);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(harness.app.display.expanded, Some(block_id));
     assert_eq!(
         harness
             .app
@@ -98,7 +97,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
     let toggle = source_toggle_point(&harness, "").expect("badge source toggle to close");
     harness.click_at(toggle);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, None);
+    assert_eq!(harness.app.display.expanded, None);
     let after = &harness
         .app
         .rich_editor
@@ -113,54 +112,6 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
     );
     assert_eq!(after.path, before.path);
     assert_eq!(after.offset, before.offset);
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-/// 审计 36 Nice：删除 HTML raw 内 `<img>` 后越界 source_media 清理、源码卡结束展开。
-#[test]
-fn removing_html_image_clears_out_of_range_source_media() {
-    let raw = "<table><tr><td><img src=\"a.png\" alt=\"A\"><img src=\"b.png\" alt=\"B\"></td></tr></table>";
-    let (mut harness, root) = open_document("audit36-source-range", &format!("{raw}\n"));
-    unlock(&mut harness);
-    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
-    assert!(
-        matches!(
-            harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].kind,
-            BlockKind::HtmlBlock { .. }
-        ),
-        "fixture is an HTML block"
-    );
-    let state = &mut harness.app.rich_editor;
-    state.source_open = Some(block_id);
-    state.source_media.insert(block_id, Some(1));
-    harness.app.display.expand(block_id);
-    harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
-    assert_eq!(
-        harness.app.rich_editor.source_media.get(&block_id).copied(),
-        Some(Some(1)),
-        "second image source target is valid before deletion"
-    );
-
-    let next = raw.replace("<img src=\"b.png\" alt=\"B\">", "");
-    harness
-        .app
-        .rich_editor
-        .editor
-        .as_mut()
-        .unwrap()
-        .edit_source_block(block_id, &next, 0, EditKind::Typing)
-        .expect("edit HTML raw");
-    harness.frame();
-    harness.settle();
-    assert_eq!(
-        harness.app.rich_editor.source_open, None,
-        "stale source card target must close"
-    );
-    assert!(
-        !harness.app.rich_editor.source_media.contains_key(&block_id),
-        "out-of-range source_media entry is cleared"
-    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

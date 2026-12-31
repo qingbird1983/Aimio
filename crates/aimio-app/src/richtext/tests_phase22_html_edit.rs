@@ -72,7 +72,7 @@ fn html_table_with_images_expands_editable_raw_and_writes_back() {
     let toggle = block_toggle_center(&harness, block_id);
     harness.click_at(toggle);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(harness.app.display.expanded, Some(block_id));
     let (origin, raw_line) = {
         let state = &harness.app.rich_editor;
         let laid = state.laid.as_ref().unwrap();
@@ -353,18 +353,7 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     assert_eq!(harness.app.rich_editor.hover, Some(block_id));
     harness.click_at(source_center);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        None,
-        "block-level raw card target"
-    );
+    assert_eq!(harness.app.display.expanded, Some(block_id));
     assert!(
         harness.app.rich_editor.laid.as_ref().unwrap().blocks[0]
             .text
@@ -404,7 +393,7 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     harness.settle();
     {
         let state = &harness.app.rich_editor;
-        assert_eq!(state.source_open, Some(block_id));
+        assert_eq!(harness.app.display.expanded, Some(block_id));
         assert_eq!(state.source_focus, Some(block_id));
         let laid = state.laid.as_ref().unwrap();
         let block = &laid.blocks[0];

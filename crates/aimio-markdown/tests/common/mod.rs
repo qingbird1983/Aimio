@@ -14,14 +14,14 @@ use aimio_markdown::typeset::{
     UiState,
 };
 
-/// 测试夹具兼容：旧用例用 `UiState` 的 source_reveal/frontmatter_open 表示展开，
-/// 迁移后的几何只看共享 `SourceDisplay.expanded`，这里把夹具状态映射为单开显示。
+/// 测试夹具：旧用例用 `frontmatter_open` 表示展开，映射为单开显示；
+/// 其它展开由用例直接传 `SourceDisplay { expanded: Some(id), .. }`。
 pub fn display_for_ui(doc: &RichDoc, ui: &UiState) -> SourceDisplay {
     let mut display = SourceDisplay::EMPTY;
-    display.expanded = doc.blocks.iter().find_map(|block| {
-        let state = ui.of(block.id);
-        (state.source_reveal > 0 || state.frontmatter_open).then_some(block.id)
-    });
+    display.expanded = doc
+        .blocks
+        .iter()
+        .find_map(|block| ui.of(block.id).frontmatter_open.then_some(block.id));
     display
 }
 

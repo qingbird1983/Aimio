@@ -125,7 +125,6 @@ fn double_click_html_block_expands_unified_source_and_respects_expand_kinds() {
     let point = html_block_point(&harness);
     double_click(&mut harness, point);
     assert_eq!(harness.app.display.expanded, Some(block_id));
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
 
     let point = html_block_point(&harness);
     double_click(&mut harness, point);

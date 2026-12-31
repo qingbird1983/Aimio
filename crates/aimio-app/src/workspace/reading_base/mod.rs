@@ -36,8 +36,6 @@ pub(crate) struct ReadingBase {
     unwrapped: HashSet<BlockId>,
     code_collapsed: HashSet<BlockId>,
     frontmatter_open: HashSet<BlockId>,
-    /// 共享 `SourceDisplay.expanded` 指向块时，展开块级源码（None）还是第 i 个媒体槽。
-    source_target: HashMap<BlockId, Option<u32>>,
     /// 用户点击过折叠切换的 callout（XOR 文档 fold 标记 = 实际折叠；research 44·B1）。
     callout_toggled: HashSet<BlockId>,
     copied: HashMap<BlockId, Duration>,
@@ -68,14 +66,12 @@ impl ReadingBase {
         display: &mut aimio_markdown::typeset::SourceDisplay,
         block: BlockId,
         kind: aimio_markdown::scene::ActionKind,
-        payload: &str,
+        _payload: &str,
     ) {
         if display.expanded == Some(block) {
             display.collapse();
-            self.source_target.remove(&block);
         } else if kind == aimio_markdown::scene::ActionKind::MediaSourceToggle {
             display.expand(block);
-            self.source_target.insert(block, payload.parse().ok());
         }
     }
 
@@ -134,7 +130,6 @@ impl ReadingBase {
         self.unwrapped.clear();
         self.code_collapsed.clear();
         self.frontmatter_open.clear();
-        self.source_target.clear();
         self.callout_toggled.clear();
         self.copied.clear();
         self.hover = None;
@@ -326,10 +321,7 @@ pub(crate) fn render_document(
         ui_state.block_mut(id).frontmatter_open = true;
     }
     if let Some(id) = display.expanded {
-        let block = ui_state.block_mut(id);
-        block.frontmatter_open = true;
-        block.source_reveal = 1000;
-        block.source_media = state.source_target.get(&id).copied().flatten();
+        ui_state.block_mut(id).frontmatter_open = true;
     }
     for &id in &state.callout_toggled {
         ui_state.block_mut(id).callout_toggled = true;

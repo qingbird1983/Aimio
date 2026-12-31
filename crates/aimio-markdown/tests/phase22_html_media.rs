@@ -24,10 +24,7 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
         &UiState::default(),
         SourceDisplay::empty(),
     );
-    let mut open = UiState::default();
-    for block in &doc.blocks {
-        open.block_mut(block.id).source_reveal = 1000;
-    }
+    let open = UiState::default();
     assert!(
         doc.blocks
             .iter()

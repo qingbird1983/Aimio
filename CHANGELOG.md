@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Phase-29 M2 过渡源码展开状态清理（2026-12-31）**：
+  - 删除编辑页 `RichEditorState.source_open`/`source_fading`/`source_media`、`ReadingBase.source_target`、`UiState`/`BlockUiState.source_reveal`/`source_media` 与 `source_open_block`/`source_open_media` 辅助：统一源码卡展开只认 `SourceDisplay.expanded`，阅读页与编辑页同源，不再保留旧目标槽与渐退/展开量化进度（同帧切换/收起，源码卡按完整高度排版）。
+  - 源码卡 `source_active` 焦点环由展开块 + 活动源码焦点直接判定；`media_card::layout_source_card` 去掉 `reveal` 参数与裁剪逻辑。
+  - 测试夹具 `display_for_ui` 只做 `frontmatter_open` 兼容，旧 `source_reveal` 用例迁移到显式 `SourceDisplay`；删除越界 `source_media` 过渡回归测试。
 - **Phase-29 规划立项（2026-12-31，方案/设计稿/ADR-0026 定稿，分支 `phase-29-unified-source-truth`）**：确立源码文本单一真源（`TextDoc`）、源字节统一坐标、唯一文本编辑内核与共享显示状态；所见即所得编辑页统一手势（单击可编辑区落光标、不可编辑区仅选中、双击任意块在下方展开本块源码且单开、源码块外单击收叠、Ctrl+单击链接、公式/Mermaid 浮层统一并入、行号取源码页真实行号、设置页 `editor_expand_kinds` 块类开关）。文档：[方案](docs/design/plans/phase-29-unified-source-truth.md) / [设计稿 00](docs/design/specs/phase-29/00-unified-source-truth.md) / [ADR-0026](docs/design/adr/ADR-0026-source-text-single-truth.md) / [调研 46](docs/design/research/46-winc-unified-editor-refactor-evaluation.md)。代码尚未开工（待 M1）。
 - **Phase-29 M2：统一块级源码卡收拢与源码卡直写 `TextDoc`（2026-12-31，提交 `3794b64`）**：
   - 全部顶层块（含媒体/HTML/Mermaid/公式/frontmatter）共用块下方唯一一张统一源码卡（`LaidBlock.source_card: SourceCardMap` 记卡正文 `text_range` ↔ 整篇源字节 `source_range`）；删除独立 `<img>` 标签源卡、Mermaid 卡内源码区、`layout_block_source_chrome`；`MediaSourceToggle` 一律块级目标（payload 空），媒体槽只保留缩放按钮。

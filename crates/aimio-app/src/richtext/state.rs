@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use aimio_markdown::document::{BlockId, DocPos, RichDoc};
+use aimio_markdown::document::{BlockId, DocPos};
 
 use super::{
     block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, popup_list,
@@ -55,13 +55,6 @@ pub(crate) struct RichEditorState {
     /// 源码卡拖选起点（整篇源字节）与按下位置（未超过阈值前不进入拖选）。
     pub(crate) source_drag_anchor: Option<usize>,
     pub(crate) source_drag_origin: Option<(f32, f32)>,
-    /// 本会话展开源码的唯一块（整个编辑页最多一个源码框；默认 None = 全部折叠）。
-    pub(crate) source_open: Option<BlockId>,
-    /// 刚收起、仍要播收起动画的块（切换其它块时不设，保证不出现两个源码框）。
-    pub(crate) source_fading: Option<BlockId>,
-    /// 展开源码卡的目标（`None` = 块级源码/唯一媒体源码；`Some(i)` = 第 i 个媒体槽）；
-    /// 收起后保留以覆盖收起动画帧。
-    pub(crate) source_media: HashMap<BlockId, Option<u32>>,
     pub(crate) scroll_x: HashMap<BlockId, i32>,
     pub(crate) col_x: f32,
     pub(crate) col_w: f32,
@@ -108,9 +101,4 @@ pub(crate) struct RichEditorState {
     pub(crate) menu_callout: Option<BlockId>,
     /// 顶层块手柄与块菜单（Phase-20 M3）。
     pub(crate) block_handle: block_handle::BlockHandleState,
-}
-
-/// 统一块级源码卡对所有存在的块都可编辑（Phase-29 M2：任意块下方展开块源区间）。
-pub(crate) fn source_card_editable(doc: &RichDoc, block: BlockId, _target: Option<u32>) -> bool {
-    doc.find_block(block).is_some()
 }

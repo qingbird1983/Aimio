@@ -70,8 +70,10 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
     );
     let content_h = folded.blocks[0].height;
     let mut ui = UiState::default();
-    ui.block_mut(id).source_reveal = 1000;
-    let display = common::display_for_ui(&doc, &ui);
+    let display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
     let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, true, &display), None, &ui);
     let block = &laid.blocks[0];
     // 源码卡文本走 Markdown 语法高亮（不再整卡单色 code_text）。

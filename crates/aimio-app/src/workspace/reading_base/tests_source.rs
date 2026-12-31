@@ -36,11 +36,6 @@ fn base_media_source_toggle_uses_shared_display_target() {
     harness.click_at(point);
     harness.settle();
     assert_eq!(harness.app.display.expanded, Some(block_id));
-    assert_eq!(
-        harness.app.base_reading.source_target.get(&block_id),
-        Some(&None),
-        "shared source card always targets the whole block, never a media slot"
-    );
     let laid = harness
         .app
         .base_reading

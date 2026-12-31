@@ -30,10 +30,13 @@
      - typeset 统一走源区间显隐：`Ctx` 持有 `doc` + `transient`；`Ctx::marker_visible` 只认 `SourceDisplay.marker_pins` 与 `MarkerTransient.reveal_ranges`（`MarkVisibility::Shown` 仍全显）；行内 `reveal_flags` 由元素源范围与可见区间相交驱动；标题前缀/引用 `>`/列表 marker/任务框/代码围栏 pill 同口径；预览 `Hidden` 也吃 `marker_pins`。
      - 删除 `BlockUiState.caret`（不再允许编辑页按块光标重算标记）；编辑页 `render.rs` 每帧用显示选区光标构造 `MarkerTransient`（`show_markup` + 聚焦 + 非源码卡焦点）；`source_card` 缓存尾部改哈希 `marker_pins`/`reveal_ranges`；`SourceDisplay.shift_edits` 接线到正文同步差异（`sync_rich_to_app`）、源码页 `editor_replace`/`editor_replace_batch`、源码卡 `commit`。
      - 测试：`phase29_markers.rs`（reveal 区间覆盖行内+块级前缀、`marker_pins` 在隐藏预览与编辑 Smart reveal 同文本/同高度/tops、无关 pin 不显标记）；`m1a_show_markup.rs` 改为 `marker_reveal_ranges` 驱动；`phase22_html_source.rs` 去除 `UiState.caret`。
+  9. 过渡源码展开状态清理（2026-12-31，待收尾提交）：
+     - 删除编辑页 `RichEditorState.source_open/source_fading/source_media`、`blocks::media_reveals`/`source_target_valid`、`ReadingBase.source_target`、`UiState.source_reveal`/`BlockUiState.source_reveal/source_media`/`source_open_block`/`source_open_media`/`source_card_editable`；展开唯一真源 = `SourceDisplay.expanded`（阅读页与编辑页同源），同帧切换/收起，不再有展开/渐退动画帧。
+     - `media_card::layout_source_card` 去掉 `reveal` 参数与进度裁剪；`source_active` 焦点环由 `ui_state` 对展开块+活动源码焦点判定。
+     - 测试：`common::display_for_ui` 仅兼容 `frontmatter_open`；旧 `source_reveal` 用例改传显式 `SourceDisplay { expanded: Some(id), .. }`；删除 `removing_html_image_clears_out_of_range_source_media`（过渡目标槽已不存在）。现状仍无展开/收起动画（按需再议）。
 
 ## 边界与未完成（下一步）
 
-- `source_open`/`source_fading`/`source_media`、`UiState.source_reveal/source_media` 与 `ReadingBase.source_target` 仍是过渡动画/旧目标状态：生产路径已恒为块级（`None`），统一卡布局不读 `source_reveal`；后续清理这些私有状态，补齐统一卡展开/收起动画（如需）。
 - 源码卡 IME 预编辑当前不显示预编辑字符占位（提交后正常写入 `TextDoc`），待接入共享瞬态层；`source_card_hit` 只命中源码卡行内区域（卡 padding 不落焦点）。
 - `reparse_preserving_ids` 目前每次源码卡编辑整篇重解析 + `source_map` 重建（已标 `shortcut:`）；M3 局部重解析后替换。
 - `RichEditor` 仍是过渡编辑规划器（自身保留 doc/history/`edit_source_block` 供 CLI 与行内公式浮层等旧入口）；`App.editor` 快照与 `EditorState` 旧字段保留到 M3；`RichEditor.history` 与 `TextDoc` 历史在源码卡/正文交替编辑时未完全合栈。
@@ -44,5 +47,5 @@
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 441 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（1336 文件通过）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 440 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（通过）。
 - **not run**：安装包重建/UI 目测（本轮未改发布态与版本号；手势与标记显隐的实机观感需所有者走查）。

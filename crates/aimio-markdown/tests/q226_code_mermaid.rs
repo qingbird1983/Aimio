@@ -439,10 +439,11 @@ fn mermaid_editing_keeps_source_toggle_in_card_header() {
         Some(true)
     );
 
-    let mut open_ui = UiState::default();
-    open_ui.block_mut(id).source_reveal = 1000;
-    open_ui.block_mut(id).source_media = Some(0);
-    let open = common::lay(&doc, 400.0, true, &open_ui);
+    let open_display = aimio_markdown::typeset::SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let open = common::lay_with_display(&doc, 400.0, true, &UiState::default(), &open_display);
     let open_block = &open.blocks[0];
     assert!(open_block.text.contains("graph TD"));
     assert!(
@@ -500,9 +501,9 @@ fn mermaid_editing_keeps_source_toggle_in_card_header() {
     assert_eq!(open_block.media[0].kind, MediaKind::Mermaid);
 
     // 源码激活态：仅统一源码卡外框变强调色，图表卡外框保持常规灰色。
-    let mut active_ui = open_ui.clone();
+    let mut active_ui = UiState::default();
     active_ui.block_mut(id).source_active = true;
-    let active = common::lay(&doc, 400.0, true, &active_ui);
+    let active = common::lay_with_display(&doc, 400.0, true, &active_ui, &open_display);
     let active_block = &active.blocks[0];
     let active_border = active_block
         .items
@@ -520,7 +521,7 @@ fn mermaid_editing_keeps_source_toggle_in_card_header() {
     // 悬停环仍只包图表卡（不把独立源码卡算进卡片悬停框）。
     let hover_ui = UiState {
         block_hover: Some(id),
-        ..open_ui.clone()
+        ..Default::default()
     };
     let hover_scene = common::scene_of(&open, &hover_ui);
     assert!(hover_scene.ops.iter().any(|op| matches!(

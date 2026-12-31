@@ -327,17 +327,6 @@ fn badge_source_buttons_toggle_the_single_block_source_card() {
     harness.settle();
     assert_eq!(harness.app.display.expanded, Some(block_id));
     assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        None,
-        "no per-badge target"
-    );
     let text = source_text(&harness);
     assert!(
         text.contains("Build")
@@ -360,7 +349,6 @@ fn badge_source_buttons_toggle_the_single_block_source_card() {
     let toggle1 = source_toggle_point(&harness).expect("badge 1 source button on hover");
     harness.click_at(toggle1);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, None);
     assert_eq!(harness.app.display.expanded, None);
     let _ = std::fs::remove_dir_all(&root);
 }

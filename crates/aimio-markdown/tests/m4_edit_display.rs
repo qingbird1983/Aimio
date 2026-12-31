@@ -1,5 +1,5 @@
 //! 编辑显示态：`DisplayOptions.editing = true` 公式 / Mermaid / 独占图片默认折叠源码
-//! （Phase-22），`source_reveal = 1000` 时媒体下方展开源码卡；HTML 编辑态默认渲染外观、
+//! （Phase-22），`SourceDisplay.expanded` 指向块时媒体下方展开源码卡；HTML 编辑态默认渲染外观、
 //! 源码卡展开后显示原始 raw；frontmatter 展开编辑态为源码框。
 
 use aimio_markdown::document::import;

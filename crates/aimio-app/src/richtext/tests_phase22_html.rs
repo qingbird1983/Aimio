@@ -114,7 +114,7 @@ fn arcmd_logo_block_hover_opens_full_raw_without_per_image_source_toggle() {
     let (mut harness, root) = open_document("phase22-html-logo", &markdown);
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
-    assert!(harness.app.rich_editor.source_open.is_none());
+    assert!(harness.app.display.expanded.is_none());
     {
         let laid = harness.app.rich_editor.laid.as_ref().unwrap();
         let block = &laid.blocks[0];
@@ -152,18 +152,7 @@ fn arcmd_logo_block_hover_opens_full_raw_without_per_image_source_toggle() {
         .expect("block source button on row hover");
     harness.click_at(block_toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(block_id));
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        None,
-        "block-level target"
-    );
+    assert_eq!(harness.app.display.expanded, Some(block_id));
     {
         let laid = harness.app.rich_editor.laid.as_ref().unwrap();
         let block = &laid.blocks[0];
@@ -206,7 +195,7 @@ fn arcmd_logo_block_hover_opens_full_raw_without_per_image_source_toggle() {
         .expect("block source button after raw expansion");
     harness.click_at(block_toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open != Some(block_id));
+    assert!(harness.app.display.expanded != Some(block_id));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -270,7 +259,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
     harness.click_at((rx, ry));
     harness.settle();
     assert!(
-        harness.app.rich_editor.source_open.is_none(),
+        harness.app.display.expanded.is_none(),
         "clicking rendered HTML text keeps source folded"
     );
 
@@ -286,7 +275,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
         .expect("block source button on row hover");
     harness.click_at(toggle);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(block_id));
+    assert!(harness.app.display.expanded == Some(block_id));
     {
         let state = &harness.app.rich_editor;
         let laid = state.laid.as_ref().unwrap();
@@ -338,7 +327,7 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
     harness.settle();
     harness.key(Key::Escape);
     harness.settle();
-    assert!(harness.app.rich_editor.source_open != Some(block_id));
+    assert!(harness.app.display.expanded != Some(block_id));
     {
         let state = &harness.app.rich_editor;
         let laid = state.laid.as_ref().unwrap();
@@ -367,7 +356,7 @@ fn opening_another_block_source_replaces_the_previous_card_only() {
     let toggle = toggle_center_for(&harness, logo_id, Some(""));
     harness.click_at(toggle);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(logo_id));
+    assert_eq!(harness.app.display.expanded, Some(logo_id));
 
     // 点开第 2 块源码：第 1 块当帧收起，全页只剩第 2 块的源码卡。
     let (bx, by) = block_row_point(&harness, 1);
@@ -376,22 +365,7 @@ fn opening_another_block_source_replaces_the_previous_card_only() {
     let toggle = toggle_center_for(&harness, text_id, Some(""));
     harness.click_at(toggle);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(text_id));
-    assert_eq!(
-        harness.app.rich_editor.source_fading, None,
-        "switching cards must not keep a fading second card"
-    );
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .keys()
-            .copied()
-            .collect::<Vec<_>>(),
-        vec![text_id],
-        "only the active card keeps a source target"
-    );
+    assert_eq!(harness.app.display.expanded, Some(text_id));
     {
         let laid = harness.app.rich_editor.laid.as_ref().unwrap();
         let has_border = |index: usize| {
@@ -423,7 +397,7 @@ fn html_image_block_expands_unified_source_card_and_edits_text_doc() {
     let toggle = toggle_center_for(&harness, block_id, Some(""));
     harness.click_at(toggle);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(harness.app.display.expanded, Some(block_id));
     assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
     {
         let state = &harness.app.rich_editor;

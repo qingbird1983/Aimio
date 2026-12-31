@@ -82,8 +82,6 @@ pub(super) fn reveal_source_containing(harness: &mut Harness<App>, needle: &str)
         .collect();
     assert!(!ids.is_empty(), "media source containing {needle:?}");
     for id in ids {
-        harness.app.rich_editor.source_open = Some(id);
-        harness.app.rich_editor.source_media.insert(id, None);
         harness.app.display.expand(id);
     }
     harness.settle();

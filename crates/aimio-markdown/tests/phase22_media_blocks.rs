@@ -19,6 +19,7 @@ const Z: f32 = 16.0 / 15.0;
 fn layout(
     doc: &aimio_markdown::document::RichDoc,
     ui: &UiState,
+    display: &SourceDisplay,
 ) -> aimio_markdown::typeset::LaidDoc {
     let style = RenderStyle::new(
         false,
@@ -26,7 +27,6 @@ fn layout(
         1.625,
         aimio_markdown::scene::Color::hex(0x1f2329),
     );
-    let display = common::display_for_ui(doc, ui);
     let env = LayoutEnv {
         style: &style,
         text: &MockText,
@@ -37,7 +37,7 @@ fn layout(
             editing: true,
             ..DisplayOptions::default()
         },
-        display: &display,
+        display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
@@ -60,11 +60,13 @@ fn actions(block: &aimio_markdown::typeset::LaidBlock) -> Vec<(ActionKind, &str)
 fn math_edit_block_renders_math_and_unified_source_card_expands_below() {
     let doc = import("$$\nE = mc^2\n$$\n").unwrap();
     let id = doc.blocks[0].id;
-    let folded = layout(&doc, &UiState::default());
-    // 共享展开状态驱动统一块级源码卡（测试公共 helper 把 source_reveal 视为展开）。
-    let mut reveal_ui = UiState::default();
-    reveal_ui.block_mut(id).source_reveal = 1000;
-    let full = layout(&doc, &reveal_ui);
+    let folded = layout(&doc, &UiState::default(), SourceDisplay::empty());
+    // 共享展开状态驱动统一块级源码卡。
+    let open_display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let full = layout(&doc, &UiState::default(), &open_display);
 
     let math_rect = |laid: &aimio_markdown::typeset::LaidDoc| {
         laid.blocks[0]
@@ -151,7 +153,7 @@ fn badge_hover_tracks_media_slot_and_link_targets_whole_badge() {
         media_hover: Some((id, 1)),
         ..Default::default()
     };
-    let laid = layout(&doc, &ui);
+    let laid = layout(&doc, &ui, SourceDisplay::empty());
     let block = &laid.blocks[0];
     assert_eq!(block.media.len(), 2, "two badge media slots");
     let media: Vec<_> = block
@@ -234,7 +236,6 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
     };
     let folded = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
     let mut ui = UiState::default();
-    ui.block_mut(id).source_reveal = 1000;
     let open_display = SourceDisplay {
         expanded: Some(id),
         ..Default::default()
@@ -312,9 +313,11 @@ fn source_cards_highlight_syntax_with_theme_colors() {
     // Mermaid 源码卡：graph 关键字色 + %% 注释色。
     let doc = import("```mermaid\ngraph TD\n  A --> B\n  %% note\n```\n").unwrap();
     let id = doc.blocks[0].id;
-    let mut ui = UiState::default();
-    ui.block_mut(id).source_reveal = 1000;
-    let laid = layout(&doc, &ui);
+    let open_display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let laid = layout(&doc, &UiState::default(), &open_display);
     let texts = text_colors(&laid);
     assert!(
         texts
@@ -332,9 +335,11 @@ fn source_cards_highlight_syntax_with_theme_colors() {
     // HTML 块级源码卡：标签 / 属性用语法色，不再整卡 code_text 单色。
     let doc = import("<div align=\"center\">hi</div>\n").unwrap();
     let id = doc.blocks[0].id;
-    let mut ui = UiState::default();
-    ui.block_mut(id).source_reveal = 1000;
-    let laid = layout(&doc, &ui);
+    let open_display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let laid = layout(&doc, &UiState::default(), &open_display);
     let texts = text_colors(&laid);
     let joined: String = texts.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
@@ -351,10 +356,12 @@ fn source_cards_highlight_syntax_with_theme_colors() {
 fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
     let single = import("<div>Hi</div>\n").unwrap();
     let sid = single.blocks[0].id;
-    let folded = layout(&single, &UiState::default());
-    let mut open_ui = UiState::default();
-    open_ui.block_mut(sid).source_reveal = 1000;
-    let open = layout(&single, &open_ui);
+    let folded = layout(&single, &UiState::default(), SourceDisplay::empty());
+    let open_display = SourceDisplay {
+        expanded: Some(sid),
+        ..Default::default()
+    };
+    let open = layout(&single, &UiState::default(), &open_display);
     let block = &open.blocks[0];
     let border = block
         .items
@@ -399,9 +406,11 @@ fn source_card_buttons_share_first_line_and_text_wraps_before_them() {
     let long = format!("<div>{}</div>\n", "a".repeat(180));
     let long_doc = import(&long).unwrap();
     let lid = long_doc.blocks[0].id;
-    let mut long_ui = UiState::default();
-    long_ui.block_mut(lid).source_reveal = 1000;
-    let long_open = layout(&long_doc, &long_ui);
+    let long_display = SourceDisplay {
+        expanded: Some(lid),
+        ..Default::default()
+    };
+    let long_open = layout(&long_doc, &UiState::default(), &long_display);
     let lb = &long_open.blocks[0];
     let copy_rect = lb
         .chrome

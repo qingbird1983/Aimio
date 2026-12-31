@@ -158,7 +158,6 @@ pub(crate) fn sync_derived_doc(app: &mut App) {
     });
     if app.display.expanded.is_some() && !valid {
         app.display.collapse();
-        app.rich_editor.source_open = None;
         app.rich_editor.source_focus = None;
     }
 }

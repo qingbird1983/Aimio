@@ -30,29 +30,8 @@ pub struct BlockUiState {
     pub callout_toggled: bool,
     /// 横向滚动区偏移（逻辑像素整数）。
     pub scroll_x: i32,
-    /// 媒体块源码块展开进度（0..=1000 量化；0 折叠、1000 展开、中间值为动画帧）。
-    pub source_reveal: u16,
-    /// 源码卡当前展开目标：`None` = 块级源码（HTML 块）或唯一媒体槽（公式/图表/独占图片）；
-    /// `Some(index)` = 第 `index` 个媒体槽源码（HTML 图片等）。影响排版内容，进缓存键。
-    pub source_media: Option<u32>,
-    /// 源码卡处于编辑激活态（光标在源码框内且编辑页聚焦 → 蓝色 1px 发丝焦点环）。
+    /// 统一源码卡处于编辑激活态（焦点在源码卡内且编辑页聚焦 → 蓝色 1px 发丝焦点环）。
     pub source_active: bool,
-}
-
-impl BlockUiState {
-    /// 块级 HTML 源码卡是否展开（仅 `block_source` 块有意义；展开与否由共享显示状态决定）。
-    pub fn source_open_block(&self, expanded: bool) -> bool {
-        expanded && self.source_media.is_none()
-    }
-
-    /// 第 `media` 个媒体槽的源码卡是否展开：无块级源码的普通媒体块，`None` 视作第 0 槽。
-    pub fn source_open_media(&self, media: usize, block_has_source: bool, expanded: bool) -> bool {
-        expanded
-            && match self.source_media {
-                Some(index) => index as usize == media,
-                None => !block_has_source && media == 0,
-            }
-    }
 }
 
 /// 当前帧的交互状态表（覆盖层维护并传入基座）；块表进入排版缓存键，
@@ -497,7 +476,7 @@ pub struct LaidBlock {
     pub items: Vec<Item>,
     /// 本块全部媒体项（唯一媒体域登记表；顺序即块内媒体序号）。
     pub media: Vec<MediaSlot>,
-    /// 本块是否有块级 HTML 源码卡（`source_media == None` 表示块级目标而非首个媒体槽）。
+    /// 本块是否有块级源码（HTML raw 等；统一源码卡展开时覆盖整个块源区间）。
     pub block_source: bool,
     /// 统一块级源码卡映射（展开时存在；点击/光标/选区经它直接落到源码字节）。
     pub source_card: Option<SourceCardMap>,
