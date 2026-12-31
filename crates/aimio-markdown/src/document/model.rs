@@ -315,6 +315,7 @@ pub struct RichDoc {
     /// 与 `App.editor` 同步的文件投影（源区间补丁的基准与导出结果）。
     pub source: String,
     next_id: BlockId,
+    source_map: super::source_map::SourceMap,
 }
 
 fn collect_leaves(

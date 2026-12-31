@@ -7,7 +7,9 @@ use crate::parse::{Align as MdAlign, Document, Node, NodeKind, ParseError};
 
 use crate::document::callout::parse_head;
 use crate::document::model::*;
+use crate::document::source_map::SourceMapBuilder;
 
+use super::import_inline::{inline_children, inline_children_mapped, is_br_tag, object};
 /// 解析 Markdown 原文并导入富文档。
 pub fn import(source: &str) -> Result<RichDoc, ParseError> {
     let doc = Document::parse(source)?;
@@ -17,14 +19,25 @@ pub fn import(source: &str) -> Result<RichDoc, ParseError> {
 /// 复用已解析的 AST 导入富文档（宿主已持有 `Document` 时避免重复解析）。
 pub fn import_document(doc: &Document, source: &str) -> Result<RichDoc, ParseError> {
     let mut next_id = 1u64;
+    let mut maps = SourceMapBuilder::default();
     let mut blocks = Vec::with_capacity(doc.blocks().len());
     for node in doc.blocks() {
-        blocks.push(convert_block(node, doc, &mut next_id)?);
+        blocks.push(convert_block(node, doc, &mut next_id, &mut maps, 0, true)?);
     }
-    Ok(RichDoc::new(blocks, source.to_owned()))
+    let mut rich = RichDoc::new(blocks, source.to_owned());
+    let map = maps.finish(&rich.blocks);
+    rich.set_source_map(map);
+    Ok(rich)
 }
 
-fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block, ParseError> {
+fn convert_block(
+    node: &Node,
+    doc: &Document,
+    next_id: &mut u64,
+    maps: &mut SourceMapBuilder,
+    base: usize,
+    record: bool,
+) -> Result<Block, ParseError> {
     let id = *next_id;
     *next_id += 1;
     let (kind, text, children) = match node.kind() {
@@ -38,13 +51,23 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
             ),
             false => (
                 BlockKind::Paragraph,
-                inline_children(node, doc, Marks::default()),
+                inline_children_mapped(
+                    node,
+                    doc,
+                    Marks::default(),
+                    record.then_some((maps, id, None, base)),
+                ),
                 Vec::new(),
             ),
         },
         NodeKind::Heading { depth } => (
             BlockKind::Heading { level: *depth },
-            inline_children(node, doc, Marks::default()),
+            inline_children_mapped(
+                node,
+                doc,
+                Marks::default(),
+                record.then_some((maps, id, None, base)),
+            ),
             Vec::new(),
         ),
         NodeKind::Blockquote => match callout_head(doc.slice(node)) {
@@ -52,7 +75,7 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
                 let body_doc = Document::parse(&body)?;
                 let mut children = Vec::new();
                 for child in body_doc.blocks() {
-                    children.push(convert_block(child, &body_doc, next_id)?);
+                    children.push(convert_block(child, &body_doc, next_id, maps, 0, false)?);
                 }
                 (
                     BlockKind::Blockquote {
@@ -65,7 +88,7 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
             None => (
                 BlockKind::Blockquote { callout: None },
                 RichText::default(),
-                convert_children(node, doc, next_id)?,
+                convert_children(node, doc, next_id, maps, base, record)?,
             ),
         },
         NodeKind::List { ordered, start, .. } => (
@@ -74,18 +97,30 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
                 start: *start,
             },
             RichText::default(),
-            convert_children(node, doc, next_id)?,
+            convert_children(node, doc, next_id, maps, base, record)?,
         ),
         NodeKind::ListItem { checked, .. } => (
             BlockKind::ListItem { checked: *checked },
             RichText::default(),
-            convert_children(node, doc, next_id)?,
+            convert_children(node, doc, next_id, maps, base, record)?,
         ),
-        NodeKind::Code { lang, value } => (
-            BlockKind::CodeBlock { lang: lang.clone() },
-            RichText::plain(value.as_str()),
-            Vec::new(),
-        ),
+        NodeKind::Code { lang, value } => {
+            if record {
+                maps.record_embedded(
+                    id,
+                    None,
+                    0,
+                    base + node.range().start,
+                    doc.slice(node),
+                    value,
+                );
+            }
+            (
+                BlockKind::CodeBlock { lang: lang.clone() },
+                RichText::plain(value.as_str()),
+                Vec::new(),
+            )
+        }
         NodeKind::Math { value } => (
             BlockKind::MathBlock { tex: value.clone() },
             RichText::default(),
@@ -103,6 +138,14 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
             let raw = raw_slice(doc, node);
             // 独占一块的 `<br>` 是「仅含硬换行的段落」的规范序列化形式，还原为可编辑段落。
             if is_br_tag(&raw) {
+                if record {
+                    maps.record_object(
+                        id,
+                        None,
+                        0,
+                        base + node.range().start..base + node.range().end,
+                    );
+                }
                 let mut text = RichText::default();
                 object(
                     &mut text,
@@ -119,7 +162,7 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
             }
         }
         NodeKind::Table { align } => (
-            convert_table(align, node, doc),
+            convert_table(align, node, doc, maps, id, base, record),
             RichText::default(),
             Vec::new(),
         ),
@@ -129,7 +172,7 @@ fn convert_block(node: &Node, doc: &Document, next_id: &mut u64) -> Result<Block
                 label: label.clone(),
             },
             RichText::default(),
-            convert_children(node, doc, next_id)?,
+            convert_children(node, doc, next_id, maps, base, record)?,
         ),
         NodeKind::Definition { .. } => (
             BlockKind::Definition {
@@ -211,10 +254,13 @@ fn convert_children(
     node: &Node,
     doc: &Document,
     next_id: &mut u64,
+    maps: &mut SourceMapBuilder,
+    base: usize,
+    record: bool,
 ) -> Result<Vec<Block>, ParseError> {
     let mut children = Vec::with_capacity(node.children().len());
     for child in node.children() {
-        children.push(convert_block(child, doc, next_id)?);
+        children.push(convert_block(child, doc, next_id, maps, base, record)?);
     }
     Ok(children)
 }
@@ -277,7 +323,15 @@ pub fn import_table_cells(source: &str) -> Option<(Vec<RichText>, Vec<Vec<RichTe
     })
 }
 
-fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {
+fn convert_table(
+    align: &[MdAlign],
+    node: &Node,
+    doc: &Document,
+    maps: &mut SourceMapBuilder,
+    id: BlockId,
+    base: usize,
+    record: bool,
+) -> BlockKind {
     let mut rows_nodes = node.children().iter();
     let mut header = Vec::new();
     let mut rows = Vec::new();
@@ -285,7 +339,15 @@ fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {
         header = first
             .children()
             .iter()
-            .map(|cell| inline_children(cell, doc, Marks::default()))
+            .enumerate()
+            .map(|(col, cell)| {
+                inline_children_mapped(
+                    cell,
+                    doc,
+                    Marks::default(),
+                    record.then_some((&mut *maps, id, Some(col as u32), base)),
+                )
+            })
             .collect();
         let cols = header.len();
         let mut normalized_align: Vec<Align> =
@@ -293,12 +355,21 @@ fn convert_table(align: &[MdAlign], node: &Node, doc: &Document) -> BlockKind {
         while normalized_align.len() < cols {
             normalized_align.push(Align::None);
         }
-        for row in rows_nodes {
+        for (row_index, row) in rows_nodes.enumerate() {
             let mut cells: Vec<RichText> = row
                 .children()
                 .iter()
                 .take(cols)
-                .map(|cell| inline_children(cell, doc, Marks::default()))
+                .enumerate()
+                .map(|(col, cell)| {
+                    let cell_index = ((row_index + 1) * cols + col) as u32;
+                    inline_children_mapped(
+                        cell,
+                        doc,
+                        Marks::default(),
+                        record.then_some((&mut *maps, id, Some(cell_index), base)),
+                    )
+                })
                 .collect();
             while cells.len() < cols {
                 cells.push(RichText::default());
@@ -328,230 +399,6 @@ fn convert_align(align: MdAlign) -> Align {
 }
 
 /// 把行内子树摊平成扁平文本 + 样式 runs。
-fn inline_children(node: &Node, doc: &Document, marks: Marks) -> RichText {
-    let mut out = RichText::default();
-    append_inline_nodes(node.children(), doc, &marks, &mut out);
-    out
-}
-
-fn append_inline_nodes(nodes: &[Node], doc: &Document, marks: &Marks, out: &mut RichText) {
-    let mut index = 0;
-    while index < nodes.len() {
-        let node = &nodes[index];
-        if let NodeKind::Html { value } = node.kind()
-            && let Some((tag, false)) = formatting_tag(value)
-            && let Some(end) = find_formatting_close(nodes, index + 1, tag)
-        {
-            let mut next = marks.clone();
-            match tag {
-                "strong" => next.bold = true,
-                "em" => next.italic = true,
-                "del" => next.delete = true,
-                "mark" => next.highlight = true,
-                "sub" => next.sub = true,
-                "sup" => next.sup = true,
-                _ => {}
-            }
-            append_inline_nodes(&nodes[index + 1..end], doc, &next, out);
-            index = end + 1;
-            continue;
-        }
-        append_inline(node, doc, marks, out);
-        index += 1;
-    }
-}
-
-fn formatting_tag(raw: &str) -> Option<(&'static str, bool)> {
-    let trimmed = raw.trim();
-    if trimmed.len() < 3 || !trimmed.starts_with('<') || !trimmed.ends_with('>') {
-        return None;
-    }
-    let body = &trimmed[1..trimmed.len() - 1];
-    let (closing, name) = match body.strip_prefix('/') {
-        Some(rest) => (true, rest),
-        None => (false, body),
-    };
-    let name = name.trim().to_ascii_lowercase();
-    let tag = match name.as_str() {
-        "strong" | "b" => "strong",
-        "em" | "i" => "em",
-        "del" | "s" | "strike" => "del",
-        "mark" => "mark",
-        "sub" => "sub",
-        "sup" => "sup",
-        _ => return None,
-    };
-    Some((tag, closing))
-}
-
-fn find_formatting_close(nodes: &[Node], start: usize, tag: &str) -> Option<usize> {
-    let mut depth = 0usize;
-    for (offset, node) in nodes.get(start..)?.iter().enumerate() {
-        if let NodeKind::Html { value } = node.kind()
-            && let Some((found, closing)) = formatting_tag(value)
-            && found == tag
-        {
-            if closing {
-                if depth == 0 {
-                    return Some(start + offset);
-                }
-                depth -= 1;
-            } else {
-                depth += 1;
-            }
-        }
-    }
-    None
-}
-
-fn object(rich: &mut RichText, mut marks: Marks, object: InlineObject) {
-    // 行内对象不携带文本样式位：包住原子对象的粗体/斜体等样式留给定界符内的可见文本；
-    // 换行对象不携带链接（链接不跨硬换行序列化）。
-    marks.bold = false;
-    marks.italic = false;
-    marks.delete = false;
-    marks.highlight = false;
-    marks.code = false;
-    marks.sub = false;
-    marks.sup = false;
-    if !object.allows_link() {
-        marks.link = None;
-    }
-    marks.inline = Some(object);
-    rich.push(&OBJECT_CHAR.to_string(), marks);
-}
-
-fn is_br_tag(raw: &str) -> bool {
-    let Some(body) = raw
-        .trim()
-        .strip_prefix('<')
-        .and_then(|s| s.strip_suffix('>'))
-    else {
-        return false;
-    };
-    let body = body.trim().trim_end_matches('/').trim();
-    body.eq_ignore_ascii_case("br")
-}
-
-fn append_inline(node: &Node, doc: &Document, marks: &Marks, out: &mut RichText) {
-    match node.kind() {
-        NodeKind::Text { value } => out.push(value, marks.clone()),
-        NodeKind::Strong => {
-            let mut next = marks.clone();
-            next.bold = true;
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::Emphasis => {
-            let mut next = marks.clone();
-            next.italic = true;
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::Delete => {
-            let mut next = marks.clone();
-            next.delete = true;
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::Highlight => {
-            let mut next = marks.clone();
-            next.highlight = true;
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::Subscript => {
-            let mut next = marks.clone();
-            next.sub = true;
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::Superscript => {
-            let mut next = marks.clone();
-            next.sup = true;
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::InlineCode { value } => {
-            let mut next = marks.clone();
-            next.code = true;
-            out.push(value, next);
-        }
-        NodeKind::InlineMath { value } => {
-            object(out, marks.clone(), InlineObject::Math(value.clone()));
-        }
-        NodeKind::Break => {
-            object(out, marks.clone(), InlineObject::Break { hard: true });
-        }
-        NodeKind::Link { url, title } => {
-            let mut next = marks.clone();
-            next.link = Some(LinkTarget::Inline {
-                url: url.clone(),
-                title: title.clone(),
-            });
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::Image { alt, url, title } => {
-            object(
-                out,
-                marks.clone(),
-                InlineObject::Image {
-                    url: url.clone(),
-                    alt: alt.clone(),
-                    title: title.clone(),
-                },
-            );
-        }
-        NodeKind::LinkReference { identifier, label } => {
-            let mut next = marks.clone();
-            next.link = Some(LinkTarget::Ref {
-                identifier: identifier.clone(),
-                label: label.clone(),
-            });
-            append_inline_nodes(node.children(), doc, &next, out);
-        }
-        NodeKind::ImageReference {
-            identifier,
-            label,
-            alt,
-        } => {
-            object(
-                out,
-                marks.clone(),
-                InlineObject::ImageRef {
-                    identifier: identifier.clone(),
-                    label: label.clone(),
-                    alt: alt.clone(),
-                },
-            );
-        }
-        NodeKind::FootnoteReference { identifier, label } => {
-            object(
-                out,
-                marks.clone(),
-                InlineObject::FootnoteRef {
-                    identifier: identifier.clone(),
-                    label: label.clone(),
-                },
-            );
-        }
-        NodeKind::Html { value } => {
-            if is_br_tag(value) {
-                object(out, marks.clone(), InlineObject::Break { hard: true });
-            } else {
-                object(
-                    out,
-                    marks.clone(),
-                    InlineObject::RawHtml { raw: value.clone() },
-                );
-            }
-        }
-        // 未知行内节点：原文切片按原始 HTML 对象保留。
-        _ => {
-            let raw = doc
-                .source()
-                .get(node.range())
-                .unwrap_or_default()
-                .to_owned();
-            object(out, marks.clone(), InlineObject::RawHtml { raw });
-        }
-    }
-}
-
 /// 去引用前缀：最多 3 个前导空格 + `>` + 可选一个空格。
 fn strip_quote(line: &str) -> &str {
     let trimmed = line.trim_start_matches(' ');

@@ -17,7 +17,17 @@ impl RichDoc {
             eol: Eol::detect(&source),
             source,
             next_id: max_id + 1,
+            source_map: super::super::source_map::SourceMap::default(),
         }
+    }
+
+    /// 解析期生成的叶子文本 ↔ 源码映射（Phase-29 M1）。
+    pub fn source_map(&self) -> &super::super::source_map::SourceMap {
+        &self.source_map
+    }
+
+    pub(crate) fn set_source_map(&mut self, map: super::super::source_map::SourceMap) {
+        self.source_map = map;
     }
 
     pub(crate) fn alloc_id(&mut self) -> BlockId {

@@ -20,6 +20,7 @@ mod hash;
 mod history;
 mod image_link_html;
 mod import;
+mod import_inline;
 mod inline;
 mod inline_rules;
 mod invariants;
@@ -32,6 +33,7 @@ mod paste;
 pub mod rules;
 pub mod search;
 mod source;
+mod source_map;
 mod sync;
 mod table;
 mod text;
@@ -76,6 +78,22 @@ pub use source::{
     set_callout_head, set_code_language, set_inline_image, set_inline_image_full,
     set_inline_image_ref, set_inline_math, set_source_block,
 };
+pub use source_map::SourceMap;
+
+/// 显示位置（`DocPos`）→ 整篇源码字节（Phase-29 M1；经 `RichDoc::source_map`）。
+pub fn doc_to_source(doc: &RichDoc, pos: &DocPos) -> usize {
+    doc.source_map().to_source(doc, pos)
+}
+
+/// 整篇源码字节 → 最近可编辑位置（`DocPos`）。
+pub fn source_to_doc(doc: &RichDoc, byte: usize) -> DocPos {
+    doc.source_map().from_source(doc, byte)
+}
+
+/// 指定块（顶层或嵌套）所属顶层块的源码范围。
+pub fn source_range_of_block(doc: &RichDoc, id: BlockId) -> Option<std::ops::Range<usize>> {
+    doc.source_map().block_range(doc, id)
+}
 pub use table::{
     TableContext, TableEdit, TableEnter, edit_table, table_context, table_enter_action,
     table_step_selection,
