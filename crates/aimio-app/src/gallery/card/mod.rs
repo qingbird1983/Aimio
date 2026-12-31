@@ -19,7 +19,7 @@ mod folder;
 mod paper;
 mod thumb;
 
-use folder::{FolderPose, paint_folder};
+use folder::{FolderPose, paint_folder_base, paint_folder_front};
 use thumb::paint_document;
 
 /// 绘制区四周比卡界多出的余量:口袋外扩、纸张旋转角、阴影与整卡上浮的溢出空间(§2)。
@@ -192,7 +192,7 @@ pub(super) fn card_view(
                     .pointer_events_none()
                     .paint(|p| {
                         if card.dir {
-                            paint_folder(p, card, &pose);
+                            paint_folder_base(p, card, &pose);
                         } else {
                             paint_document(p, card, pose.flap);
                         }
@@ -260,6 +260,22 @@ pub(super) fn card_view(
                     }
                 }
             }
+        }
+
+        // 4b2) 文件夹上层（口袋 / 高光 / 名称计数）：压在缩略层之上，半透明口袋透出
+        //     下方前纸内容（原版双层 canvas 口径，§2.3 层序）。
+        if card.dir {
+            ui.column()
+                .absolute()
+                .left(-OVERHANG)
+                .top(-OVERHANG)
+                .w(width + OVERHANG * 2.)
+                .h(height + OVERHANG * 2.)
+                .children(|ui| {
+                    ui.canvas(Sizing::FILL, Sizing::FILL)
+                        .pointer_events_none()
+                        .paint(|p| paint_folder_front(p, card, &pose));
+                });
         }
 
         // 4c) 命中层（可访问名也在它上）：声明在缩略层之上、悬停按钮之下——缩略位图
@@ -403,8 +419,8 @@ fn document_thumb_area(width: f32, height: f32, flap: f32) -> Rect {
     Rect::new(16., y + 42., (width - 32.).max(1.), (height - 56.).max(1.))
 }
 
-/// 文件夹卡前纸的缩略区（卡界坐标）：前纸恒不倾斜；只取口袋上缘以上的可见条带
-/// （`left_shoulder = 0.49h + lean`；与 `paint_folder` / `paint_paper` 同姿态）。
+/// 文件夹卡前纸的缩略区（卡界坐标）：前纸恒不倾斜，取标题下整块正文区；下半由
+/// 上层半透明口袋盖住透出内容（§2.3 层序；不再裁到口袋上缘）。
 fn folder_thumb_area(width: f32, height: f32, pose: &FolderPose) -> Option<Rect> {
     let rect = Rect::new(
         0.,
@@ -428,10 +444,7 @@ fn folder_thumb_area(width: f32, height: f32, pose: &FolderPose) -> Option<Rect>
         (sheet.w - 24.).max(1.),
         (sheet.h - 36.).max(1.),
     );
-    let lean = 0.03 * rect.h * pose.flap + 0.05 * rect.h * pose.dip;
-    let pocket_y = rect.y + 0.49 * rect.h + lean;
-    let visible = (pocket_y - body.y).max(0.);
-    (body.w > 8. && visible > 8.).then_some(Rect::new(body.x, body.y, body.w, visible))
+    (body.w > 8. && body.h > 8.).then_some(body)
 }
 
 /// 绘制区内的卡片矩形(绘制 canvas 比卡界大 [`OVERHANG`],原点偏移在这里归一)。
@@ -444,6 +457,22 @@ fn card_rect(p: &Painter<'_>) -> Rect {
 mod tests {
     use super::*;
     use crate::gallery::data::Card;
+
+    /// 前纸缩略区必须伸到口袋上缘以下，半透明口袋才有内容可透出（§2.3 层序回归）。
+    #[test]
+    fn folder_thumb_area_reaches_under_the_pocket() {
+        let pose = FolderPose {
+            flap: 0.,
+            papers: [0.; 3],
+            dip: 0.,
+        };
+        let area = folder_thumb_area(200., 240., &pose).expect("front paper thumb area");
+        assert!(
+            area.y + area.h > 0.49 * 240.,
+            "thumb bottom {} must pass the pocket top",
+            area.y + area.h
+        );
+    }
 
     /// 空按钮集合:不声明任何悬停按钮,卡片本体仍可渲染并接收点击(W2 第二场景前置)。
     #[test]

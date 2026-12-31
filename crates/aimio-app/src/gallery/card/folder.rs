@@ -98,31 +98,24 @@ pub(super) fn paint_soft_shadow(p: &mut Painter<'_>, rect: Rect, top: f32, alpha
     }
 }
 
-/// 文件夹:灰盖 → 文档堆(从后往前)→ 口袋阴影 → 白口袋(双层渐变 + 描边 + 高光)
-/// → 底部名称 / 计数(§2、§3)。
-///
-/// 悬停(§5):整卡上浮 5px、口袋下沉 3%h 并外扩 3px、三张纸各自弹簧错峰跟上;
-/// 按下(§5.2)时 dip 把整叠下压并加深口袋下沉。
-pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) {
-    let (popup, ink, muted, dark) = {
-        let theme = p.theme();
-        (
-            theme.surface,
-            theme.foreground,
-            theme.muted_foreground,
-            theme.is_dark(),
-        )
-    };
-    // 整卡上浮(plinth pose.lift = −5×flap + 3×dip):背板 / 纸堆 / 口袋 / 阴影 / 文字一起动。
-    let rect = {
-        let card = card_rect(p);
-        Rect::new(
-            card.x,
-            card.y - HOVER_RISE * pose.flap + DIP_PRESS * pose.dip,
-            card.w,
-            card.h,
-        )
-    };
+/// 暗色玻璃基色:原版 Aimio 独立于纸色的浅一档深灰(#2C2C2E);亮色取 surface。
+const GLASS_DARK: u32 = 0x2c2c2e;
+
+/// 整卡上浮(plinth pose.lift = −5×flap + 3×dip):背板 / 纸堆 / 口袋 / 阴影 / 文字一起动。
+fn folder_rect(p: &Painter<'_>, pose: &FolderPose) -> Rect {
+    let card = card_rect(p);
+    Rect::new(
+        card.x,
+        card.y - HOVER_RISE * pose.flap + DIP_PRESS * pose.dip,
+        card.w,
+        card.h,
+    )
+}
+
+/// 文件夹底层:灰盖 + 文档堆(从后往前)。缩略内容与口袋画在它之上(见 `paint_folder_front`)。
+pub(super) fn paint_folder_base(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) {
+    let ink = p.theme().foreground;
+    let rect = folder_rect(p, pose);
 
     // 灰盖(§2.2):左上 40% 宽 tab 凸台,右段顶边下沉 6% 卡高;垂直渐变。
     let back = folder_outline(
@@ -160,6 +153,24 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
         );
         paint_paper(p, card, sheet, tilt, i);
     }
+}
+
+/// 文件夹上层:口袋阴影 → 白口袋(双层渐变 + 描边 + 高光)→ 底部名称 / 计数(§2、§3)。
+/// 画在缩略内容之后:半透明口袋盖住纸面内容,上端透出内容、向下渐实(§2.3)。
+///
+/// 悬停(§5):整卡上浮 5px、口袋下沉 3%h 并外扩 3px、三张纸各自弹簧错峰跟上;
+/// 按下(§5.2)时 dip 把整叠下压并加深口袋下沉。
+pub(super) fn paint_folder_front(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) {
+    let (popup, ink, muted, dark) = {
+        let theme = p.theme();
+        (
+            theme.surface,
+            theme.foreground,
+            theme.muted_foreground,
+            theme.is_dark(),
+        )
+    };
+    let rect = folder_rect(p, pose);
 
     // 口袋(§2.3):左肩 49%h / 右肩 54%h;悬停下沉 3%h、左右外扩 3px;按下再沉 5%h×dip。
     let lean = 0.03 * rect.h * pose.flap + 0.05 * rect.h * pose.dip;
@@ -186,7 +197,10 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
         },
     );
 
-    // 口袋本体:双层渐变(纸色 78%→97%@42% 高 + ink 微调 1.2%→3.5%)+ 整圈 1px 描边。
+    // 口袋本体:双层渐变(玻璃基色 78%→97%@42% 高 + ink 微调 1.2%→3.5%)+ 整圈 1px 描边。
+    // 玻璃基色:亮色取 surface(与纸同色,靠下方内容透出显透明);暗色取独立浅一档
+    // #2C2C2E(原版口径)——暗色纸同为 surface,同色叠同色会变成实色。
+    let face = if dark { Color::hex(GLASS_DARK) } else { popup };
     let front_area = Rect::new(
         rect.x,
         rect.y + left_shoulder,
@@ -198,8 +212,8 @@ pub(super) fn paint_folder(p: &mut Painter<'_>, card: &Card, pose: &FolderPose) 
         FillRule::NonZero,
         GradientShape::Linear(180.),
         &[
-            ColorStop::new(popup.alpha(0.78), 0.),
-            ColorStop::new(popup.alpha(0.97), 0.42),
+            ColorStop::new(face.alpha(0.78), 0.),
+            ColorStop::new(face.alpha(0.97), 0.42),
         ],
         front_area,
     );
