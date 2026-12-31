@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Phase-29 M3 增量重解析（2026-12-31）**：
+  - 新增 `document::{ReparsePlan, plan_reparse, reparse_blocks}`：段落/标题/代码块内纯文本编辑只重解析受影响顶层块（局部 `import` 单块 + `reparse_blocks` 校验单块覆盖全文且同块类/同语言/标题级别），随后平移到编辑点之后块的 `source` 与 `SourceMap`；段落/标题增删换行、跨块、不可局部块类或校验失败自动回退整篇。
+  - `source_map/splice.rs`：`splice_incremental`（移除旧块叶 + 后续块叶偏移平移 + 局部新叶按 id 映射并入）、`remap_ids`（整篇路径按 fresh→final 块 id 重映射）、`complete_empty_leaves`（空段落锚点补叶）。
+  - 整篇路径 `reparse_preserving_ids` 改为单次 `import` + `reassign`（旧块继承 id、新增块分配新 id、记录 fresh→final id 映射）直接用 fresh 的 `SourceMap` 重映射，删除二次整篇解析（原 `refresh` 双解析）；`RichDoc::new(next_id)` 语义不变。
+  - App 源码卡提交/撤销重做/IME 预编辑临时文档改走 `diff_bounds` → `plan_reparse` → `reparse_blocks`（`richtext/input_source.rs`、`richtext/overlay.rs`）；结构守卫同步改为检查 `plan_reparse`/`reparse_blocks`。
+  - 测试：`crates/aimio-markdown/tests/phase29_reparse.rs`（段落局部重解析+后续块偏移、结构敏感回退、代码块插行、300 步随机编辑与整篇重解析对拍结构/`SourceMap` 一致）；全量 workspace 测试通过。
+  - 安装版：所有者验收 M2 通过；按验收态提交 `d89e0e4` 在独立 worktree 构建 `dist/aimio-0.1.4-setup.exe`（版本 0.1.4 未升）。
 - **Phase-29 M2 收尾：不可编辑对象选中态与右键固定标记（2026-12-31，所有者定样式/手势）**：
   - 不可编辑对象单击选中态：编辑页单击不可编辑块/对象（图片、公式/Mermaid 渲染体、HTML/frontmatter 等）仅设置 `RichEditorState.selected_block`，覆盖层绘制整块 1px `accent` 像素对齐圆角发丝焦点环（与媒体/代码悬停环同口径，圆角取 `TYPOGRAPHY.code.radius`，不改布局/不触发重排）；点击可编辑区、源码卡、键入/导航或双击展开源码卡时清除；源码卡 Esc/收起同步清除。点击可编辑区的落光标路径不变。
   - 手动固定/取消标记入口：编辑页渲染区可编辑文字处右键菜单新增「固定显示标记 / 取消固定标记」（`richtext-marker-pin`/`richtext-marker-unpin`，中英）；打开菜单时记录 `query::marker_reveal_ranges` 候选区间（`RichEditorState.menu_pin`），点击按 `SourceDisplay::{has_pin_for, pin_reveal_ranges, unpin_reveal_ranges}` 固定或取消；不可编辑对象/空白处不显示该项；预览与编辑共用 `SourceDisplay.marker_pins`。

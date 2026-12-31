@@ -580,5 +580,7 @@ impl SourceMap {
 }
 
 mod remap;
+mod splice;
 pub(crate) use remap::refresh;
 use remap::{find_near_pos, map_leaf_from_source, snap_boundary};
+pub(crate) use splice::{complete_empty_leaves, remap_ids, splice_incremental};

@@ -72,7 +72,7 @@ pub use model::{
 };
 pub use parse_rich::parse_rich;
 pub use paste::{looks_structured_markdown, paste_markdown};
-pub use reparse::reparse_preserving_ids;
+pub use reparse::{ReparsePlan, plan_reparse, reparse_blocks, reparse_preserving_ids};
 pub use rules::{BlockRule, RuleTrigger, apply_block_rule, detect_block_rule};
 pub use search::{
     FIND_MATCH_LIMIT, FindMatch, FindResults, find_ranges, replace_all, replace_match,

@@ -1,25 +1,229 @@
-//! 统一源码卡直写 `TextDoc` 后的派生文档重建（Phase-29 M2 过渡）：
-//! 从新源文本重解析，同时按旧文档恢复顶层块身份，避免展开态/光标所在块被重排丢失。
+//! 源码文本变更后的派生文档重建（Phase-29 M3）：
+//! 块内普通编辑只重解析受影响顶层块并局部拼接 `SourceMap`；结构敏感或无法局部时回退整篇。
+//! 两条路径都保留未变块/对应旧块的 `BlockId`，避免展开态与光标所在块被重排丢失。
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use super::import::import;
-use super::model::{Block, BlockId, RichDoc};
+use super::model::{Block, BlockId, BlockKind, RichDoc};
 use super::source_map;
 use crate::parse::ParseError;
 
-/// shortcut: 每次源码卡编辑整篇重解析并重建 source_map；M3 局部重解析后替换。
-pub fn reparse_preserving_ids(source: &str, previous: &RichDoc) -> Result<RichDoc, ParseError> {
-    let mut fresh = import(source)?;
-    let max_old = max_id(&previous.blocks);
-    shift_ids(&mut fresh.blocks, max_old);
-    let mapping = map_blocks(&fresh.blocks, source, &previous.blocks, &previous.source);
-    for (new_index, old_index) in mapping.into_iter().enumerate() {
-        if let Some(old_index) = old_index {
-            inherit_ids(&previous.blocks[old_index], &mut fresh.blocks[new_index]);
-        }
+/// 一次文本替换的重解析计划。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReparsePlan {
+    /// 编辑后新源文本中替换出的区间（`old_range.start .. old_range.start + insert.len()`）。
+    pub changed: Range<usize>,
+    /// 结构敏感、不在可局部重解析块内或跨块时为 true（整篇重解析）。
+    pub full: bool,
+    /// 受影响的旧顶层块下标（`full` 时为 None）。
+    pub block: Option<usize>,
+    /// 旧源文本中被替换的字节区间。
+    pub old_range: Range<usize>,
+}
+
+/// 计算把旧源 `old_range` 替换为 `insert` 后的重解析计划。
+///
+/// 只有落在单个段落/标题/代码块源范围内且不触碰块边界的编辑才计划为局部；
+/// 局部结果是否仍成立由 `reparse_blocks` 校验（不成立时自动回退整篇）。
+pub fn plan_reparse(doc: &RichDoc, old_range: Range<usize>, insert: &str) -> ReparsePlan {
+    let changed = old_range.start..old_range.start.saturating_add(insert.len());
+    let fallback = ReparsePlan {
+        changed: changed.clone(),
+        full: true,
+        block: None,
+        old_range: old_range.clone(),
+    };
+    let Some(removed) = doc.source.get(old_range.clone()) else {
+        return fallback;
+    };
+    let Some(index) = doc.blocks.iter().position(|block| {
+        old_range.start >= block.source.start && old_range.end <= block.source.end
+    }) else {
+        return fallback;
+    };
+    let block = &doc.blocks[index];
+    if !block.children.is_empty()
+        || !matches!(
+            block.kind,
+            BlockKind::Paragraph | BlockKind::Heading { .. } | BlockKind::CodeBlock { .. }
+        )
+    {
+        return fallback;
     }
-    let mut rebuilt = RichDoc::new(fresh.blocks, source.to_owned());
-    source_map::refresh(&mut rebuilt);
-    Ok(rebuilt)
+    // 段落/标题内增删换行可能改变块结构（拆块/合并/前缀变化），直接回退整篇。
+    let multiline = matches!(block.kind, BlockKind::Paragraph | BlockKind::Heading { .. });
+    if multiline
+        && (removed.contains('\n')
+            || removed.contains('\r')
+            || insert.contains('\n')
+            || insert.contains('\r'))
+    {
+        return fallback;
+    }
+    ReparsePlan {
+        changed,
+        full: false,
+        block: Some(index),
+        old_range,
+    }
+}
+
+/// 按计划重建派生文档；局部计划校验失败时自动回退整篇（结果与整篇解析一致）。
+pub fn reparse_blocks(
+    old: &RichDoc,
+    source: &str,
+    plan: &ReparsePlan,
+) -> Result<RichDoc, ParseError> {
+    if !plan.full
+        && let Some(doc) = try_reparse_block(old, source, plan)
+    {
+        return Ok(doc);
+    }
+    reparse_document(old, source)
+}
+
+/// 整篇重解析并保留旧块身份。
+pub fn reparse_preserving_ids(source: &str, previous: &RichDoc) -> Result<RichDoc, ParseError> {
+    reparse_document(previous, source)
+}
+
+fn reparse_document(previous: &RichDoc, source: &str) -> Result<RichDoc, ParseError> {
+    let fresh = import(source)?;
+    let mapping = map_blocks(&fresh.blocks, source, &previous.blocks, &previous.source);
+    let mut next_id = max_id(&previous.blocks) + 1;
+    let mut ids: HashMap<BlockId, BlockId> = HashMap::new();
+    let blocks: Vec<Block> = fresh
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(index, block)| {
+            let old = mapping[index].map(|old_index| &previous.blocks[old_index]);
+            reassign(block, old, &mut next_id, &mut ids)
+        })
+        .collect();
+    let map = source_map::remap_ids(fresh.source_map(), &ids);
+    finish(blocks, source, map)
+}
+
+/// shortcut: 未变块按值克隆（O(块数) 拷贝，免重解析/SourceMap 重建）；若长文档拷贝成瓶颈再引入结构共享。
+fn try_reparse_block(old: &RichDoc, source: &str, plan: &ReparsePlan) -> Option<RichDoc> {
+    let index = plan.block?;
+    let old_block = old.blocks.get(index)?;
+    let delta = source.len() as isize - old.source.len() as isize;
+    let start = old_block.source.start;
+    let new_end = (old_block.source.end as isize).checked_add(delta)?;
+    if new_end < start as isize {
+        return None;
+    }
+    let local_text = source.get(start..new_end as usize)?;
+    let fresh = import(local_text).ok()?;
+    if fresh.blocks.len() != 1 {
+        return None;
+    }
+    let fresh_block = &fresh.blocks[0];
+    if fresh_block.source != (0..local_text.len())
+        || !same_local_kind(&old_block.kind, &fresh_block.kind)
+    {
+        return None;
+    }
+    let mut next_id = max_id(&old.blocks) + 1;
+    let mut ids: HashMap<BlockId, BlockId> = HashMap::new();
+    let mut new_block = reassign(fresh_block, Some(old_block), &mut next_id, &mut ids);
+    shift_block_sources(&mut new_block, start as isize);
+    let shifted: HashSet<BlockId> = old.blocks[index + 1..]
+        .iter()
+        .map(|block| block.id)
+        .collect();
+    let mut blocks = old.blocks.clone();
+    for block in &mut blocks[index + 1..] {
+        shift_block_sources(block, delta);
+    }
+    blocks[index] = new_block;
+    let map = source_map::splice_incremental(
+        old.source_map(),
+        old_block.id,
+        &shifted,
+        delta,
+        fresh.source_map(),
+        &ids,
+        start,
+    );
+    finish(blocks, source, map).ok()
+}
+
+fn finish(
+    blocks: Vec<Block>,
+    source: &str,
+    mut map: source_map::SourceMap,
+) -> Result<RichDoc, ParseError> {
+    let mut doc = RichDoc::new(blocks, source.to_owned());
+    source_map::complete_empty_leaves(&mut map, &doc.blocks);
+    doc.set_source_map(map);
+    Ok(doc)
+}
+
+fn same_local_kind(old: &BlockKind, new: &BlockKind) -> bool {
+    match (old, new) {
+        (BlockKind::Paragraph, BlockKind::Paragraph) => true,
+        (BlockKind::Heading { level: a }, BlockKind::Heading { level: b }) => a == b,
+        (BlockKind::CodeBlock { lang: a }, BlockKind::CodeBlock { lang: b }) => a == b,
+        _ => false,
+    }
+}
+
+fn shift_block_sources(block: &mut Block, delta: isize) {
+    shift_range(&mut block.source, delta);
+    for child in &mut block.children {
+        shift_block_sources(child, delta);
+    }
+}
+
+fn shift_range(range: &mut Range<usize>, delta: isize) {
+    let shift = |value: usize| -> usize {
+        if delta >= 0 {
+            value.saturating_add(delta as usize)
+        } else {
+            value.saturating_sub(delta.unsigned_abs())
+        }
+    };
+    range.start = shift(range.start);
+    range.end = shift(range.end);
+}
+
+/// 按旧块对应关系赋 id：有旧块时继承（含同数量子块），新增块分配新 id；同时记录 fresh→final 映射。
+fn reassign(
+    block: &Block,
+    old: Option<&Block>,
+    next_id: &mut BlockId,
+    ids: &mut HashMap<BlockId, BlockId>,
+) -> Block {
+    let mut out = block.clone();
+    out.id = match old {
+        Some(old) => old.id,
+        None => {
+            let id = *next_id;
+            *next_id += 1;
+            id
+        }
+    };
+    ids.insert(block.id, out.id);
+    let inherit_children = old.is_some_and(|old| old.children.len() == block.children.len());
+    out.children = block
+        .children
+        .iter()
+        .enumerate()
+        .map(|(index, child)| {
+            let old_child = if inherit_children {
+                old.and_then(|old| old.children.get(index))
+            } else {
+                None
+            };
+            reassign(child, old_child, next_id, ids)
+        })
+        .collect();
+    out
 }
 
 fn max_id(blocks: &[Block]) -> BlockId {
@@ -28,13 +232,6 @@ fn max_id(blocks: &[Block]) -> BlockId {
         .map(|block| block.id.max(max_id(&block.children)))
         .max()
         .unwrap_or(0)
-}
-
-fn shift_ids(blocks: &mut [Block], offset: BlockId) {
-    for block in blocks {
-        block.id += offset;
-        shift_ids(&mut block.children, offset);
-    }
 }
 
 /// 新块 → 旧块下标：前缀/后缀按原文逐字节相同匹配，中间按位置或同类型首块继承。
@@ -82,13 +279,4 @@ fn map_blocks(
         mapping[target] = Some(old_mid.start);
     }
     mapping
-}
-
-fn inherit_ids(old: &Block, new: &mut Block) {
-    new.id = old.id;
-    if old.children.len() == new.children.len() {
-        for (old_child, new_child) in old.children.iter().zip(new.children.iter_mut()) {
-            inherit_ids(old_child, new_child);
-        }
-    }
 }

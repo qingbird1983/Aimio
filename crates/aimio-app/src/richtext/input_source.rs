@@ -137,7 +137,10 @@ pub(crate) fn sync_derived_doc(app: &mut App) {
     else {
         return;
     };
-    let Ok(doc) = aimio_markdown::document::reparse_preserving_ids(&text, &previous) else {
+    let (start, old_end, new_end) = aimio_editor::diff_bounds(&previous.source, &text);
+    let plan =
+        aimio_markdown::document::plan_reparse(&previous, start..old_end, &text[start..new_end]);
+    let Ok(doc) = aimio_markdown::document::reparse_blocks(&previous, &text, &plan) else {
         return;
     };
     if let Some(editor) = app.rich_editor.editor.as_mut() {

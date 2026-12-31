@@ -475,7 +475,8 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(!source_box.contains("SourceContext"));
     assert!(!source_box.contains("source_context("));
     assert!(
-        input_source.contains("aimio_markdown::document::reparse_preserving_ids("),
+        input_source.contains("aimio_markdown::document::reparse_blocks(")
+            && input_source.contains("aimio_markdown::document::plan_reparse("),
         "unified source card edits rebuild derived RichDoc from TextDoc"
     );
     assert!(

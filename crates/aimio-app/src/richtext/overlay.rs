@@ -135,8 +135,15 @@ pub(crate) fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
                 let range = app.text.selection().range();
                 let mut temp_text = app.text.text().to_owned();
                 temp_text.replace_range(range.clone(), &preedit);
+                let (start, old_end, new_end) =
+                    aimio_editor::diff_bounds(&editor.doc.source, &temp_text);
+                let plan = aimio_markdown::document::plan_reparse(
+                    &editor.doc,
+                    start..old_end,
+                    &temp_text[start..new_end],
+                );
                 if let Ok(doc) =
-                    aimio_markdown::document::reparse_preserving_ids(&temp_text, &editor.doc)
+                    aimio_markdown::document::reparse_blocks(&editor.doc, &temp_text, &plan)
                 {
                     source_underline = Some(range.start..range.start + preedit.len());
                     source_caret_pos = Some(range.start + preedit.len());

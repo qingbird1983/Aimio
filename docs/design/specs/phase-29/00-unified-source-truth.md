@@ -188,13 +188,18 @@ pub struct TextEdit {
 
 增量重解析（M3 起）：
 ```rust
-pub struct ReparsePlan { pub changed: Range<usize>, /* 受影响顶层块索引范围 */ pub full: bool }
-pub fn plan_reparse(doc: &RichDoc, edit: &TextEdit) -> ReparsePlan;
-pub fn reparse_blocks(old: &RichDoc, source: &str, plan: &ReparsePlan) -> Result<ParsedDoc, ParseError>;
+pub struct ReparsePlan {
+    pub changed: Range<usize>, // 编辑后新源中替换出的区间
+    pub full: bool,
+    pub block: Option<usize>,  // 受影响的旧顶层块下标（full 时 None）
+    pub old_range: Range<usize>,
+}
+pub fn plan_reparse(doc: &RichDoc, old_range: Range<usize>, insert: &str) -> ReparsePlan;
+pub fn reparse_blocks(old: &RichDoc, source: &str, plan: &ReparsePlan) -> Result<RichDoc, ParseError>;
 ```
-- 单纯块内文本编辑：只重解析该顶层块；块外字节平移由 `shift_range` 同族规则更新后续块 `source` 与 `SourceMap` 绝对偏移；
-- 结构敏感（编辑跨块分隔、块前缀/标记、围栏起始/结束、链接/脚注定义、HTML 分组、TOC）：`full = true` 全篇重解析；
-- 未变块复用旧块与原字节切片（保留 `BlockId`）；变化块的第一个结果块沿用旧 `BlockId`（保持选区/交互态稳定），新增块分配新 id；不得让重复内容块共享别名（沿用现有 `invariant` 测试）。
+- 单纯块内文本编辑：只重解析该顶层块（当前覆盖段落/标题/代码块；段落/标题增删换行直接整篇），局部结果由 `reparse_blocks` 校验（单块覆盖全文且同块类/同语言），不成立自动回退整篇；块外字节平移更新后续块 `source` 与 `SourceMap` 绝对偏移（`source_map::splice_incremental`）；
+- 结构敏感（编辑跨块分隔、块前缀/标记、围栏起始/结束、链接/脚注定义、HTML 分组、TOC）：`full = true` 全篇重解析（`reparse_preserving_ids` 走单次 `import` + 块 id/SourceMap 重映射，不再二次解析）；
+- 未变块复用旧块与原字节切片（保留 `BlockId`；当前按值克隆，标注 `shortcut:` 待结构共享）；变化块沿用旧 `BlockId`（保持选区/交互态稳定），新增块分配新 id；不得让重复内容块共享别名（沿用现有 `invariant` 测试）。
 - 待删除项（M3 完成后）：`document::{edit, history, sync, export 回写链路}`、`RichEditor::from_source/reload/export/apply` 等文档会话接口；`aimio-markdown` 不再依赖 `Document::dirty`/写回语义。
 
 ### 3. `aimio-editor` 统一文本内核

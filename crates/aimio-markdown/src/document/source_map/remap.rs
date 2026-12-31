@@ -78,7 +78,7 @@ fn remap(map: &SourceMap, parsed: &RichDoc, target: &RichDoc) -> SourceMap {
     SourceMap { leaves }
 }
 
-fn add_empty_leaves(blocks: &[Block], parent_top: BlockId, out: &mut Vec<LeafMap>) {
+pub(super) fn add_empty_leaves(blocks: &[Block], parent_top: BlockId, out: &mut Vec<LeafMap>) {
     for block in blocks {
         let top = if parent_top == 0 {
             block.id
