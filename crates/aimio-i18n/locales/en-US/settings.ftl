@@ -273,6 +273,22 @@ settings-show-markup = Show Markdown markup
 settings-show-markup-desc = Show Markdown markup in the editor (such as #, **, or [...](...)). Changes the editor view only; document content is unchanged.
 settings-input-assist = Input assistance
 settings-input-assist-desc = As you type in the editor, convert Markdown delimiters (such as **bold**, `code`, ~~strike~~, ==highlight==), auto-pair brackets and quotes, and convert dashes (--) and ellipses (...).
+settings-expand-kinds = Double-click source expansion
+settings-expand-kinds-desc = Double-click non-editable rendered content in the editor to expand its source below the block for the selected block kinds. Applies immediately.
+settings-expand-kinds-all = All
+settings-expand-kinds-none = None
+settings-expand-kinds-separator = , 
+settings-expand-kinds-done = Done
+settings-expand-kinds-paragraph-heading = Paragraphs and headings
+settings-expand-kinds-list = Lists
+settings-expand-kinds-quote-callout = Quotes and callouts
+settings-expand-kinds-code = Code blocks
+settings-expand-kinds-table = Tables
+settings-expand-kinds-math-diagram = Math and diagrams
+settings-expand-kinds-image = Images
+settings-expand-kinds-html = HTML
+settings-expand-kinds-frontmatter = Front matter
+settings-expand-kinds-footnote = Footnotes and definitions
 
 ## Storage and cleanup section (Phase-21).
 

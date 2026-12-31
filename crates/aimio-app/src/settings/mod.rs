@@ -13,6 +13,10 @@ pub(crate) mod settings_display;
 pub(crate) mod settings_editor;
 pub(crate) mod settings_editor_advanced;
 pub(crate) mod settings_editor_models;
+pub(crate) mod settings_expand;
+
+#[cfg(test)]
+mod expand_tests;
 pub(crate) mod settings_probe;
 pub(crate) mod settings_provider;
 pub(crate) mod settings_proxy;
@@ -441,6 +445,9 @@ fn render_appearance(app: &mut App, ui: &mut Ui<'_>) {
                 }
             },
         );
+
+        row_divider(ui);
+        crate::settings::settings_expand::row(app, ui);
 
         row_divider(ui);
         setting_row(

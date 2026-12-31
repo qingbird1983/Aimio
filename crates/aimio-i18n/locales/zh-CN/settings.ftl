@@ -273,6 +273,22 @@ settings-show-markup = 显示 Markdown 标记
 settings-show-markup-desc = 在编辑页显示 Markdown 标记（如 #、**、[...](...)）；只改变编辑页外观，不改变文档内容。
 settings-input-assist = 输入辅助
 settings-input-assist-desc = 编辑页键入时自动转换 Markdown 定界符（如 **粗体**、`代码`、~~删除~~、==高亮==）、自动配对括号与引号、转换破折号（--）与省略号（...）。
+settings-expand-kinds = 双击展开源码块
+settings-expand-kinds-desc = 在编辑页双击不可编辑的渲染内容时，按所选块类型在块下方展开源码；修改即时生效。
+settings-expand-kinds-all = 全部
+settings-expand-kinds-none = 未选择
+settings-expand-kinds-separator = 、
+settings-expand-kinds-done = 完成
+settings-expand-kinds-paragraph-heading = 段落与标题
+settings-expand-kinds-list = 列表
+settings-expand-kinds-quote-callout = 引用与提示块
+settings-expand-kinds-code = 代码块
+settings-expand-kinds-table = 表格
+settings-expand-kinds-math-diagram = 公式与图表
+settings-expand-kinds-image = 图片
+settings-expand-kinds-html = HTML
+settings-expand-kinds-frontmatter = 元数据
+settings-expand-kinds-footnote = 脚注与定义
 
 ## Storage and cleanup section (Phase-21).
 
