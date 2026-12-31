@@ -29,7 +29,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-29 源码单一真源与统一编辑坐标 | 进行中：方案/设计稿/ADR-0026 定稿（2026-12-31），分支 `phase-29-unified-source-truth`，M1 实施中（`SourceMap`、统一 `SourceSelection`、`SourceDisplay` 已进布局缓存，`editing` 几何分支已迁移）；M2 已起 `TextDoc` 内核、源查询/双击展开路由与 `editor_expand_kinds` 配置 | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
+| Phase-29 源码单一真源与统一编辑坐标 | 进行中：方案/设计稿/ADR-0026 定稿（2026-12-31），分支 `phase-29-unified-source-truth`，M1 基本完成（`SourceMap`、统一 `SourceSelection`、`SourceDisplay` 已进布局缓存，`editing` 几何分支已迁移）；M2 已接入 `TextDoc`（App/源码页/富编辑写回）、统一块级源码展开层（块源码卡+全文行号）与编辑页双击展开路由/`editor_expand_kinds` 门控；余设置页展开类型复选、媒体/HTML/Mermaid 专用源码编辑删除、标记显隐与 `MarkerTransient` reveal | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
 
