@@ -12,25 +12,18 @@ use crate::editor::view::{GUTTER_GAP, ViewMetrics};
 use crate::preview::document_theme::{self, FIND_HIGHLIGHT_CURRENT, SyntaxColors};
 use crate::preview::highlight::Token;
 
-/// 与排版同一口径的显示宽度：ASCII 一格（`cell`）、Tab 四格、控制符零宽、非 ASCII 走字体量测。
-fn width_with(measure: &dyn Fn(&str) -> f32, cell: f32, text: &str) -> f32 {
-    let mut width = 0.0;
-    for ch in text.chars() {
-        if ch == '\t' {
-            width += cell * 4.0;
-        } else if ch == '\r' || ch.is_control() {
-        } else if ch.is_ascii() {
-            width += cell;
-        } else {
-            let mut buf = [0u8; 4];
-            width += measure(ch.encode_utf8(&mut buf));
-        }
-    }
-    width
+/// 与排版共用同一量测口径（Phase-29 D4：`aimio_editor::width_of`）。
+fn width_of(p: &Painter<'_>, face: Font, cell: f32, text: &str) -> f32 {
+    aimio_editor::width_of(text, cell, &|s| p.measure(face, s))
 }
 
-fn width_of(p: &Painter<'_>, face: Font, cell: f32, text: &str) -> f32 {
-    width_with(&|s| p.measure(face, s), cell, text)
+/// 绘制一段文本；Tab 扩为空格，与 `width_of` 的四空格宽度一致。
+fn draw_slice(p: &mut Painter<'_>, face: Font, x: f32, y: f32, slice: &str, color: Color) {
+    if slice.contains('\t') {
+        p.text(face, (x, y), slice.replace('\t', "    "), color);
+    } else {
+        p.text(face, (x, y), slice, color);
+    }
 }
 
 /// 光标逻辑锚点（内容坐标，不含预编辑）：与绘制同一测量口径，供视图层在 `Ui` 上推进平滑光标。
@@ -175,8 +168,15 @@ fn paint_line_text(
         return;
     }
     let line_start = layout.line_start(line.logical);
-    let mut x = view.text_left;
+    let line_end_byte = line.end;
     let mut at = line.start;
+    let x_at = |byte: usize, p: &Painter<'_>| {
+        let end = byte.clamp(line.start, line_end_byte);
+        view.text_left
+            + aimio_editor::width_of(&text[line.start..end], view.cell, &|s| {
+                p.measure(view.face, s)
+            })
+    };
     for token in tokens {
         let ts = line_start + token.start;
         let te = line_start + token.end;
@@ -186,14 +186,12 @@ fn paint_line_text(
         let s = ts.max(at).min(line.end);
         let e = te.min(line.end).max(s);
         if s > at {
-            let slice = &text[at..s];
-            p.text(view.face, (x, y), slice, base);
-            x += width_of(p, view.face, view.cell, slice);
+            let x = x_at(at, p);
+            draw_slice(p, view.face, x, y, &text[at..s], base);
         }
         if e > s {
-            let slice = &text[s..e];
-            p.text(view.face, (x, y), slice, syntax.of(token.kind));
-            x += width_of(p, view.face, view.cell, slice);
+            let x = x_at(s, p);
+            draw_slice(p, view.face, x, y, &text[s..e], syntax.of(token.kind));
         }
         at = e.max(at);
         if at >= line.end {
@@ -201,8 +199,8 @@ fn paint_line_text(
         }
     }
     if at < line.end {
-        let slice = &text[at..line.end];
-        p.text(view.face, (x, y), slice, base);
+        let x = x_at(at, p);
+        draw_slice(p, view.face, x, y, &text[at..line.end], base);
     }
 }
 
@@ -222,7 +220,7 @@ fn paint_caret(
     let Some(ime) = p.ime() else {
         return;
     };
-    let measure = |s: &str| width_of(p, view.face, view.cell, s);
+    let measure = |s: &str| p.measure(view.face, s);
     let (cx, cy) = caret_target(layout, text, state.cursor.caret, view, &measure);
     let (mut caret_x, mut caret_y) = smooth.unwrap_or((cx, cy));
     let preedit = ime.preedit();
@@ -230,7 +228,7 @@ fn paint_caret(
     if !preedit.is_empty() {
         let text_y = cy - view.caret_dy + view.text_dy;
         p.text(view.face, (cx, text_y), preedit, preedit_color);
-        let w = width_of(p, view.face, view.cell, preedit);
+        let w = aimio_editor::width_of(preedit, view.cell, &|s| p.measure(view.face, s));
         let underline_y = text_y + view.caret_h - 1.5;
         p.line((cx, underline_y), (cx + w, underline_y), 1.0, preedit_color);
         caret_x = cx + w;

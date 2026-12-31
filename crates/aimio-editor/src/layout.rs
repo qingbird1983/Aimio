@@ -3,14 +3,38 @@
 //! 坐标约定：内容坐标原点 = 画布（canvas）左上角，已含内边距 [`PAD_X`]/[`PAD_TOP`]；
 //! 文本列的 x 由视图加上行号栏偏移（见 `text_left`），本模块的 `x` 均相对文本列起点。
 
-use std::collections::HashMap;
-
 use crate::model::{LineIndex, clamp_pos};
 
 pub const PAD_X: f32 = 24.0;
 pub const PAD_TOP: f32 = 5.0;
 pub const PAD_BOTTOM: f32 = 12.0;
 pub const TAB_WIDTH: usize = 4;
+
+/// 与绘制同一口径的显示宽度（Phase-29 D4）：整段 shaping 量测经注入回调完成，
+/// 不再按 ASCII 固定格/非 ASCII 逐字求和；Tab 按四空格宽、控制符零宽。
+pub fn width_of(text: &str, cell: f32, measure: &dyn Fn(&str) -> f32) -> f32 {
+    let _ = cell;
+    let mut width = 0.0f32;
+    let mut run_start = 0usize;
+    for (index, ch) in text.char_indices() {
+        if ch == '\t' {
+            if run_start < index {
+                width += measure(&text[run_start..index]);
+            }
+            width += measure("    ");
+            run_start = index + ch.len_utf8();
+        } else if ch == '\r' || ch.is_control() {
+            if run_start < index {
+                width += measure(&text[run_start..index]);
+            }
+            run_start = index + ch.len_utf8();
+        }
+    }
+    if run_start < text.len() {
+        width += measure(&text[run_start..]);
+    }
+    width
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisualLine {
@@ -33,44 +57,6 @@ pub struct Layout {
     pub logical_starts: Vec<usize>,
 }
 
-struct Widths<'a> {
-    cell: f32,
-    measure: &'a dyn Fn(&str) -> f32,
-    cache: HashMap<char, f32>,
-    buf: [u8; 4],
-}
-
-impl<'a> Widths<'a> {
-    fn new(cell: f32, measure: &'a dyn Fn(&str) -> f32) -> Self {
-        Self {
-            cell,
-            measure,
-            cache: HashMap::new(),
-            buf: [0; 4],
-        }
-    }
-    fn of(&mut self, ch: char) -> f32 {
-        if ch == '\t' {
-            return self.cell * TAB_WIDTH as f32;
-        }
-        if ch == '\r' || ch.is_control() {
-            return 0.0;
-        }
-        if ch.is_ascii() {
-            return self.cell;
-        }
-        if let Some(&width) = self.cache.get(&ch) {
-            return width;
-        }
-        let width = (self.measure)(ch.encode_utf8(&mut self.buf));
-        self.cache.insert(ch, width);
-        width
-    }
-    fn text_width(&mut self, text: &str) -> f32 {
-        text.chars().map(|ch| self.of(ch)).sum()
-    }
-}
-
 impl Layout {
     #[allow(clippy::too_many_arguments)]
     pub fn build(
@@ -82,7 +68,6 @@ impl Layout {
         rev: u64,
         measure: &dyn Fn(&str) -> f32,
     ) -> Self {
-        let mut widths = Widths::new(cell, measure);
         let wrap = width.is_finite() && width > 0.0;
         let mut lines = Vec::with_capacity(index.count());
         for logical in 0..index.count() {
@@ -97,7 +82,7 @@ impl Layout {
                 continue;
             }
             let line = &text[range.clone()];
-            if !wrap || widths.text_width(line) <= width {
+            if !wrap || width_of(line, cell, measure) <= width {
                 lines.push(VisualLine {
                     start: range.start,
                     end: range.end,
@@ -109,13 +94,13 @@ impl Layout {
             // 贪心折行：尽量在空白或非 ASCII 字符后断；无断点则强制断。
             let mut vstart = 0usize;
             let mut i = 0usize;
-            let mut x = 0.0f32;
             let mut break_at: Option<usize> = None;
             let mut first = true;
             while i < line.len() {
                 let ch = line[i..].chars().next().unwrap_or(' ');
-                let w = widths.of(ch);
-                if x + w > width && i > vstart {
+                let next = i + ch.len_utf8();
+                let slice_width = width_of(&line[vstart..next], cell, measure);
+                if slice_width > width && i > vstart {
                     let cut = break_at.filter(|&at| at > vstart && at <= i).unwrap_or(i);
                     lines.push(VisualLine {
                         start: range.start + vstart,
@@ -126,12 +111,10 @@ impl Layout {
                     first = false;
                     vstart = cut;
                     i = cut;
-                    x = 0.0;
                     break_at = None;
                     continue;
                 }
-                x += w;
-                i += ch.len_utf8();
+                i = next;
                 if ch.is_whitespace() || !ch.is_ascii() {
                     break_at = Some(i);
                 }
@@ -199,8 +182,7 @@ impl Layout {
         let line = &self.lines[row];
         let start = line.start.min(pos);
         let end = pos.min(line.end).max(start);
-        let mut widths = Widths::new(cell, measure);
-        (widths.text_width(&text[start..end]), row)
+        (width_of(&text[start..end], cell, measure), row)
     }
 
     /// 命中：内容坐标 `(x, y)`（x 相对文本列起点、y 含 PAD_TOP）→ 字节偏移。
@@ -218,16 +200,17 @@ impl Layout {
         let row = (((y - PAD_TOP).max(0.0)) / self.line_h).floor() as usize;
         let row = row.min(self.lines.len() - 1);
         let line = &self.lines[row];
-        let mut widths = Widths::new(cell, measure);
-        let mut acc = 0.0f32;
+        let line_text = &text[line.start..line.end];
+        let mut prev_w = 0.0f32;
         let mut at = line.start;
-        for ch in text[line.start..line.end].chars() {
-            let w = widths.of(ch);
-            if x < acc + w / 2.0 {
-                break;
+        for (rel, ch) in line_text.char_indices() {
+            let next = rel + ch.len_utf8();
+            let w = width_of(&line_text[..next], cell, measure);
+            if x < (prev_w + w) / 2.0 {
+                return line.start + rel;
             }
-            acc += w;
-            at += ch.len_utf8();
+            prev_w = w;
+            at = line.start + next;
         }
         at
     }
@@ -277,12 +260,12 @@ pub fn ensure_layout(
 mod tests {
     use super::*;
 
-    /// 固定等宽：ASCII 8px，非 ASCII 16px（模拟全角）。
+    /// 固定等宽：ASCII 8px，非 ASCII 每字符 16px（模拟全角）。
     fn measure(s: &str) -> f32 {
         if s.is_ascii() {
             8.0 * s.len() as f32
         } else {
-            16.0
+            16.0 * s.chars().count() as f32
         }
     }
 
@@ -369,5 +352,30 @@ mod tests {
         let (layout, _) = build(text, 500.0);
         let (x, _) = layout.caret_x(text, 1, 8.0, &measure);
         assert_eq!(x, 32.0, "tab renders four cells wide");
+    }
+
+    #[test]
+    fn non_additive_shaping_uses_full_slice_measurement() {
+        // 模拟字距/连字：ab 整体宽 12，不是 a+b=16。
+        fn kerned(s: &str) -> f32 {
+            match s {
+                "ab" => 12.0,
+                "a" | "b" => 8.0,
+                other => 8.0 * other.chars().count() as f32,
+            }
+        }
+        let text = "ab";
+        let index = LineIndex::new(text);
+        // 13px 可容纳「ab」整段（12），旧逐字求和会误折成两行。
+        let layout = Layout::build(text, &index, 8.0, 13.0, 20.0, 1, &kerned);
+        assert_eq!(layout.lines.len(), 1);
+        let (x, _) = layout.caret_x(text, 2, 8.0, &kerned);
+        assert_eq!(x, 12.0);
+        let at = layout.hit(text, 10.5, PAD_TOP + 5.0, 8.0, &kerned);
+        assert_eq!(at, 2);
+        let at = layout.hit(text, 9.0, PAD_TOP + 5.0, 8.0, &kerned);
+        assert_eq!(at, 1);
+        let at = layout.hit(text, 3.0, PAD_TOP + 5.0, 8.0, &kerned);
+        assert_eq!(at, 0);
     }
 }
