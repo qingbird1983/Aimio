@@ -94,12 +94,12 @@ fn paste_never_merges_and_clears_redo() {
 fn group_undo_restores_multiple_edits() {
     let (mut text, mut state) = state_with("a\nb\nc");
     let edits = vec![
-        TextEdit {
+        TextPatch {
             start: 0,
             before: String::new(),
             after: "  ".to_owned(),
         },
-        TextEdit {
+        TextPatch {
             start: 2,
             before: String::new(),
             after: "  ".to_owned(),

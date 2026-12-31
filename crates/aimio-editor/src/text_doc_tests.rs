@@ -1,0 +1,180 @@
+use super::*;
+use aimio_markdown::document::EditKind;
+
+fn sel(anchor: usize, caret: usize) -> SourceSelection {
+    SourceSelection::new(anchor, caret)
+}
+
+fn edit(
+    range: Range<usize>,
+    insert: &str,
+    selection_after: SourceSelection,
+    kind: EditKind,
+) -> TextEdit {
+    TextEdit::new(range, insert, selection_after, kind)
+}
+
+#[test]
+fn apply_updates_text_revision_lines_and_selection_direction() {
+    let mut doc = TextDoc::new("ab\ncd\n");
+    assert_eq!(doc.line_count(), 3);
+    assert_eq!(doc.line_of(0), 1);
+    assert_eq!(doc.line_of(3), 2);
+    assert_eq!(doc.revision(), 0);
+
+    assert!(doc.apply(edit(0..0, "XY\n", sel(5, 2), EditKind::Paste)));
+    assert_eq!(doc.text(), "XY\nab\ncd\n");
+    assert_eq!(doc.revision(), 1);
+    assert_eq!(doc.selection(), sel(5, 2));
+    assert_eq!(doc.line_count(), 4);
+    assert_eq!(doc.line_of(6), 3);
+}
+
+#[test]
+fn typing_merges_into_one_step_and_restores_selection() {
+    let mut doc = TextDoc::new("");
+    doc.apply(edit(0..0, "a", sel(1, 1), EditKind::Typing));
+    doc.apply(edit(1..1, "b", sel(2, 2), EditKind::Typing));
+    doc.apply(edit(2..2, "\n", sel(3, 3), EditKind::Typing));
+    assert_eq!(doc.text(), "ab\n");
+
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    assert_eq!(doc.text(), "");
+    assert_eq!(doc.undo(), None, "typing merged into one step");
+
+    assert_eq!(doc.redo(), Some(sel(3, 3)));
+    assert_eq!(doc.text(), "ab\n");
+}
+
+#[test]
+fn typing_after_selection_move_starts_new_step() {
+    let mut doc = TextDoc::new("abcd");
+    doc.set_selection(sel(4, 4));
+    doc.apply(edit(4..4, "X", sel(5, 5), EditKind::Typing));
+    doc.set_selection(sel(0, 0));
+    doc.apply(edit(0..0, "Y", sel(1, 1), EditKind::Typing));
+    assert_eq!(doc.text(), "YabcdX");
+
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    assert_eq!(doc.text(), "abcdX");
+    assert_eq!(doc.undo(), Some(sel(4, 4)));
+    assert_eq!(doc.text(), "abcd");
+}
+
+#[test]
+fn backspace_and_delete_chains_merge_with_contiguous_ranges() {
+    let mut doc = TextDoc::new("abcd");
+    doc.set_selection(sel(4, 4));
+    doc.apply(edit(3..4, "", sel(3, 3), EditKind::Deleting));
+    doc.apply(edit(2..3, "", sel(2, 2), EditKind::Deleting));
+    assert_eq!(doc.text(), "ab");
+    assert_eq!(doc.undo(), Some(sel(4, 4)));
+    assert_eq!(doc.text(), "abcd");
+    assert_eq!(doc.redo(), Some(sel(2, 2)));
+    assert_eq!(doc.text(), "ab");
+
+    let mut doc = TextDoc::new("abcd");
+    doc.set_selection(sel(1, 1));
+    doc.apply(edit(1..2, "", sel(1, 1), EditKind::Deleting));
+    doc.apply(edit(1..2, "", sel(1, 1), EditKind::Deleting));
+    assert_eq!(doc.text(), "ad");
+    assert_eq!(doc.undo(), Some(sel(1, 1)));
+    assert_eq!(doc.text(), "abcd");
+}
+
+#[test]
+fn selection_replacement_then_typing_are_separate_steps() {
+    let mut doc = TextDoc::new("ab");
+    doc.set_selection(sel(0, 2));
+    doc.apply(edit(0..2, "", sel(0, 0), EditKind::Deleting));
+    doc.apply(edit(0..0, "c", sel(1, 1), EditKind::Typing));
+    assert_eq!(doc.text(), "c");
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    assert_eq!(doc.text(), "");
+    assert_eq!(doc.undo(), Some(sel(0, 2)));
+    assert_eq!(doc.text(), "ab");
+}
+
+#[test]
+fn non_mergeable_edits_create_separate_steps_and_clear_redo() {
+    let mut doc = TextDoc::new("");
+    doc.apply(edit(0..0, "a", sel(1, 1), EditKind::Paste));
+    doc.apply(edit(1..1, "b", sel(2, 2), EditKind::Paste));
+    assert_eq!(doc.undo(), Some(sel(1, 1)));
+    assert_eq!(doc.text(), "a");
+    doc.apply(edit(0..0, "Z", sel(1, 1), EditKind::Format));
+    assert_eq!(doc.text(), "Za");
+    assert_eq!(doc.redo(), None, "new edit clears redo");
+    assert_eq!(doc.undo(), Some(sel(1, 1)));
+    assert_eq!(doc.text(), "a");
+}
+
+#[test]
+fn undo_and_redo_restore_full_stack_order() {
+    let mut doc = TextDoc::new("");
+    doc.apply(edit(0..0, "a", sel(1, 1), EditKind::Paste));
+    doc.apply(edit(1..1, "b", sel(2, 2), EditKind::Paste));
+    assert_eq!(doc.undo(), Some(sel(1, 1)));
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    assert_eq!(doc.text(), "");
+    assert_eq!(doc.redo(), Some(sel(1, 1)));
+    assert_eq!(doc.text(), "a");
+    assert_eq!(doc.redo(), Some(sel(2, 2)));
+    assert_eq!(doc.text(), "ab");
+}
+
+#[test]
+fn invalid_ranges_and_selection_snap_to_utf8_boundaries() {
+    let mut doc = TextDoc::new("你好");
+    doc.set_selection(sel(2, 99));
+    assert_eq!(doc.selection(), sel(0, 6));
+
+    assert!(doc.apply(edit(1..2, "X", sel(0, 0), EditKind::Typing)));
+    assert_eq!(doc.text(), "X你好");
+    assert_eq!(doc.undo(), Some(sel(0, 6)));
+    assert_eq!(doc.text(), "你好");
+}
+
+#[test]
+fn noop_apply_only_updates_selection_without_revision_change() {
+    let mut doc = TextDoc::new("abc");
+    doc.set_selection(sel(0, 0));
+    assert!(doc.apply(edit(1..1, "", sel(2, 2), EditKind::Typing)));
+    assert_eq!(doc.text(), "abc");
+    assert_eq!(doc.selection(), sel(2, 2));
+    assert_eq!(doc.revision(), 0);
+    assert!(!doc.apply(edit(1..1, "", sel(2, 2), EditKind::Typing)));
+}
+
+#[test]
+fn crlf_lines_use_whole_document_line_numbers() {
+    let mut doc = TextDoc::new("ab\r\ncd\n");
+    assert_eq!(doc.line_count(), 3);
+    assert_eq!(doc.line_of(0), 1);
+    assert_eq!(doc.line_of(2), 1);
+    assert_eq!(doc.line_of(4), 2);
+    assert_eq!(doc.line_of(5), 2);
+    assert_eq!(doc.line_of(7), 3);
+
+    doc.apply(edit(0..0, "\n", sel(1, 1), EditKind::Typing));
+    assert_eq!(doc.text(), "\nab\r\ncd\n");
+    assert_eq!(doc.line_of(4), 2);
+    assert_eq!(doc.line_of(5), 3);
+}
+
+#[test]
+fn dirty_check_and_reset_clear_history() {
+    let mut doc = TextDoc::new("abc");
+    assert!(!doc.is_dirty_vs("abc"));
+    doc.apply(edit(3..3, "d", sel(4, 4), EditKind::Typing));
+    assert!(doc.is_dirty_vs("abc"));
+    assert_eq!(doc.line_of(4), 1);
+
+    doc.reset("xyz\n");
+    assert_eq!(doc.text(), "xyz\n");
+    assert_eq!(doc.selection(), sel(0, 0));
+    assert_eq!(doc.undo(), None);
+    assert_eq!(doc.redo(), None);
+    assert_eq!(doc.line_count(), 2);
+    assert!(!doc.is_dirty_vs("xyz\n"));
+}

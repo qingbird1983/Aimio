@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use aimio_markdown::document::search::find_ranges;
 
-use crate::model::TextEdit;
+use crate::model::TextPatch;
 
 /// 查找替换的状态(编辑器打开期间保持;切文档不重置,原版同口径)。
 #[derive(Default)]
@@ -59,12 +59,16 @@ pub fn step(current: usize, count: usize, next: bool) -> usize {
 }
 
 /// 全部替换的编辑组：每条命中产出一次等长/变长替换（应用顺序与撤销由模型决定）。
-pub fn replacement_edits(text: &str, matches: &[Range<usize>], replacement: &str) -> Vec<TextEdit> {
+pub fn replacement_edits(
+    text: &str,
+    matches: &[Range<usize>],
+    replacement: &str,
+) -> Vec<TextPatch> {
     matches
         .iter()
         .filter_map(|range| {
             let before = text.get(range.clone())?.to_owned();
-            Some(TextEdit {
+            Some(TextPatch {
                 start: range.start,
                 before,
                 after: replacement.to_owned(),

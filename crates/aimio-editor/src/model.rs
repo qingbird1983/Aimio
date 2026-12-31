@@ -1,7 +1,7 @@
 //! 源码编辑器文本模型（纯逻辑，无 UI 依赖）：行索引、光标选区、编辑操作、撤销栈、缩进命令。
 //!
 //! 文本真源仍是 `App.editor: String`；本模块操作 `&mut String` + [`EditorState`]，每次成功编辑
-//! `rev += 1` 让排版/着色缓存失效。撤销组里的 [`TextEdit::start`] 始终是**编辑前文本**的字节位置；
+//! `rev += 1` 让排版/着色缓存失效。撤销组里的 [`TextPatch::start`] 始终是**编辑前文本**的字节位置；
 //! 正向应用从后往前、逆向从前往后（见 [`apply`]）。
 
 use std::collections::VecDeque;
@@ -132,7 +132,7 @@ pub enum Join {
 }
 
 #[derive(Debug, Clone)]
-pub struct TextEdit {
+pub struct TextPatch {
     /// 编辑前文本中的起始字节。
     pub start: usize,
     pub before: String,
@@ -141,7 +141,7 @@ pub struct TextEdit {
 
 #[derive(Debug, Clone)]
 pub struct EditGroup {
-    pub edits: Vec<TextEdit>,
+    pub edits: Vec<TextPatch>,
     pub cursor_before: Cursor,
     pub cursor_after: Cursor,
     pub join: Join,
@@ -215,7 +215,7 @@ fn try_merge(last: &mut EditGroup, new: &EditGroup) -> bool {
 }
 
 /// 应用一组编辑：正向从后往前；逆向从前往后（位置以编辑前文本计，前后编辑互不影响）。
-pub fn apply(text: &mut String, edits: &[TextEdit], forward: bool) {
+pub fn apply(text: &mut String, edits: &[TextPatch], forward: bool) {
     if forward {
         for edit in edits.iter().rev() {
             let end = edit.start + edit.before.len();
@@ -296,7 +296,7 @@ impl EditorState {
 
     pub fn record(
         &mut self,
-        edits: Vec<TextEdit>,
+        edits: Vec<TextPatch>,
         cursor_before: Cursor,
         cursor_after: Cursor,
         join: Join,
@@ -328,7 +328,7 @@ impl EditorState {
         text.replace_range(range.clone(), with);
         let cursor_after = Cursor::at(range.start + with.len());
         self.record(
-            vec![TextEdit {
+            vec![TextPatch {
                 start: range.start,
                 before,
                 after: with.to_owned(),
@@ -343,7 +343,7 @@ impl EditorState {
     pub fn replace_group(
         &mut self,
         text: &mut String,
-        edits: Vec<TextEdit>,
+        edits: Vec<TextPatch>,
         cursor_after: Cursor,
     ) -> bool {
         if edits.is_empty() {
@@ -459,7 +459,7 @@ impl EditorState {
             if range.is_empty() {
                 continue;
             }
-            edits.push(TextEdit {
+            edits.push(TextPatch {
                 start,
                 before: String::new(),
                 after: INDENT.to_owned(),
@@ -515,7 +515,7 @@ impl EditorState {
             if remove == 0 {
                 continue;
             }
-            edits.push(TextEdit {
+            edits.push(TextPatch {
                 start,
                 before: line_text[..remove].to_owned(),
                 after: String::new(),

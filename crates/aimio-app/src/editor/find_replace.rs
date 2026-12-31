@@ -9,7 +9,7 @@ use aimio_i18n::t;
 use cpui::{IconName, Rect, Ui};
 
 use crate::app::App;
-use crate::editor::model::{Join, TextEdit};
+use crate::editor::model::{Join, TextPatch};
 use crate::ui::anchor_overlay::{self, OverlayOutcome};
 
 pub(crate) use aimio_editor::{FindState, replacement_edits, step, sync_matches};
@@ -60,7 +60,7 @@ impl App {
             return;
         }
         let replacement = self.find.replacement.clone();
-        let edits: Vec<TextEdit> =
+        let edits: Vec<TextPatch> =
             replacement_edits(&self.editor, &self.find.matches, &replacement);
         if edits.is_empty() {
             return;

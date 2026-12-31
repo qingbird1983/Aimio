@@ -10,6 +10,7 @@ mod highlight;
 mod layout;
 mod model;
 mod source_box;
+mod text_doc;
 mod word_nav;
 
 pub use aimio_markdown::document::SourceSelection;
@@ -21,10 +22,11 @@ pub use layout::{
     Layout, PAD_BOTTOM, PAD_TOP, PAD_X, TAB_WIDTH, VisualLine, ensure_layout, width_of,
 };
 pub use model::{
-    Cursor, EditGroup, EditorState, INDENT, Join, LineIndex, TextEdit, apply, clamp_pos,
+    Cursor, EditGroup, EditorState, INDENT, Join, LineIndex, TextPatch, apply, clamp_pos,
     next_boundary, preferred_newline, prev_boundary, word_left, word_right,
 };
 pub use source_box::{
     SourceContext, normalize_newlines, source_backspace, source_context, source_cut_selection,
     source_delete, source_insert,
 };
+pub use text_doc::{TextDoc, TextEdit};
