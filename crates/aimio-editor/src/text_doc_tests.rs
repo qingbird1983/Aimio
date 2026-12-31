@@ -131,6 +131,30 @@ fn backspace_and_delete_chains_merge_with_contiguous_ranges() {
 }
 
 #[test]
+fn ime_commits_are_never_merged_and_history_caps_at_limit() {
+    let mut doc = TextDoc::new("seed");
+    doc.set_selection(sel(4, 4));
+    let mut inserted = String::from("seed");
+    for _ in 0..105 {
+        doc.apply(edit(
+            inserted.len()..inserted.len(),
+            "x",
+            sel(inserted.len() + 1, inserted.len() + 1),
+            EditKind::Ime,
+        ));
+        inserted.push('x');
+    }
+    assert_eq!(doc.text(), inserted);
+    let mut undone = 0usize;
+    while doc.undo().is_some() {
+        undone += 1;
+    }
+    assert_eq!(undone, HISTORY_LIMIT);
+    // 只保留最近 100 步：回到第 5 次 IME 提交之后。
+    assert_eq!(doc.text().len(), 4 + 5);
+}
+
+#[test]
 fn selection_replacement_then_typing_are_separate_steps() {
     let mut doc = TextDoc::new("ab");
     doc.set_selection(sel(0, 2));

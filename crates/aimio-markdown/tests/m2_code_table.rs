@@ -1,7 +1,7 @@
 //! Phase-13 M2a：代码块/表格可编辑范围、表格导航事务、空单元格锚点、滚动平移几何与代码卡命中。
 
 use aimio_markdown::document::{
-    BlockKind, DocPos, DocSelection, PlacePath, RichEditor, TableEdit, TableEnter, import,
+    BlockKind, DocPos, DocSelection, EditPlanner, PlacePath, TableEdit, TableEnter, import,
     table_context, table_enter_action, table_step_selection,
 };
 use aimio_markdown::query;
@@ -58,24 +58,23 @@ fn code_block_edit_scope_actions_and_boundaries() {
     assert!(query::caret::editable_pos(&doc, &code_start));
 
     // 首/尾退格删除不跨块（不吞 Tail / 不删上一块文本）。
-    let mut editor = RichEditor::new(doc.clone());
+    let mut editor = EditPlanner::new(doc.clone());
     editor.select_caret(code_start.clone());
     assert!(editor.backspace().is_err());
-    assert_eq!(editor.export(), "```rust\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(editor.source(), "```rust\nfn main() {}\n```\n\nTail\n");
     let code_end = DocPos {
         offset: "fn main() {}".len(),
         ..code_start.clone()
     };
     editor.select_caret(code_end.clone());
     assert!(editor.delete_forward().is_err());
-    assert_eq!(editor.export(), "```rust\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(editor.source(), "```rust\nfn main() {}\n```\n\nTail\n");
 
     // Enter 在代码块续行（结构规则），一步撤销。
     editor.select_caret(code_end);
     editor.enter(false).expect("code enter");
-    assert!(editor.export().starts_with("```rust\nfn main() {}\n\n```"));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "```rust\nfn main() {}\n```\n\nTail\n");
+    assert!(editor.source().starts_with("```rust\nfn main() {}\n\n```"));
+    assert_eq!(editor.take_pending_edits().len(), 1);
     let _ = tail_id;
 
     // 编辑态代码卡：语言胶囊命中常开；悬停显示折行/复制按钮；复制胶囊带源码载荷。
@@ -261,20 +260,20 @@ fn table_empty_cell_anchor_navigation_and_boundaries() {
         table_enter_action(&doc, &DocSelection::caret(cell(table_id, 2, 0))),
         Some(TableEnter::InsertRow)
     );
-    let mut editor = RichEditor::new(doc.clone());
+    let mut editor = EditPlanner::new(doc.clone());
     editor.select_caret(cell(table_id, 0, 0));
     assert!(editor.table_enter().expect("table enter"));
-    assert_eq!(editor.export(), markdown);
+    assert_eq!(editor.source(), markdown);
     assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(2));
     editor.select_caret(cell(table_id, 2, 0));
     assert!(editor.table_enter().expect("table enter inserts row"));
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "| H1 | H2 |\n| :--- | ---: |\n| alpha |  |\n|  |  |\n"
     );
     assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(4));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), markdown);
+    // 后续表结构断言基于原表：重置规划器（历史归 TextDoc，不在规划器测试重放）。
+    let mut editor = EditPlanner::new(import(markdown).unwrap());
 
     // table_tab facade：前进选中 Cell 1 内容，Shift+Tab 返回 Cell 0。
     editor.select_caret(cell(table_id, 0, 0));
@@ -289,19 +288,19 @@ fn table_empty_cell_anchor_navigation_and_boundaries() {
     // 单元格首/尾退格删除不跨格；表内结构操作经核心事务并一步撤销。
     editor.select_caret(cell(table_id, 2, 0));
     assert!(editor.backspace().is_err());
-    assert_eq!(editor.export(), markdown);
+    assert_eq!(editor.source(), markdown);
     editor.select_caret(cell(table_id, 2, 5));
     assert!(editor.delete_forward().is_err());
-    assert_eq!(editor.export(), markdown);
+    assert_eq!(editor.source(), markdown);
     editor
         .edit_table(table_id, 1, 1, TableEdit::InsertColRight)
         .expect("insert col");
     assert!(
         editor
-            .export()
+            .source()
             .starts_with("| H1 | H2 |  |\n| :--- | ---: | --- |")
     );
-    assert!(editor.undo());
+    let mut editor = EditPlanner::new(import(markdown).unwrap());
     editor
         .edit_table(
             table_id,
@@ -310,7 +309,7 @@ fn table_empty_cell_anchor_navigation_and_boundaries() {
             TableEdit::SetAlign(aimio_markdown::document::Align::Center),
         )
         .expect("align");
-    assert!(editor.export().starts_with("| H1 | H2 |\n| :---: | ---: |"));
+    assert!(editor.source().starts_with("| H1 | H2 |\n| :---: | ---: |"));
 }
 
 fn assert_no_zero_width_leak(laid: &LaidDoc) {

@@ -345,7 +345,7 @@ fn external_edits_reimport_and_clear_history() {
         !harness.app.text.can_undo(),
         "reimport clears TextDoc history"
     );
-    assert_eq!(session.export(), "# T\n\nChanged externally.\n");
+    assert_eq!(session.source(), "# T\n\nChanged externally.\n");
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.text.text(), "# T\n\nChanged externally.\n");

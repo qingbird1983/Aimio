@@ -313,7 +313,7 @@ fn layout_editing_document(
     fonts: &cpui::FontSystem,
     geo: aimio_markdown::render::reading::ReadingGeometry,
     viewport: (f32, f32),
-    composed: Option<&aimio_markdown::document::RichEditor>,
+    composed: Option<&aimio_markdown::document::EditPlanner>,
     transient: &aimio_markdown::typeset::MarkerTransient,
     ui_state: &aimio_markdown::typeset::UiState,
 ) -> aimio_markdown::typeset::LaidDoc {

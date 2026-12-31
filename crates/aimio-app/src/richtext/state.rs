@@ -13,7 +13,7 @@ use super::{
 /// 富编辑会话状态（平铺在 `App.rich_editor`）。
 #[derive(Default)]
 pub(crate) struct RichEditorState {
-    pub(crate) editor: Option<aimio_markdown::document::RichEditor>,
+    pub(crate) editor: Option<aimio_markdown::document::EditPlanner>,
     /// 最近一次与 `app.text.text()` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
     /// 活文档目前来自首屏前缀解析，等待整篇解析升级为完整 `RichDoc`。
@@ -21,7 +21,7 @@ pub(crate) struct RichEditorState {
     /// 长文档后台导入编辑会话：(发起时原文, 结果通道)；就绪前编辑页显示骨架不冻结 UI。
     pub(crate) pending: Option<(
         String,
-        std::sync::mpsc::Receiver<Result<aimio_markdown::document::RichEditor, String>>,
+        std::sync::mpsc::Receiver<Result<aimio_markdown::document::EditPlanner, String>>,
     )>,
     /// 无障碍值缓存（审计 27·13）：随 `synced_text` 变化才重建，编辑页每帧只
     /// clone `Arc`（原子计数），不再每帧分配 + memcpy 最多 256KB 文本。

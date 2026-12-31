@@ -1,6 +1,6 @@
 use super::*;
 
-impl RichEditor {
+impl EditPlanner {
     // ---- Phase-11 模型规则 façade ----
 
     /// Backspace：删除选区或光标前一个字符；块首跨块合并前一可编辑叶（顶层段落/标题）。

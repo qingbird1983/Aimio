@@ -2,7 +2,7 @@
 
 use aimio_markdown::document::clipboard::{rich_text_slice_markdown, selection_markdown};
 use aimio_markdown::document::{
-    BlockKind, DocPos, DocSelection, Eol, InlineObject, Marks, PlacePath, RichDoc, RichEditor,
+    BlockKind, DocPos, DocSelection, EditPlanner, Eol, InlineObject, Marks, PlacePath, RichDoc,
     RichText, check_invariants, import, serialize_block,
 };
 
@@ -382,7 +382,7 @@ fn selection_markdown_table_cells_gfm_and_tsv() {
 
 #[test]
 fn selection_markdown_ignores_blank_paragraph_and_empty_selection() {
-    let mut editor = RichEditor::from_source("first").unwrap();
+    let mut editor = EditPlanner::from_markdown("first").unwrap();
     let end = DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,

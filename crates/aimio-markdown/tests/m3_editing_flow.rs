@@ -1,6 +1,6 @@
 //! Phase-13 M3：空段落编辑态锚点行与代码块单行快路径布局/查询回归。
 
-use aimio_markdown::document::{DocPos, PlacePath, RichEditor, import};
+use aimio_markdown::document::{DocPos, EditPlanner, PlacePath, import};
 use aimio_markdown::query;
 use aimio_markdown::scene::Point;
 use aimio_markdown::typeset::{Item, LaidDoc, UiState};
@@ -22,7 +22,7 @@ fn empty_paragraph_keeps_caret_hit_and_editing_anchor() {
         path: PlacePath::Text,
         offset: 5,
     };
-    let mut editor = RichEditor::new(doc.clone());
+    let mut editor = EditPlanner::new(doc.clone());
     editor.select_caret(first_end);
     editor.enter(false).expect("split creates empty paragraph");
     let caret = editor.doc_selection().caret.clone();

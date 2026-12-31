@@ -4,7 +4,7 @@
 //! - 导入复用 `parse`/markdown-rs AST 与原文偏移，不自建第二解析器。
 //! - 未编辑顶层块按原文范围保留字节；编辑过的顶层块规范化重序列化，经源区间补丁写回。
 //! - 纯函数编辑规划（`edit` / `flow` / `convert` / `rules` / `search` / `clipboard`）
-//!   + 统一 apply / 快照撤销（`history`）+ 不变量检查（`invariants`）。
+//!   + 编辑规划器（`planner`，产出 `TextEdit`，不持撤销历史）+ 不变量检查（`invariants`）。
 
 pub mod activity;
 mod block_ops;
@@ -17,7 +17,6 @@ mod export_text;
 pub mod flow;
 pub mod footnote;
 mod hash;
-mod history;
 mod image_link_html;
 mod import;
 mod import_inline;
@@ -30,6 +29,7 @@ mod model;
 mod mutation;
 mod parse_rich;
 mod paste;
+mod planner;
 mod reparse;
 pub mod rules;
 pub mod search;
@@ -58,7 +58,6 @@ pub use edit::{
 };
 pub use export::{ExportError, export_markdown, serialize_block};
 pub use export_text::{export_html, export_plain_text};
-pub use history::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS, RichEditor};
 pub use image_link_html::{image_tag as html_image_tag, image_tag_at as html_image_tag_at};
 pub use import::{import, import_document, import_inline, import_table_cells};
 pub use inline::{image_markdown, inline_markdown};
@@ -73,6 +72,7 @@ pub use model::{
 };
 pub use parse_rich::parse_rich;
 pub use paste::{looks_structured_markdown, paste_markdown};
+pub use planner::EditPlanner;
 pub use reparse::{ReparsePlan, plan_reparse, reparse_blocks, reparse_preserving_ids};
 pub use rules::{BlockRule, RuleTrigger, apply_block_rule, detect_block_rule};
 pub use search::{

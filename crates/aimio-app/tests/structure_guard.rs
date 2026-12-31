@@ -1069,8 +1069,8 @@ fn unified_source_truth_has_no_second_editor_copy() {
         }
         if rel.starts_with("richtext/") {
             for needle in [
-                "RichEditor::from_source(",
-                "RichEditor::new(",
+                "EditPlanner::from_source(",
+                "edit_source_block(",
                 ".history.",
                 "editor.export(",
                 "editor.undo(",

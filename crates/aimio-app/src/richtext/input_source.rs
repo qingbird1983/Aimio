@@ -114,7 +114,7 @@ pub(crate) fn sync_selection_from_editor(app: &mut App) {
     }
 }
 
-/// 源码卡焦点提交后的派生文档同步：重建 `RichDoc` 并保留顶层块身份，不触发 `RichEditor` 导出回写。
+/// 源码卡焦点提交后的派生文档同步：重建 `RichDoc` 并保留顶层块身份，不触发 `EditPlanner` 导出回写。
 fn commit(app: &mut App, edit: TextEdit) -> bool {
     let range = edit.range.clone();
     let inserted = edit.insert.len();

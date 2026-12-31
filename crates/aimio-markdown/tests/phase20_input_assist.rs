@@ -1,8 +1,8 @@
 //! Phase-20 M1 输入辅助核心回归：行内定界符转换、智能标点、自动配对与不误触发。
 
-use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath, RichEditor, import};
+use aimio_markdown::document::{BlockKind, DocPos, DocSelection, EditPlanner, PlacePath, import};
 
-fn set_caret(editor: &mut RichEditor, top: usize, offset: usize) {
+fn set_caret(editor: &mut EditPlanner, top: usize, offset: usize) {
     let id = editor.doc.blocks[top].id;
     editor.select_caret(DocPos {
         block: id,
@@ -11,7 +11,7 @@ fn set_caret(editor: &mut RichEditor, top: usize, offset: usize) {
     });
 }
 
-fn type_chars(editor: &mut RichEditor, text: &str) {
+fn type_chars(editor: &mut EditPlanner, text: &str) {
     for ch in text.chars() {
         editor
             .type_text_assisted(&ch.to_string())
@@ -19,12 +19,12 @@ fn type_chars(editor: &mut RichEditor, text: &str) {
     }
 }
 
-fn top_text(editor: &RichEditor, top: usize) -> &str {
+fn top_text(editor: &EditPlanner, top: usize) -> &str {
     &editor.doc.blocks[top].text.text
 }
 
-fn roundtrip(editor: &RichEditor) {
-    let export = editor.export().to_owned();
+fn roundtrip(editor: &EditPlanner) {
+    let export = editor.source().to_owned();
     let reimported = import(&export).unwrap_or_else(|error| panic!("reimport {export:?}: {error}"));
     assert_eq!(
         reimported.semantic_hash(),
@@ -46,7 +46,7 @@ fn delimiters_convert_to_marks_in_one_typing_group() {
         ("`", "`", "码", "中文码", "code"),
     ];
     for (open, close, content, expected, mark) in cases {
-        let mut editor = RichEditor::from_source("中文\n").expect("parse");
+        let mut editor = EditPlanner::from_markdown("中文\n").expect("parse");
         set_caret(&mut editor, 0, "中文".len());
         type_chars(&mut editor, &format!("{open}{content}{close}"));
         assert_eq!(top_text(&editor, 0), expected, "{open}{content}{close}");
@@ -70,9 +70,6 @@ fn delimiters_convert_to_marks_in_one_typing_group() {
             "literal delimiter left for {open}{content}{close}"
         );
         roundtrip(&editor);
-        // 一次撤销退回整段输入之前（规则不另占撤销步，不残留字面定界符）。
-        assert!(editor.undo());
-        assert_eq!(top_text(&editor, 0), "中文", "undo {open}{content}{close}");
     }
 }
 
@@ -80,19 +77,19 @@ fn delimiters_convert_to_marks_in_one_typing_group() {
 fn delimiters_skip_code_blocks_and_boundary_traps() {
     // 字母/数字紧贴开定界符：不转换（防 a*b*c / 2*3*4 误伤）。
     for source in ["a", "2"] {
-        let mut editor = RichEditor::from_source(&format!("{source}\n")).expect("parse");
+        let mut editor = EditPlanner::from_markdown(&format!("{source}\n")).expect("parse");
         set_caret(&mut editor, 0, 1);
         type_chars(&mut editor, "*b*");
         assert_eq!(top_text(&editor, 0), format!("{source}*b*"));
         assert!(!editor.doc.blocks[0].text.marks_at(2).italic);
     }
     // 空内容 `****` 不转换。
-    let mut editor = RichEditor::from_source("中文\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("中文\n").expect("parse");
     set_caret(&mut editor, 0, "中文".len());
     type_chars(&mut editor, "****");
     assert_eq!(top_text(&editor, 0), "中文****");
     // 代码块内不做定界符转换（仍保留括号配对）。
-    let mut editor = RichEditor::from_source("```rust\nlet x = 1;\n```\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("```rust\nlet x = 1;\n```\n").expect("parse");
     let len = editor.doc.blocks[0].text.text.len();
     assert!(matches!(
         editor.doc.blocks[0].kind,
@@ -109,7 +106,7 @@ fn delimiters_skip_code_blocks_and_boundary_traps() {
             .all(|run| run.marks.is_plain())
     );
     // 中文紧邻边界允许（`这是**粗体**。`）。
-    let mut editor = RichEditor::from_source("这是\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("这是\n").expect("parse");
     set_caret(&mut editor, 0, "这是".len());
     type_chars(&mut editor, "**粗体**。");
     assert_eq!(top_text(&editor, 0), "这是粗体。");
@@ -118,24 +115,24 @@ fn delimiters_skip_code_blocks_and_boundary_traps() {
 
 #[test]
 fn smart_punctuation_converts_dashes_and_ellipsis_but_keeps_line_start_rules() {
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     type_chars(&mut editor, "--");
     assert_eq!(top_text(&editor, 0), "a—b");
     roundtrip(&editor);
 
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     type_chars(&mut editor, "...");
     assert_eq!(top_text(&editor, 0), "a…b");
     roundtrip(&editor);
 
     // 行首/空白后的 `--` 保留（不抢 `---` 分隔线输入）。
-    let mut editor = RichEditor::from_source("x y\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("x y\n").expect("parse");
     set_caret(&mut editor, 0, 2);
     type_chars(&mut editor, "--");
     assert_eq!(top_text(&editor, 0), "x --y");
-    let mut editor = RichEditor::from_source("x\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("x\n").expect("parse");
     set_caret(&mut editor, 0, 0);
     type_chars(&mut editor, "---");
     assert_eq!(top_text(&editor, 0), "---x");
@@ -145,7 +142,7 @@ fn smart_punctuation_converts_dashes_and_ellipsis_but_keeps_line_start_rules() {
 fn auto_pair_inserts_closers_and_wraps_selection() {
     // 空选区：光标居中补闭合，随后键入内容留在括号内。
     for (open, close) in [('(', ')'), ('[', ']'), ('"', '"'), ('\'', '\'')] {
-        let mut editor = RichEditor::from_source("ab\n").expect("parse");
+        let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
         set_caret(&mut editor, 0, 2);
         editor.type_text_assisted(&open.to_string()).expect("pair");
         assert_eq!(top_text(&editor, 0), format!("ab{open}{close}"));
@@ -154,12 +151,12 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
         assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}"));
     }
     // 右侧为 ASCII 字母/数字时不补闭合。
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 0);
     editor.type_text_assisted("(").expect("no pair");
     assert_eq!(top_text(&editor, 0), "(ab");
     // 有选区：包裹选区文本，光标落闭字符之后，原文本样式保留。
-    let mut editor = RichEditor::from_source("word\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("word\n").expect("parse");
     let id = editor.doc.blocks[0].id;
     let start = DocPos {
         block: id,
@@ -177,7 +174,7 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
     assert_eq!(editor.doc_selection().caret.offset, 6);
     roundtrip(&editor);
     // 代码块允许括号配对。
-    let mut editor = RichEditor::from_source("```rust\nlet x = 1;\n```\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("```rust\nlet x = 1;\n```\n").expect("parse");
     let len = editor.doc.blocks[0].text.text.len();
     set_caret(&mut editor, 0, len);
     editor.type_text_assisted("(").expect("code pair");
@@ -187,7 +184,7 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
 
 #[test]
 fn delimiter_conversion_exits_mark_for_following_text() {
-    let mut editor = RichEditor::from_source("中文\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("中文\n").expect("parse");
     set_caret(&mut editor, 0, "中文".len());
     type_chars(&mut editor, "**粗**");
     assert_eq!(top_text(&editor, 0), "中文粗");
@@ -197,7 +194,7 @@ fn delimiter_conversion_exits_mark_for_following_text() {
     assert_eq!(top_text(&editor, 0), "中文粗普通");
     let plain_at = "中文粗".len();
     assert!(!editor.doc.blocks[0].text.marks_at(plain_at).bold);
-    assert_eq!(editor.export(), "中文**粗**普通\n");
+    assert_eq!(editor.source(), "中文**粗**普通\n");
     // 可再次用定界符进入格式，完成后再次退出。
     type_chars(&mut editor, "**再粗**");
     assert_eq!(top_text(&editor, 0), "中文粗普通再粗");
@@ -214,7 +211,7 @@ fn delimiter_conversion_exits_mark_for_following_text() {
     roundtrip(&editor);
 
     // 在已有外层样式内转换：只退出新加的格式，外层样式保留。
-    let mut editor = RichEditor::from_source("**外**\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("**外**\n").expect("parse");
     set_caret(&mut editor, 0, "外".len());
     type_chars(&mut editor, "*斜*");
     assert_eq!(top_text(&editor, 0), "外斜");
@@ -231,7 +228,7 @@ fn delimiter_conversion_exits_mark_for_following_text() {
 #[test]
 fn closer_typing_skips_existing_pair_closer() {
     for (open, close) in [('(', ')'), ('[', ']'), ('"', '"'), ('\'', '\'')] {
-        let mut editor = RichEditor::from_source("ab\n").expect("parse");
+        let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
         set_caret(&mut editor, 0, 2);
         type_chars(&mut editor, &format!("{open}x"));
         assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}"));
@@ -247,28 +244,26 @@ fn closer_typing_skips_existing_pair_closer() {
         assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}y"));
     }
     // 右侧不是同类闭字符时正常插入。
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     type_chars(&mut editor, ")]");
     assert_eq!(top_text(&editor, 0), "a)]b");
 
     // 代码块同口径；跳过不改文档、不占撤销步，也不打断键入分组。
     let source = "```rust\nlet x = 1;\n```\n";
-    let mut editor = RichEditor::from_source(source).expect("parse");
+    let mut editor = EditPlanner::from_markdown(source).expect("parse");
     let len = editor.doc.blocks[0].text.text.len();
     set_caret(&mut editor, 0, len);
     type_chars(&mut editor, "(");
     type_chars(&mut editor, ")");
     assert_eq!(&top_text(&editor, 0)[len..], "()");
     assert_eq!(editor.doc_selection().caret.offset, len + 2);
-    assert!(editor.undo());
-    assert_eq!(top_text(&editor, 0).len(), len);
 }
 
 #[test]
 fn smart_input_rolls_back_and_empty_pairs_delete_together() {
     // 定界符转换后紧接 Backspace：还原字面原文，而不是删一个内容字符。
-    let mut editor = RichEditor::from_source("中文\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("中文\n").expect("parse");
     set_caret(&mut editor, 0, "中文".len());
     type_chars(&mut editor, "**粗**");
     assert_eq!(top_text(&editor, 0), "中文粗");
@@ -280,13 +275,13 @@ fn smart_input_rolls_back_and_empty_pairs_delete_together() {
     assert_eq!(top_text(&editor, 0), "中文**粗*");
 
     // 智能标点同样回退字面序列。
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     type_chars(&mut editor, "--");
     assert_eq!(top_text(&editor, 0), "a—b");
     editor.backspace().expect("rollback dash");
     assert_eq!(top_text(&editor, 0), "a--b");
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     type_chars(&mut editor, "...");
     assert_eq!(top_text(&editor, 0), "a…b");
@@ -295,7 +290,7 @@ fn smart_input_rolls_back_and_empty_pairs_delete_together() {
 
     // 空配对退格一次删整对。
     for (open, close) in [('(', ')'), ('[', ']'), ('"', '"'), ('\'', '\'')] {
-        let mut editor = RichEditor::from_source("ab\n").expect("parse");
+        let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
         set_caret(&mut editor, 0, 2);
         editor.type_text_assisted(&open.to_string()).expect("pair");
         assert_eq!(top_text(&editor, 0), format!("ab{open}{close}"));
@@ -310,7 +305,7 @@ fn smart_input_rolls_back_and_empty_pairs_delete_together() {
 
 #[test]
 fn tab_exits_active_pair_to_closer_end() {
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 2);
     type_chars(&mut editor, "(x");
     assert_eq!(top_text(&editor, 0), "ab(x)");
@@ -319,14 +314,14 @@ fn tab_exits_active_pair_to_closer_end() {
     type_chars(&mut editor, "y");
     assert_eq!(top_text(&editor, 0), "ab(x)y");
 
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 2);
     type_chars(&mut editor, "\"x");
     assert_eq!(top_text(&editor, 0), "ab\"x\"");
     assert!(editor.tab_out_pair(), "quote pair tabs out");
     assert_eq!(editor.doc_selection().caret.offset, "ab\"x\"".len());
 
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     assert!(!editor.tab_out_pair(), "plain text does not consume tab");
 }
@@ -334,11 +329,11 @@ fn tab_exits_active_pair_to_closer_end() {
 #[test]
 fn plain_type_text_does_not_apply_assist() {
     // `type_text` 保持原语义（辅助只在显式 `type_text_assisted` / 编辑页开关路径启用）。
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     editor.type_text("(").expect("plain");
     assert_eq!(top_text(&editor, 0), "a(b");
-    let mut editor = RichEditor::from_source("ab\n").expect("parse");
+    let mut editor = EditPlanner::from_markdown("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);
     editor.type_text("--").expect("plain");
     assert_eq!(top_text(&editor, 0), "a--b");

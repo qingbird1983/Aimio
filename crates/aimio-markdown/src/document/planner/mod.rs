@@ -1,10 +1,7 @@
-//! 撤销/重做历史与富编辑器 façade（Phase-10 §4.3）。
+//! 编辑规划器（Phase-29 M3）：读派生 `RichDoc` + 选区，规划编辑并产出 `TextEdit`。
 //!
-//! 历史实现采用整文档快照（W1 实测后定稿，见设计稿 §11）：每次提交保存变更前快照，
-//! 撤销/重做同时恢复文档投影 `source` 与选区；连续 Typing / Deleting 合并一步；
-//! 上限 100 步、快照字节预算 256 MB。
-
-use std::collections::VecDeque;
+//! 不持有撤销历史/对外真源：文本真源与撤销归 `aimio-editor::TextDoc`；
+//! 每次规划把最小 `TextEdit` 入待提交队列，由上层提交并从新源重建派生视图。
 
 use crate::parse::ParseError;
 
@@ -15,17 +12,13 @@ use crate::document::model::*;
 use crate::document::table::TableEdit;
 
 mod phase11;
-mod session;
-mod store;
 use phase11::prev_char_boundary;
-pub use store::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS};
 
-/// 富编辑器状态：文档模型 + 选区 + 历史；所有编辑经纯函数规划后统一落位。
-pub struct RichEditor {
+/// 编辑规划器状态：派生文档模型 + 规范选区 + 待定样式；所有编辑经纯函数规划后落位。
+pub struct EditPlanner {
     pub doc: RichDoc,
     /// Phase-29：唯一规范选区（整篇源码字节），模型内 `DocSelection` 作为瞬时坐标。
-    pub selection: crate::document::SourceSelection,
-    pub history: History,
+    pub selection: SourceSelection,
     /// 空选区格式命令待定样式（只含 5 个文本样式位；不进撤销快照）。
     pub pending_marks: Option<Marks>,
     /// 当前 `doc` 的语义哈希：apply 用它 O(1) 判定 plan 是否改变文档（审计 27·11）。
@@ -33,42 +26,27 @@ pub struct RichEditor {
     revision: u64,
     /// 最近一次智能输入转换的回退记录（转换后紧接 Backspace 还原字面原文）。
     smart_rollback: Option<(u64, crate::document::inline_rules::SmartRollback)>,
-    /// 规划器产出的待提交源编辑（按产生顺序）；app 统一按序提交 `TextDoc::apply`。
+    /// 规划器产出的待提交源编辑（按产生顺序）；上层统一按序提交 `TextDoc::apply`。
     pending_edits: Vec<crate::document::TextEdit>,
-    /// 是否记录模型级历史：独立 `RichEditor`（CLI/测试）为 true；app 派生规划器为 false（历史归 `TextDoc`）。
-    history_enabled: bool,
 }
 
-impl RichEditor {
+impl EditPlanner {
     pub fn new(doc: RichDoc) -> Self {
         let selection = doc.source_selection(&DocSelection::caret(doc.start_pos()));
         let doc_hash = doc.semantic_hash();
         Self {
             doc,
             selection,
-            history: History::new(),
             pending_marks: None,
             doc_hash,
             revision: 0,
             smart_rollback: None,
             pending_edits: Vec::new(),
-            history_enabled: true,
         }
     }
 
-    /// App 派生规划器实例：不记模型级历史（撤销/重做统一由 `TextDoc` 承担）。
-    pub fn planner(doc: RichDoc) -> Self {
-        let mut editor = Self::new(doc);
-        editor.history_enabled = false;
-        editor
-    }
-
-    /// App 派生规划器：从源文本导入。
-    pub fn planner_from_source(source: &str) -> Result<Self, ParseError> {
-        Ok(Self::planner(import(source)?))
-    }
-
-    pub fn from_source(source: &str) -> Result<Self, ParseError> {
+    /// 从 Markdown 源文本导入派生文档并构造规划器。
+    pub fn from_markdown(source: &str) -> Result<Self, ParseError> {
         Ok(Self::new(import(source)?))
     }
 
@@ -77,27 +55,12 @@ impl RichEditor {
         std::mem::take(&mut self.pending_edits)
     }
 
-    /// 外部改写/切换文档后重导入：清空历史，选区回到文首。
-    pub fn reload(&mut self, source: &str) -> Result<(), ParseError> {
-        let doc = import(source)?;
-        self.selection = doc.source_selection(&DocSelection::caret(doc.start_pos()));
-        self.doc_hash = doc.semantic_hash();
-        self.doc = doc;
-        self.history.clear();
-        self.pending_edits.clear();
-        self.pending_marks = None;
-        self.smart_rollback = None;
-        self.revision = self.revision.wrapping_add(1);
-        Ok(())
-    }
-
-    /// 文档修订号（每次 apply/undo/redo/reload 自增；UI 查找/高亮缓存以此失效）。
+    /// 文档修订号（每次规划提交/外部派生重建自增；UI 查找/高亮缓存以此失效）。
     pub fn rev(&self) -> u64 {
         self.revision
     }
 
-    /// 过渡期（Phase-29 M2）：统一 `TextDoc` 直写源码后采用从新源重建的派生文档，
-    /// 保留既有历史与 pending marks，仅同步哈希/选区/修订号。
+    /// 统一 `TextDoc` 直写源码后采用从新源重建的派生文档，仅同步哈希/选区/修订号。
     pub fn adopt_doc(&mut self, doc: RichDoc, selection: SourceSelection) {
         self.doc_hash = doc.semantic_hash();
         self.selection = selection.snapped(&doc.source);
@@ -107,8 +70,8 @@ impl RichEditor {
         self.revision = self.revision.wrapping_add(1);
     }
 
-    /// 统一 apply：把规划结果转为源文本 `TextEdit`（进 `pending_edits` 供上层提交 `TextDoc`），
-    /// 并从新源重解析派生 `RichDoc`（块内编辑走增量重解析，不信任规划器直接改后的模型）。
+    /// 规划提交：把规划结果转为源文本 `TextEdit`（进 `pending_edits` 供上层提交 `TextDoc`），
+    /// 并采用规划器的派生 `RichDoc`（保留块身份/选区）。
     pub fn apply(&mut self, plan: EditPlan) {
         self.smart_rollback = None;
         self.revision = self.revision.wrapping_add(1);
@@ -125,10 +88,6 @@ impl RichEditor {
             let insert = doc_after.source[start..new_end].to_owned();
             let selection_after = doc_after.source_selection(&plan.selection_after);
             let edit = crate::document::TextEdit::new(range, insert, selection_after, plan.kind);
-            if self.history_enabled {
-                self.history
-                    .record(&self.doc, &self.selection, &selection_after, plan.kind);
-            }
             self.pending_edits.push(edit);
             self.doc_hash = doc_after.semantic_hash();
             self.doc = doc_after;
@@ -332,20 +291,6 @@ impl RichEditor {
         Ok(())
     }
 
-    /// 源码框块整体替换源字符串（W4；公式/HTML/…）：选区落原块 `Text` 偏移。
-    pub fn edit_source_block(
-        &mut self,
-        block_id: BlockId,
-        text: &str,
-        offset: usize,
-        kind: EditKind,
-    ) -> Result<(), EditError> {
-        let plan =
-            crate::document::source::set_source_block(&self.doc, block_id, text, offset, kind)?;
-        self.apply(plan);
-        Ok(())
-    }
-
     /// 表格结构操作（W4：行列增删/列对齐）。
     pub fn edit_table(
         &mut self,
@@ -443,28 +388,6 @@ impl RichEditor {
         Ok(())
     }
 
-    pub fn undo(&mut self) -> bool {
-        self.smart_rollback = None;
-        let changed = self.history.undo(&mut self.doc, &mut self.selection);
-        if changed {
-            self.pending_marks = None;
-            self.revision = self.revision.wrapping_add(1);
-            self.doc_hash = self.doc.semantic_hash();
-        }
-        changed
-    }
-
-    pub fn redo(&mut self) -> bool {
-        self.smart_rollback = None;
-        let changed = self.history.redo(&mut self.doc, &mut self.selection);
-        if changed {
-            self.pending_marks = None;
-            self.revision = self.revision.wrapping_add(1);
-            self.doc_hash = self.doc.semantic_hash();
-        }
-        changed
-    }
-
     /// 写模型选区（仅作局部坐标，换算为唯一 `SourceSelection` 存储）。
     pub fn set_selection(&mut self, selection: DocSelection) {
         let source = self.doc.source_selection(&selection);
@@ -472,8 +395,7 @@ impl RichEditor {
     }
 
     /// 写唯一规范选区（源字节）。
-    pub fn set_source_selection(&mut self, selection: crate::document::SourceSelection) {
-        self.history.break_group();
+    pub fn set_source_selection(&mut self, selection: SourceSelection) {
         self.selection = selection.snapped(&self.doc.source);
         self.pending_marks = None;
         self.smart_rollback = None;
@@ -491,7 +413,8 @@ impl RichEditor {
         self.set_selection(DocSelection::new(self.doc.start_pos(), self.doc.end_pos()));
     }
 
-    pub fn export(&self) -> &str {
-        self.doc.export()
+    /// 当前派生源文本（只读）。
+    pub fn source(&self) -> &str {
+        &self.doc.source
     }
 }

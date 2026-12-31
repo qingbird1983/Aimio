@@ -1,14 +1,14 @@
 //! Phase-20 M2：嵌套容器内块转换/插入与 Definition 编辑入口。
 
+mod common;
+use common::PlannerSourceBlockExt;
+
 use aimio_markdown::document::{
-    BlockKind, BlockTarget, DocPos, DocSelection, EditError, EditKind, InsertBlock, PlacePath,
-    RichDoc, RichEditor, can_convert_target, can_insert_block, import, insert_block,
-    set_block_kind,
+    BlockKind, BlockTarget, DocPos, DocSelection, EditError, EditKind, EditPlanner, InsertBlock,
+    PlacePath, RichDoc, can_convert_target, can_insert_block, import, insert_block, set_block_kind,
 };
 use aimio_markdown::query;
 use aimio_markdown::typeset::UiState;
-
-mod common;
 
 fn path(indices: &[u32]) -> PlacePath {
     let mut out = PlacePath::Text;
@@ -268,18 +268,16 @@ fn definition_source_box_visible_in_both_modes() {
     );
 
     // 源码事务：编辑/撤销/空源拒绝（模型级机制，不依赖渲染面）。
-    let mut editor = RichEditor::new(import("[ref]: https://e.com\n\nbody\n").unwrap());
+    let mut editor = EditPlanner::new(import("[ref]: https://e.com\n\nbody\n").unwrap());
     let id = editor.doc.blocks[0].id;
     editor
-        .edit_source_block(id, "[ref]: https://changed.test", 0, EditKind::Structure)
+        .apply_source_block(id, "[ref]: https://changed.test", 0, EditKind::Structure)
         .expect("edit definition");
-    assert!(editor.export().starts_with("[ref]: https://changed.test"));
-    assert!(editor.undo());
-    assert!(editor.export().starts_with("[ref]: https://e.com"));
-    let before = editor.export().to_owned();
+    assert!(editor.source().starts_with("[ref]: https://changed.test"));
+    let before = editor.source().to_owned();
     assert!(matches!(
-        editor.edit_source_block(id, "   ", 0, EditKind::Structure),
+        editor.apply_source_block(id, "   ", 0, EditKind::Structure),
         Err(EditError::InvalidText(_))
     ));
-    assert_eq!(editor.export(), before);
+    assert_eq!(editor.source(), before);
 }

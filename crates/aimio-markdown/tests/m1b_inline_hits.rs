@@ -1,8 +1,8 @@
 //! Phase-13 M1b：行内对象锚点与场景命中、链接面板上下文查询与行内公式事务。
 
 use aimio_markdown::document::{
-    BlockKind, DocPos, DocSelection, InlineObject, LinkContextMode, OBJECT_CHAR, PlacePath,
-    RichEditor, import, link_context,
+    BlockKind, DocPos, DocSelection, EditPlanner, InlineObject, LinkContextMode, OBJECT_CHAR,
+    PlacePath, import, link_context,
 };
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::RasterCodec;
@@ -302,10 +302,12 @@ fn rich_editor_set_inline_math_is_one_undoable_step() {
         path: PlacePath::Text,
         offset,
     };
-    let mut editor = RichEditor::new(doc);
+    let mut editor = EditPlanner::new(doc);
     editor.set_inline_math(&pos, "a+b").expect("edit math");
     assert_eq!(editor.doc.export(), "Use $a+b$ here\n");
-    assert!(editor.undo());
-    assert_eq!(editor.doc.export(), markdown);
-    assert!(!editor.undo(), "math edit is a single undo step");
+    assert_eq!(
+        editor.take_pending_edits().len(),
+        1,
+        "math edit is one TextEdit"
+    );
 }

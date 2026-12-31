@@ -58,12 +58,18 @@
       - 删 `App.editor` 字段与全部读写（改 `app.text.text()`）；删 `sync_rich_to_app`；`ensure_rich_session` 更名 `ensure_derived_doc`（只从 `TextDoc` 导入派生文档，长文档后台线程用 `planner_from_source`）；`handle_input` 末尾在非源码卡焦点时 `sync_selection_from_editor`，断开连续键入分组。
       - 守卫：`structure_guard::unified_source_truth_has_no_second_editor_copy` 禁止 `sync_rich_to_app`/`ensure_rich_session`/`App.editor` 与 richtext 内 `RichEditor::from_source/new`、`.history.`、`editor.export/undo/redo` 回潮。
       - 测试：`text_doc_tests::{typing_after_undo_or_redo_starts_new_step, typing_merges_non_append_rules_into_one_step}`；app lib 446 全过、全量 workspace 测试通过。
+  14. M3-3 删除旧 `RichEditor` 接口、markdown 测试迁规划器口径（2027-01-01，待收尾提交）：
+      - `document/history` 改名 `document/planner`（删 `store.rs`/`session.rs`）；`RichEditor` 改名 `EditPlanner`（纯规划器：派生 `RichDoc` + 选区 + 待定样式 + `pending_edits`）；删 `History`/`MAX_HISTORY_*`、`from_source`/`planner`/`planner_from_source`/`reload`/`export`/`undo`/`redo`/`edit_source_block`/`release_editing_session`；新增 `from_markdown` 构造与只读 `source()`。
+      - 全仓 `EditPlanner` 替换；app `RichEditorState`/字段名保留但类型改 `EditPlanner`，`release_document_page` 直接 `select_caret(doc.start_pos())` 回收选区/待定样式。
+      - markdown 测试迁移：`editor.export()` → `source()`；`edit_source_block` 测试经 `tests/common::PlannerSourceBlockExt::apply_source_block`（`set_source_block` + `EditPlanner::apply`）；删/迁 undo/redo/history 断言（单步命令改断言 `take_pending_edits()` 数量与 `EditKind`，依赖撤销前置状态处重建规划器；历史合并/IME 不合并/100 步上限由 `aimio-editor::text_doc_tests` 覆盖）；`fuzz` 去掉撤销全链段。
+      - 守卫：新增 `crates/aimio-markdown/tests/phase29_guard.rs`（禁旧 `RichEditor`/`History`/历史与源码块事务接口回潮）；app `structure_guard::unified_source_truth_has_no_second_editor_copy` 更新为禁 `EditPlanner::from_source`/`edit_source_block`/`.history.`/`editor.export/undo/redo`。
+      - 测试：`text_doc_tests::ime_commits_are_never_merged_and_history_caps_at_limit`；全量 workspace 测试、fmt、clippy `-D warnings`、check-size、check-secrets 通过。
 
 ## 边界与未完成（下一步）
 
-- 下一步（M3 余项）：把 `RichEditor` 的文档/历史/`from_source`/`export`/`edit_source_block` 彻底迁出（剩余消费者主要是 `aimio-markdown` 自身测试与 `aimio-markdown::document::history`，CLI 已直接用 `EditPlan`）；后续把规划函数改为纯输出 `TextEdit` 并让派生文档统一由 `reparse_blocks` 重建（当前正文 `RichEditor::apply` 采用规划器 `doc_after` 以保留块身份，仅源码卡/撤销/重做走 reparse）。随后 M4（分栏右栏选区同步 + 守卫/性能/全量回归）。
+- 下一步（M3 收尾）：M3-3 已删除旧 `RichEditor` 会话/`History`（`document/history` → `document/planner`，纯规划器 `EditPlanner` + `TextEdit` 队列）并迁移 markdown 测试（含 `phase29_guard.rs`）。仍可选的后续：`EditPlan`/规划函数改纯输出 `TextEdit`、正文 `EditPlanner::apply` 改用 `reparse_blocks` 统一派生（当前采用规划器 `doc_after` 保块身份及选块行为，仅源码卡/撤销重做走 reparse）。随后 M4（分栏右栏选区同步 + 守卫/性能/全量回归）。
 - 增量重解析当前局部覆盖仅段落/标题/代码块；表格/列表/引用/公式/HTML/frontmatter/图片块内编辑仍回退整篇（结果正确，后续按对拍扩展）。未变块按值 clone 未做结构共享（`shortcut:`）。
-- `RichEditor` 规划器实例仍持派生 `RichDoc` 与模型选区（`RichEditorState.editor`），但自身 history 为空、导出回写不再被 app 使用；`document/history` 旧历史实现仅服务 markdown 旧测试，待 M3 收口删除。撤销/重做后的派生重建走 `reparse` 的 id 映射（交换块按位置匹配可能对调 id，选区经源字节恢复不受影响）。
+- `EditPlanner`（原 `RichEditor`）规划器实例仍持派生 `RichDoc` + 规范选区 + 待定样式 + 待提交 `TextEdit` 队列，但无历史/导出接口（`document::mod` 不再导出 `History`/`MAX_HISTORY_*`）。撤销/重做后的派生重建走 `reparse` 的 id 映射（交换块按位置匹配可能对调 id，选区经源字节恢复不受影响）。
 - 标记显隐当前覆盖：行内 bold/italic/delete/highlight/sub/sup/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。
 - 选中态口径：块级整块环（不细分块内子对象）；`query::block_at` 命中哪块就选哪块，块间空白清空选中。固定标记入口仅在编辑页渲染区可编辑文字处右键；源码卡内、预览/阅读页尚未提供固定入口。取消固定按“与候选区间相交”移除 pin（可能连带移除重叠的相邻固定）；undo/redo 与编辑区间相交时 pin 丢弃（不保留 pin 历史）。
 

@@ -2,7 +2,7 @@
 
 use aimio_markdown::document::search::{FIND_MATCH_LIMIT, FindMatch, find, find_ranges};
 use aimio_markdown::document::{
-    BlockKind, DocSelection, EditError, EditKind, PlacePath, RichEditor, check_invariants, import,
+    BlockKind, DocSelection, EditError, EditKind, EditPlanner, PlacePath, check_invariants, import,
     replace_all, replace_match,
 };
 
@@ -143,7 +143,7 @@ fn find_truncates_at_limit() {
 
 #[test]
 fn replace_match_preserves_marks_and_is_independent_undo_step() {
-    let mut editor = RichEditor::from_source("**Hello** hello\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("**Hello** hello\n").unwrap();
     let results = find(&editor.doc, "hello");
     assert_eq!(results.matches.len(), 2);
     let first = results.matches[0].clone();
@@ -151,7 +151,7 @@ fn replace_match_preserves_marks_and_is_independent_undo_step() {
     editor
         .replace_match(&first, "World")
         .expect("replace first match");
-    assert_eq!(editor.export(), "**World** hello\n");
+    assert_eq!(editor.source(), "**World** hello\n");
     assert_eq!(
         editor.doc_selection().caret.offset,
         first.range.start + "World".len()
@@ -161,12 +161,11 @@ fn replace_match_preserves_marks_and_is_independent_undo_step() {
     let plan = replace_match(&editor.doc, &editor.doc_selection(), &second, "X").unwrap();
     assert_eq!(plan.kind, EditKind::Other);
     editor.apply(plan);
-    assert_eq!(editor.export(), "**World** X\n");
+    assert_eq!(editor.source(), "**World** X\n");
     roundtrip(&editor.doc, "replace second match");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "**World** hello\n");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "**Hello** hello\n");
+    let edits = editor.take_pending_edits();
+    assert_eq!(edits.len(), 2, "two independent replace edits");
+    assert_eq!(edits[1].kind, EditKind::Other);
 
     // 替换为空 = 删除该命中
     let doc = import("ab\n").unwrap();
@@ -209,7 +208,7 @@ fn replace_match_preserves_marks_and_is_independent_undo_step() {
 
 #[test]
 fn replace_all_single_transaction_roundtrip_and_marks() {
-    let mut editor = RichEditor::from_source(
+    let mut editor = EditPlanner::from_markdown(
         "foo **foo** foo\n\n```\nfoo\n```\n\n| foo | bar |\n| --- | --- |\n| x | foo |\n",
     )
     .unwrap();
@@ -231,13 +230,11 @@ fn replace_all_single_transaction_roundtrip_and_marks() {
     let second =
         para.text[bold_pos + "替换X".len()..].find("替换X").unwrap() + bold_pos + "替换X".len();
     assert!(para.marks_at(second).bold);
-    // 一步撤销
+    // 全量替换产出单个 ReplaceAll TextEdit
     editor.apply(plan);
-    assert!(editor.undo());
-    assert_eq!(
-        editor.export(),
-        "foo **foo** foo\n\n```\nfoo\n```\n\n| foo | bar |\n| --- | --- |\n| x | foo |\n"
-    );
+    let edits = editor.take_pending_edits();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].kind, EditKind::ReplaceAll);
 
     // 空替换 = 删除全部命中；中文查询/替换
     let doc = import("你好，世界。你好！\n").unwrap();

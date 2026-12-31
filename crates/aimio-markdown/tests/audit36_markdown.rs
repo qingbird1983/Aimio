@@ -2,8 +2,11 @@
 //! 扫描器与语义层一致、块移动原位、宽表横滚媒体槽、单元格多图换行、空 HTML 块占位、
 //! 源码卡动画缓存与按钮不向左溢出。
 
+mod common;
+use common::PlannerSourceBlockExt;
+
 use aimio_markdown::document::{
-    BlockKind, DocPos, DocSelection, EditKind, PlacePath, RichEditor, export_markdown,
+    BlockKind, DocPos, DocSelection, EditKind, EditPlanner, PlacePath, export_markdown,
     html_image_tag_at, import, move_block_to,
 };
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
@@ -14,8 +17,6 @@ use aimio_markdown::typeset::{
     DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
     UiState,
 };
-
-mod common;
 
 use common::MockText;
 
@@ -132,11 +133,11 @@ fn html_table_entities_keep_caret_on_raw_boundaries_and_edits_preserve_entity() 
 
         // 在实体边界后输入/在 b 前退格（删除空格）：写回后实体保持完整。
         let insert_at = space_at;
-        let mut editor = RichEditor::new(doc.clone());
+        let mut editor = EditPlanner::new(doc.clone());
         let mut inserted = raw.clone();
         inserted.insert(insert_at, 'X');
         editor
-            .edit_source_block(id, &inserted, insert_at + 1, EditKind::Typing)
+            .apply_source_block(id, &inserted, insert_at + 1, EditKind::Typing)
             .unwrap();
         let out = export_markdown(&editor.doc).unwrap();
         assert!(
@@ -144,11 +145,11 @@ fn html_table_entities_keep_caret_on_raw_boundaries_and_edits_preserve_entity() 
             "{entity}: insert after entity keeps raw valid: {out}"
         );
 
-        let mut editor = RichEditor::new(doc);
+        let mut editor = EditPlanner::new(doc);
         let mut backspaced = raw.clone();
         backspaced.replace_range(space_at..space_at + 1, "");
         editor
-            .edit_source_block(id, &backspaced, space_at, EditKind::Deleting)
+            .apply_source_block(id, &backspaced, space_at, EditKind::Deleting)
             .unwrap();
         let out = export_markdown(&editor.doc).unwrap();
         assert!(

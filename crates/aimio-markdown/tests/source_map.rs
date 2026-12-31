@@ -1,5 +1,8 @@
 //! Phase-29 M1：`SourceMap` 叶文本显示偏移 ↔ 源码字节映射。
 
+mod common;
+use common::PlannerSourceBlockExt;
+
 use aimio_markdown::document::{BlockId, DocPos, OBJECT_CHAR, PlacePath, RichDoc, import};
 
 fn top(source: &str) -> RichDoc {
@@ -211,8 +214,8 @@ fn source_selection_round_trips_doc_selection_and_snaps() {
 
 #[test]
 fn source_selection_tracks_edits_with_fresh_source_map() {
-    use aimio_markdown::document::RichEditor;
-    let mut editor = RichEditor::from_source("para **bold**\n").unwrap();
+    use aimio_markdown::document::EditPlanner;
+    let mut editor = EditPlanner::from_markdown("para **bold**\n").unwrap();
     let id = editor.doc.blocks[0].id;
     let end = pos(&editor.doc, id, PlacePath::Text, "para bold".len());
     editor.select_caret(end);
@@ -221,14 +224,16 @@ fn source_selection_tracks_edits_with_fresh_source_map() {
     assert_eq!(editor.doc_selection().caret.offset, "para bold!".len());
     assert!(editor.selection.caret <= editor.doc.source.len());
 
-    let mut editor = RichEditor::from_source("| H1 | H2 |\n| --- | --- |\n| ab | cd |\n").unwrap();
+    let mut editor =
+        EditPlanner::from_markdown("| H1 | H2 |\n| --- | --- |\n| ab | cd |\n").unwrap();
     let id = editor.doc.blocks[0].id;
     editor.select_caret(pos(&editor.doc, id, PlacePath::Cell(0), 2));
     editor.type_text(" ").unwrap();
     assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(0));
     assert_eq!(editor.doc_selection().caret.offset, 3);
 
-    let mut editor = RichEditor::from_source("| H1 | H2 |\n| --- | --- |\n| ab | cd |\n").unwrap();
+    let mut editor =
+        EditPlanner::from_markdown("| H1 | H2 |\n| --- | --- |\n| ab | cd |\n").unwrap();
     let id = editor.doc.blocks[0].id;
     editor.select_caret(pos(&editor.doc, id, PlacePath::Cell(2), 2));
     editor.type_text(" ").unwrap();
@@ -236,11 +241,11 @@ fn source_selection_tracks_edits_with_fresh_source_map() {
     assert_eq!(caret.path, PlacePath::Cell(2));
     assert_eq!(caret.offset, 3);
 
-    let mut editor = RichEditor::from_source("<div>x</div>\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("<div>x</div>\n").unwrap();
     let id = editor.doc.blocks[0].id;
     let source = "<div>x</div> ";
     editor
-        .edit_source_block(
+        .apply_source_block(
             id,
             source,
             source.len(),
@@ -254,7 +259,7 @@ fn source_selection_tracks_edits_with_fresh_source_map() {
     assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
     assert_eq!(editor.doc_selection().caret.offset, 13);
 
-    let mut editor = RichEditor::from_source("> [!NOTE] 标题\n> 正文段落\n\nTail\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("> [!NOTE] 标题\n> 正文段落\n\nTail\n").unwrap();
     let top_id = editor.doc.blocks[0].id;
     let path = PlacePath::child(0, PlacePath::Text);
     let body = editor.doc.blocks[0].children[0].text.text.len();
@@ -262,7 +267,7 @@ fn source_selection_tracks_edits_with_fresh_source_map() {
     editor.type_text("!").unwrap();
     assert_eq!(editor.doc_selection().caret.path, path);
     assert_eq!(editor.doc_selection().caret.offset, body + 1);
-    assert!(editor.export().contains("> 正文段落!"));
+    assert!(editor.source().contains("> 正文段落!"));
 }
 
 #[test]

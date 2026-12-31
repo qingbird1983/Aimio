@@ -168,7 +168,7 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
                 .iter()
                 .map(|b| format!("{}:{:?}", b.id, b.text.text))
                 .collect::<Vec<_>>(),
-            ed.export()
+            ed.source()
         )
     };
     harness.type_text("---");

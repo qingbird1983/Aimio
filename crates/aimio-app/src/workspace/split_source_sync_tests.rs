@@ -407,9 +407,9 @@ fn editing_session_keeps_live_document_when_background_parse_lands() {
         "editing session keeps live block identities across background parse"
     );
     assert!(
-        live.export().contains("第一段正文。EDITX"),
+        live.source().contains("第一段正文。EDITX"),
         "editing session keeps the edit: {:?}",
-        live.export()
+        live.source()
     );
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -109,14 +109,7 @@ fn drag_reorders_with_indicator_threshold_and_single_undo() {
     harness.settle();
     assert_eq!(harness.app.text.text(), "One\n\nTwo\n\nThree\n");
     assert!(
-        !harness
-            .app
-            .rich_editor
-            .editor
-            .as_ref()
-            .unwrap()
-            .history
-            .can_undo(),
+        !harness.app.text.can_undo(),
         "dropping at original position adds no undo step"
     );
 
@@ -184,17 +177,7 @@ fn sub_threshold_press_is_click_and_escape_or_secondary_cancels_drag() {
     harness.settle();
     assert!(harness.app.rich_editor.block_handle.drag.is_none());
     assert_eq!(harness.app.text.text(), "Alpha\n\nBeta\n");
-    assert!(
-        !harness
-            .app
-            .rich_editor
-            .editor
-            .as_ref()
-            .unwrap()
-            .history
-            .can_undo(),
-        "cancel adds no undo step"
-    );
+    assert!(!harness.app.text.can_undo(), "cancel adds no undo step");
     harness.release_at(target);
     harness.settle();
 

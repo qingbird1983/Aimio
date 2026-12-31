@@ -110,9 +110,9 @@ pub(crate) fn paint_selected_ring(
     p.stroke_path(&path, StrokeStyle::new(1.0), accent);
 }
 
-/// IME 预编辑临时布局输入：正文临时 `RichEditor` 与源码卡临时源区间。
+/// IME 预编辑临时布局输入：正文临时 `EditPlanner` 与源码卡临时源区间。
 pub(crate) struct PreeditState {
-    pub(crate) composed: Option<aimio_markdown::document::RichEditor>,
+    pub(crate) composed: Option<aimio_markdown::document::EditPlanner>,
     pub(crate) underline: Option<DocSelection>,
     pub(crate) display_selection: DocSelection,
     /// 源码卡预编辑在整篇源文本中的字节区间（临时文档坐标）。
@@ -122,7 +122,7 @@ pub(crate) struct PreeditState {
 }
 
 pub(crate) fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
-    let mut composed: Option<aimio_markdown::document::RichEditor> = None;
+    let mut composed: Option<aimio_markdown::document::EditPlanner> = None;
     let mut preedit_underline: Option<DocSelection> = None;
     let mut source_underline: Option<Range<usize>> = None;
     let mut source_caret_pos: Option<usize> = None;
@@ -147,10 +147,10 @@ pub(crate) fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
                 {
                     source_underline = Some(range.start..range.start + preedit.len());
                     source_caret_pos = Some(range.start + preedit.len());
-                    composed = Some(aimio_markdown::document::RichEditor::planner(doc));
+                    composed = Some(aimio_markdown::document::EditPlanner::new(doc));
                 }
             } else {
-                let mut temp = aimio_markdown::document::RichEditor::planner(editor.doc.clone());
+                let mut temp = aimio_markdown::document::EditPlanner::new(editor.doc.clone());
                 temp.set_selection(editor.doc_selection().clone());
                 temp.pending_marks = editor.pending_marks.clone();
                 if temp

@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use aimio_markdown::document::{
-    BlockKind, DocPos, DocSelection, EditError, EditKind, FormatMark, InlineObject, PlacePath,
-    RichDoc, RichEditor, check_invariants, delete_selection, import, insert_text, split_block,
+    BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlanner, FormatMark, InlineObject,
+    PlacePath, RichDoc, check_invariants, delete_selection, import, insert_text, split_block,
     toggle_format, toggle_task,
 };
 
@@ -68,105 +68,69 @@ fn corpus_docs_satisfy_invariants() {
 }
 
 #[test]
-fn typing_merges_into_one_undo_step_and_redo_restores() {
-    let mut editor = RichEditor::from_source("hello").unwrap();
+fn typing_emits_typing_edits_and_roundtrips() {
+    let mut editor = EditPlanner::from_markdown("hello").unwrap();
     let end = text_pos(&editor.doc, 0, 5);
-    editor.select_caret(end.clone());
+    editor.select_caret(end);
     editor.type_text(" ").unwrap();
     editor.type_text("world").unwrap();
-    assert_eq!(editor.export(), "hello world");
-    assert_eq!(editor.history.undo_steps(), 1);
+    assert_eq!(editor.source(), "hello world");
+    let edits = editor.take_pending_edits();
+    assert_eq!(edits.len(), 2);
+    assert!(edits.iter().all(|edit| edit.kind == EditKind::Typing));
+    assert_eq!(edits[0].range, 5..5);
+    assert!(!edits[0].insert.is_empty());
+    assert!(edits[1].insert.contains("world"));
     roundtrip(&editor.doc, "typing");
-
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "hello");
-    assert_eq!(editor.doc_selection().caret, end);
-    assert!(!editor.undo());
-    assert!(editor.redo());
-    assert_eq!(editor.export(), "hello world");
-    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 11));
-    roundtrip(&editor.doc, "redo typing");
 }
 
 #[test]
-fn ime_commit_is_own_step_and_break_group_splits_typing() {
-    let mut editor = RichEditor::from_source("a").unwrap();
+fn ime_commit_and_typing_emit_distinct_edit_kinds() {
+    let mut editor = EditPlanner::from_markdown("a").unwrap();
     let end = text_pos(&editor.doc, 0, 1);
     editor.select_caret(end);
     editor.ime_commit("中文").unwrap();
     editor.type_text("b").unwrap();
-    assert_eq!(editor.export(), "a中文b");
-    assert_eq!(
-        editor.history.undo_steps(),
-        2,
-        "IME commit + typing are separate steps"
-    );
+    assert_eq!(editor.source(), "a中文b");
+    let edits = editor.take_pending_edits();
+    assert_eq!(edits.len(), 2);
+    assert_eq!(edits[0].kind, EditKind::Ime);
+    assert_eq!(edits[1].kind, EditKind::Typing);
     roundtrip(&editor.doc, "ime");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "a中文");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "a");
-    assert!(editor.redo());
-    assert!(editor.redo());
-    assert_eq!(editor.export(), "a中文b");
-
-    // 连续打字默认合并；break_group 后另起一步。
-    let mut editor = RichEditor::from_source("").unwrap();
-    assert!(editor.doc.blocks.is_empty());
-    editor.type_text("a").unwrap();
-    editor.type_text("b").unwrap();
-    assert_eq!(editor.export(), "ab");
-    assert_eq!(
-        editor.history.undo_steps(),
-        1,
-        "empty doc creation + typing merges"
-    );
-    editor.history.break_group();
-    editor.type_text("c").unwrap();
-    assert_eq!(editor.history.undo_steps(), 2);
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "ab");
-    assert!(editor.undo());
-    assert!(editor.doc.blocks.is_empty());
-    assert_eq!(editor.doc_selection(), DocSelection::caret(DocPos::start()));
 }
 
 #[test]
-fn backspace_deletes_merge_and_typing_is_separate() {
-    let mut editor = RichEditor::from_source("abcd").unwrap();
+fn backspace_and_delete_forward_edit_text() {
+    let mut editor = EditPlanner::from_markdown("abcd").unwrap();
     let end = text_pos(&editor.doc, 0, 4);
-    editor.select_caret(end.clone());
+    editor.select_caret(end);
     editor.delete_backward().unwrap();
     editor.delete_backward().unwrap();
-    assert_eq!(editor.export(), "ab");
-    assert_eq!(editor.history.undo_steps(), 1, "continuous deletion merges");
+    assert_eq!(editor.source(), "ab");
     editor.type_text("X").unwrap();
-    assert_eq!(editor.export(), "abX");
-    assert_eq!(editor.history.undo_steps(), 2);
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "ab");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "abcd");
-    assert_eq!(editor.doc_selection().caret, end);
-    assert!(editor.redo());
-    assert_eq!(editor.export(), "ab");
-    assert!(editor.redo());
-    assert_eq!(editor.export(), "abX");
-    roundtrip(&editor.doc, "delete/redo");
+    assert_eq!(editor.source(), "abX");
+    assert_eq!(
+        editor
+            .take_pending_edits()
+            .iter()
+            .filter(|edit| edit.kind == EditKind::Deleting)
+            .count(),
+        2
+    );
+    roundtrip(&editor.doc, "delete");
 
-    let mut editor = RichEditor::from_source("abcd").unwrap();
+    let mut editor = EditPlanner::from_markdown("abcd").unwrap();
     editor.select_caret(text_pos(&editor.doc, 0, 0));
     editor.delete_forward().unwrap();
     editor.delete_forward().unwrap();
-    assert_eq!(editor.export(), "cd");
-    assert_eq!(editor.history.undo_steps(), 1);
+    assert_eq!(editor.source(), "cd");
     assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 0));
 }
 
 #[test]
-fn split_block_keeps_untouched_bytes_and_undo_redo_is_exact() {
+fn split_block_keeps_untouched_bytes() {
     let source = "# Head\n\nHello world\n\nTail **bold**\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let block1 = editor.doc.blocks[1].id;
     let split_at = DocPos {
         block: block1,
@@ -178,7 +142,7 @@ fn split_block_keeps_untouched_bytes_and_undo_redo_is_exact() {
     assert_eq!(editor.doc.blocks.len(), 4);
     assert_eq!(editor.doc.blocks[1].text.text, "Hello");
     assert_eq!(editor.doc.blocks[2].text.text, " world");
-    let exported = editor.export().to_owned();
+    let exported = editor.source().to_owned();
     assert!(
         exported.starts_with("# Head\n\nHello\n\n&#32;world\n\n"),
         "{exported:?}"
@@ -187,15 +151,6 @@ fn split_block_keeps_untouched_bytes_and_undo_redo_is_exact() {
     assert_eq!(editor.doc_selection().caret.block, editor.doc.blocks[2].id);
     assert_eq!(editor.doc_selection().caret.offset, 0);
     roundtrip(&editor.doc, "split");
-    let after_split = editor.doc.clone();
-    let after_split_sel = editor.doc_selection().clone();
-
-    assert!(editor.undo());
-    assert_eq!(editor.export(), source);
-    assert_eq!(editor.doc_selection().caret, split_at);
-    assert!(editor.redo());
-    assert_eq!(editor.doc, after_split);
-    assert_eq!(editor.doc_selection(), after_split_sel);
 
     // 跨块选区并入首块：末块后缀并入首块、删中间顶层块；尾块字节不变。
     let b1 = editor.doc.blocks[1].id;
@@ -215,14 +170,14 @@ fn split_block_keeps_untouched_bytes_and_undo_redo_is_exact() {
     editor.apply(plan);
     assert_eq!(editor.doc.blocks[1].text.text, "Helrld");
     assert_eq!(editor.doc.blocks.len(), 3);
-    assert_eq!(editor.export(), "# Head\n\nHelrld\n\nTail **bold**\n");
+    assert_eq!(editor.source(), "# Head\n\nHelrld\n\nTail **bold**\n");
     roundtrip(&editor.doc, "cross-block delete");
 }
 
 #[test]
 fn deleting_all_text_prunes_paragraphs_and_can_revive() {
     let source = "Alpha\n\nBeta\n\nGamma\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let beta = editor.doc.blocks[1].id;
     let beta_len = editor.doc.blocks[1].text.text.len();
     editor.select(
@@ -238,42 +193,36 @@ fn deleting_all_text_prunes_paragraphs_and_can_revive() {
         },
     );
     editor.delete_selection(EditKind::Deleting).unwrap();
-    assert_eq!(editor.export(), "Alpha\n\nGamma\n");
+    assert_eq!(editor.source(), "Alpha\n\nGamma\n");
     assert_eq!(editor.doc.blocks.len(), 2);
     assert_eq!(editor.doc_selection().caret.block, editor.doc.blocks[1].id);
     assert_eq!(editor.doc_selection().caret.offset, 0);
     roundtrip(&editor.doc, "prune middle paragraph");
 
     // 全选删除清空文档 → 再输入自动建段。
-    let mut editor = RichEditor::from_source("First\n\nSecond **bold**\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("First\n\nSecond **bold**\n").unwrap();
     editor.select_all();
     editor.delete_selection(EditKind::Deleting).unwrap();
     assert!(editor.doc.blocks.is_empty());
-    assert_eq!(editor.export(), "");
+    assert_eq!(editor.source(), "");
     assert_eq!(editor.doc_selection(), DocSelection::caret(DocPos::start()));
     roundtrip(&editor.doc, "empty doc");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "First\n\nSecond **bold**\n");
-    assert!(editor.redo());
-    assert!(editor.doc.blocks.is_empty());
     editor.type_text("New").unwrap();
-    assert_eq!(editor.export(), "New");
+    assert_eq!(editor.source(), "New");
     roundtrip(&editor.doc, "revived doc");
-    assert!(editor.undo());
-    assert!(editor.doc.blocks.is_empty());
 }
 
 #[test]
 fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
-    let mut editor = RichEditor::from_source("hello world").unwrap();
+    let mut editor = EditPlanner::from_markdown("hello world").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 0..5).anchor,
         leaf_sel(&editor.doc, 0, 0..5).caret,
     );
     editor.toggle_format(FormatMark::Bold).unwrap();
-    assert_eq!(editor.export(), "**hello** world");
+    assert_eq!(editor.source(), "**hello** world");
     roundtrip(&editor.doc, "bold");
-    assert_eq!(editor.history.undo_steps(), 1);
+    assert_eq!(editor.take_pending_edits().len(), 1);
 
     // 与已有加粗相交的斜体选区：跨 run 编解码仍语义一致。
     editor.select(
@@ -286,7 +235,7 @@ fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
     assert!(text.marks_at(0).bold && !text.marks_at(0).italic);
     assert!(text.marks_at(4).bold && text.marks_at(4).italic);
     assert!(text.marks_at(6).italic && !text.marks_at(6).bold);
-    assert_eq!(editor.history.undo_steps(), 2);
+    assert_eq!(editor.take_pending_edits().len(), 1);
 
     // 混合选区切换粗体：归一到全开；再切一次全关。
     editor.select(
@@ -308,17 +257,17 @@ fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
     );
 
     // 选区含空白边界：空白外移，样式落在非空白字符上。
-    let mut editor = RichEditor::from_source("a b c").unwrap();
+    let mut editor = EditPlanner::from_markdown("a b c").unwrap();
     let range = leaf_sel(&editor.doc, 0, 1..3);
     editor.select(range.anchor, range.caret);
     editor.toggle_format(FormatMark::Bold).unwrap();
     roundtrip(&editor.doc, "bold with leading space");
-    assert_eq!(editor.export(), "a **b** c");
+    assert_eq!(editor.source(), "a **b** c");
     assert!(!editor.doc.blocks[0].text.marks_at(1).bold);
     assert!(editor.doc.blocks[0].text.marks_at(2).bold);
 
     // 代码块无 marks；格式切换拒绝。
-    let mut editor = RichEditor::from_source("```\ncode\n```\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("```\ncode\n```\n").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 0..4).anchor,
         leaf_sel(&editor.doc, 0, 0..4).caret,
@@ -328,7 +277,7 @@ fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
         Err(EditError::Unsupported(_))
     ));
     // 跨行选区不能切 code；含行内对象的选区拒绝。
-    let mut editor = RichEditor::from_source("para\nline").unwrap();
+    let mut editor = EditPlanner::from_markdown("para\nline").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 0..3).anchor,
         leaf_sel(&editor.doc, 0, 4..8).caret,
@@ -337,7 +286,7 @@ fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
         editor.toggle_format(FormatMark::Code),
         Err(EditError::Unsupported(_))
     ));
-    let mut editor = RichEditor::from_source("a ![x](u) b").unwrap();
+    let mut editor = EditPlanner::from_markdown("a ![x](u) b").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 0..5).anchor,
         leaf_sel(&editor.doc, 0, 0..5).caret,
@@ -556,33 +505,33 @@ fn html_formatting_tags_import_as_marks_and_fallback_roundtrips() {
     )));
 
     // 标点侧翼无法用 CommonMark 强调定界符表示时退回 HTML 标签并往返。
-    let mut editor = RichEditor::from_source("a!b").unwrap();
+    let mut editor = EditPlanner::from_markdown("a!b").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 1..2).anchor,
         leaf_sel(&editor.doc, 0, 1..2).caret,
     );
     editor.toggle_format(FormatMark::Bold).unwrap();
-    assert_eq!(editor.export(), "a<strong>!</strong>b");
+    assert_eq!(editor.source(), "a<strong>!</strong>b");
     roundtrip(&editor.doc, "bold punctuation fallback");
     assert!(editor.doc.blocks[0].text.marks_at(1).bold);
 
-    let mut editor = RichEditor::from_source("a!b").unwrap();
+    let mut editor = EditPlanner::from_markdown("a!b").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 1..2).anchor,
         leaf_sel(&editor.doc, 0, 1..2).caret,
     );
     editor.toggle_format(FormatMark::Delete).unwrap();
-    assert_eq!(editor.export(), "a<del>!</del>b");
+    assert_eq!(editor.source(), "a<del>!</del>b");
     roundtrip(&editor.doc, "delete punctuation fallback");
 
     // 转义文本节点旁的 == 高亮会被自定义高亮拆分漏掉 → 退回 <mark>。
-    let mut editor = RichEditor::from_source("!*k>bd>\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("!*k>bd>\n").unwrap();
     editor.select(
         leaf_sel(&editor.doc, 0, 2..7).anchor,
         leaf_sel(&editor.doc, 0, 2..7).caret,
     );
     editor.toggle_format(FormatMark::Highlight).unwrap();
-    assert!(editor.export().contains("<mark>"));
+    assert!(editor.source().contains("<mark>"));
     roundtrip(&editor.doc, "highlight fallback");
     assert!(editor.doc.blocks[0].text.marks_at(2).highlight);
 }
@@ -630,17 +579,14 @@ fn table_cell_edits_and_task_toggle() {
 
     // 任务勾选切换 + 撤销。
     let task_source = "- [ ] todo\n- [x] done\n";
-    let mut editor = RichEditor::from_source(task_source).unwrap();
+    let mut editor = EditPlanner::from_markdown(task_source).unwrap();
     let first_item = editor.doc.blocks[0].children[0].id;
     let start = editor.doc.start_pos();
     editor.select_caret(start);
     editor.toggle_task(first_item).unwrap();
-    assert_eq!(editor.export(), "- [x] todo\n- [x] done\n");
+    assert_eq!(editor.source(), "- [x] todo\n- [x] done\n");
     roundtrip(&editor.doc, "task toggle");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), task_source);
-    assert!(editor.redo());
-    assert_eq!(editor.export(), "- [x] todo\n- [x] done\n");
+    assert_eq!(editor.take_pending_edits().len(), 1);
 
     // 非任务 ListItem 拒绝切换。
     let ordinary = import("- plain\n").unwrap();
@@ -654,7 +600,7 @@ fn table_cell_edits_and_task_toggle() {
 
 #[test]
 fn heading_split_and_newline_rejection() {
-    let mut editor = RichEditor::from_source("# Title\n\nbody\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("# Title\n\nbody\n").unwrap();
     let id = editor.doc.blocks[0].id;
     editor.select_caret(DocPos {
         block: id,
@@ -668,7 +614,7 @@ fn heading_split_and_newline_rejection() {
         BlockKind::Heading { level: 1 }
     ));
     assert!(matches!(editor.doc.blocks[1].kind, BlockKind::Paragraph));
-    assert_eq!(editor.export(), "# Ti\n\ntle\n\nbody\n");
+    assert_eq!(editor.source(), "# Ti\n\ntle\n\nbody\n");
     roundtrip(&editor.doc, "heading split");
 
     // 标题内拒绝换行插入。
@@ -817,45 +763,11 @@ fn invalid_positions_and_ranges_are_rejected_without_side_effects() {
     check_invariants(&doc).unwrap();
 
     // 编辑器拒绝非法操作后状态不变。
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let before = source_of(&editor.doc);
     assert!(editor.type_text("").is_err());
-    assert_eq!(editor.export(), before);
-    assert_eq!(editor.history.undo_steps(), 0);
-}
-
-#[test]
-fn reload_clears_history_and_invalidates_undo() {
-    let mut editor = RichEditor::from_source("abc").unwrap();
-    editor.select_caret(text_pos(&editor.doc, 0, 3));
-    editor.type_text("d").unwrap();
-    assert!(editor.history.can_undo());
-    editor.reload("# New\n\nBody\n").unwrap();
-    assert_eq!(editor.export(), "# New\n\nBody\n");
-    assert!(!editor.history.can_undo());
-    assert!(!editor.history.can_redo());
-    assert_eq!(editor.doc_selection().caret, editor.doc.start_pos());
-    assert!(!editor.undo());
-    roundtrip(&editor.doc, "reload");
-}
-
-#[test]
-fn history_caps_at_100_steps() {
-    let mut editor = RichEditor::from_source("seed").unwrap();
-    editor.select_caret(text_pos(&editor.doc, 0, 4));
-    for _ in 0..105 {
-        editor.ime_commit("x").unwrap();
-    }
-    assert_eq!(editor.history.undo_steps(), 100);
-    assert_eq!(editor.export().len(), 4 + 105);
-    let mut undone = 0usize;
-    while editor.undo() {
-        undone += 1;
-    }
-    assert_eq!(undone, 100);
-    roundtrip(&editor.doc, "capped undo");
-    // 100 步只能回到第 5 次 ime 提交之后。
-    assert_eq!(editor.export().len(), 4 + 5);
+    assert_eq!(editor.source(), before);
+    assert!(editor.take_pending_edits().is_empty());
 }
 
 #[test]
@@ -866,7 +778,7 @@ fn plain_text_gfm_autolink_literals_are_escaped_and_roundtrip() {
         "www.example.com",
         "me@example.com",
     ] {
-        let mut editor = RichEditor::from_source("Hello world\n").unwrap();
+        let mut editor = EditPlanner::from_markdown("Hello world\n").unwrap();
         let id = editor.doc.blocks[0].id;
         editor.select_caret(DocPos {
             block: id,
@@ -892,7 +804,7 @@ fn plain_text_gfm_autolink_literals_are_escaped_and_roundtrip() {
             "exported plain URL must not reimport as a link: {exported:?}"
         );
 
-        let mut solo = RichEditor::from_source("x\n").unwrap();
+        let mut solo = EditPlanner::from_markdown("x\n").unwrap();
         solo.select_all();
         solo.type_text(input).unwrap();
         let solo_doc = solo.doc.clone();

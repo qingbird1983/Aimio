@@ -1,5 +1,5 @@
 //! 编辑页代码块语言锚定浮层（M1c 右键菜单入口 / Q-201-A）：输入围栏语言，经
-//! `RichEditor::set_code_language` 事务写入（一步撤销）；由统一锚定输入浮层宿主承载。
+//! `EditPlanner::set_code_language` 事务写入（一步撤销）；由统一锚定输入浮层宿主承载。
 
 use aimio_i18n::t;
 use aimio_markdown::document::BlockId;

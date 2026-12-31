@@ -1,7 +1,7 @@
 //! Phase-11 W0 结构化粘贴测试（Markdown / TSV）。
 
 use aimio_markdown::document::{
-    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, PlacePath, RichDoc, RichEditor,
+    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlanner, PlacePath, RichDoc,
     check_invariants, import, looks_structured_markdown, paste_markdown,
 };
 
@@ -101,8 +101,8 @@ fn paste_markdown_splits_current_paragraph_and_keeps_untouched_bytes() {
     assert_eq!(list_end.offset, 3); // "two"
     roundtrip(after, "paste markdown splits paragraph");
 
-    // RichEditor façade 一步撤销/重做
-    let mut editor = RichEditor::from_source("aa\n\nbb\n").unwrap();
+    // EditPlanner 粘贴产出单个 TextEdit
+    let mut editor = EditPlanner::from_markdown("aa\n\nbb\n").unwrap();
     editor.select_caret(editor.doc.start_pos());
     editor
         .paste_markdown("> quote\n\n> [!NOTE]\n> body")
@@ -114,18 +114,9 @@ fn paste_markdown_splits_current_paragraph_and_keeps_untouched_bytes() {
             .iter()
             .any(|block| matches!(block.kind, BlockKind::Blockquote { .. }))
     );
-    assert!(editor.export().contains("> quote\n\n> [!NOTE]\n> body"));
+    assert!(editor.source().contains("> quote\n\n> [!NOTE]\n> body"));
     roundtrip(&editor.doc, "paste quote blocks");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "aa\n\nbb\n");
-    assert!(editor.redo());
-    assert!(
-        editor
-            .doc
-            .blocks
-            .iter()
-            .any(|block| matches!(block.kind, BlockKind::Blockquote { .. }))
-    );
+    assert_eq!(editor.take_pending_edits().len(), 1);
 }
 
 #[test]
@@ -194,7 +185,7 @@ fn paste_tsv_builds_table_with_padding_and_replaces_selection() {
     roundtrip(&plan.doc_after, "paste tsv replace all");
 
     // 空段占位替换：段落回车后空段中粘贴 TSV → 直接用表格替换空段
-    let mut editor = RichEditor::from_source("x").unwrap();
+    let mut editor = EditPlanner::from_markdown("x").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -205,7 +196,7 @@ fn paste_tsv_builds_table_with_padding_and_replaces_selection() {
     editor.paste_markdown("A\tB\n1\t2").unwrap();
     assert_eq!(editor.doc.blocks.len(), 2);
     assert!(matches!(editor.doc.blocks[1].kind, BlockKind::Table { .. }));
-    assert_eq!(editor.export(), "x\n\n| A | B |\n| --- | --- |\n| 1 | 2 |");
+    assert_eq!(editor.source(), "x\n\n| A | B |\n| --- | --- |\n| 1 | 2 |");
     roundtrip(&editor.doc, "paste tsv into blank paragraph");
 }
 

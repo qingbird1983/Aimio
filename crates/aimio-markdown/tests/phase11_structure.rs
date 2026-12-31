@@ -5,8 +5,8 @@ use aimio_markdown::document::convert::{BlockTarget, InsertBlock};
 use aimio_markdown::document::flow;
 use aimio_markdown::document::rules::{RuleTrigger, apply_block_rule, detect_block_rule};
 use aimio_markdown::document::{
-    BlockKind, DocPos, DocSelection, EditError, EditKind, FormatMark, InlineObject, PlacePath,
-    RichDoc, RichEditor, apply_link, check_invariants, detect_block_rule as detect, import,
+    BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlanner, FormatMark, InlineObject,
+    PlacePath, RichDoc, apply_link, check_invariants, detect_block_rule as detect, import,
     insert_block, set_block_kind, set_callout_head, set_inline_image_full, set_inline_image_ref,
     toggle_format,
 };
@@ -163,7 +163,7 @@ fn enter_quote_continuation_and_exit() {
         offset: 1,
     };
     let plan = flow::enter(&doc, &caret(end), false).unwrap();
-    let mut editor = RichEditor::new(doc);
+    let mut editor = EditPlanner::new(doc);
     editor.apply(plan);
     let plan2 = flow::enter(&editor.doc, &editor.doc_selection(), false).unwrap();
     let after = apply(&editor.doc, &plan2);
@@ -715,24 +715,21 @@ fn convert_quote_callout_matrix() {
 
 #[test]
 fn multi_block_convert_and_cleanup_single_undo() {
-    let mut editor = RichEditor::from_source("第一段\n\n第二段\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("第一段\n\n第二段\n").unwrap();
     editor.select_all();
     editor
         .set_block_kind(BlockTarget::BulletList, None)
         .unwrap();
-    assert_eq!(editor.export(), "- 第一段\n- 第二段\n");
+    assert_eq!(editor.source(), "- 第一段\n- 第二段\n");
     assert_eq!(editor.doc.blocks.len(), 1);
     assert!(matches!(editor.doc.blocks[0].kind, BlockKind::List { .. }));
     assert_eq!(editor.doc.blocks[0].children.len(), 2);
     roundtrip(&editor.doc, "multi block list");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "第一段\n\n第二段\n");
-    assert!(editor.redo());
     editor.set_block_kind(BlockTarget::Paragraph, None).unwrap();
-    assert_eq!(editor.export(), "第一段\n\n第二段\n");
+    assert_eq!(editor.source(), "第一段\n\n第二段\n");
 
     // cleanup + 转换一步事务
-    let mut editor = RichEditor::from_source("hello\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("hello\n").unwrap();
     editor.select_caret(top_pos(&editor.doc, 0, 0));
     editor.type_text("# ").unwrap();
     // 文本现在是 "# hello"，光标 offset 2；cleanup 0..2 转标题
@@ -763,11 +760,6 @@ fn multi_block_convert_and_cleanup_single_undo() {
         BlockKind::Heading { level: 1 }
     ));
     roundtrip(&editor.doc, "cleanup convert");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "\\# hello\n");
-    assert!(matches!(editor.doc.blocks[0].kind, BlockKind::Paragraph));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "hello\n");
 }
 
 #[test]
@@ -935,7 +927,7 @@ fn rules_prefix_fullwidth_and_two_step_undo() {
         ),
     ];
     for &(marker, target, start, checked, expected) in cases {
-        let mut editor = RichEditor::from_source("hello").unwrap();
+        let mut editor = EditPlanner::from_markdown("hello").unwrap();
         editor.select_caret(DocPos {
             block: editor.doc.blocks[0].id,
             path: PlacePath::Text,
@@ -959,20 +951,11 @@ fn rules_prefix_fullwidth_and_two_step_undo() {
         assert_eq!(plan.doc_after.export(), expected, "marker {marker:?}");
         editor.apply(plan);
         roundtrip(&editor.doc, marker);
-        // 两段撤销：第一次退转换、第二次退前缀输入
-        assert!(editor.undo());
-        let with_marker = format!("{marker}hello");
-        assert_eq!(
-            editor.doc.blocks[0].text.text, with_marker,
-            "marker {marker:?} first undo"
-        );
-        assert!(matches!(editor.doc.blocks[0].kind, BlockKind::Paragraph));
-        assert!(editor.undo());
-        assert_eq!(editor.export(), "hello", "marker {marker:?} second undo");
+        assert_eq!(editor.take_pending_edits().len(), 2);
     }
 
     // 不触发：7 个 #、非行首、光标不在标记后、带行内对象与加粗标记
-    let mut editor = RichEditor::from_source("hello").unwrap();
+    let mut editor = EditPlanner::from_markdown("hello").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -1059,7 +1042,7 @@ fn rules_prefix_fullwidth_and_two_step_undo() {
 #[test]
 fn rules_enter_fence_and_thematic_break() {
     // 围栏代码行（整段）→ Enter 规则
-    let mut editor = RichEditor::from_source("").unwrap();
+    let mut editor = EditPlanner::from_markdown("").unwrap();
     editor.type_text("```rust").unwrap();
     let caret_pos = editor.doc_selection().caret.clone();
     let rule = detect(&editor.doc, &caret_pos).expect("fence rule");
@@ -1072,15 +1055,11 @@ fn rules_enter_fence_and_thematic_break() {
         BlockKind::CodeBlock { lang: Some(ref lang) } if lang == "rust"
     ));
     editor.apply(plan);
-    assert_eq!(editor.export(), "```rust\n\n```");
+    assert_eq!(editor.source(), "```rust\n\n```");
     roundtrip(&editor.doc, "fence rule");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "\\`\\`\\`rust");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "");
 
     // 分隔线规则：非首块触发
-    let mut editor = RichEditor::from_source("intro").unwrap();
+    let mut editor = EditPlanner::from_markdown("intro").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -1100,16 +1079,14 @@ fn rules_enter_fence_and_thematic_break() {
     assert!(matches!(after.blocks[2].kind, BlockKind::Paragraph));
     roundtrip(after, "thematic rule");
     editor.apply(plan);
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "intro\n\n\\-\\-\\-");
-    assert!(matches!(editor.doc.blocks[1].kind, BlockKind::Paragraph));
+    assert_eq!(editor.source(), "intro\n\n---");
 
     // 首块段落里的 --- 不触发（避免与 frontmatter 歧义）
-    let mut editor = RichEditor::from_source("").unwrap();
+    let mut editor = EditPlanner::from_markdown("").unwrap();
     editor.type_text("---").unwrap();
     assert!(detect_block_rule(&editor.doc, &editor.doc_selection().caret).is_none());
     // 混合标记不触发
-    let mut editor = RichEditor::from_source("").unwrap();
+    let mut editor = EditPlanner::from_markdown("").unwrap();
     editor.type_text("-*-").unwrap();
     assert!(detect_block_rule(&editor.doc, &editor.doc_selection().caret).is_none());
 }
@@ -1121,7 +1098,7 @@ fn rules_enter_fence_and_thematic_break() {
 #[test]
 fn pending_marks_and_typing_inheritance() {
     // 空选区设待定样式 → 连续键入保持；撤销后清除
-    let mut editor = RichEditor::from_source("hello").unwrap();
+    let mut editor = EditPlanner::from_markdown("hello").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -1131,20 +1108,17 @@ fn pending_marks_and_typing_inheritance() {
     assert!(editor.pending_marks.as_ref().is_some_and(|m| m.bold));
     editor.type_text("x").unwrap();
     editor.type_text("y").unwrap();
-    assert_eq!(editor.export(), "hello**xy**");
+    assert_eq!(editor.source(), "hello**xy**");
     roundtrip(&editor.doc, "pending bold typing");
     // 连续删除保留待定
     editor.delete_backward().unwrap();
     editor.delete_backward().unwrap();
     editor.type_text("z").unwrap();
-    assert_eq!(editor.export(), "hello**z**");
+    assert_eq!(editor.source(), "hello**z**");
     roundtrip(&editor.doc, "pending survives delete");
-    // 撤销清待定
-    assert!(editor.undo());
-    assert!(editor.pending_marks.is_none());
 
     // 在已有粗体 run 内键入继承粗体
-    let mut editor = RichEditor::from_source("**bold** tail").unwrap();
+    let mut editor = EditPlanner::from_markdown("**bold** tail").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -1152,17 +1126,17 @@ fn pending_marks_and_typing_inheritance() {
     });
     assert!(editor.effective_marks().bold);
     editor.type_text("x").unwrap();
-    assert_eq!(editor.export(), "**boldx** tail");
+    assert_eq!(editor.source(), "**boldx** tail");
     roundtrip(&editor.doc, "inherit bold");
 
     // pending 关闭继承来的样式
     editor.toggle_pending(FormatMark::Bold);
     editor.type_text("y").unwrap();
-    assert_eq!(editor.export(), "**boldx**y tail");
+    assert_eq!(editor.source(), "**boldx**y tail");
     roundtrip(&editor.doc, "pending disables inherited bold");
 
     // 选中普通文本替换：删除后按光标前字符继承
-    let mut editor = RichEditor::from_source("**abc**def").unwrap();
+    let mut editor = EditPlanner::from_markdown("**abc**def").unwrap();
     let block_id = editor.doc.blocks[0].id;
     editor.select(
         DocPos {
@@ -1177,11 +1151,11 @@ fn pending_marks_and_typing_inheritance() {
         },
     );
     editor.type_text("X").unwrap();
-    assert_eq!(editor.export(), "**abcX**");
+    assert_eq!(editor.source(), "**abcX**");
     roundtrip(&editor.doc, "replace selection inherit previous run");
 
     // 选中句首整段替换：前面无字符 → plain
-    let mut editor = RichEditor::from_source("**abc**def").unwrap();
+    let mut editor = EditPlanner::from_markdown("**abc**def").unwrap();
     let block_id = editor.doc.blocks[0].id;
     editor.select(
         DocPos {
@@ -1196,11 +1170,11 @@ fn pending_marks_and_typing_inheritance() {
         },
     );
     editor.type_text("Z").unwrap();
-    assert_eq!(editor.export(), "Z");
+    assert_eq!(editor.source(), "Z");
     roundtrip(&editor.doc, "replace from start plain");
 
     // IME 提交独立步 + pending 生效；set_selection / clear_pending 清除
-    let mut editor = RichEditor::from_source("hello").unwrap();
+    let mut editor = EditPlanner::from_markdown("hello").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -1208,8 +1182,8 @@ fn pending_marks_and_typing_inheritance() {
     });
     editor.toggle_pending(FormatMark::Italic);
     editor.ime_commit("中").unwrap();
-    assert_eq!(editor.export(), "hello*中*");
-    assert_eq!(editor.history.undo_steps(), 1);
+    assert_eq!(editor.source(), "hello*中*");
+    assert_eq!(editor.take_pending_edits().len(), 1);
     roundtrip(&editor.doc, "ime pending italic");
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
@@ -1220,17 +1194,17 @@ fn pending_marks_and_typing_inheritance() {
     editor.toggle_pending(FormatMark::Bold);
     editor.clear_pending();
     editor.type_text("x").unwrap();
-    assert_eq!(editor.export(), "hellox*中*");
+    assert_eq!(editor.source(), "hellox*中*");
     roundtrip(&editor.doc, "pending cleared");
 
     // 空文档首个输入同样应用待定样式；代码块内忽略 pending
-    let mut editor = RichEditor::from_source("").unwrap();
+    let mut editor = EditPlanner::from_markdown("").unwrap();
     editor.toggle_pending(FormatMark::Bold);
     editor.type_text("Hi").unwrap();
-    assert_eq!(editor.export(), "**Hi**");
+    assert_eq!(editor.source(), "**Hi**");
     roundtrip(&editor.doc, "empty doc pending bold");
 
-    let mut editor = RichEditor::from_source("```\ncode\n```\n").unwrap();
+    let mut editor = EditPlanner::from_markdown("```\ncode\n```\n").unwrap();
     editor.select_caret(DocPos {
         block: editor.doc.blocks[0].id,
         path: PlacePath::Text,
@@ -1239,7 +1213,7 @@ fn pending_marks_and_typing_inheritance() {
     editor.toggle_pending(FormatMark::Bold);
     assert!(editor.pending_marks.is_none());
     editor.type_text("x").unwrap();
-    assert_eq!(editor.export(), "```\ncodex\n```\n");
+    assert_eq!(editor.source(), "```\ncodex\n```\n");
     roundtrip(&editor.doc, "code block ignores pending");
 }
 

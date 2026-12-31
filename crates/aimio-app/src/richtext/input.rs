@@ -1,9 +1,9 @@
 //! 编辑页基础文本输入（第一轮）：鼠标点击/拖选、键盘移动与编辑、IME 预编辑/提交、
-//! 块级输入规则、撤销/重做、剪贴板与滚动跟随；所有修改经 `aimio_markdown::document::RichEditor` 事务。
+//! 块级输入规则、撤销/重做、剪贴板与滚动跟随；所有修改经 `aimio_markdown::document::EditPlanner` 事务。
 //! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与 Mermaid/HTML 等源码框。
 
 use aimio_markdown::document::{
-    DocSelection, RichEditor, RuleTrigger, apply_block_rule, detect_block_rule,
+    DocSelection, EditPlanner, RuleTrigger, apply_block_rule, detect_block_rule,
 };
 use aimio_markdown::query;
 use aimio_markdown::scene::Scene;
@@ -33,7 +33,7 @@ fn can_edit_selection(app: &App) -> bool {
     })
 }
 
-fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
+fn apply_rule(editor: &mut EditPlanner, trigger: RuleTrigger) -> bool {
     let caret = editor.doc_selection().caret.clone();
     let Some(rule) = detect_block_rule(&editor.doc, &caret) else {
         return false;

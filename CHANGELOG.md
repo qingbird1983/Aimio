@@ -7,6 +7,12 @@
 
 ### Added
 
+- **Phase-29 M3-3 删除旧 `RichEditor` 接口、markdown 测试迁规划器口径（2027-01-01）**：
+  - `document/history` 重命名为 `document/planner`，`RichEditor` 改为纯规划器 `EditPlanner`（派生 `RichDoc` + 选区 + 待定样式 + 待提交 `TextEdit` 队列）：删除 `History`/`store`/`session` 与 `from_source`/`reload`/`export`/`undo`/`redo`/`edit_source_block`/`release_editing_session`；新构造 `EditPlanner::new(doc)` / `EditPlanner::from_markdown(source)` 与只读 `source()`；`document::mod` 只导出 `EditPlanner`。
+  - 全仓类型与构造入口统一为 `EditPlanner`；app `release_document_page` 改为清待定样式并把选区回到文首（等价旧会话回收），不再依赖被删方法。
+  - markdown 集成测试迁到规划器 + `TextEdit` 口径：`editor.export()` 改 `source()`；源码块编辑测试经 `tests/common::PlannerSourceBlockExt::apply_source_block` 调用纯规划函数 `set_source_block` + `EditPlanner::apply`；撤销/重做与历史断言从 markdown 测试迁出（合并/撤销重做/IME 不合并/100 步上限由 `aimio-editor::text_doc_tests` 覆盖），单步命令改断言 `take_pending_edits()` 数量与 `EditKind`，依赖撤销恢复的前置状态改为重建规划器。
+  - 守卫：新增 `crates/aimio-markdown/tests/phase29_guard.rs`（禁旧 `RichEditor`/`History`/历史与源码块事务接口回潮）；app 结构守卫更新为禁止 `EditPlanner::from_source`/`edit_source_block`/`.history.`/`editor.export/undo/redo`。
+  - 测试：`text_doc_tests::ime_commits_are_never_merged_and_history_caps_at_limit`；全量 workspace 测试、fmt、clippy `-D warnings`、check-size、check-secrets 通过。
 - **Phase-29 M3-2 正文编辑接 `TextDoc`、删第二副本（2027-01-01）**：
   - `TextEdit`/`diff_bounds` 归 `aimio-markdown::document`（`document/text_edit.rs`，`aimio-editor` 重导出）；`RichEditor` 改作派生规划器（`RichEditor::planner`/`planner_from_source` + `take_pending_edits()`）：每次 `apply` 产出最小 `TextEdit` 入队，正文编辑统一经 app `commit_editor_edits` 写入唯一真源 `TextDoc`。
   - 删除 `App.editor` 字符串副本与 `sync_rich_to_app` 导出回写路径（全量读取改 `app.text.text()`）；`ensure_rich_session` 更名 `ensure_derived_doc`（仅从 `TextDoc` 导入派生文档）；正文撤销/重做（快捷键与右键菜单）统一走 `TextDoc::undo/redo` + `history_step`（平移固定标记 + 增量重解析重建派生文档）；`RichEditor` 规划器实例关闭自身历史记录。

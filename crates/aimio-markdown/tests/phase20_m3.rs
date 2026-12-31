@@ -1,7 +1,7 @@
 //! Phase-20 M3：顶层块移动/删除事务与块 Markdown 导出。
 
 use aimio_markdown::document::{
-    BlockMove, DocPos, DocSelection, EditError, EditKind, PlacePath, RichDoc, RichEditor,
+    BlockMove, DocPos, DocSelection, EditError, EditKind, EditPlanner, PlacePath, RichDoc,
     block_markdown, can_move_block, check_invariants, delete_block, import, move_block,
     move_block_to,
 };
@@ -54,19 +54,16 @@ fn move_block_reorders_keeps_caret_and_undoes_in_one_step() {
     assert_eq!(plan.doc_after.export(), "First\n\nSecond\n\nThird\n");
     roundtrip(&plan.doc_after, "move down");
 
-    // RichEditor façade：一步撤销/重做。
-    let mut editor = RichEditor::new(doc.clone());
+    // EditPlanner：一次块移动产出单个 Structure TextEdit。
+    let mut editor = EditPlanner::new(doc.clone());
     editor.set_selection(selection.clone());
     editor
         .move_block(second, BlockMove::Up)
         .expect("facade move");
-    assert_eq!(editor.export(), "Second\n\nFirst\n\nThird\n");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "First\n\nSecond\n\nThird\n");
-    assert_eq!(editor.doc_selection().caret.block, second);
-    assert_eq!(editor.doc_selection().caret.offset, 2);
-    assert!(editor.redo());
-    assert_eq!(editor.export(), "Second\n\nFirst\n\nThird\n");
+    assert_eq!(editor.source(), "Second\n\nFirst\n\nThird\n");
+    let edits = editor.take_pending_edits();
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].kind, EditKind::Structure);
 }
 
 #[test]
@@ -147,15 +144,12 @@ fn delete_block_lands_on_neighbor_start_and_can_empty_document() {
     // 删除唯一块：空文档 + 占位选区；一步撤销恢复。
     let single = import("Only\n").unwrap();
     let id = single.blocks[0].id;
-    let mut editor = RichEditor::new(single);
+    let mut editor = EditPlanner::new(single);
     editor.delete_block(id).expect("delete only");
     assert!(editor.doc.blocks.is_empty());
-    assert_eq!(editor.export(), "");
+    assert_eq!(editor.source(), "");
     assert_eq!(editor.doc_selection(), DocSelection::caret(DocPos::start()));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "Only\n");
-    assert_eq!(editor.doc.blocks.len(), 1);
-    assert_eq!(editor.doc.blocks[0].id, id);
+    assert_eq!(editor.take_pending_edits().len(), 1);
 
     // 删除源码框邻块后落在其可编辑 Text 起点（Definition 阅读隐藏但编辑态可编辑）。
     let doc = import("[ref]: https://e.com\n\nBody\n").unwrap();

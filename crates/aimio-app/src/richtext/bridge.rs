@@ -4,9 +4,9 @@ use aimio_i18n::t;
 
 use crate::app::{ActiveSurface, App, Layout, MainView};
 use crate::workspace::document::Document;
-use aimio_markdown::document::{RichDoc, RichEditor};
+use aimio_markdown::document::{EditPlanner, RichDoc};
 
-/// 超过此字节数的文档解锁编辑页时，后台导入 `RichEditor`（短文档仍同步，保持即时可编辑）。
+/// 超过此字节数的文档解锁编辑页时，后台导入 `EditPlanner`（短文档仍同步，保持即时可编辑）。
 const ASYNC_SESSION_MIN_BYTES: usize = 32 * 1024;
 
 /// 每帧收割后台编辑会话导入结果（只接受与当前 `app.text.text()` 仍一致的文本）。
@@ -91,7 +91,7 @@ impl App {
 
     fn install_live_rich(&mut self, rich: RichDoc, prefix: bool) {
         self.rich_editor.synced_text = rich.source.clone();
-        self.rich_editor.editor = Some(RichEditor::planner(rich));
+        self.rich_editor.editor = Some(EditPlanner::new(rich));
         self.rich_editor.live_prefix = prefix;
         self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
@@ -365,8 +365,7 @@ impl App {
             let (tx, rx) = std::sync::mpsc::channel();
             self.rich_editor.pending = Some((text.clone(), rx));
             std::thread::spawn(move || {
-                let result =
-                    RichEditor::planner_from_source(&text).map_err(|error| error.to_string());
+                let result = EditPlanner::from_markdown(&text).map_err(|error| error.to_string());
                 let _ = tx.send(result);
                 if let Some(waker) = waker {
                     waker.wake();
@@ -375,7 +374,7 @@ impl App {
             return Ok(());
         }
         let editor =
-            RichEditor::planner_from_source(self.text.text()).map_err(|error| error.to_string())?;
+            EditPlanner::from_markdown(self.text.text()).map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
         self.rich_editor.synced_text = self.text.text().to_owned();
         self.rich_editor.live_prefix = false;
@@ -385,13 +384,13 @@ impl App {
     }
 
     /// 把正文规划器产出的 `TextEdit` 队列落到唯一文本真源 `TextDoc`（一次规划一步撤销），
-    /// 并把选区与派生模型对齐全量状态（`RichEditor` 已用同一编辑重解析派生 `RichDoc`）。
+    /// 并把选区与派生模型对齐全量状态（`EditPlanner` 已用同一编辑重解析派生 `RichDoc`）。
     pub(crate) fn commit_editor_edits(&mut self) {
         let edits = self
             .rich_editor
             .editor
             .as_mut()
-            .map(RichEditor::take_pending_edits)
+            .map(EditPlanner::take_pending_edits)
             .unwrap_or_default();
         let mut changed = false;
         for edit in edits {

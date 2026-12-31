@@ -1,13 +1,14 @@
 //! Phase-13 M2b：callout 头命中/正文编辑、frontmatter/HTML 编辑态源码框与脚注正文编辑。
 
+mod common;
+use common::PlannerSourceBlockExt;
+
 use aimio_markdown::document::{
-    BlockKind, CalloutKind, DocPos, DocSelection, EditKind, PlacePath, RichEditor, import,
+    BlockKind, CalloutKind, DocPos, DocSelection, EditKind, EditPlanner, PlacePath, import,
 };
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
 use aimio_markdown::typeset::{Item, LaidDoc, SourceDisplay, UiState};
-
-mod common;
 
 use common::{MockText, scene_of};
 
@@ -79,36 +80,32 @@ fn callout_head_action_and_children_editable() {
     let hit = query::caret::hit_editable_pos(&edit, &doc, &MockText, hit_point(&edit, &child))
         .expect("click callout body");
     assert_eq!(hit.path, PlacePath::child(0, PlacePath::Text));
-    let mut editor = RichEditor::new(doc.clone());
+    let mut editor = EditPlanner::new(doc.clone());
     editor.select_caret(DocPos {
         offset: "正文段落".len(),
         ..child
     });
     editor.type_text("!").expect("type into callout body");
-    assert!(editor.export().contains("> 正文段落!"));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "> [!NOTE] 标题\n> 正文段落\n\nTail\n");
+    assert!(editor.source().contains("> 正文段落!"));
 
-    // 改类型/标题与转普通引用均经 set_callout_head 一步撤销。
+    // 改类型/标题与转普通引用均经 set_callout_head 产出单个 TextEdit。
     editor
         .set_callout_head(callout_id, Some((CalloutKind::Warning, Some("新标题"))))
         .expect("set head");
     assert!(
         editor
-            .export()
+            .source()
             .starts_with("> [!WARNING] 新标题\n> 正文段落")
     );
-    assert!(editor.undo());
-    assert!(editor.export().starts_with("> [!NOTE] 标题\n"));
     editor
         .set_callout_head(callout_id, None)
         .expect("remove callout");
     assert!(
-        editor.export().starts_with("> 正文段落"),
+        editor.source().starts_with("> 正文段落"),
         "removed callout head leaves a plain quote: {:?}",
-        editor.export()
+        editor.source()
     );
-    assert!(!editor.export().contains("[!"));
+    assert!(!editor.source().contains("[!"));
 }
 
 #[test]
@@ -285,9 +282,9 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
     assert_eq!(hit.range, fm.blocks[0].source);
 
     // 源码事务：修改保留其余块；空 frontmatter 源被拒绝且原内容不变。
-    let mut editor = RichEditor::new(fm.clone());
+    let mut editor = EditPlanner::new(fm.clone());
     editor
-        .edit_source_block(
+        .apply_source_block(
             fm_id,
             "---\ntitle: Edited\ntags: [a]\n---",
             0,
@@ -296,24 +293,19 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
         .expect("edit frontmatter");
     assert!(
         editor
-            .export()
+            .source()
             .starts_with("---\ntitle: Edited\ntags: [a]\n---\n\nbody\n"),
         "editor={:?}",
-        editor.export()
+        editor.source()
     );
-    assert!(editor.undo());
-    assert_eq!(
-        editor.export(),
-        "---\ntitle: Hello\ntags: [a]\n---\n\nbody\n"
-    );
-    let before = editor.export().to_owned();
+    let before = editor.source().to_owned();
     assert!(
         editor
-            .edit_source_block(fm_id, "  \n", 0, EditKind::Structure)
+            .apply_source_block(fm_id, "  \n", 0, EditKind::Structure)
             .is_err(),
         "empty frontmatter source rejected"
     );
-    assert_eq!(editor.export(), before);
+    assert_eq!(editor.source(), before);
 
     // HTML：编辑态默认渲染外观；源码卡展开后可点击/编辑；阅读态展开预览无源码映射。
     let html = import("<p>Hello <b>World</b></p>\n\nTail\n").unwrap();
@@ -350,13 +342,11 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
     let read = lay(&html, false, &UiState::default());
     assert!(read.blocks[0].text.contains("Hello World"));
     assert!(!read.blocks[0].text.contains("<p>"));
-    let mut editor = RichEditor::new(html.clone());
+    let mut editor = EditPlanner::new(html.clone());
     editor
-        .edit_source_block(html_id, "<p>Edited</p>", 0, EditKind::Structure)
+        .apply_source_block(html_id, "<p>Edited</p>", 0, EditKind::Structure)
         .expect("edit html");
-    assert!(editor.export().starts_with("<p>Edited</p>\n\nTail"));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "<p>Hello <b>World</b></p>\n\nTail\n");
+    assert!(editor.source().starts_with("<p>Edited</p>\n\nTail"));
 
     // 脚注定义正文可编辑（脚注标记与其余块不变）。
     let foot = import("Text[^1]\n\n[^1]: 脚注正文\n").unwrap();
@@ -371,17 +361,15 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
         &foot,
         &DocSelection::caret(child.clone())
     ));
-    let mut editor = RichEditor::new(foot.clone());
+    let mut editor = EditPlanner::new(foot.clone());
     editor.select_caret(DocPos {
         offset: "脚注正文".len(),
         ..child.clone()
     });
     editor.type_text("!").expect("type footnote body");
     assert!(
-        editor.export().contains("[^1]: 脚注正文!"),
+        editor.source().contains("[^1]: 脚注正文!"),
         "editor={}",
-        editor.export()
+        editor.source()
     );
-    assert!(editor.undo());
-    assert_eq!(editor.export(), "Text[^1]\n\n[^1]: 脚注正文\n");
 }

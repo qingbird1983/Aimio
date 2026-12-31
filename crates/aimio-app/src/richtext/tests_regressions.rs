@@ -257,9 +257,9 @@ fn editing_lock_keeps_single_live_document_and_disk_boundary() {
     let ids_after: Vec<_> = live.doc.blocks.iter().map(|block| block.id).collect();
     assert_eq!(ids_after, ids_before, "lock keeps live block identities");
     assert!(
-        live.export().contains("新增文字"),
+        live.source().contains("新增文字"),
         "lock keeps in-memory edit: {:?}",
-        live.export()
+        live.source()
     );
     assert_eq!(
         std::fs::read_to_string(root.join("doc.md")).unwrap(),

@@ -132,3 +132,29 @@ pub fn scene_of(laid: &LaidDoc, ui: &UiState) -> Scene {
     let localizer = KeyLocalizer;
     aimio_markdown::scene::build(laid, (0.0, 3000.0), ui, &localizer)
 }
+
+/// 源码块替换测试辅助：调纯规划函数 `set_source_block` 应用到规划器（产 `TextEdit`）。
+pub trait PlannerSourceBlockExt {
+    fn apply_source_block(
+        &mut self,
+        block_id: aimio_markdown::document::BlockId,
+        text: &str,
+        offset: usize,
+        kind: aimio_markdown::document::EditKind,
+    ) -> Result<(), aimio_markdown::document::EditError>;
+}
+
+impl PlannerSourceBlockExt for aimio_markdown::document::EditPlanner {
+    fn apply_source_block(
+        &mut self,
+        block_id: aimio_markdown::document::BlockId,
+        text: &str,
+        offset: usize,
+        kind: aimio_markdown::document::EditKind,
+    ) -> Result<(), aimio_markdown::document::EditError> {
+        let plan =
+            aimio_markdown::document::set_source_block(&self.doc, block_id, text, offset, kind)?;
+        self.apply(plan);
+        Ok(())
+    }
+}

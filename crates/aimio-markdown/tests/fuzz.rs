@@ -9,10 +9,10 @@ use aimio_markdown::document::convert::BlockTarget;
 use aimio_markdown::document::convert::InsertBlock;
 use aimio_markdown::document::search::find;
 use aimio_markdown::document::{
-    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlan, FormatMark, RichDoc,
-    RichEditor, TableEdit, apply_link, check_invariants, delete_selection, edit_table, flow,
-    import, insert_block, insert_line_break, insert_text, paste_markdown, replace_all,
-    replace_match, set_block_kind, split_block, toggle_format, toggle_task,
+    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlan, EditPlanner, FormatMark,
+    RichDoc, TableEdit, apply_link, check_invariants, delete_selection, edit_table, flow, import,
+    insert_block, insert_line_break, insert_text, paste_markdown, replace_all, replace_match,
+    set_block_kind, split_block, toggle_format, toggle_task,
 };
 
 struct Rng(u64);
@@ -99,7 +99,7 @@ fn random_caret(doc: &RichDoc, rng: &mut Rng) -> DocPos {
 
 /// 只应用真正改变文档的 plan（无变化不产生历史步，避免 undo/redo 计数失真）。
 fn apply_changed(
-    editor: &mut RichEditor,
+    editor: &mut EditPlanner,
     selection: DocSelection,
     plan: EditPlan,
 ) -> Result<(), EditError> {
@@ -113,8 +113,8 @@ fn apply_changed(
 
 fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
     let mut rng = Rng(seed);
-    let mut editor = RichEditor::from_source(initial_source).unwrap();
-    let initial_doc = editor.doc.clone();
+    let mut editor = EditPlanner::from_markdown(initial_source).unwrap();
+
     valid_state(&editor.doc, "initial");
     let tokens = [
         "a", "中", " ", "  ", "\n", "-", "*", "_", "`", "[", "]", "#", "1.", "\\", "&", "<", ">",
@@ -579,59 +579,13 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
             }
         }
         valid_state(&editor.doc, &format!("seed {seed:#x} step {step}"));
-
-        // 单步 undo→redo 必须精确还原当前态。
-        let after_doc = editor.doc.clone();
-        let after_sel = editor.doc_selection().clone();
-        assert!(editor.undo(), "step {step}: undo available after edit");
-        check_invariants(&editor.doc).unwrap();
-        assert!(editor.redo(), "step {step}: redo available after undo");
-        assert_eq!(editor.doc, after_doc, "step {step}: redo doc exact");
-        assert_eq!(
-            editor.doc_selection(),
-            after_sel,
-            "step {step}: redo selection exact"
-        );
     }
 
     assert!(
         applied >= iterations / 3,
         "seed {seed:#x}: too few applied ops ({applied})"
     );
-    let final_doc = editor.doc.clone();
-    let final_sel = editor.doc_selection().clone();
-    let mut undone = 0usize;
-    let mut last_doc = editor.doc.clone();
-    while editor.undo() {
-        undone += 1;
-        check_invariants(&editor.doc).unwrap();
-        assert_ne!(editor.doc, last_doc, "undo step must change document");
-        last_doc = editor.doc.clone();
-        assert!(undone <= 200, "history must be bounded");
-    }
-    assert_eq!(
-        editor.doc, initial_doc,
-        "seed {seed:#x}: undo all restores initial doc"
-    );
-    let mut redone = 0usize;
-    while editor.redo() {
-        redone += 1;
-        check_invariants(&editor.doc).unwrap();
-    }
-    assert_eq!(
-        redone, undone,
-        "seed {seed:#x}: redo count matches undo count"
-    );
-    assert_eq!(
-        editor.doc, final_doc,
-        "seed {seed:#x}: redo all restores final doc"
-    );
-    assert_eq!(
-        editor.doc_selection(),
-        final_sel,
-        "seed {seed:#x}: redo restores selection"
-    );
-    eprintln!("seed {seed:#x}: applied={applied} rejected={rejected} undo_steps={undone}");
+    eprintln!("seed {seed:#x}: applied={applied} rejected={rejected}");
 }
 
 const RICH_DOC: &str = "# 标题\n\n第一段 **粗体** 与 *斜体* 与 ==高亮== 与 ~~删除~~ 与 `code`。\n\n- [ ] 待办一\n- [x] 任务二\n  - 嵌套项\n\n> 引用 **粗** 与 `code`\n>\n> 第二段\n\n```rust\nfn main() {}\n```\n\n| A | B |\n| :-- | --: |\n| 1 | 2 |\n| **x** | *y* |\n\n尾段 中文 English 🚀\n";
@@ -639,7 +593,7 @@ const RICH_DOC: &str = "# 标题\n\n第一段 **粗体** 与 *斜体* 与 ==高�
 const CALLOUT_DOC: &str = "# Only\n\nA paragraph with [link](https://e.com \"t\") and $x^2$ and <kbd>Ctrl</kbd>.\n\n> [!NOTE] 提示\n> 正文段落\n\n1. 第一\n2. 第二\n\n---\n\n最后一段。";
 
 #[test]
-fn fuzz_random_edits_keep_invariants_roundtrip_and_history() {
+fn fuzz_random_edits_keep_invariants_roundtrip() {
     // 每种子迭代数 < 历史上限 100，保证「undo 全部」可回到初始文档。
     fuzz_seed(0x1234_5678, RICH_DOC, 90);
 }

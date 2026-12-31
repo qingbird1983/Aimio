@@ -2,7 +2,7 @@
 //! （标签 + 单行输入 + 应用/取消按钮 + Esc/Enter 按键协议），面板内容经统一宿主承载；
 //! 本模块只收敛字段、动作行、块锚点与收尾协议，条内特有状态由各面板自己持有。
 
-use aimio_markdown::document::{BlockId, RichEditor};
+use aimio_markdown::document::{BlockId, EditPlanner};
 use cpui::{Rect, Response, Ui};
 
 use crate::app::App;
@@ -82,7 +82,7 @@ pub(crate) fn finish_overlay_bar(
     app: &mut App,
     submit: bool,
     cancel: bool,
-    action: impl FnOnce(&mut RichEditor) -> bool,
+    action: impl FnOnce(&mut EditPlanner) -> bool,
 ) -> bool {
     if cancel {
         cancel_overlay(app);

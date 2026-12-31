@@ -67,7 +67,8 @@ impl RichEditorState {
         let live_prefix = self.live_prefix;
         *self = Self::default();
         if let Some(mut editor) = editor {
-            editor.release_editing_session();
+            let start = editor.doc.start_pos();
+            editor.select_caret(start);
             self.editor = Some(editor);
             self.live_prefix = live_prefix;
         }

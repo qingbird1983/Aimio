@@ -202,6 +202,7 @@ pub fn reparse_blocks(old: &RichDoc, source: &str, plan: &ReparsePlan) -> Result
 - 结构敏感（编辑跨块分隔、块前缀/标记、围栏起始/结束、链接/脚注定义、HTML 分组、TOC）：`full = true` 全篇重解析（`reparse_preserving_ids` 走单次 `import` + 块 id/SourceMap 重映射，不再二次解析）；
 - 未变块复用旧块与原字节切片（保留 `BlockId`；当前按值克隆，标注 `shortcut:` 待结构共享）；变化块沿用旧 `BlockId`（保持选区/交互态稳定），新增块分配新 id；不得让重复内容块共享别名（沿用现有 `invariant` 测试）。
 - 待删除项（M3 完成后）：`document::{edit, history, sync, export 回写链路}`、`RichEditor::from_source/reload/export/apply` 等文档会话接口；`aimio-markdown` 不再依赖 `Document::dirty`/写回语义。
+  - M3-3 进展：`document/history` 已改为 `document/planner`，旧 `RichEditor` 会话/`History` 已删除，规划器为 `EditPlanner`（`new`/`from_markdown` + 只读 `source()`，不持历史）；markdown 测试已迁到规划器 + `TextEdit` 口径。`EditPlan` 仍由规划函数构造 `doc_after`（落位时转成 `TextEdit` 入队列），`document::{edit, ...}` 纯规划签名后续如需要再进一步净化。
 
 ### 3. `aimio-editor` 统一文本内核
 

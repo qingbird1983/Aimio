@@ -1,5 +1,5 @@
 //! 编辑页链接面板（M1b / Q-201-A 锚定浮层）：锚定选区/光标的输入卡片，`Ctrl+K` 打开；
-//! 上下文来自核心 `document::link_context`，写入经 `RichEditor::apply_link`。
+//! 上下文来自核心 `document::link_context`，写入经 `EditPlanner::apply_link`。
 
 use aimio_i18n::t;
 use aimio_markdown::document::{DocSelection, LinkContext, LinkContextMode};

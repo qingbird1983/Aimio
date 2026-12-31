@@ -1,8 +1,11 @@
 //! W4 规则测试：表格行列/对齐、源码框编辑与代码块语言。
 
+mod common;
+use common::PlannerSourceBlockExt;
+
 use aimio_markdown::document::{
-    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, InlineObject, PlacePath, RichDoc,
-    RichEditor, TableEdit, check_invariants, edit_table, import, set_code_language,
+    Align, BlockKind, DocPos, DocSelection, EditError, EditKind, EditPlanner, InlineObject,
+    PlacePath, RichDoc, TableEdit, check_invariants, edit_table, import, set_code_language,
     set_inline_image, set_inline_math, set_source_block,
 };
 
@@ -31,7 +34,7 @@ fn first_cell(doc: &RichDoc, top: usize) -> DocPos {
 #[test]
 fn table_rows_columns_and_alignment_roundtrip() {
     let source = "| A | B |\n| :--- | ---: |\n| 1 | 2 |\n\nTail\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let table_id = editor.doc.blocks[0].id;
     editor.select_caret(first_cell(&editor.doc, 0));
 
@@ -40,7 +43,7 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .edit_table(table_id, 0, 1, TableEdit::InsertRowBelow)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "| A | B |\n| :--- | ---: |\n|  |  |\n| 1 | 2 |\n\nTail\n"
     );
     assert_eq!(
@@ -56,7 +59,7 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .edit_table(table_id, 2, 0, TableEdit::InsertRowAbove)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "| A | B |\n| :--- | ---: |\n|  |  |\n|  |  |\n| 1 | 2 |\n\nTail\n"
     );
     roundtrip(&editor.doc, "insert row above body");
@@ -65,17 +68,17 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .unwrap();
     assert_eq!(editor.doc.blocks[0].children.len(), 0);
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "| A | B |\n| :--- | ---: |\n|  |  |\n|  |  |\n|  |  |\n| 1 | 2 |\n\nTail\n"
     );
     editor
         .edit_table(table_id, 2, 1, TableEdit::DeleteRow)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "| A | B |\n| :--- | ---: |\n|  |  |\n|  |  |\n| 1 | 2 |\n\nTail\n"
     );
-    assert!(editor.export().ends_with("\n\nTail\n"));
+    assert!(editor.source().ends_with("\n\nTail\n"));
     roundtrip(&editor.doc, "delete row");
 
     // 列增删保持每行/对齐列数一致。
@@ -83,7 +86,7 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .edit_table(table_id, 0, 1, TableEdit::InsertColRight)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "| A | B |  |\n| :--- | ---: | --- |\n|  |  |  |\n|  |  |  |\n| 1 | 2 |  |\n\nTail\n"
     );
     roundtrip(&editor.doc, "insert column right");
@@ -91,7 +94,7 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .edit_table(table_id, 0, 0, TableEdit::InsertColLeft)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "|  | A | B |  |\n| --- | :--- | ---: | --- |\n|  |  |  |  |\n|  |  |  |  |\n|  | 1 | 2 |  |\n\nTail\n"
     );
     roundtrip(&editor.doc, "insert column left");
@@ -99,10 +102,10 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .edit_table(table_id, 1, 2, TableEdit::DeleteCol)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "|  | A |  |\n| --- | :--- | --- |\n|  |  |  |\n|  |  |  |\n|  | 1 |  |\n\nTail\n"
     );
-    assert!(editor.export().ends_with("\n\nTail\n"));
+    assert!(editor.source().ends_with("\n\nTail\n"));
     roundtrip(&editor.doc, "delete column");
 
     // 列对齐修改。
@@ -111,17 +114,10 @@ fn table_rows_columns_and_alignment_roundtrip() {
         .unwrap();
     assert!(
         editor
-            .export()
+            .source()
             .starts_with("|  | A |  |\n| :---: | :--- | --- |")
     );
     roundtrip(&editor.doc, "set alignment");
-
-    // 撤销/重做精确还原。
-    let before = editor.export().to_owned();
-    assert!(editor.undo());
-    assert_ne!(editor.export(), before);
-    assert!(editor.redo());
-    assert_eq!(editor.export(), before);
 }
 
 #[test]
@@ -163,16 +159,16 @@ fn table_edits_reject_invalid_headers_columns_and_ranges() {
 #[test]
 fn source_block_edits_keep_neighbors_and_undo() {
     let source = "$$\nx^2\n$$\n\n<div>hi</div>\n\nTail\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let math_id = editor.doc.blocks[0].id;
     let html_id = editor.doc.blocks[1].id;
     let math_len = "x^2".len();
     editor
-        .edit_source_block(math_id, "a+b", math_len, EditKind::Typing)
+        .apply_source_block(math_id, "a+b", math_len, EditKind::Typing)
         .unwrap();
     assert!(
         editor
-            .export()
+            .source()
             .starts_with("$$\na+b\n$$\n\n<div>hi</div>\n\nTail\n")
     );
     assert_eq!(
@@ -186,33 +182,27 @@ fn source_block_edits_keep_neighbors_and_undo() {
     roundtrip(&editor.doc, "edit math source");
     // 连续源码输入合并为一步 Typing；未编辑 HTML/Tail 原字节保留。
     editor
-        .edit_source_block(math_id, "a+bc", 4, EditKind::Typing)
+        .apply_source_block(math_id, "a+bc", 4, EditKind::Typing)
         .unwrap();
-    assert!(editor.export().contains("<div>hi</div>"));
-    assert!(editor.export().ends_with("\n\nTail\n"));
+    assert!(editor.source().contains("<div>hi</div>"));
+    assert!(editor.source().ends_with("\n\nTail\n"));
     roundtrip(&editor.doc, "continue math source");
-    assert!(editor.export().starts_with("$$\na+bc\n$$\n"));
+    assert!(editor.source().starts_with("$$\na+bc\n$$\n"));
 
     editor
-        .edit_source_block(html_id, "<div>hello</div>", 16, EditKind::Paste)
+        .apply_source_block(html_id, "<div>hello</div>", 16, EditKind::Paste)
         .unwrap();
     assert!(
         editor
-            .export()
+            .source()
             .starts_with("$$\na+bc\n$$\n\n<div>hello</div>\n\nTail\n")
     );
     roundtrip(&editor.doc, "edit html source");
-    assert!(editor.undo());
-    assert!(editor.export().contains("<div>hi</div>"));
-    assert!(editor.export().starts_with("$$\na+bc\n$$\n"));
-    // 两次连续 Typing 合并为一步：再撤销回原始文档。
-    assert!(editor.undo());
-    assert_eq!(editor.export(), source);
-    assert!(editor.redo());
-    assert!(editor.export().starts_with("$$\na+bc\n$$"));
-    assert!(editor.export().contains("<div>hi</div>"));
-    assert!(editor.redo());
-    assert!(editor.export().contains("<div>hello</div>"));
+    let edits = editor.take_pending_edits();
+    assert_eq!(edits.len(), 3);
+    assert!(matches!(edits[0].kind, EditKind::Typing));
+    assert!(matches!(edits[1].kind, EditKind::Typing));
+    assert!(matches!(edits[2].kind, EditKind::Paste));
 
     // 非字符边界/越界/不支持块类型拒绝。
     let doc = import("$$\nx\n$$\n").unwrap();
@@ -232,7 +222,7 @@ fn source_block_edits_keep_neighbors_and_undo() {
 #[test]
 fn inline_image_and_math_objects_edit_and_roundtrip() {
     let source = "Use $x^2$ and ![alt](pic.png \"t\") here.\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let block = &editor.doc.blocks[0];
     let math = block
         .text
@@ -261,16 +251,13 @@ fn inline_image_and_math_objects_edit_and_roundtrip() {
     editor
         .set_inline_image(&image_pos, "https://e.test/new.png", "new alt")
         .unwrap();
-    let exported = editor.export().to_owned();
+    let exported = editor.source().to_owned();
     assert_eq!(
         exported,
         "Use $a+b$ and ![new alt](https://e.test/new.png \"t\") here.\n"
     );
     roundtrip(&editor.doc, "inline object edit");
-    assert!(editor.undo());
-    assert!(editor.export().contains("![alt](pic.png \"t\")"));
-    assert!(editor.undo());
-    assert_eq!(editor.export(), source);
+    assert_eq!(editor.take_pending_edits().len(), 2);
 
     // 错误类型/空值/非对象位置拒绝。
     let doc = import(source).unwrap();
@@ -339,7 +326,7 @@ fn inline_image_and_math_objects_edit_and_roundtrip() {
 #[test]
 fn code_language_edit_updates_fence_and_rejects_non_code() {
     let source = "```rust\nfn main() {}\n```\n\nTail\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let code_id = editor.doc.blocks[0].id;
     editor.select_caret(DocPos {
         block: code_id,
@@ -347,13 +334,11 @@ fn code_language_edit_updates_fence_and_rejects_non_code() {
         offset: 2,
     });
     editor.set_code_language(code_id, Some("python")).unwrap();
-    assert_eq!(editor.export(), "```python\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(editor.source(), "```python\nfn main() {}\n```\n\nTail\n");
     roundtrip(&editor.doc, "set code language");
     editor.set_code_language(code_id, Some("  ")).unwrap();
-    assert_eq!(editor.export(), "```\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(editor.source(), "```\nfn main() {}\n```\n\nTail\n");
     roundtrip(&editor.doc, "clear code language");
-    assert!(editor.undo());
-    assert!(editor.export().starts_with("```python\n"));
     // 语言含反引号拒绝（审计 27·5）：写入后破坏代码围栏闭合
     assert!(matches!(
         editor.set_code_language(code_id, Some("py`thon")),
@@ -390,9 +375,9 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
     let doc = import(source).unwrap();
     let quote_id = doc.blocks[0].id;
     let code_id = doc.blocks[0].children[0].id;
-    let mut editor = RichEditor::new(doc);
+    let mut editor = EditPlanner::new(doc);
     editor.set_code_language(code_id, Some("python")).unwrap();
-    assert_eq!(editor.export(), "> ```python\n> fn a() {}\n> ```\n");
+    assert_eq!(editor.source(), "> ```python\n> fn a() {}\n> ```\n");
     roundtrip(&editor.doc, "nested code language");
     assert_eq!(
         editor.doc_selection().caret,
@@ -427,16 +412,16 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
         let doc = import(source).unwrap();
         let quote_id = doc.blocks[0].id;
         let child_id = doc.blocks[0].children[0].id;
-        let mut editor = RichEditor::new(doc);
+        let mut editor = EditPlanner::new(doc);
         let next = match source {
             "> $$\n> x^2\n> $$\n" => "y^2 + 1",
             "> ![pic](a.png)\n" => "![pic](b.png)",
             _ => "<div>xy</div>",
         };
         editor
-            .edit_source_block(child_id, next, offset.min(next.len()), EditKind::Typing)
+            .apply_source_block(child_id, next, offset.min(next.len()), EditKind::Typing)
             .unwrap();
-        assert_eq!(editor.export(), updated, "initial {initial:?}");
+        assert_eq!(editor.source(), updated, "initial {initial:?}");
         assert_eq!(
             editor.doc_selection().caret.block,
             quote_id,
@@ -454,12 +439,12 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
     let doc = import(source).unwrap();
     let quote_id = doc.blocks[0].id;
     let table_id = doc.blocks[0].children[0].id;
-    let mut editor = RichEditor::new(doc);
+    let mut editor = EditPlanner::new(doc);
     editor
         .edit_table(table_id, 1, 0, TableEdit::InsertRowBelow)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "> | A | B |\n> | --- | --- |\n> | 1 | 2 |\n> |  |  |\n"
     );
     assert_eq!(editor.doc_selection().caret.block, quote_id);
@@ -471,7 +456,7 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
     editor
         .edit_table(table_id, 0, 0, TableEdit::SetAlign(Align::Center))
         .unwrap();
-    assert!(editor.export().contains("> | :---: | --- |"));
+    assert!(editor.source().contains("> | :---: | --- |"));
     roundtrip(&editor.doc, "nested table align");
 
     // 同引用内两张表各自独立 id，均可按自身 id 编辑。
@@ -484,11 +469,11 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
         .map(|child| child.id)
         .collect();
     assert_eq!(tables.len(), 2);
-    let mut editor = RichEditor::new(doc);
+    let mut editor = EditPlanner::new(doc);
     editor
         .edit_table(tables[1], 1, 1, TableEdit::InsertRowBelow)
         .unwrap();
-    assert!(editor.export().contains("> | 1 | 2 | 3 |\n> |  |  |  |\n"));
+    assert!(editor.source().contains("> | 1 | 2 | 3 |\n> |  |  |  |\n"));
     roundtrip(&editor.doc, "two nested tables");
 }
 

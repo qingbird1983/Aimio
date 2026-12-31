@@ -1,16 +1,16 @@
-//! 编辑页命令（第一轮基础文本）：格式快捷键/块转换/插入走 `RichEditor` 模型事务；
+//! 编辑页命令（第一轮基础文本）：格式快捷键/块转换/插入走 `EditPlanner` 模型事务；
 //! 链接/查找替换等属性块或高级面板暂提示后期实现，不再依赖自造渲染层。
 
 use aimio_i18n::t;
 use aimio_markdown::document::{
-    BlockId, BlockMove, BlockTarget, FormatMark, RichEditor, block_markdown, can_move_block,
+    BlockId, BlockMove, BlockTarget, EditPlanner, FormatMark, block_markdown, can_move_block,
 };
 use aimio_markdown::query;
 use cpui::Ui;
 
 use crate::app::App;
 
-pub(crate) fn with_editor(app: &mut App, action: impl FnOnce(&mut RichEditor) -> bool) -> bool {
+pub(crate) fn with_editor(app: &mut App, action: impl FnOnce(&mut EditPlanner) -> bool) -> bool {
     let Some(editor) = app.rich_editor.editor.as_mut() else {
         return false;
     };
@@ -127,7 +127,7 @@ pub(crate) fn open_link_shortcut(app: &mut App) {
 }
 
 /// 光标所在顶层块 id。
-fn caret_top_block(editor: &RichEditor) -> Option<BlockId> {
+fn caret_top_block(editor: &EditPlanner) -> Option<BlockId> {
     let index = editor.doc.top_index(editor.doc_selection().caret.block)?;
     editor.doc.blocks.get(index).map(|block| block.id)
 }

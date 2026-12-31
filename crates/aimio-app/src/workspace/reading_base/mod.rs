@@ -28,7 +28,7 @@ pub(crate) use crate::preview::image_actions::PreviewAction;
 pub(crate) const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 
 /// 阅读基座状态（挂在 `App.base_reading`；不含第二套高度表）。
-/// Phase-29：选区不再由本状态持有，统一由文档会话的 `RichEditor.selection`（`SourceSelection`）持有。
+/// Phase-29：选区不再由本状态持有，统一由文档会话的 `EditPlanner.selection`（`SourceSelection`）持有。
 #[derive(Default)]
 pub(crate) struct ReadingBase {
     pub(crate) cache: md_base::LayoutCache,

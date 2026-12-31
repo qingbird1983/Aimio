@@ -1,7 +1,10 @@
 //! 独占图片块源码编辑：导入/导出保真、源字符串事务编辑、撤销重做与语义往返。
 
+mod common;
+use common::PlannerSourceBlockExt;
+
 use aimio_markdown::document::{
-    BlockKind, EditKind, RichEditor, check_invariants, import, set_source_block,
+    BlockKind, EditKind, EditPlanner, check_invariants, import, set_source_block,
 };
 
 fn roundtrip(doc: &aimio_markdown::document::RichDoc, context: &str) {
@@ -35,13 +38,13 @@ fn exclusive_image_imports_as_source_block_and_keeps_bytes() {
 #[test]
 fn image_source_edit_projects_undoes_and_reimports() {
     let source = "# T\n\n![alt](pic.png)\n\nTail\n";
-    let mut editor = RichEditor::from_source(source).unwrap();
+    let mut editor = EditPlanner::from_markdown(source).unwrap();
     let id = editor.doc.blocks[1].id;
     editor
-        .edit_source_block(id, "![新图](https://e.test/a.png)", 8, EditKind::Typing)
+        .apply_source_block(id, "![新图](https://e.test/a.png)", 8, EditKind::Typing)
         .unwrap();
     assert_eq!(
-        editor.export(),
+        editor.source(),
         "# T\n\n![新图](https://e.test/a.png)\n\nTail\n"
     );
     assert!(matches!(
@@ -49,10 +52,11 @@ fn image_source_edit_projects_undoes_and_reimports() {
         BlockKind::Image { source } if source == "![新图](https://e.test/a.png)"
     ));
     roundtrip(&editor.doc, "edited image source");
-    assert!(editor.undo());
-    assert_eq!(editor.export(), source);
-    assert!(editor.redo());
-    assert!(editor.export().contains("![新图](https://e.test/a.png)"));
+    assert_eq!(
+        editor.take_pending_edits().len(),
+        1,
+        "image source edit is one TextEdit"
+    );
 
     // 引用式图片与链接包裹图片：前者为图片源码块，后者保留行内对象段落。
     let ref_doc = import("![图][img]\n\n[img]: /a.png\n").unwrap();
@@ -75,14 +79,14 @@ fn trailing_newlines_in_source_blocks_do_not_accumulate_blank_lines() {
         ("<div>x</div>\n\nTail\n", "<div>x</div>"),
     ];
     for (source, template) in cases {
-        let mut editor = RichEditor::from_source(source).unwrap();
+        let mut editor = EditPlanner::from_markdown(source).unwrap();
         let id = editor.doc.blocks[0].id;
         for count in 1..=3 {
             let text = format!("{template}{}", "\n".repeat(count));
             editor
-                .edit_source_block(id, &text, text.len(), EditKind::Typing)
+                .apply_source_block(id, &text, text.len(), EditKind::Typing)
                 .unwrap();
-            assert_eq!(editor.export(), source, "trailing newlines {count}");
+            assert_eq!(editor.source(), source, "trailing newlines {count}");
             let stored = match &editor.doc.blocks[0].kind {
                 BlockKind::Image { source } | BlockKind::HtmlBlock { raw: source } => source,
                 other => panic!("unexpected block {other:?}"),
