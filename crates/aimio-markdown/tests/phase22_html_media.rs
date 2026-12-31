@@ -1,6 +1,6 @@
 //! Phase-22 统一媒体域：HTML 图片源码槽与 HTML 表格单元格图片源码卡。
 
-use aimio_markdown::document::{BlockKind, DocPos, PlacePath, import};
+use aimio_markdown::document::{BlockKind, import};
 use aimio_markdown::query;
 use aimio_markdown::scene::ActionKind;
 use aimio_markdown::typeset::{SourceDisplay, UiState};
@@ -78,13 +78,15 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
                     if let Some(source) = &slot.source {
                         assert!(
                             source.starts_with("<img"),
-                            "HTML media source is the img tag only: {source:?}"
+                            "media slot keeps the img tag source metadata: {source:?}"
                         );
                         assert!(slot.source_editable, "HTML img tag source is editable");
                         assert!(
-                            slot.buttons
+                            !slot
+                                .buttons
                                 .iter()
-                                .any(|button| button.kind == ActionKind::MediaSourceToggle)
+                                .any(|button| button.kind == ActionKind::MediaSourceToggle),
+                            "HTML block uses the single block-level source toggle"
                         );
                     }
                 }
@@ -114,7 +116,7 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
         "Markdown exclusive image keeps its editable source"
     );
 
-    // HTML 图片块的图片级源码卡：只显示解析后的 `<img>` 标签。
+    // HTML 图片块展开只出现一张统一块级源码卡：复制整块 raw，不再有独立的 `<img>` 标签卡。
     let logo = doc
         .blocks
         .iter()
@@ -127,17 +129,19 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
         folded.blocks[logo].media[0].source.as_deref(),
         Some("<img src=\"https://e.com/logo.png\" alt=\"logo\">")
     );
-    let mut open_tag = UiState::default();
-    open_tag.block_mut(logo_id).source_reveal = 1000;
-    open_tag.block_mut(logo_id).source_media = Some(0);
+    let BlockKind::HtmlBlock { raw: logo_raw } = &doc.blocks[logo].kind else {
+        unreachable!();
+    };
     let logo_display = SourceDisplay {
         expanded: Some(logo_id),
         ..Default::default()
     };
-    let tag_laid = common::lay_with_display(&doc, 400.0, true, &open_tag, &logo_display);
-    assert!(tag_laid.blocks[logo].chrome.iter().any(|chrome| {
-        chrome.kind == ActionKind::MediaSourceCopy
-            && chrome.payload == "<img src=\"https://e.com/logo.png\" alt=\"logo\">"
+    let tag_laid = common::lay_with_display(&doc, 400.0, true, &UiState::default(), &logo_display);
+    let logo_block = &tag_laid.blocks[logo];
+    assert!(logo_block.source_card.is_some());
+    assert!(logo_block.text.contains(logo_raw.as_str()));
+    assert!(logo_block.chrome.iter().any(|chrome| {
+        chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == *logo_raw
     }));
 
     // HTML 表格块：表格内图片也带 raw `<img>` 标签源码与源码按钮，展开卡用整表宽落在表下。
@@ -166,34 +170,51 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
         "table img card spans table width"
     );
     assert!(
-        cell_slot
+        !cell_slot
             .buttons
             .iter()
             .any(|button| button.kind == ActionKind::MediaSourceToggle),
-        "table image hover exposes the source toggle"
+        "table image has no per-image source toggle"
     );
-    let mut open_cell = UiState::default();
-    open_cell.block_mut(doc.blocks[html_table].id).source_reveal = 1000;
-    open_cell.block_mut(doc.blocks[html_table].id).source_media = Some(0);
+    assert!(
+        folded.blocks[html_table]
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle),
+        "HTML table block has the single block-level source toggle"
+    );
     let table_display = SourceDisplay {
         expanded: Some(doc.blocks[html_table].id),
         ..Default::default()
     };
-    let cell_opened = common::lay_with_display(&doc, 400.0, true, &open_cell, &table_display);
+    let cell_opened =
+        common::lay_with_display(&doc, 400.0, true, &UiState::default(), &table_display);
     let vb = &cell_opened.blocks[html_table];
     assert!(
         vb.chrome
             .iter()
-            .any(|chrome| { chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == tag }),
-        "table image source card copies only the img tag"
+            .any(|chrome| { chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == *raw }),
+        "unified table source card copies the whole block raw"
     );
-    assert!(vb.text.contains(tag), "table img tag card is editable raw");
-    let tag_pos = DocPos {
-        block: doc.blocks[html_table].id,
-        path: PlacePath::Text,
-        offset: tag_offset,
-    };
-    let tag_caret = query::caret_rect(&cell_opened, &MockText, &tag_pos)
-        .expect("table img tag caret maps into raw");
+    assert!(
+        vb.text.contains(tag),
+        "table raw source card contains the img tag"
+    );
+    let source_byte = doc.blocks[html_table].source.start + tag_offset;
+    let tag_caret = query::source_card_caret_rect(
+        &cell_opened,
+        &MockText,
+        doc.blocks[html_table].id,
+        source_byte,
+    )
+    .expect("table img tag caret maps into unified source card");
     assert!(tag_caret.height > 0.0);
+    let hit = query::source_card_hit(
+        &cell_opened,
+        &MockText,
+        aimio_markdown::scene::Point::new(tag_caret.x + 2.0, tag_caret.y + tag_caret.height * 0.5),
+    )
+    .expect("table source card hit maps back to source bytes");
+    assert_eq!(hit.block, doc.blocks[html_table].id);
+    assert!(hit.source >= source_byte);
 }

@@ -371,37 +371,24 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
     harness.settle();
     assert!(harness.app.rich_editor.source_open == Some(block_id));
     let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
-    assert_eq!(block.text, "graph TD\nA-->B");
+    let map = block
+        .source_card
+        .as_ref()
+        .expect("unified block source card");
     assert!(
-        !block
-            .items
+        block.text[map.text_range.clone()].contains("graph TD")
+            && block.text[map.text_range.clone()].contains("A-->B"),
+        "source card shows the mermaid block source: {:?}",
+        block.text
+    );
+    assert!(
+        block
+            .chrome
             .iter()
-            .any(|item| matches!(item, Item::Text { text, .. } if text == "Mermaid"))
+            .any(|chrome| chrome.kind == ActionKind::CodeLanguage && chrome.text == "Mermaid"),
+        "code card header stays above the separate source card"
     );
-    let borders = block
-        .items
-        .iter()
-        .filter(|item| matches!(item, Item::Border { .. }))
-        .count();
-    assert_eq!(
-        borders, 1,
-        "expanded Mermaid source shares the single card frame"
-    );
-    assert!(
-        block.items.iter().any(
-            |item| matches!(item, Item::Fill { rect, .. } if (rect.height - 1.0).abs() < 0.01)
-        )
-    );
-    let card = block
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Border { rect, .. } => Some(*rect),
-            _ => None,
-        })
-        .unwrap();
-    assert!((card.height - block.height).abs() < 0.01);
-    // 图表在上、源码在下：源码首行 y 低于图表底。
+    // 图表在上、统一源码卡在下：源码首行 y 低于图表底。
     let diagram_bottom = block
         .items
         .iter()
@@ -411,14 +398,15 @@ fn mermaid_hover_buttons_open_viewer_and_unified_source_card() {
         })
         .expect("mermaid diagram");
     let source_top = block
-        .items
+        .lines
         .iter()
-        .filter_map(|item| match item {
-            Item::Text { baseline_y, .. } => Some(*baseline_y),
-            _ => None,
-        })
+        .filter(|line| line.source_card)
+        .map(|line| line.top)
         .fold(f32::INFINITY, f32::min);
-    assert!(source_top > diagram_bottom, "source sits below the diagram");
+    assert!(
+        source_top > diagram_bottom,
+        "unified source card sits below the diagram card"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

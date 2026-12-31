@@ -20,12 +20,11 @@ fn base_media_source_toggle_uses_shared_display_target() {
             .enumerate()
             .find(|(_, block)| !block.media.is_empty())
             .expect("image block");
-        let slot = &block.media[0];
-        let button = slot
-            .buttons
+        let button = block
+            .chrome
             .iter()
-            .find(|button| button.kind == aimio_markdown::scene::ActionKind::MediaSourceToggle)
-            .expect("source button");
+            .find(|chrome| chrome.kind == aimio_markdown::scene::ActionKind::MediaSourceToggle)
+            .expect("block source button");
         (origin, laid.tops[index], button.rect, block.id)
     };
     let point = (
@@ -39,8 +38,8 @@ fn base_media_source_toggle_uses_shared_display_target() {
     assert_eq!(harness.app.display.expanded, Some(block_id));
     assert_eq!(
         harness.app.base_reading.source_target.get(&block_id),
-        Some(&Some(0)),
-        "HTML block image source targets media slot 0 instead of whole-block raw"
+        Some(&None),
+        "shared source card always targets the whole block, never a media slot"
     );
     let laid = harness
         .app

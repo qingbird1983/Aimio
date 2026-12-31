@@ -5,7 +5,7 @@ use aimio_markdown::document::{
 };
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
-use aimio_markdown::typeset::{Item, LaidDoc, UiState};
+use aimio_markdown::typeset::{Item, LaidDoc, SourceDisplay, UiState};
 
 mod common;
 
@@ -14,6 +14,12 @@ use common::{MockText, scene_of};
 /// 本文件口径：700px 宽阅读列（转发共享桩）。
 fn lay(doc: &aimio_markdown::document::RichDoc, editing: bool, ui: &UiState) -> LaidDoc {
     common::lay(doc, 700.0, editing, ui)
+}
+
+fn lay_open(doc: &aimio_markdown::document::RichDoc, block: u64) -> LaidDoc {
+    let mut display = SourceDisplay::EMPTY;
+    display.expand(block);
+    common::lay_with_display(doc, 700.0, true, &UiState::default(), &display)
 }
 
 fn actions(scene: &Scene) -> Vec<(ActionKind, u64)> {
@@ -150,24 +156,24 @@ fn html_image_blocks_keep_preview_and_expand_editable_source() {
         query::caret::hit_editable_pos(&edit, &image, &MockText, center).is_none(),
         "folded html image preview has no caret target"
     );
-    // 展开块级源码卡：raw 可编辑并可点击落入源码光标。
-    let mut open = UiState::default();
-    open.block_mut(image_id).source_reveal = 1000;
-    let opened = lay(&image, true, &open);
+    // 展开统一块级源码卡：raw 可编辑，点击经 `source_card_hit` 映射回整篇源字节。
+    let opened = lay_open(&image, image_id);
     assert!(
         opened.blocks[0].text.contains("<p><img src=\"pic.png\""),
         "expanded html image block exposes editable raw: {}",
         opened.blocks[0].text
     );
-    let caret = query::caret_rect(&opened, &MockText, &pos).expect("html raw caret rect");
-    let hit = query::caret::hit_editable_pos(
+    let source_start = image.blocks[0].source.start;
+    let caret = query::source_card_caret_rect(&opened, &MockText, image_id, source_start)
+        .expect("html raw source caret rect");
+    let hit = query::source_card_hit(
         &opened,
-        &image,
         &MockText,
         Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
     )
     .expect("expanded html raw is clickable");
     assert_eq!(hit.block, image_id);
+    assert_eq!(hit.range, image.blocks[0].source);
 
     // 混合 HTML 图片块同样折叠渲染预览、展开可编辑 raw；纯文本 HTML 块保持既有行为。
     let mixed = import("<p>Hi <img src=\"pic.png\"></p>\n").unwrap();
@@ -201,9 +207,8 @@ fn html_image_blocks_keep_preview_and_expand_editable_source() {
         query::caret::hit_editable_pos(&mixed_edit, &mixed, &MockText, rendered_point).is_none(),
         "rendered HTML appearance cannot receive the caret (only the source card is editable)"
     );
-    let mut mixed_open = UiState::default();
-    mixed_open.block_mut(mixed.blocks[0].id).source_reveal = 1000;
-    let mixed_opened = lay(&mixed, true, &mixed_open);
+    let mixed_id = mixed.blocks[0].id;
+    let mixed_opened = lay_open(&mixed, mixed_id);
     assert!(
         mixed_opened.blocks[0]
             .text
@@ -244,9 +249,7 @@ fn html_image_blocks_keep_preview_and_expand_editable_source() {
             .any(|item| matches!(item, Item::Border { .. })),
         "source card starts collapsed"
     );
-    let mut open = UiState::default();
-    open.block_mut(text_id).source_reveal = 1000;
-    let text_open = lay(&text, true, &open);
+    let text_open = lay_open(&text, text_id);
     assert!(
         text_open.blocks[0]
             .text
@@ -267,20 +270,19 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
     assert!(query::caret::editable_pos(&fm, &fm_pos));
     let closed = lay(&fm, true, &UiState::default());
     assert!(query::caret_rect(&closed, &MockText, &fm_pos).is_none());
-    let mut open = UiState::default();
-    open.block_mut(fm_id).frontmatter_open = true;
-    let opened = lay(&fm, true, &open);
-    let rect = query::caret_rect(&opened, &MockText, &fm_pos).expect("frontmatter source rect");
+    let opened = lay_open(&fm, fm_id);
+    let source_start = fm.blocks[0].source.start;
+    let rect = query::source_card_caret_rect(&opened, &MockText, fm_id, source_start)
+        .expect("frontmatter source rect");
     assert!(rect.height > 1.0);
-    let hit = query::caret::hit_editable_pos(
+    let hit = query::source_card_hit(
         &opened,
-        &fm,
         &MockText,
         Point::new(rect.x + 4.0, rect.y + rect.height * 0.5),
     )
     .expect("click frontmatter source");
     assert_eq!(hit.block, fm_id);
-    assert_eq!(hit.path, PlacePath::Text);
+    assert_eq!(hit.range, fm.blocks[0].source);
 
     // 源码事务：修改保留其余块；空 frontmatter 源被拒绝且原内容不变。
     let mut editor = RichEditor::new(fm.clone());
@@ -329,16 +331,21 @@ fn frontmatter_html_sources_editable_and_footnote_body() {
         "editing HTML default renders appearance: {:?}",
         folded.blocks[0].text
     );
-    let mut open = UiState::default();
-    open.block_mut(html_id).source_reveal = 1000;
-    let edit = lay(&html, true, &open);
+    let edit = lay_open(&html, html_id);
     assert!(
         edit.blocks[0].text.contains("<p>Hello <b>World</b></p>"),
         "expanded HTML source card: {:?}",
         edit.blocks[0].text
     );
-    let hit = query::caret::hit_editable_pos(&edit, &html, &MockText, hit_point(&edit, &html_pos))
-        .expect("click html source");
+    let source_start = html.blocks[0].source.start;
+    let rect = query::source_card_caret_rect(&edit, &MockText, html_id, source_start)
+        .expect("html source caret rect");
+    let hit = query::source_card_hit(
+        &edit,
+        &MockText,
+        Point::new(rect.x + 4.0, rect.y + rect.height * 0.5),
+    )
+    .expect("click html source");
     assert_eq!(hit.block, html_id);
     let read = lay(&html, false, &UiState::default());
     assert!(read.blocks[0].text.contains("Hello World"));

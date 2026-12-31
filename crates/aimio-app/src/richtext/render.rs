@@ -76,7 +76,11 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         &ui_state,
     );
 
-    let selection = if composed.is_some() {
+    let source_focus = app.rich_editor.source_focus;
+    let source_selection = source_focus.map(|_| app.text.selection());
+    let selection = if source_focus.is_some() {
+        None
+    } else if composed.is_some() {
         Some(display_selection)
     } else {
         app.rich_editor
@@ -103,14 +107,19 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let engine = crate::md_base::CpuiText(&fonts);
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
-    let caret_base = selection.as_ref().and_then(|selection| {
-        overlay::caret_anchor(
-            &laid,
-            &engine,
-            selection,
-            style.typo.body.line_height,
-            style.typo.body.size,
-        )
+    let source_caret = source_focus.and_then(|block| {
+        query::source_card_caret_rect(&laid, &engine, block, app.text.selection().caret)
+    });
+    let caret_base = source_caret.or_else(|| {
+        selection.as_ref().and_then(|selection| {
+            overlay::caret_anchor(
+                &laid,
+                &engine,
+                selection,
+                style.typo.body.line_height,
+                style.typo.body.size,
+            )
+        })
     });
     // 光标位移/重新聚焦时重置闪烁相位：游走期间保持可见（避免时有时无）。
     let target_key = caret_base.map(|anchor| {
@@ -184,7 +193,21 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             for (rect, color) in &find_highlights {
                                 p.rect(*rect, *color);
                             }
-                            if let Some(selection) = selection.as_ref() {
+                            if let (Some(block), Some(source_selection)) =
+                                (source_focus, source_selection)
+                            {
+                                for rect in query::source_card_selection_rects(
+                                    &laid,
+                                    &engine,
+                                    block,
+                                    source_selection,
+                                ) {
+                                    p.rect(
+                                        cpui::Rect::new(rect.x, rect.y, rect.width, rect.height),
+                                        selection_color,
+                                    );
+                                }
+                            } else if let Some(selection) = selection.as_ref() {
                                 overlay::paint_selection(
                                     p,
                                     &laid,
@@ -245,7 +268,10 @@ fn preedit_state(
 ) -> PreeditState {
     let mut composed: Option<aimio_markdown::document::RichEditor> = None;
     let mut preedit_underline: Option<aimio_markdown::document::DocSelection> = None;
-    if app.rich_editor.focused && !ui.input().preedit.is_empty() {
+    if app.rich_editor.focused
+        && app.rich_editor.source_focus.is_none()
+        && !ui.input().preedit.is_empty()
+    {
         let preedit = ui.input().preedit.replace("\r\n", "\n").replace('\r', "\n");
         if !preedit.is_empty() {
             let editor = app.rich_editor.editor.as_ref().expect("rich session");
@@ -275,7 +301,7 @@ fn preedit_state(
             .doc_selection(),
     };
     // 智能标记只在聚焦编辑时跟随光标显现；未聚焦时保留的默认/旧选区不提前显示标记。
-    if app.config.show_markup && app.rich_editor.focused {
+    if app.config.show_markup && app.rich_editor.focused && app.rich_editor.source_focus.is_none() {
         let caret = display_selection.caret.clone();
         let block = caret.block;
         ui_state.block_mut(block).caret = Some(caret);

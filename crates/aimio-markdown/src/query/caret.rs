@@ -253,6 +253,9 @@ pub fn hit_editable_pos(
     point: Point,
 ) -> Option<DocPos> {
     let hit = super::hit_test(doc, engine, point)?;
+    if super::in_source_card(doc, &hit) {
+        return None;
+    }
     let model = hit.model?;
     // 编辑态 HTML 块：rendered 预览文字不可落光标；仅展开源码卡的 raw 行与 HTML 表格单元格文字行可编辑。
     if matches!(
@@ -270,23 +273,6 @@ pub fn hit_editable_pos(
     editable_pos(rich, &model).then_some(model)
 }
 
-fn next_char_boundary(text: &str, at: usize) -> Option<usize> {
-    if at >= text.len() {
-        return None;
-    }
-    text[at..].chars().next().map(|ch| at + ch.len_utf8())
-}
-
-fn prev_char_boundary(text: &str, at: usize) -> Option<usize> {
-    if at == 0 {
-        return None;
-    }
-    text[..at.min(text.len())]
-        .chars()
-        .next_back()
-        .map(|ch| at - ch.len_utf8())
-}
-
 /// 左右移动：步进一个展示字符；只读块/叶自动跳过，跨顶层块到相邻可编辑位置。
 pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool) -> Option<DocPos> {
     let Some((index, offset)) = locate_display(doc, pos) else {
@@ -297,7 +283,7 @@ pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool)
         let mut at = offset;
         // 游标指向第一个 `range.end > at` 的 span，随 at 单调推进。
         let mut cursor = 0usize;
-        while let Some(next) = next_char_boundary(&block.text, at) {
+        while let Some(next) = super::source::next_char_boundary(&block.text, at) {
             at = next;
             while cursor < block.spans.len() && block.spans[cursor].range.end <= at {
                 cursor += 1;
@@ -318,7 +304,7 @@ pub fn move_horizontal(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, right: bool)
         let mut at = offset;
         // 反向游标：`spans[cursor..]` 的 `range.start` 全部 `> at`，随 at 递减收缩。
         let mut cursor = block.spans.len();
-        while let Some(prev) = prev_char_boundary(&block.text, at) {
+        while let Some(prev) = super::source::prev_char_boundary(&block.text, at) {
             at = prev;
             while cursor > 0 && block.spans[cursor - 1].range.start > at {
                 cursor -= 1;
@@ -365,7 +351,7 @@ pub fn move_line_edge(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, end: bool) ->
             if at <= line.range.start {
                 break;
             }
-            at = prev_char_boundary(&block.text, at)?;
+            at = super::source::prev_char_boundary(&block.text, at)?;
         }
     } else {
         let mut at = line.range.start;
@@ -376,7 +362,7 @@ pub fn move_line_edge(doc: &LaidDoc, rich: &RichDoc, pos: &DocPos, end: bool) ->
             {
                 return Some(target);
             }
-            let Some(next) = next_char_boundary(&block.text, at) else {
+            let Some(next) = super::source::next_char_boundary(&block.text, at) else {
                 break;
             };
             if next > line.range.end {

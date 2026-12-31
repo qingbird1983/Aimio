@@ -72,6 +72,16 @@ impl RichEditor {
         self.revision
     }
 
+    /// 过渡期（Phase-29 M2）：统一 `TextDoc` 直写源码后采用从新源重建的派生文档，
+    /// 保留既有历史与 pending marks，仅同步哈希/选区/修订号。
+    pub fn adopt_doc(&mut self, doc: RichDoc, selection: SourceSelection) {
+        self.doc_hash = doc.semantic_hash();
+        self.selection = selection.snapped(&doc.source);
+        self.doc = doc;
+        self.smart_rollback = None;
+        self.revision = self.revision.wrapping_add(1);
+    }
+
     /// 统一 apply：记录历史并切换到规划结果。
     pub fn apply(&mut self, plan: EditPlan) {
         self.smart_rollback = None;

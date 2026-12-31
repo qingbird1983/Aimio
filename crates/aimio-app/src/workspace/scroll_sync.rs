@@ -355,6 +355,7 @@ mod tests {
                 items: Vec::new(),
                 media: Vec::new(),
                 block_source: false,
+                source_card: None,
                 chrome: Vec::new(),
                 hover_ring: None,
                 text: String::new(),

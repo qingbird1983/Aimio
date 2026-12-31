@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use aimio_markdown::document::{BlockId, BlockKind, DocPos, RichDoc};
+use aimio_markdown::document::{BlockId, DocPos, RichDoc};
 
 use super::{
     block_handle, callout_bar, context_menu, find, inline_edit, lang_bar, links, popup_list,
@@ -50,6 +50,11 @@ pub(crate) struct RichEditorState {
     /// 当前悬停的块内媒体项序号（Phase-22；多徽标按单个徽标定位）。
     pub(crate) hover_media: Option<u32>,
     pub(crate) action_hover: Option<(BlockId, crate::md_base::ActionKind)>,
+    /// 统一块级源码卡焦点块：键鼠/IME 直接编辑 `App.text` 的块源区间（默认 None = 正文焦点）。
+    pub(crate) source_focus: Option<BlockId>,
+    /// 源码卡拖选起点（整篇源字节）与按下位置（未超过阈值前不进入拖选）。
+    pub(crate) source_drag_anchor: Option<usize>,
+    pub(crate) source_drag_origin: Option<(f32, f32)>,
     /// 本会话展开源码的唯一块（整个编辑页最多一个源码框；默认 None = 全部折叠）。
     pub(crate) source_open: Option<BlockId>,
     /// 刚收起、仍要播收起动画的块（切换其它块时不设，保证不出现两个源码框）。
@@ -105,21 +110,7 @@ pub(crate) struct RichEditorState {
     pub(crate) block_handle: block_handle::BlockHandleState,
 }
 
-/// 编辑页内源码卡（Mermaid / 图片 / HTML 块级 raw / `<img>` 标签源码）都可编辑；
-/// 块公式改走行内同款公式浮层（无源码卡）。仅返回该块是否登记了可编辑源码卡。
+/// 统一块级源码卡对所有存在的块都可编辑（Phase-29 M2：任意块下方展开块源区间）。
 pub(crate) fn source_card_editable(doc: &RichDoc, block: BlockId, _target: Option<u32>) -> bool {
-    let Some(source) = doc.find_block(block) else {
-        return false;
-    };
-    match &source.kind {
-        BlockKind::Image { .. }
-        | BlockKind::HtmlBlock { .. }
-        | BlockKind::Frontmatter { .. }
-        | BlockKind::Raw { .. }
-        | BlockKind::Definition { .. } => true,
-        BlockKind::CodeBlock { lang } => lang
-            .as_deref()
-            .is_some_and(|language| language.eq_ignore_ascii_case("mermaid")),
-        _ => false,
-    }
+    doc.find_block(block).is_some()
 }

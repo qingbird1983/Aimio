@@ -526,6 +526,7 @@ mod tests {
             height: 260.0,
             media: Vec::new(),
             block_source: false,
+            source_card: None,
             chrome: Vec::new(),
             hover_ring: None,
             items: vec![Item::Mermaid {

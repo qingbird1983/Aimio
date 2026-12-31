@@ -98,7 +98,7 @@ fn text_items(block: &aimio_markdown::typeset::LaidBlock) -> Vec<&str> {
 }
 
 #[test]
-fn math_block_edit_shows_preview_without_source_box() {
+fn math_block_edit_shows_preview_and_unified_source_expansion() {
     let doc = import("$$\nE = mc^2\n$$\n").expect("import");
     let style = style();
     let codec = SizedCodec;
@@ -141,7 +141,7 @@ fn math_block_edit_shows_preview_without_source_box() {
     );
     assert!((edit_block.height - read_block.height).abs() < 0.01);
 
-    // 块公式源码由浮层编辑：即使残留 source_reveal 也不展开源码卡，渲染/高度与阅读一致。
+    // 共享显示状态展开块级源码卡：公式预览照旧，下方追加统一源码卡（含整块源码）。
     let open = UiState::default();
     let math_display = SourceDisplay {
         expanded: Some(doc.blocks[0].id),
@@ -154,9 +154,10 @@ fn math_block_edit_shows_preview_without_source_box() {
         &open,
     );
     let revealed_block = &revealed.blocks[0];
-    assert!(!has_border(revealed_block));
-    assert_eq!(revealed_block.text, "");
-    assert!((revealed_block.height - read_block.height).abs() < 0.01);
+    assert!(has_border(revealed_block));
+    assert!(revealed_block.text.contains("E = mc^2"));
+    assert!(revealed_block.source_card.is_some());
+    assert!(revealed_block.height > read_block.height);
     let math_x = revealed_block
         .items
         .iter()
@@ -414,8 +415,7 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
     );
 
-    // 展开态：图表与源码在同一卡片内，卡片向下扩大；源码在常规发丝分隔线下方，
-    // 整卡只有一个外框。
+    // 展开态：图表卡片保持在上，统一块级源码卡独立排在下方（整块源码含围栏）。
     let open = UiState::default();
     let mermaid_display = SourceDisplay {
         expanded: Some(doc.blocks[0].id),
@@ -428,7 +428,15 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
         &open,
     );
     let revealed_block = &revealed.blocks[0];
-    assert_eq!(revealed_block.text, source);
+    let map = revealed_block
+        .source_card
+        .as_ref()
+        .expect("unified block source card");
+    assert!(
+        revealed_block.text[map.text_range.clone()].contains(source),
+        "unified source card shows the whole Mermaid block source: {:?}",
+        revealed_block.text
+    );
     assert!(
         revealed_block
             .chrome
@@ -445,19 +453,16 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
         })
         .expect("mermaid preview");
     assert!(diagram_y > 0.0);
-    let separator_y = revealed_block
-        .items
+    let source_top = revealed_block
+        .lines
         .iter()
-        .find_map(|item| match item {
-            Item::Fill { rect, color, .. }
-                if (rect.height - 1.0).abs() < 0.01 && *color == style.colors.code_border =>
-            {
-                Some(rect.y)
-            }
-            _ => None,
-        })
-        .expect("hairline separator between diagram and source");
-    assert!(separator_y >= diagram_y + diagram_h - 0.01);
+        .filter(|line| line.source_card)
+        .map(|line| line.top)
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        source_top > diagram_y + diagram_h,
+        "source card sits below diagram"
+    );
     let borders: Vec<(f32, f32, aimio_markdown::scene::Color)> = revealed_block
         .items
         .iter()
@@ -466,11 +471,16 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
             _ => None,
         })
         .collect();
-    assert_eq!(borders.len(), 1, "diagram and source share one card border");
-    assert!(borders[0].0.abs() < 0.01);
-    assert!(borders[0].1 > separator_y + 1.0);
-    assert!((borders[0].1 - revealed_block.height).abs() < 0.01);
-    assert_eq!(borders[0].2, style.colors.code_border);
+    assert!(
+        borders.len() >= 2,
+        "diagram card and unified source card keep separate borders"
+    );
+    assert!(borders.iter().any(|(y, _, _)| y.abs() < 0.01));
+    assert!(
+        borders.iter().any(|(y, h, c)| *y > diagram_y + diagram_h
+            || (*y >= diagram_y + diagram_h && *h > 1.0 && *c == style.colors.code_border)),
+        "source card border sits below the diagram"
+    );
     assert!(revealed_block.height > read_block.height);
 
     // 失败：错误行 + 源码回退卡常显，无图表盒（核心拒绝非法图表源码）。

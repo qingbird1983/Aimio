@@ -278,7 +278,7 @@ fn headless_pipeline_editing_shows_source_and_preview() {
     );
     assert!(folded.blocks.iter().all(|block| block.text.is_empty()));
 
-    // 共享显示状态展开 Mermaid 源码：与图表同卡显示；公式仍走行内浮层无源码卡。
+    // 共享显示状态展开 Mermaid 源码：统一块级源码卡显示整块源码；未展开的公式无源码文本。
     let mermaid = doc.blocks.iter().find(|block| {
         matches!(
             &block.kind,
@@ -329,10 +329,14 @@ fn headless_pipeline_editing_shows_source_and_preview() {
         ..env
     };
     let math_open = LayoutCache::default().layout(&doc, &math_env, None, &UiState::default());
+    let math_block = math_open
+        .blocks
+        .iter()
+        .find(|block| block.id == math_id)
+        .expect("math block");
     assert!(
-        math_open
-            .blocks
-            .iter()
-            .all(|block| !block.text.contains("E = mc^2"))
+        math_block.text.contains("E = mc^2"),
+        "unified source card shows math block source"
     );
+    assert!(math_block.source_card.is_some());
 }

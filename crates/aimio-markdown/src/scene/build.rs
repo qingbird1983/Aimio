@@ -168,10 +168,8 @@ fn emit_media_chrome(
     let state = ui.of(block.id);
     for (index, slot) in block.media.iter().enumerate() {
         let hovered = ui.media_hover == Some((block.id, index as u32));
-        let open = slot.source.is_some()
-            && state.source_open_media(index, block.block_source, display_expanded);
-        let reveal = if open { 1000 } else { 0 };
-        if !hovered && reveal == 0 {
+        let open = slot.source.is_some() && display_expanded;
+        if !hovered {
             continue;
         }
         for button in &slot.buttons {
@@ -192,12 +190,10 @@ fn emit_media_chrome(
                 rect: abs,
                 children: Vec::new(),
             });
-            let payload = matches!(
-                kind,
-                crate::scene::ActionKind::MediaZoom | crate::scene::ActionKind::MediaSourceToggle
-            )
-            .then(|| index.to_string())
-            .unwrap_or_default();
+            let payload = match kind {
+                crate::scene::ActionKind::MediaZoom => index.to_string(),
+                _ => String::new(),
+            };
             scene.hits.push(HitRegion {
                 rect: abs,
                 payload: HitPayload::Action {

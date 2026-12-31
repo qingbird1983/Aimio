@@ -17,7 +17,6 @@ pub(crate) fn paint_media_chrome(
         let Some(&top) = laid.tops.get(bi) else {
             continue;
         };
-        let state = ui.of(block.id);
         for (index, slot) in block.media.iter().enumerate() {
             // Mermaid 归代码家族卡片（块级框承担）；块公式与行内公式统一浮层编辑、无源码卡，
             // 两者都不画媒体槽悬停焦点环。
@@ -30,14 +29,12 @@ pub(crate) fn paint_media_chrome(
             }
             let hovered = ui.media_hover == Some((block.id, index as u32));
             let expanded = laid.key.display.is_expanded(block.id);
-            let open = slot.source.is_some()
-                && state.source_open_media(index, block.block_source, expanded);
-            let reveal = if open { 1000 } else { 0 };
-            if !hovered && reveal == 0 {
+            let open = slot.source.is_some() && expanded;
+            if !hovered {
                 continue;
             }
             // 没有任何按钮的空媒体槽（如占位图）不画悬停焦点环（审计 45 附录）。
-            if slot.buttons.is_empty() && !open {
+            if slot.buttons.is_empty() {
                 continue;
             }
             let ring = slot.ring_rect;

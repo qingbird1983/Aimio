@@ -26,7 +26,7 @@ pub use model::{
     next_boundary, preferred_newline, prev_boundary, word_left, word_right,
 };
 pub use source_box::{
-    SourceContext, normalize_newlines, source_backspace, source_context, source_cut_selection,
-    source_delete, source_insert,
+    backspace_edit, clamp_selection, delete_edit, delete_selection_edit, insert_edit,
+    move_horizontal, move_line_edge, normalize_newlines, word_selection,
 };
 pub use text_doc::{TextDoc, TextEdit};

@@ -213,11 +213,7 @@ pub(super) fn layout_html_group(
     group_source: Option<&str>,
     env: BlockEnv,
 ) -> f32 {
-    let block_source = group_source.map(|text| super::layout::BlockSource {
-        // HTML 块级 raw 共享源码入口，预览/编辑同一可编辑源区间。
-        text: text.to_owned(),
-        editable: true,
-    });
+    let block_source = group_source.map(|_| super::layout::BlockSource);
     let typo = &ctx.style.typo;
     let z = typo.z();
     let gap = 6.0 * z;

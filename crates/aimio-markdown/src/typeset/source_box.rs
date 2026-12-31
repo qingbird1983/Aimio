@@ -8,34 +8,22 @@ use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 use crate::typeset::layout::{BlockEnv, BuiltBlock, Ctx};
 use crate::typeset::media_card as mc;
 use crate::typeset::media_card::MediaSpec;
-use crate::typeset::types::{Item, MediaKind, MediaLink};
+use crate::typeset::types::{Item, MediaKind, MediaLink, SourceCardMap};
 
 /// 统一块级源码展开层：共享 `SourceDisplay.expanded` 指向当前顶层块时，
-/// 在其下追加一张与源码页同源（同文本/同行号）的块源码卡。
-/// 已有专门源码卡/媒体槽的块（HTML/Mermaid/公式/图片）暂走既有路径。
+/// 在其下追加唯一一张与源码页同源（同文本/同行号）的可编辑块源码卡。
+/// 媒体/HTML/Mermaid/公式/图片/表格等全部顶层块共用此路径，不再渲染专门源码卡。
 pub(super) fn layout_block_source(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     group: &LayoutGroup,
     height: f32,
 ) -> f32 {
-    if !ctx.display.is_expanded(out.id)
-        || group.from_html
-        || out.block_source.is_some()
-        || !out.media.is_empty()
-    {
+    if !ctx.display.is_expanded(out.id) {
         return height;
     }
     let family = group.blocks.first().map(|block| &block.family);
-    if matches!(
-        family,
-        Some(
-            LayoutFamily::MathBlock { .. }
-                | LayoutFamily::Diagram { .. }
-                | LayoutFamily::ImageBlock(_)
-                | LayoutFamily::RawFallback { .. }
-        )
-    ) {
+    if matches!(family, Some(LayoutFamily::RawFallback { .. })) {
         return height;
     }
     let Some(source) = ctx.source.get(group.source.clone()) else {
@@ -46,18 +34,18 @@ pub(super) fn layout_block_source(
     }
     let ui = ctx.ui.of(out.id);
     let card_y = height + mc::source_gap(ctx);
-    let editable = matches!(
-        family,
-        Some(LayoutFamily::Frontmatter { .. } | LayoutFamily::Definition { .. })
-    );
     let language = match family {
         Some(LayoutFamily::Frontmatter { .. }) => crate::render::highlight::resolve_fence("yaml"),
+        Some(LayoutFamily::MathBlock { .. }) => crate::render::highlight::resolve_fence("latex"),
+        Some(LayoutFamily::Diagram { .. }) => crate::render::highlight::resolve_fence("mermaid"),
+        _ if group.from_html => crate::render::highlight::resolve_fence("html"),
         _ => crate::render::highlight::resolve_fence("markdown"),
     };
     let first_line = Some(super::source_card::line_number_at(
         ctx.source,
         group.source.start,
     ));
+    let text_base = out.text.len() + usize::from(!out.text.is_empty());
     let visible = mc::layout_source_card(
         ctx,
         out,
@@ -69,12 +57,17 @@ pub(super) fn layout_block_source(
         card_y,
         ctx.width,
         1000,
-        editable,
         &ui,
-        false,
         first_line,
     );
     if visible > 0.0 {
+        let text_end = text_base + source.len();
+        if out.text.len() >= text_end && &out.text[text_base..text_end] == source {
+            out.source_card = Some(SourceCardMap {
+                text_range: text_base..text_end,
+                source_range: group.source.clone(),
+            });
+        }
         card_y + visible
     } else {
         height

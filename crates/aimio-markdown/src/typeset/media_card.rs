@@ -215,96 +215,45 @@ fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
     });
 }
 
-/// 每块排版收尾：为全部媒体槽预计算按钮几何 / 命中盒，并在展开态追加统一源码卡。
-/// 展开目标由 `source_media` 决定：HTML 块 `None` 为块级 raw、`Some(i)` 为第 i 个图片槽。
+/// 每块排版收尾：为全部媒体槽预计算按钮几何 / 命中盒；源码卡统一由 `source_box::layout_block_source` 追加。
 pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) -> f32 {
     let has_block_source = out.block_source.is_some();
     if out.media.is_empty() && !has_block_source {
         return height;
     }
-    let ui = ctx.ui.of(out.id);
-    let expanded = ctx.display.is_expanded(out.id);
     let z = z(ctx);
-    let mut total_h = height;
     if has_block_source {
         push_block_source_chrome(ctx, out, height);
     }
-    let slot_count = out.media.len();
-    for index in 0..slot_count {
-        // Mermaid 归代码家族卡片：放大/源码按钮统一在顶栏，源码区由 `diagram_card` 在卡片内展开。
-        if out.media[index].kind == MediaKind::Mermaid {
+    for slot in &mut out.media {
+        // Mermaid 归代码家族卡片：放大/源码按钮统一在顶栏。
+        if slot.kind == MediaKind::Mermaid {
             continue;
         }
-        let (chrome_rect, zoomable, has_source) = {
-            let slot = &out.media[index];
-            (slot.chrome_rect, slot.zoomable, slot.source.is_some())
-        };
+        // 统一块级源码卡：HTML 组由块级按钮承担，槽级不再重复源码按钮；
+        // 其它媒体槽保留源码按钮，点击仍切换整个块的统一源码卡。
+        let has_source = slot.source.is_some() && !has_block_source;
         let mut kinds = Vec::new();
-        if zoomable {
+        if slot.zoomable {
             kinds.push(ActionKind::MediaZoom);
         }
         if has_source {
             kinds.push(ActionKind::MediaSourceToggle);
         }
-        let rects = button_rects(chrome_rect, kinds.len(), RING_PAD * z);
+        let rects = button_rects(slot.chrome_rect, kinds.len(), RING_PAD * z);
         let buttons: Vec<MediaButton> = kinds
             .into_iter()
             .zip(rects)
             .map(|(kind, rect)| MediaButton { kind, rect })
             .collect();
-        let mut hit_rect = out.media[index].hit_rect;
+        let mut hit_rect = slot.hit_rect;
         for button in &buttons {
             hit_rect = union_rect(hit_rect, button.rect);
         }
-        out.media[index].buttons = buttons;
-        out.media[index].hit_rect = hit_rect;
-
-        let reveal = if has_source && ui.source_open_media(index, has_block_source, expanded) {
-            1000
-        } else {
-            0
-        };
-        if reveal == 0 {
-            continue;
-        }
-        let (source, editable, path, offset, x, width, kind) = {
-            let slot = &out.media[index];
-            (
-                slot.source.clone().unwrap_or_default(),
-                slot.source_editable,
-                slot.source_path.clone().unwrap_or(PlacePath::Text),
-                slot.source_offset,
-                slot.source_x,
-                slot.source_width,
-                slot.kind,
-            )
-        };
-        let progress = (reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
-        // 统一公式：源码卡顶 = 当前块内容下边（height）向下 8px（动画按进度滑入）。
-        let card_y = height + source_gap(ctx) * progress;
-        let language = source_language(kind, &source);
-        let first_line = Some(super::source_card::line_number_at(
-            ctx.source,
-            out.source_start + offset,
-        ));
-        let visible = layout_source_card(
-            ctx, out, &path, &source, language, offset, x, card_y, width, reveal, editable, &ui,
-            false, first_line,
-        );
-        if visible > 0.0 {
-            let card_rect = Rect::new(x, card_y, width.max(40.0), visible);
-            out.media[index].hit_rect = union_rect(out.media[index].hit_rect, card_rect);
-            total_h = total_h.max(card_y + visible);
-        }
+        slot.buttons = buttons;
+        slot.hit_rect = hit_rect;
     }
-    if let Some(source) = out.block_source.clone()
-        && ui.source_open_block(expanded)
-    {
-        total_h = total_h.max(super::source_card::layout_block_source_chrome(
-            ctx, out, &source, height, &ui,
-        ));
-    }
-    total_h
+    height
 }
 
 pub(super) fn item_bottom(item: &Item) -> f32 {
@@ -374,26 +323,8 @@ fn push_source_button(
     });
 }
 
-/// 源码卡语言：公式 → LaTeX、图表 → Mermaid、HTML 标签/块 → HTML、其余 Markdown。
-pub(super) fn source_language(
-    kind: MediaKind,
-    source: &str,
-) -> Option<&'static crate::render::highlight::Language> {
-    use crate::render::highlight::resolve_fence;
-    match kind {
-        MediaKind::Math => resolve_fence("latex"),
-        MediaKind::Mermaid => resolve_fence("mermaid"),
-        _ if source.trim_start().starts_with('<') => resolve_fence("html"),
-        _ => resolve_fence("markdown"),
-    }
-}
-
-/// 统一源码卡（公式 / Mermaid / 独占图片 / HTML 块）：高度随源码行数自适应；
-/// 复制 / 关闭按钮位于右上角与首行源码同行，首行正文让出按钮列，换行后恢复全宽。
-///
-/// `reveal` 为 0..=1000 展开进度；返回当前可见卡高（含进度裁剪）。
-/// `inline = true` 为卡片内联源码区（Mermaid 同卡下方展开）：只排文本与按钮，
-/// 不画独立卡底/边框（由卡片外框整体包住）。
+/// 统一块级源码卡：高度随源码行数自适应；复制 / 关闭按钮位于右上角与首行源码同行，
+/// 首行正文让出按钮列，换行后恢复全宽。`reveal` 为 0..=1000 展开进度，返回可见卡高。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_source_card(
     ctx: &Ctx<'_>,
@@ -406,9 +337,7 @@ pub(super) fn layout_source_card(
     origin_y: f32,
     width: f32,
     reveal: u16,
-    editable: bool,
     ui: &BlockUiState,
-    inline: bool,
     first_line: Option<usize>,
 ) -> f32 {
     if reveal == 0 {
@@ -452,13 +381,17 @@ pub(super) fn layout_source_card(
         Some(cached) => cached,
         None => {
             let mut temp = BuiltBlock::new(out.id);
-            let atoms = synthetic_highlighted_at(
+            let mut atoms = synthetic_highlighted_at(
                 source,
                 base_offset,
                 language,
                 &colors.syntax,
                 colors.code_text,
             );
+            // 统一源码卡编辑走 `SourceCardMap` 直接映射源码字节，不再伪装成模型 DocPos。
+            for atom in &mut atoms {
+                atom.source = crate::semantic::source::InlineSource::Synthetic;
+            }
             let laid = append_inline_impl(
                 ctx,
                 &mut temp,
@@ -514,25 +447,23 @@ pub(super) fn layout_source_card(
         full_h * progress
     };
     let full = reveal >= 1000;
-    if !inline {
-        out.items.push(Item::Fill {
-            rect: Rect::new(origin_x, origin_y, card_w, visible_h),
-            color: colors.code_fill,
-            radius,
-        });
-        let active = ui.source_active && reveal >= 1000;
-        out.items.push(Item::Border {
-            rect: Rect::new(origin_x, origin_y, card_w, visible_h),
-            color: if active {
-                ctx.style.ui_accent
-            } else {
-                colors.code_border
-            },
-            width: if active { 1.0 } else { spec.border },
-            radius,
-            inside: true,
-        });
-    }
+    out.items.push(Item::Fill {
+        rect: Rect::new(origin_x, origin_y, card_w, visible_h),
+        color: colors.code_fill,
+        radius,
+    });
+    let active = ui.source_active && reveal >= 1000;
+    out.items.push(Item::Border {
+        rect: Rect::new(origin_x, origin_y, card_w, visible_h),
+        color: if active {
+            ctx.style.ui_accent
+        } else {
+            colors.code_border
+        },
+        width: if active { 1.0 } else { spec.border },
+        radius,
+        inside: true,
+    });
     if reveal >= 1000 {
         let (copy_icon, copied) = if ui.copied {
             (IconName::Check, true)
@@ -566,7 +497,7 @@ pub(super) fn layout_source_card(
         shift_item_y(&mut item, origin_y);
         out.items.push(item);
     }
-    if full && editable && !cached.temp.text.is_empty() {
+    if full && !cached.temp.text.is_empty() {
         if !out.text.is_empty() {
             out.text.push('\n');
         }

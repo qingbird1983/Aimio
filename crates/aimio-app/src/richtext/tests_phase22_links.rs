@@ -68,7 +68,7 @@ fn labels(harness: &Harness<App>) -> Vec<String> {
         .collect()
 }
 
-fn source_toggle_point(harness: &Harness<App>, slot: u32) -> Option<(f32, f32)> {
+fn source_toggle_point(harness: &Harness<App>) -> Option<(f32, f32)> {
     let origin = editor_rect(harness);
     harness
         .app
@@ -80,20 +80,12 @@ fn source_toggle_point(harness: &Harness<App>, slot: u32) -> Option<(f32, f32)> 
                 kind: ActionKind::MediaSourceToggle,
                 payload,
                 ..
-            } if payload == &slot.to_string() => Some((
+            } if payload.is_empty() => Some((
                 origin.x + hit.rect.x + hit.rect.width * 0.5,
                 origin.y + hit.rect.y + hit.rect.height * 0.5,
             )),
             _ => None,
         })
-}
-
-fn card_top(harness: &Harness<App>) -> Option<f32> {
-    let laid = harness.app.rich_editor.laid.as_ref()?;
-    laid.blocks[0].items.iter().find_map(|item| match item {
-        Item::Border { rect, .. } => Some(rect.y),
-        _ => None,
-    })
 }
 
 fn source_text(harness: &Harness<App>) -> String {
@@ -319,21 +311,22 @@ fn ctrl_click_local_markdown_opens_new_window_editing_without_touching_current_e
 }
 
 #[test]
-fn badge_source_buttons_expand_shared_card_and_switch_by_badge() {
+fn badge_source_buttons_toggle_the_single_block_source_card() {
     let markdown = "[![Build](https://e.com/ci.svg)](https://ci.example) \
 [![Docs](https://e.com/docs.svg)](https://docs.example)\n\nTail\n";
     let (mut harness, root) = open_document("phase22-badge-sources", markdown);
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
 
-    // 悬停徽标 0 → 出现源码按钮；点击展开源码卡（只读）。
+    // 悬停徽标 0 → 源码按钮（payload 空 = 块级统一卡）；点击展开整段源码。
     let (x, y) = media_point(&harness, 0, 0);
     harness.move_to((x, y));
     harness.settle();
-    let toggle0 = source_toggle_point(&harness, 0).expect("badge 0 source button on hover");
+    let toggle0 = source_toggle_point(&harness).expect("badge source button on hover");
     harness.click_at(toggle0);
     harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(harness.app.display.expanded, Some(block_id));
+    assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
     assert_eq!(
         harness
             .app
@@ -342,60 +335,33 @@ fn badge_source_buttons_expand_shared_card_and_switch_by_badge() {
             .get(&block_id)
             .copied()
             .flatten(),
-        Some(0)
+        None,
+        "no per-badge target"
     );
-    let top0 = card_top(&harness).expect("source card visible for badge 0");
-    let text0 = source_text(&harness);
+    let text = source_text(&harness);
     assert!(
-        text0.contains("Build") && text0.contains("ci.example"),
-        "badge 0 source shown: {text0:?}"
+        text.contains("Build")
+            && text.contains("ci.example")
+            && text.contains("Docs")
+            && text.contains("docs.example"),
+        "unified card shows whole block source: {text:?}"
     );
     assert!(
-        !text0.contains("docs.example"),
-        "card shows only target badge: {text0:?}"
+        harness.app.rich_editor.laid.as_ref().unwrap().blocks[0]
+            .source_card
+            .is_some(),
+        "unified source card map exists"
     );
 
-    // 悬停同排徽标 1 → 点源码按钮：卡位不变，内容切到徽标 1 的源码。
+    // 悬停徽标 1 → 同一块的源码按钮再次点击收起（全页单开、无媒体槽目标）。
     let (x1, y1) = media_point(&harness, 0, 1);
     harness.move_to((x1, y1));
     harness.settle();
-    let toggle1 = source_toggle_point(&harness, 1).expect("badge 1 source button on hover");
-    harness.click_at(toggle1);
-    harness.settle();
-    assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        Some(1)
-    );
-    let top1 = card_top(&harness).expect("source card visible for badge 1");
-    assert!(
-        (top0 - top1).abs() < 0.01,
-        "source card position stays fixed: {top0} vs {top1}"
-    );
-    let text1 = source_text(&harness);
-    assert!(
-        text1.contains("Docs") && text1.contains("docs.example"),
-        "badge 1 source shown: {text1:?}"
-    );
-    assert!(
-        !text1.contains("ci.example"),
-        "card switched content: {text1:?}"
-    );
-
-    // 同目标再点收起。
-    let (x1, y1) = media_point(&harness, 0, 1);
-    harness.move_to((x1, y1));
-    harness.settle();
-    let toggle1 = source_toggle_point(&harness, 1).expect("badge 1 source button available");
+    let toggle1 = source_toggle_point(&harness).expect("badge 1 source button on hover");
     harness.click_at(toggle1);
     harness.settle();
     assert_eq!(harness.app.rich_editor.source_open, None);
+    assert_eq!(harness.app.display.expanded, None);
     let _ = std::fs::remove_dir_all(&root);
 }
 

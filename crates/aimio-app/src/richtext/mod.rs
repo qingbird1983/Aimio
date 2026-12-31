@@ -108,6 +108,9 @@ impl RichEditorState {
         self.lang_hover = None;
         self.hover_media = None;
         self.action_hover = None;
+        self.source_focus = None;
+        self.source_drag_anchor = None;
+        self.source_drag_origin = None;
         self.source_open = None;
         self.source_fading = None;
         self.source_media.clear();
@@ -145,6 +148,9 @@ impl RichEditorState {
         self.clear_pending();
         self.dragging = None;
         self.drag_origin = None;
+        self.source_focus = None;
+        self.source_drag_anchor = None;
+        self.source_drag_origin = None;
         self.source_open = None;
         self.source_fading = None;
         self.source_media.clear();

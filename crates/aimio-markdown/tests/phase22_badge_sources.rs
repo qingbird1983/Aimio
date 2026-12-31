@@ -1,5 +1,5 @@
-//! 行内徽标 / 图片源码卡：每槽源码 = 原文片段（Markdown 链接包图 / 引用式 / 行内 HTML 含外层
-//! `<a>`）；同段多徽标共用块下卡位、按槽切换源码内容；HTML 块 `<img>` 标签源码保持可编辑。
+//! 统一块级源码卡：槽仍保留各自原文片段元数据（Markdown 链接包图 / 行内 HTML 含外层 `<a>`）；
+//! 同段多徽标展开时共用一张整段源码卡，不再按槽切换；HTML 块 `<img>` 由块级按钮展开整块源码。
 
 use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
@@ -74,7 +74,7 @@ fn text_content(block: &aimio_markdown::typeset::LaidBlock) -> String {
 }
 
 #[test]
-fn paragraph_badges_have_read_only_sources_and_shared_switchable_card() {
+fn paragraph_badges_share_one_unified_block_source_card() {
     let markdown = format!(
         "[![Build]({DATA_PNG})](https://ci.example) [![Docs]({DATA_PNG})](https://docs.example)\n\n\
 <sub>x <a href=\"https://ref.example\"><img src=\"{DATA_PNG}\" alt=\"Ref\"></a></sub>\n"
@@ -142,42 +142,29 @@ fn paragraph_badges_have_read_only_sources_and_shared_switchable_card() {
     );
     assert!(!html_block.media[0].source_editable);
 
-    // 同一段落两个徽标共用同一卡位与块高，按 `source_media` 切换源码内容。
+    // 同一段落两个徽标展开共享同一张整块源码卡：不再按媒体槽切换内容。
     let id = doc.blocks[0].id;
-    let mut ui0 = UiState::default();
-    ui0.block_mut(id).source_reveal = 1000;
-    ui0.block_mut(id).source_media = Some(0);
     let display = SourceDisplay {
         expanded: Some(id),
         ..Default::default()
     };
-    let laid0 = LayoutCache::default().layout(&doc, &env(&style, &codec, &display), None, &ui0);
-    let mut ui1 = UiState::default();
-    ui1.block_mut(id).source_reveal = 1000;
-    ui1.block_mut(id).source_media = Some(1);
-    let laid1 = LayoutCache::default().layout(&doc, &env(&style, &codec, &display), None, &ui1);
-    let top0 = card_top(&laid0.blocks[0]).expect("source card for badge 0");
-    let top1 = card_top(&laid1.blocks[0]).expect("source card for badge 1");
-    assert!(
-        (top0 - top1).abs() < 0.01,
-        "card position unchanged: {top0} vs {top1}"
+    let laid = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, &display),
+        None,
+        &UiState::default(),
     );
-    assert!((laid0.blocks[0].height - laid1.blocks[0].height).abs() < 0.01);
-    let text0 = text_content(&laid0.blocks[0]);
-    let text1 = text_content(&laid1.blocks[0]);
+    let block = &laid.blocks[0];
+    assert!(card_top(block).is_some(), "unified source card visible");
+    assert!(block.source_card.is_some(), "source card map exists");
+    let text = text_content(block);
     assert!(
-        text0.contains("Build") && text0.contains("ci.example"),
-        "badge 0 source shown: {text0:?}"
+        text.contains("Build")
+            && text.contains("ci.example")
+            && text.contains("Docs")
+            && text.contains("docs.example"),
+        "unified card shows whole paragraph source: {text:?}"
     );
-    assert!(
-        !text0.contains("docs.example"),
-        "badge 0 card excludes badge 1 source: {text0:?}"
-    );
-    assert!(
-        text1.contains("Docs") && text1.contains("docs.example"),
-        "badge 1 source shown: {text1:?}"
-    );
-    assert!(!text1.contains("ci.example"));
 }
 
 #[test]
@@ -200,11 +187,20 @@ fn html_block_img_tag_source_stays_editable() {
     assert!(source.starts_with("<img") && source.contains("width=\"60\""));
     assert!(
         slot.source_editable,
-        "html <img> tag source remains editable in block raw"
+        "html <img> tag source metadata remains from block raw"
     );
     assert!(
-        slot.buttons
+        !slot
+            .buttons
             .iter()
-            .any(|button| button.kind == ActionKind::MediaSourceToggle)
+            .any(|button| button.kind == ActionKind::MediaSourceToggle),
+        "HTML block uses one block-level source toggle, not per-image buttons"
+    );
+    assert!(
+        block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle),
+        "HTML block-level source button remains"
     );
 }

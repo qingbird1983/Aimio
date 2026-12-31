@@ -75,7 +75,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
     let (mx, my) = media_point(&harness, 0, 0);
     harness.move_to((mx, my));
     harness.settle();
-    let toggle = source_toggle_point(&harness, "0").expect("badge source toggle");
+    let toggle = source_toggle_point(&harness, "").expect("badge source toggle");
     harness.click_at(toggle);
     harness.settle();
     assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
@@ -95,7 +95,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
 
     harness.move_to((mx, my));
     harness.settle();
-    let toggle = source_toggle_point(&harness, "0").expect("badge source toggle to close");
+    let toggle = source_toggle_point(&harness, "").expect("badge source toggle to close");
     harness.click_at(toggle);
     harness.settle();
     assert_eq!(harness.app.rich_editor.source_open, None);

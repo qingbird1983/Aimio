@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use aimio_markdown::document::{BlockId, BlockKind, DocPos, PlacePath};
+use aimio_markdown::document::{BlockId, BlockKind};
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point, Scene};
 use cpui::Ui;
@@ -161,7 +161,7 @@ pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
         app.rich_editor.source_fading = None;
         app.rich_editor.source_open = Some(block);
         app.rich_editor.source_media.retain(|id, _| *id == block);
-        app.rich_editor.source_media.insert(block, Some(0));
+        app.rich_editor.source_media.insert(block, None);
         app.display.expand(block);
     }
 }
@@ -172,16 +172,37 @@ fn collapse_if_expanded(display: &mut aimio_markdown::typeset::SourceDisplay, bl
     }
 }
 
-/// Esc 优先收起光标所在块的源码卡并回焦；处理则返回 true。
+/// Esc 优先收起聚焦源码卡/光标所在块的源码卡并回焦；处理则返回 true。
 pub(crate) fn escape_close_source(app: &mut App) -> bool {
-    let source_block = app.rich_editor.editor.as_ref().and_then(|editor| {
-        let block = editor.doc_selection().caret.block;
-        (app.display.expanded == Some(block)).then_some(block)
+    let focused = app
+        .rich_editor
+        .source_focus
+        .filter(|block| app.display.expanded == Some(*block));
+    let source_block = focused.or_else(|| {
+        app.rich_editor.editor.as_ref().and_then(|editor| {
+            let block = editor.doc_selection().caret.block;
+            (app.display.expanded == Some(block)).then_some(block)
+        })
     });
     let Some(block) = source_block else {
         return false;
     };
+    let was_source_focus = app.rich_editor.source_focus == Some(block);
     close_source(app, block);
+    if was_source_focus && app.rich_editor.focused {
+        // 源码卡焦点 Esc 收起后把模型光标移到下一可编辑块（沿用旧源码框回焦行为）。
+        let target = {
+            let laid = app.rich_editor.laid.as_ref();
+            let editor = app.rich_editor.editor.as_ref();
+            laid.zip(editor).and_then(|(laid, editor)| {
+                query::caret::leave_media_block(laid, &editor.doc, block)
+            })
+        };
+        if let (Some(target), Some(editor)) = (target, app.rich_editor.editor.as_mut()) {
+            editor.select_caret(target);
+        }
+        super::input_source::sync_selection_from_editor(app);
+    }
     app.rich_editor.refocus = true;
     true
 }
@@ -312,10 +333,12 @@ pub(crate) fn ui_state(
     let active_source = state
         .focused
         .then(|| {
-            state
-                .editor
-                .as_ref()
-                .map(|editor| editor.doc_selection().caret.block)
+            state.source_focus.or_else(|| {
+                state
+                    .editor
+                    .as_ref()
+                    .map(|editor| editor.doc_selection().caret.block)
+            })
         })
         .flatten();
     let editable_doc = state.editor.as_ref().map(|editor| &editor.doc);
@@ -361,64 +384,25 @@ pub(crate) fn close_source(app: &mut App, block: BlockId) {
         app.rich_editor.source_fading = Some(block);
     }
     collapse_if_expanded(&mut app.display, block);
-    // 只有可编辑源码卡且源码卡处于激活态（聚焦、光标在块内）才把光标移出块；
-    // 只读徽标/图片/表格卡收起必须保持原光标/选区（审计 36 Should 14）。
-    let editable = was_open
-        && app.rich_editor.editor.as_ref().is_some_and(|editor| {
-            let target = app.rich_editor.source_media.get(&block).copied().flatten();
-            super::source_card_editable(&editor.doc, block, target)
-        });
-    if editable && app.rich_editor.focused && caret_in_block(app, block) {
-        let target = app.rich_editor.editor.as_ref().and_then(|editor| {
-            app.rich_editor
-                .laid
-                .as_ref()
-                .and_then(|laid| query::caret::leave_media_block(laid, &editor.doc, block))
-        });
-        if let (Some(target), Some(editor)) = (target, app.rich_editor.editor.as_mut()) {
-            editor.select_caret(target);
-        }
+    if app.rich_editor.source_focus == Some(block) {
+        super::input_source::clear_focus(app);
     }
     app.rich_editor.preferred_x = None;
 }
 
-/// 点击源码按钮：同目标再点收起；不同目标/块立即切换（全页只保留一个源码框，不共存）。
-pub(crate) fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
-    let same = app.display.expanded == Some(block)
-        && app.rich_editor.source_media.get(&block).copied().flatten() == target;
-    if same {
+/// 点击源码按钮：同块再点收起；不同块立即切换（全页只保留一个统一块级源码卡，不共存）。
+pub(crate) fn toggle_source(app: &mut App, block: BlockId, _target: Option<u32>) {
+    if app.display.expanded == Some(block) {
         close_source(app, block);
         return;
     }
     app.rich_editor.source_fading = None;
     app.rich_editor.source_open = Some(block);
     app.rich_editor.source_media.retain(|id, _| *id == block);
-    app.rich_editor.source_media.insert(block, target);
+    app.rich_editor.source_media.insert(block, None);
     app.display.expand(block);
-    // 可编辑源码槽（HTML `<img>` 标签映射整块 raw）光标落到源码起点；只读槽（行内徽标/图片）不落光标。
-    let target_slot = app
-        .rich_editor
-        .laid
-        .as_ref()
-        .and_then(|laid| laid.blocks.iter().find(|item| item.id == block))
-        .and_then(|item| match target {
-            Some(index) => item.media.get(index as usize),
-            None => None,
-        })
-        .map(|slot| (slot.source_editable, slot.source_offset));
-    let editable = target_slot.is_some_and(|(editable, _)| editable)
-        || app
-            .rich_editor
-            .editor
-            .as_ref()
-            .is_some_and(|editor| super::source_card_editable(&editor.doc, block, target));
-    if editable && let Some(editor) = app.rich_editor.editor.as_mut() {
-        let offset = target_slot.map_or(0, |(_, offset)| offset);
-        editor.select_caret(DocPos {
-            block,
-            path: PlacePath::Text,
-            offset,
-        });
+    if let Some(range) = super::input_source::block_range(app, block) {
+        super::input_source::focus_card(app, block, range.start, false);
     }
     app.rich_editor.preferred_x = None;
 }
@@ -482,8 +466,7 @@ pub(super) fn apply_action(
             ui.request_repaint_after(COPY_FEEDBACK);
         }
         ActionKind::MediaSourceToggle => {
-            let target = payload.parse::<u32>().ok();
-            toggle_source(app, scope, target);
+            toggle_source(app, scope, None);
         }
         ActionKind::MediaSourceClose => close_source(app, scope),
         ActionKind::MediaZoom | ActionKind::CodeZoom => {

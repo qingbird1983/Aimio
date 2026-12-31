@@ -4,7 +4,7 @@
 
 use aimio_markdown::document::{BlockKind, DocPos, EditKind, PlacePath, RichEditor};
 use aimio_markdown::query;
-use aimio_markdown::typeset::UiState;
+use aimio_markdown::typeset::{SourceDisplay, UiState};
 
 mod common;
 
@@ -17,15 +17,14 @@ fn caret_xy(editor: &RichEditor, width: f32, editing: bool) -> (f32, f32) {
     (rect.x, rect.y)
 }
 
-/// 展开全部媒体源码卡后的编辑态光标位置（Phase-22 源码卡默认折叠）。
-fn caret_xy_revealed(editor: &RichEditor, width: f32) -> (f32, f32) {
-    let mut ui = UiState::default();
-    for block in &editor.doc.blocks {
-        ui.block_mut(block.id).source_reveal = 1000;
-    }
-    let laid = common::lay(&editor.doc, width, true, &ui);
-    let rect = query::caret_rect(&laid, &MockText, &editor.doc_selection().caret)
-        .unwrap_or_else(|| panic!("caret rect for {:?}", editor.doc_selection().caret));
+/// 统一块级源码卡展开后的卡内源字节光标位置（`SourceDisplay.expanded` 驱动）。
+fn source_caret_xy(editor: &RichEditor, width: f32, block: usize, byte: usize) -> (f32, f32) {
+    let id = editor.doc.blocks[block].id;
+    let mut display = SourceDisplay::EMPTY;
+    display.expand(id);
+    let laid = common::lay_with_display(&editor.doc, width, true, &UiState::default(), &display);
+    let rect = query::source_card_caret_rect(&laid, &MockText, id, byte)
+        .unwrap_or_else(|| panic!("source card caret rect for block {id} byte {byte}"));
     (rect.x, rect.y)
 }
 
@@ -117,17 +116,19 @@ fn trailing_spaces_advance_caret_in_code_table_and_source_boxes() {
         other => panic!("expected html block, got {other:?}"),
     };
     let len = raw.len();
+    let start = editor.doc.blocks[0].source.start;
     editor.select_caret(DocPos {
         block: id,
         path: PlacePath::Text,
         offset: len,
     });
-    let (x0, _) = caret_xy_revealed(&editor, 700.0);
+    let (x0, _) = source_caret_xy(&editor, 700.0, 0, start + len);
     let source = format!("{raw} ");
     editor
         .edit_source_block(id, &source, source.len(), EditKind::Typing)
         .expect("append space to html source");
-    let (x1, _) = caret_xy_revealed(&editor, 700.0);
+    let end = editor.doc.blocks[0].source.end;
+    let (x1, _) = source_caret_xy(&editor, 700.0, 0, end);
     assert!(
         x1 > x0 + 1.0,
         "html source box trailing space advances caret: {x0} -> {x1}"

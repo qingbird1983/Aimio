@@ -11,7 +11,7 @@ use crate::app::App;
 use crate::md_base::{CpuiText, LaidDoc};
 
 use super::super::command::with_editor;
-use super::super::input_source::{caret_in_source, source_backspace, source_delete, source_insert};
+use super::super::input_source;
 use super::super::{blocks, clipboard, hits, inline_edit, selection_toolbar, slash_menu};
 use super::{Move, apply_move, apply_pointer_word, apply_rule, can_edit_selection, insert_text};
 
@@ -57,8 +57,18 @@ pub(super) fn handle_pointer_input(
                     blocks::close_source(app, expanded);
                 }
             }
+            let source_hit = query::source_card_hit(laid, engine, Point::new(local_x, local_y));
             if on_action || ctrl_on_link {
                 // 代码卡/表格操作按钮或 Ctrl+点击链接：不落光标、不开始拖选。
+            } else if let Some(hit) = source_hit {
+                // 统一源码卡：点击/拖选直接落整篇源字节选区，不落模型光标。
+                ui.focus(canvas);
+                app.rich_editor.focused = true;
+                input_source::focus_card(app, hit.block, hit.source, ui.input().shift);
+                app.rich_editor.source_drag_anchor = Some(app.text.selection().caret);
+                app.rich_editor.source_drag_origin = Some((local_x, local_y));
+                app.rich_editor.dragging = None;
+                app.rich_editor.follow = false;
             } else if let Some(pos) = inline_edit::object_pos_at(scene, local_x, local_y)
                 && inline_edit::open_at(app, pos)
             {
@@ -71,10 +81,12 @@ pub(super) fn handle_pointer_input(
             } else {
                 ui.focus(canvas);
                 app.rich_editor.focused = true;
+                input_source::clear_focus(app);
                 if let Some(pos) = hit_at(app, local_x, local_y) {
                     if let Some(editor) = app.rich_editor.editor.as_mut() {
                         editor.select_caret(pos.clone());
                     }
+                    input_source::sync_selection_from_editor(app);
                     app.rich_editor.dragging = Some(pos);
                     app.rich_editor.drag_origin = Some((local_x, local_y));
                     app.rich_editor.preferred_x = None;
@@ -83,6 +95,45 @@ pub(super) fn handle_pointer_input(
                     app.rich_editor.dragging = None;
                     app.rich_editor.drag_origin = None;
                 }
+            }
+            redraw = true;
+        } else if let Some(anchor) = app.rich_editor.source_drag_anchor
+            && down
+            && let Some(block) = app.rich_editor.source_focus
+        {
+            let viewport = scroll.rect();
+            let edge = 28.0;
+            let offset = ui.scroll_offset(scroll);
+            let max_offset = ui
+                .scroll_metrics(scroll)
+                .map_or(f32::MAX, |metrics| metrics.max_offset());
+            let vy = pt.1 - viewport.y;
+            let target = if vy < edge {
+                (offset - 24.0).max(0.0)
+            } else if vy > viewport.h - edge {
+                (offset + 24.0).min(max_offset)
+            } else {
+                offset
+            };
+            if (target - offset).abs() > 0.5 {
+                ui.set_scroll_offset(scroll, target);
+                ui.request_repaint();
+            }
+            let moved = app.rich_editor.source_drag_origin.is_some_and(|(ox, oy)| {
+                let dx = local_x - ox;
+                let dy = local_y - oy;
+                dx * dx + dy * dy > 9.0
+            });
+            if moved
+                && let Some(hit) =
+                    query::source_card_hit(laid, engine, Point::new(local_x, local_y))
+                && let Some(range) = input_source::block_range(app, block)
+            {
+                input_source::set_selection(
+                    app,
+                    range,
+                    aimio_markdown::document::SourceSelection::new(anchor, hit.source),
+                );
             }
             redraw = true;
         } else if let Some(anchor) = app.rich_editor.dragging.clone()
@@ -122,6 +173,8 @@ pub(super) fn handle_pointer_input(
         if !down {
             app.rich_editor.dragging = None;
             app.rich_editor.drag_origin = None;
+            app.rich_editor.source_drag_anchor = None;
+            app.rich_editor.source_drag_origin = None;
         }
     }
     if canvas.hovered() {
@@ -150,7 +203,16 @@ pub(super) fn handle_pointer_input(
         let mut expand = None;
         if let Some(pt) = pointer {
             let point = Point::new(pt.0 - rect.x, pt.1 - rect.y);
-            if let Some(pos) = hit_at(app, point.x, point.y) {
+            if let Some(hit) = query::source_card_hit(laid, engine, point) {
+                // 源码卡内双击/三击：源码编辑器正常选词/选块，不折叠。
+                if canvas.clicks() >= 3 {
+                    input_source::focus_card(app, hit.block, hit.source, false);
+                    input_source::select_all(app);
+                } else if canvas.double_clicked() {
+                    input_source::focus_card(app, hit.block, hit.source, false);
+                    input_source::select_word(app, hit.source);
+                }
+            } else if let Some(pos) = hit_at(app, point.x, point.y) {
                 if canvas.clicks() >= 3 {
                     apply_pointer_word(app, pos, true);
                 } else if canvas.double_clicked() {
@@ -208,7 +270,7 @@ pub(super) fn handle_ime(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) -> b
     if raw.is_empty() {
         return false;
     }
-    if caret_in_source(app) {
+    if input_source::has_edit_target(app) {
         let kind = if pasted {
             EditKind::Paste
         } else if was_composing {
@@ -216,7 +278,7 @@ pub(super) fn handle_ime(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) -> b
         } else {
             EditKind::Typing
         };
-        source_insert(app, &raw, kind)
+        input_source::insert(app, &raw, kind)
     } else if !can_edit_selection(app) {
         false
     } else if pasted {
@@ -240,10 +302,12 @@ pub(super) fn handle_key(
         return false;
     }
     let mut changed = false;
+    let source_focus = input_source::has_focus(app);
+    let source_editing = input_source::has_edit_target(app);
     match key {
         Key::Backspace => {
-            let ok = if caret_in_source(app) {
-                source_backspace(app)
+            let ok = if source_editing {
+                input_source::backspace(app)
             } else if can_edit_selection(app) {
                 with_editor(app, |editor| editor.backspace().is_ok())
             } else {
@@ -256,8 +320,8 @@ pub(super) fn handle_key(
             changed |= ok;
         }
         Key::Delete => {
-            let ok = if caret_in_source(app) {
-                source_delete(app)
+            let ok = if source_editing {
+                input_source::delete(app)
             } else if can_edit_selection(app) {
                 with_editor(app, |editor| editor.delete_forward().is_ok())
             } else {
@@ -270,11 +334,11 @@ pub(super) fn handle_key(
             changed |= ok;
         }
         Key::Enter => {
-            if !shift && inline_edit::open_selected(app) {
+            if !shift && !source_editing && inline_edit::open_selected(app) {
                 return false;
             }
-            let ok = if caret_in_source(app) {
-                source_insert(app, "\n", EditKind::Structure)
+            let ok = if source_editing {
+                input_source::insert(app, "\n", EditKind::Structure)
             } else if can_edit_selection(app) {
                 with_editor(app, |editor| {
                     if !shift && apply_rule(editor, RuleTrigger::Enter) {
@@ -307,8 +371,8 @@ pub(super) fn handle_key(
         }
         Key::Tab => {
             ui.take_key(Key::Tab);
-            let ok = if caret_in_source(app) {
-                source_insert(app, "    ", EditKind::Typing)
+            let ok = if source_editing {
+                input_source::insert(app, "    ", EditKind::Typing)
             } else if can_edit_selection(app) {
                 with_editor(app, |editor| {
                     // Tab 先跳出活动配对（光标在括号/引号内移到闭合符后）；
@@ -328,7 +392,11 @@ pub(super) fn handle_key(
             changed |= ok;
         }
         Key::Undo => {
-            let ok = with_editor(app, RichEditor::undo);
+            let ok = if source_editing {
+                input_source::undo(app)
+            } else {
+                with_editor(app, RichEditor::undo)
+            };
             if ok {
                 app.rich_editor.follow = true;
                 app.rich_editor.preferred_x = None;
@@ -336,7 +404,11 @@ pub(super) fn handle_key(
             changed |= ok;
         }
         Key::Redo => {
-            let ok = with_editor(app, RichEditor::redo);
+            let ok = if source_editing {
+                input_source::redo(app)
+            } else {
+                with_editor(app, RichEditor::redo)
+            };
             if ok {
                 app.rich_editor.follow = true;
                 app.rich_editor.preferred_x = None;
@@ -355,11 +427,28 @@ pub(super) fn handle_key(
             changed |= cut;
         }
         Key::SelectAll => {
-            let _ = with_editor(app, |editor| {
-                editor.select_all();
-                true
-            });
+            if source_focus {
+                input_source::select_all(app);
+            } else {
+                let _ = with_editor(app, |editor| {
+                    editor.select_all();
+                    true
+                });
+            }
         }
+        Key::Left if source_focus => {
+            input_source::move_horizontal(app, false, shift);
+        }
+        Key::Right if source_focus => {
+            input_source::move_horizontal(app, true, shift);
+        }
+        Key::Home if source_focus => {
+            input_source::move_line_edge(app, false, shift);
+        }
+        Key::End if source_focus => {
+            input_source::move_line_edge(app, true, shift);
+        }
+        Key::Up | Key::Down if source_focus => {}
         Key::Left => apply_move(app, laid, engine, Move::Left, shift),
         Key::Right => apply_move(app, laid, engine, Move::Right, shift),
         Key::Up => apply_move(app, laid, engine, Move::Up, shift),

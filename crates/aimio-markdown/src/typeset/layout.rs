@@ -116,12 +116,9 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
     out.finish(height)
 }
 
-/// HTML 块编辑态块级源码（默认折叠，由块级源码按钮在内容下方展开）。
+/// HTML 块编辑态块级源码入口标记（默认折叠，由块级源码按钮在内容下方展开）。
 #[derive(Clone)]
-pub(super) struct BlockSource {
-    pub(super) text: String,
-    pub(super) editable: bool,
-}
+pub(super) struct BlockSource;
 
 #[derive(Clone)]
 pub(super) struct BuiltBlock {
@@ -140,6 +137,8 @@ pub(super) struct BuiltBlock {
     pub(super) media: Vec<super::types::MediaSlot>,
     /// 块级 HTML 源码（编辑态 HTML 块设置）。
     pub(super) block_source: Option<BlockSource>,
+    /// 统一块级源码卡映射（展开且可编辑时写入）。
+    pub(super) source_card: Option<super::types::SourceCardMap>,
     /// 块级悬停操作胶囊（悬停显隐由场景瞬时消费）。
     pub(super) chrome: Vec<super::types::BlockChrome>,
     /// 代码 / Mermaid 卡片悬停蓝色发丝焦点环（场景按 `block_hover` 瞬时发射）。
@@ -161,6 +160,7 @@ impl BuiltBlock {
             media_requests: Vec::new(),
             media: Vec::new(),
             block_source: None,
+            source_card: None,
             chrome: Vec::new(),
             hover_ring: None,
         }
@@ -173,6 +173,7 @@ impl BuiltBlock {
             items: self.items,
             media: self.media,
             block_source: self.block_source.is_some(),
+            source_card: self.source_card,
             chrome: self.chrome,
             hover_ring: self.hover_ring,
             text: self.text,

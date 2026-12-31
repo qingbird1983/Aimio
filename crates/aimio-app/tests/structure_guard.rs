@@ -471,10 +471,19 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(menu.contains("RichCommand::EditCallout"));
     let source_box = fs::read_to_string(crate_root().join("../aimio-editor/src/source_box.rs"))
         .expect("aimio-editor source_box");
-    assert!(source_box.contains("BlockKind::Frontmatter"));
-    assert!(source_box.contains("BlockKind::HtmlBlock"));
-    assert!(input_source.contains("aimio_editor::source_context"));
-    assert!(input_source.contains("edit_source_block("));
+    assert!(source_box.contains("pub fn insert_edit("));
+    assert!(!source_box.contains("SourceContext"));
+    assert!(!source_box.contains("source_context("));
+    assert!(
+        input_source.contains("aimio_markdown::document::reparse_preserving_ids("),
+        "unified source card edits rebuild derived RichDoc from TextDoc"
+    );
+    assert!(
+        input_source.contains("app.text.apply("),
+        "unified source card commits through TextDoc"
+    );
+    assert!(!input_source.contains("source_context"));
+    assert!(!input_source.contains("edit_source_block("));
     // M3/M4 收口：块输入规则/剪贴板走核心；操作按钮 overlay 先于右键菜单渲染（不盖菜单）。
     assert!(input.contains("detect_block_rule("));
     assert!(input.contains("apply_block_rule("));

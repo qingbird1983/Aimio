@@ -71,14 +71,13 @@ pub(super) fn layout_mermaid_card(
     };
     let items_before = out.items.len();
     let base_h = header_h + body_h;
-    let mut height = if collapsed {
+    let height = if collapsed {
         header_h
     } else if diagram_open {
         base_h
     } else {
         header_h + body_h * open
     };
-    let source_open = expanded && diagram_open && ui.source_open_media(0, false, expanded);
     if diagram_open {
         out.items.push(Item::Mermaid {
             vector: Rc::new(crate::media::diagram::to_vector_asset(&layout, ctx.engine)),
@@ -101,35 +100,6 @@ pub(super) fn layout_mermaid_card(
         media.zoomable = true;
         media = media.source(source.to_owned(), true, path.clone(), 0, origin_x, width);
         media_card::register_media(ctx, out, media);
-        // 图与源码同在一个代码家族卡片内，展开时向下扩大；发丝分隔线，外框覆盖整体。
-        if source_open {
-            let divider_y = origin_y + base_h;
-            out.items.push(Item::Fill {
-                rect: Rect::new(origin_x, divider_y, width.max(1.0), 1.0),
-                color: colors.code_border,
-                radius: 0.0,
-            });
-            let language = media_card::source_language(MediaKind::Mermaid, source);
-            let first_line =
-                Some(super::source_card::line_number_at(ctx.source, out.source_start) + 1);
-            let source_h = media_card::layout_source_card(
-                ctx,
-                out,
-                path,
-                source,
-                language,
-                0,
-                origin_x,
-                divider_y + 1.0,
-                width,
-                1000,
-                true,
-                &ui,
-                true,
-                first_line,
-            );
-            height = base_h + 1.0 + source_h;
-        }
     }
     code_card::push_background(
         ctx,
@@ -143,7 +113,7 @@ pub(super) fn layout_mermaid_card(
         spec,
         collapsed,
     );
-    let active_border = source_open && ui.source_active;
+    // 统一块级源码卡独立成框并有自己的激活态强调框；图表卡片外框保持常规灰色。
     code_card::push_border(
         out,
         origin_x,
@@ -151,11 +121,7 @@ pub(super) fn layout_mermaid_card(
         width,
         height,
         spec,
-        if active_border {
-            ctx.style.ui_accent
-        } else {
-            colors.code_border
-        },
+        colors.code_border,
     );
     code_card::push_header(
         ctx,
@@ -172,7 +138,7 @@ pub(super) fn layout_mermaid_card(
         source,
         HeaderExtras {
             zoom: diagram_open,
-            source: diagram_open.then_some(source_open),
+            source: diagram_open.then_some(expanded),
         },
     );
     code_card::set_hover_ring(ctx, out, origin_x, origin_y, width, height, spec);

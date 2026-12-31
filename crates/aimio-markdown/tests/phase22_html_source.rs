@@ -7,8 +7,8 @@ use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, Color, HitPayload, IconName, Point};
 use aimio_markdown::typeset::{
-    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, ModelMap, RenderStyle,
-    SourceDisplay, UiState,
+    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    UiState,
 };
 
 mod common;
@@ -22,6 +22,15 @@ const TEXT_RAW: &str = r#"<p align="center"><strong>Arc 风格的本地 Markdown
 
 fn lay(doc: &aimio_markdown::document::RichDoc, ui: &UiState) -> aimio_markdown::typeset::LaidDoc {
     common::lay(doc, 700.0, true, ui)
+}
+
+fn lay_open(
+    doc: &aimio_markdown::document::RichDoc,
+    block: u64,
+) -> aimio_markdown::typeset::LaidDoc {
+    let mut display = SourceDisplay::EMPTY;
+    display.expand(block);
+    common::lay_with_display(doc, 700.0, true, &UiState::default(), &display)
 }
 
 fn drawn_text(block: &aimio_markdown::typeset::LaidBlock) -> String {
@@ -44,26 +53,34 @@ fn has_border(block: &aimio_markdown::typeset::LaidBlock) -> bool {
 }
 
 #[test]
-fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
+fn arcmd_logo_block_folds_source_and_expands_unified_card() {
     let doc = import(&format!("{LOGO_RAW}\n\nTail\n")).unwrap();
     let id = doc.blocks[0].id;
     let folded = lay(&doc, &UiState::default());
     let block = &folded.blocks[0];
     assert!(block.block_source, "HTML block exposes block-level source");
-    assert!(!has_border(block), "all source cards start folded");
+    assert!(!has_border(block), "source card starts folded");
     assert_eq!(block.media.len(), 1, "logo becomes one media slot");
     let slot = &block.media[0];
-    assert_eq!(slot.source.as_deref(), Some(TAG_RAW), "img-only source");
-    assert!(slot.source_editable, "HTML img tag source is editable");
+    assert_eq!(
+        slot.source.as_deref(),
+        Some(TAG_RAW),
+        "img-only source metadata"
+    );
+    assert!(
+        slot.source_editable,
+        "HTML img tag source metadata is editable"
+    );
     assert_eq!(
         slot.source_offset,
         LOGO_RAW.find(TAG_RAW).expect("img tag raw offset")
     );
     assert!(
-        slot.buttons
+        !slot
+            .buttons
             .iter()
             .any(|button| button.kind == ActionKind::MediaSourceToggle),
-        "image hover exposes the source toggle"
+        "image hover has no separate img-tag source card toggle"
     );
 
     // 块行右侧纯图标按钮（默认悬停显隐，位于页面右侧同一行）。
@@ -108,20 +125,23 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
             ..Default::default()
         },
     );
-    assert!(hover_media.hits.iter().any(|hit| matches!(
-        &hit.payload,
-        HitPayload::Action { kind: ActionKind::MediaSourceToggle, scope, payload }
-            if *scope == id && payload == "0"
-    )));
+    assert!(
+        hover_media.hits.iter().all(|hit| !matches!(
+            &hit.payload,
+            HitPayload::Action {
+                kind: ActionKind::MediaSourceToggle,
+                ..
+            }
+        )),
+        "media hover no longer exposes a per-image source card toggle"
+    );
 
-    // 块级展开：完整 raw（含外层 `<p>`）可编辑源码卡在内容下方 8px（含图 HTML 块不锁只读）。
-    let mut open_block = UiState::default();
-    open_block.block_mut(id).source_reveal = 1000;
-    let opened = lay(&doc, &open_block);
+    // 统一块级展开：完整 raw（含外层 `<p>`）源码卡在内容下方 8px。
+    let opened = lay_open(&doc, id);
     let ob = &opened.blocks[0];
     assert!(
         ob.text.contains(LOGO_RAW),
-        "block raw is editable caret text: {:?}",
+        "block raw is the unified source card text: {:?}",
         ob.text
     );
     let border = ob
@@ -153,92 +173,17 @@ fn arcmd_logo_block_folds_both_sources_and_expands_block_or_img_tag() {
         .find(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
         .unwrap();
     assert_eq!(open_button.icon, IconName::Close);
-    let pos = DocPos {
-        block: id,
-        path: PlacePath::Text,
-        offset: 0,
-    };
-    let caret = query::caret_rect(&opened, &MockText, &pos).expect("block raw caret rect");
-    let hit = query::caret::hit_editable_pos(
+    let source_start = doc.blocks[0].source.start;
+    let caret = query::source_card_caret_rect(&opened, &MockText, id, source_start)
+        .expect("block raw source caret rect");
+    let hit = query::source_card_hit(
         &opened,
-        &doc,
         &MockText,
         Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
     )
-    .expect("block raw card is clickable");
+    .expect("unified block raw card is clickable");
     assert_eq!(hit.block, id);
-
-    // 图片级展开：只显示解析后的 `<img>` 标签（去掉外层 `<p align="center">`），映射回整块 raw 偏移。
-    let mut open_tag = UiState::default();
-    open_tag.block_mut(id).source_reveal = 1000;
-    open_tag.block_mut(id).source_media = Some(0);
-    let tag_opened = lay(&doc, &open_tag);
-    let tb = &tag_opened.blocks[0];
-    assert!(
-        tb.chrome
-            .iter()
-            .any(|chrome| chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == TAG_RAW),
-        "image source card copies only the img tag"
-    );
-    assert!(!drawn_text(tb).contains("<p"));
-    assert!(drawn_text(tb).contains(TAG_RAW));
-    assert!(tb.text.contains(TAG_RAW), "img tag card adds caret text");
-    let tag_base = LOGO_RAW.find(TAG_RAW).expect("img tag raw offset");
-    assert!(tb.spans.iter().any(|span| matches!(
-        &span.model,
-        ModelMap::Consecutive(pos)
-            if pos.block == id && pos.path == PlacePath::Text && pos.offset == tag_base
-    )));
-    let tag_pos = DocPos {
-        block: id,
-        path: PlacePath::Text,
-        offset: tag_base,
-    };
-    let tag_caret = query::caret_rect(&tag_opened, &MockText, &tag_pos).expect("tag caret rect");
-    let tag_hit = query::caret::hit_editable_pos(
-        &tag_opened,
-        &doc,
-        &MockText,
-        Point::new(tag_caret.x + 4.0, tag_caret.y + tag_caret.height * 0.5),
-    )
-    .expect("img tag card is clickable");
-    assert_eq!(tag_hit.block, id);
-    assert!(
-        tag_hit.offset >= tag_base && tag_hit.offset <= tag_base + TAG_RAW.len(),
-        "img tag caret maps into the raw tag range: {}",
-        tag_hit.offset
-    );
-    let tag_button = tb
-        .chrome
-        .iter()
-        .find(|chrome| chrome.kind == ActionKind::MediaSourceToggle)
-        .unwrap();
-    assert_eq!(
-        tag_button.icon,
-        IconName::AngleBrackets,
-        "block button stays 'open' while the image source target is expanded"
-    );
-    let hover_tag = common::scene_of(
-        &tag_opened,
-        &UiState {
-            media_hover: Some((id, 0)),
-            ..Default::default()
-        },
-    );
-    assert!(
-        hover_tag
-            .a11y
-            .iter()
-            .any(|node| node.name == "[richtext-media-source-close]"),
-        "media source toggle flips to collapse label when its target is open"
-    );
-    assert!(
-        hover_media
-            .a11y
-            .iter()
-            .any(|node| node.name == "[richtext-media-source-open]"),
-        "folded media source toggle uses the open label"
-    );
+    assert_eq!(hit.range, doc.blocks[0].source);
 }
 
 struct SizedCodec;
@@ -264,14 +209,16 @@ fn html_text_block_smart_markup_never_turns_rendered_appearance_into_markdown_st
     let id = doc.blocks[0].id;
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let mut ui = UiState::default();
-    ui.block_mut(id).source_reveal = 1000;
     // 光标在展开的 HTML 源码卡内（raw 中 `<strong>` 内容起点），等价编辑页点击源码卡文字。
     ui.block_mut(id).caret = Some(DocPos {
         block: id,
         path: PlacePath::Text,
         offset: TEXT_RAW.find("Arc 风格").expect("strong text offset"),
     });
-    let display = common::display_for_ui(&doc, &ui);
+    let display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
     let env = LayoutEnv {
         style: &style,
         text: &MockText,
@@ -350,30 +297,26 @@ fn html_table_text_is_directly_editable_and_block_source_card_stays_editable() {
         "table cell text lines are marked for HTML block caret mapping"
     );
 
-    // 展开块级 raw 卡：可点击落入并编辑；表格渲染文字仍可直接落光标。
-    let mut open = UiState::default();
-    open.block_mut(id).source_reveal = 1000;
-    let opened = lay(&doc, &open);
+    // 展开统一块级 raw 卡：可点击映射到源字节；表格渲染文字仍可直接落光标。
+    let opened = lay_open(&doc, id);
     let ob = &opened.blocks[0];
     assert!(
         ob.text.contains(raw),
-        "table raw is editable caret text: {:?}",
+        "table raw is the unified source card text: {:?}",
         ob.text
     );
-    let pos = DocPos {
-        block: id,
-        path: PlacePath::Text,
-        offset: 0,
-    };
-    let caret = query::caret_rect(&opened, &MockText, &pos).expect("table raw caret rect");
-    let hit = query::caret::hit_editable_pos(
+    assert!(ob.source_card.is_some());
+    let source_start = doc.blocks[0].source.start;
+    let caret = query::source_card_caret_rect(&opened, &MockText, id, source_start)
+        .expect("table raw source caret rect");
+    let hit = query::source_card_hit(
         &opened,
-        &doc,
         &MockText,
         Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
     )
     .expect("table raw card is clickable");
     assert_eq!(hit.block, id);
+    assert_eq!(hit.range, doc.blocks[0].source);
     assert!(
         query::caret::hit_editable_pos(&opened, &doc, &MockText, preview).is_some(),
         "expanded table keeps rendered table text editable"
@@ -381,7 +324,7 @@ fn html_table_text_is_directly_editable_and_block_source_card_stays_editable() {
 }
 
 #[test]
-fn loaded_html_image_puts_source_button_next_to_zoom() {
+fn loaded_html_image_keeps_zoom_on_slot_and_source_button_on_block() {
     let src = "data:image/png;base64,iVBORw0KGgo=";
     let markdown =
         format!("<p align=\"center\"><img src=\"{src}\" alt=\"Logo\" width=\"400\"></p>\n");
@@ -403,12 +346,20 @@ fn loaded_html_image_puts_source_button_next_to_zoom() {
         scale_factor: 1.0,
     };
     let laid = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
-    let slot = &laid.blocks[0].media[0];
+    let block = &laid.blocks[0];
+    let slot = &block.media[0];
     let kinds: Vec<ActionKind> = slot.buttons.iter().map(|button| button.kind).collect();
     assert_eq!(
         kinds,
-        vec![ActionKind::MediaZoom, ActionKind::MediaSourceToggle],
-        "zoom then source at the image top-right"
+        vec![ActionKind::MediaZoom],
+        "media slot only keeps zoom; source expansion moved to the unified block card"
+    );
+    assert!(
+        block
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle),
+        "HTML block keeps the block-level source button"
     );
     assert_eq!(
         slot.source.as_deref(),
@@ -453,14 +404,12 @@ fn arcmd_text_block_renders_by_default_and_expands_editable_raw_below() {
             .any(|item| matches!(item, Item::Border { .. }))
     );
 
-    // 展开：完整 raw 可编辑源码卡在渲染文本下方 8px。
-    let mut open = UiState::default();
-    open.block_mut(id).source_reveal = 1000;
-    let opened = lay(&doc, &open);
+    // 展开：完整 raw 统一源码卡在渲染文本下方 8px。
+    let opened = lay_open(&doc, id);
     let ob = &opened.blocks[0];
     assert!(
         ob.text.contains(TEXT_RAW),
-        "editable raw text: {:?}",
+        "unified source card raw text: {:?}",
         ob.text
     );
     let border = ob
@@ -470,38 +419,35 @@ fn arcmd_text_block_renders_by_default_and_expands_editable_raw_below() {
             Item::Border { rect, .. } => Some(*rect),
             _ => None,
         })
-        .expect("editable source card");
+        .expect("unified source card");
     assert!(
         (border.y - (block.height + 8.0 * (16.0 / 15.0))).abs() < 0.01,
         "card sits 8px below rendered text: card={} content={}",
         border.y,
         block.height
     );
-    assert!(ob.spans.iter().any(|span| matches!(
-        &span.model,
-        ModelMap::Consecutive(pos)
-            if pos.block == id && pos.path == PlacePath::Text && pos.offset == 0
-    )));
+    let map = ob.source_card.as_ref().expect("source card map");
+    assert_eq!(&ob.text[map.text_range.clone()], TEXT_RAW);
     assert!(
         ob.chrome
             .iter()
             .any(|chrome| chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == TEXT_RAW)
     );
-    // 源码卡可点击进入 HtmlBlock raw 编辑位置。
-    let pos = DocPos {
-        block: id,
-        path: PlacePath::Text,
-        offset: 0,
-    };
-    let caret = query::caret_rect(&opened, &MockText, &pos).expect("source caret rect");
-    let hit = query::caret::hit_editable_pos(
+    let source_start = doc.blocks[0].source.start;
+    let caret = query::source_card_caret_rect(&opened, &MockText, id, source_start)
+        .expect("source caret rect");
+    let hit = query::source_card_hit(
         &opened,
-        &doc,
         &MockText,
         Point::new(caret.x + 4.0, caret.y + caret.height * 0.5),
     )
     .expect("clickable source card");
     assert_eq!(hit.block, id);
-    assert_eq!(hit.path, PlacePath::Text);
+    assert_eq!(hit.range, doc.blocks[0].source);
+    let pos = DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 0,
+    };
     assert!(query::caret::editable_pos(&doc, &pos));
 }

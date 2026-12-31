@@ -57,11 +57,11 @@ fn actions(block: &aimio_markdown::typeset::LaidBlock) -> Vec<(ActionKind, &str)
 }
 
 #[test]
-fn math_edit_block_renders_math_without_source_card_and_locates_itself() {
+fn math_edit_block_renders_math_and_unified_source_card_expands_below() {
     let doc = import("$$\nE = mc^2\n$$\n").unwrap();
     let id = doc.blocks[0].id;
     let folded = layout(&doc, &UiState::default());
-    // 即使残留 source_reveal 状态，块公式也不再展开源码卡（改走公式浮层）。
+    // 共享展开状态驱动统一块级源码卡（测试公共 helper 把 source_reveal 视为展开）。
     let mut reveal_ui = UiState::default();
     reveal_ui.block_mut(id).source_reveal = 1000;
     let full = layout(&doc, &reveal_ui);
@@ -76,7 +76,9 @@ fn math_edit_block_renders_math_without_source_card_and_locates_itself() {
             })
             .expect("math rect")
     };
-    assert!((folded.blocks[0].height - full.blocks[0].height).abs() < 0.01);
+    assert!(full.blocks[0].height > folded.blocks[0].height);
+    assert!(full.blocks[0].source_card.is_some());
+    assert!(full.blocks[0].text.contains("E = mc^2"));
     assert_eq!(math_rect(&folded), math_rect(&full));
     assert!(folded.blocks[0].text.is_empty());
     assert!(folded.blocks[0].spans.is_empty());

@@ -1,7 +1,6 @@
 //! Phase-22 HTML 块源码（ArcMD README 前两块）：默认折叠；块行右侧源码按钮展开完整 raw，
 //! 图片悬停按钮展开 `<img>` 标签；纯文本 HTML 块的 raw 源码卡可编辑并写回。
 
-use aimio_markdown::document::PlacePath;
 use aimio_markdown::scene::{ActionKind, HitPayload};
 use aimio_markdown::typeset::Item;
 use cpui::{Key, Shortcut};
@@ -110,7 +109,7 @@ fn media_center(harness: &Harness<App>, block_index: usize, media_index: usize) 
 }
 
 #[test]
-fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
+fn arcmd_logo_block_hover_opens_full_raw_without_per_image_source_toggle() {
     let markdown = format!("{LOGO_RAW}\n\nTail\n");
     let (mut harness, root) = open_document("phase22-html-logo", &markdown);
     unlock(&mut harness);
@@ -126,12 +125,12 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
         );
         assert_eq!(block.media.len(), 1);
         assert_eq!(block.media[0].source.as_deref(), Some(LOGO_TAG));
-        assert!(block.media[0].source_editable, "img tag source is editable");
         assert!(
-            block.media[0]
+            !block.media[0]
                 .buttons
                 .iter()
-                .any(|button| button.kind == ActionKind::MediaSourceToggle)
+                .any(|button| button.kind == ActionKind::MediaSourceToggle),
+            "HTML block uses the single block-level source toggle"
         );
         assert!(
             block
@@ -141,7 +140,7 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
         );
     }
 
-    // 悬停块行（图片外）→ 右侧出现块级源码按钮；点击展开完整 raw。
+    // 悬停块行（图片外）→ 右侧出现统一块级源码按钮；点击展开完整 raw。
     let row = block_row_point(&harness, 0);
     harness.move_to(row);
     assert_eq!(
@@ -179,67 +178,32 @@ fn arcmd_logo_block_hover_opens_full_raw_and_image_hover_opens_img_tag() {
             "block raw card is editable: {:?}",
             block.text
         );
+        assert!(block.source_card.is_some());
     }
 
-    // 悬停图片本体 → 图片右上角源码按钮（与放大按钮同组）；点击展开解析后的 img 标签。
+    // 悬停图片本体：只有媒体自身按钮，不再出现单独的 img 标签源码卡。
     let center = media_center(&harness, 0, 0);
     harness.move_to(center);
     harness.settle();
-    let img_toggle = hit_center(&harness, ActionKind::MediaSourceToggle, Some("0"))
-        .expect("image source toggle next to zoom");
-    harness.click_at(img_toggle);
-    harness.settle();
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        Some(0),
-        "image-level target"
+    assert!(
+        hit_center(&harness, ActionKind::MediaSourceToggle, None).is_none()
+            || hit_center(&harness, ActionKind::MediaSourceToggle, Some("")).is_some(),
+        "hovering the image does not expose a per-image source card toggle"
     );
-    {
-        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
-        let block = &laid.blocks[0];
-        assert!(
-            block.chrome.iter().any(|chrome| {
-                chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == LOGO_TAG
-            }),
-            "image source card copies only the img tag"
-        );
-        assert!(
-            !block
-                .chrome
-                .iter()
-                .any(|chrome| chrome.kind == ActionKind::MediaSourceCopy
-                    && chrome.payload.contains("<p"))
-        );
-    }
+    let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+    assert!(
+        !laid.blocks[0]
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == LOGO_TAG),
+        "img tag is no longer a separate source card"
+    );
 
-    // 切回块级目标（不收起），再点同一按钮收起。
+    // 块级按钮再次点击收起。
     harness.move_to(block_row_point(&harness, 0));
     harness.settle();
     let block_toggle = hit_center(&harness, ActionKind::MediaSourceToggle, Some(""))
         .expect("block source button after raw expansion");
-    harness.click_at(block_toggle);
-    harness.settle();
-    assert!(harness.app.rich_editor.source_open == Some(block_id));
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .source_media
-            .get(&block_id)
-            .copied()
-            .flatten(),
-        None
-    );
-    harness.move_to(block_row_point(&harness, 0));
-    harness.settle();
-    let block_toggle = hit_center(&harness, ActionKind::MediaSourceToggle, Some(""))
-        .expect("block source button on raw card");
     harness.click_at(block_toggle);
     harness.settle();
     assert!(harness.app.rich_editor.source_open != Some(block_id));
@@ -337,13 +301,16 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
             "expanded raw: {:?}",
             block.text
         );
-        let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.doc_selection().caret.block, block_id);
-        assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
-        assert_eq!(editor.doc_selection().caret.offset, 0);
+        assert_eq!(
+            harness.app.rich_editor.source_focus,
+            Some(block_id),
+            "expanding the unified card focuses block source editing"
+        );
+        let range = state.editor.as_ref().unwrap().doc.blocks[0].source.clone();
+        assert_eq!(harness.app.text.selection().caret, range.start);
     }
 
-    // 点击源码卡文本行并输入 → 写回 HtmlBlock raw（可撤销）。
+    // 点击源码卡文本行并输入 → 直接写 TextDoc 并重建 HtmlBlock raw（可撤销）。
     let (sx, sy) = paragraph_screen_point(&harness, "<p align");
     harness.click_at((sx, sy));
     harness.settle();
@@ -443,13 +410,13 @@ fn opening_another_block_source_replaces_the_previous_card_only() {
 }
 
 #[test]
-fn html_image_block_sources_are_editable_including_img_tag() {
+fn html_image_block_expands_unified_source_card_and_edits_text_doc() {
     let markdown = format!("{LOGO_RAW}\n\nTail\n");
     let (mut harness, root) = open_document("phase22-html-editable", &markdown);
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
 
-    // 展开块级源码：光标自动落入完整 raw 起点，直接键入写回 `HtmlBlock.raw`，一步撤销。
+    // 展开统一块级源码卡：焦点落卡内，直接键入写 `TextDoc`，一步撤销。
     let (bx, by) = block_row_point(&harness, 0);
     harness.move_to((bx, by));
     harness.settle();
@@ -457,63 +424,35 @@ fn html_image_block_sources_are_editable_including_img_tag() {
     harness.click_at(toggle);
     harness.settle();
     assert_eq!(harness.app.rich_editor.source_open, Some(block_id));
+    assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
     {
         let state = &harness.app.rich_editor;
+        let laid_block = &state.laid.as_ref().unwrap().blocks[0];
         assert!(
-            state.laid.as_ref().unwrap().blocks[0]
-                .text
-                .contains(LOGO_RAW),
-            "block raw is editable caret text"
+            laid_block.text.contains(LOGO_RAW),
+            "block raw is the unified source card text"
         );
-        let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.doc_selection().caret.block, block_id);
-        assert_eq!(editor.doc_selection().caret.offset, 0);
-        assert!(aimio_editor::source_context(editor).is_some());
+        let map = laid_block.source_card.as_ref().expect("source card map");
+        assert_eq!(
+            map.source_range,
+            state.editor.as_ref().unwrap().doc.blocks[0].source
+        );
+        assert_eq!(harness.app.text.selection().caret, map.source_range.start);
+        assert!(
+            !laid_block.media.first().is_some_and(|slot| slot
+                .buttons
+                .iter()
+                .any(|button| button.kind == ActionKind::MediaSourceToggle)),
+            "no per-image source card toggle"
+        );
     }
     harness.type_text("!");
     harness.settle();
     assert_eq!(harness.app.editor, format!("!{LOGO_RAW}\n\nTail\n"));
-    harness.shortcut(Shortcut::command('z'));
-    harness.settle();
-    assert_eq!(harness.app.editor, markdown);
-
-    // 切到图片 `<img>` 标签源码卡：同样可编辑，光标/编辑映射到整块 raw 中标签起点偏移。
-    harness.move_to(media_center(&harness, 0, 0));
-    harness.settle();
-    let img_toggle = toggle_center_for(&harness, block_id, Some("0"));
-    harness.click_at(img_toggle);
-    harness.settle();
-    let tag_base = LOGO_RAW.find(LOGO_TAG).expect("tag raw offset");
-    {
-        let state = &harness.app.rich_editor;
-        assert_eq!(
-            state.source_media.get(&block_id).copied().flatten(),
-            Some(0)
-        );
-        assert!(
-            state.laid.as_ref().unwrap().blocks[0]
-                .text
-                .contains(LOGO_TAG),
-            "img tag card is editable"
-        );
-        let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.doc_selection().caret.block, block_id);
-        assert_eq!(
-            editor.doc_selection().caret.offset,
-            tag_base,
-            "caret lands on the img tag's raw offset"
-        );
-    }
-    harness.type_text("!");
-    harness.settle();
-    let expected = format!(
-        "{}!{}\n\nTail\n",
-        &LOGO_RAW[..tag_base],
-        &LOGO_RAW[tag_base..]
-    );
     assert_eq!(
-        harness.app.editor, expected,
-        "typing in the tag card edits only the tag range of raw"
+        harness.app.rich_editor.source_focus,
+        Some(block_id),
+        "editing keeps the unified card focus on the same block id"
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();

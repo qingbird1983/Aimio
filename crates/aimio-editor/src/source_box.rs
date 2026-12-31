@@ -1,63 +1,12 @@
-//! 编辑页源码框文本输入与删除的纯计算（公式/Mermaid/HTML/frontmatter/Raw/Definition 等源块）；
-//! 更新经 `RichEditor::edit_source_block` 事务（App 负责执行）。
+//! 统一块级源码卡的文本编辑纯计算（Phase-29 M2）：选区钳制在块源区间内，
+//! 产出 `TextEdit` 由 `TextDoc::apply` 原子提交（App 负责编排）。
+//! 旧的块字段源码事务路径已停用，统一走本模块产出 `TextEdit`。
 
-use aimio_markdown::document::{BlockId, BlockKind, PlacePath, RichEditor};
-use aimio_markdown::query;
+use std::ops::Range;
 
-/// 当前光标所在的源码框上下文（块 id、源文本、光标与选区字节范围）。
-pub struct SourceContext {
-    pub block: BlockId,
-    pub text: String,
-    pub caret: usize,
-    pub selection: Option<(usize, usize)>,
-}
+use aimio_markdown::document::{EditKind, SourceSelection};
 
-fn is_mermaid(lang: Option<&str>) -> bool {
-    lang.is_some_and(|lang| lang.trim().eq_ignore_ascii_case("mermaid"))
-}
-
-/// 解析当前光标是否位于可编辑的公式/图表源码框（含源码框选择范围校验）。
-pub fn source_context(editor: &RichEditor) -> Option<SourceContext> {
-    let selection = editor.doc_selection();
-    let caret = &selection.caret;
-    if caret.path != PlacePath::Text {
-        return None;
-    }
-    let block = query::caret::resolve_block(&editor.doc, caret)?;
-    let text = match &block.kind {
-        BlockKind::Image { source } => source.clone(),
-        BlockKind::CodeBlock { lang } if is_mermaid(lang.as_deref()) => block.text.text.clone(),
-        BlockKind::Frontmatter { raw }
-        | BlockKind::HtmlBlock { raw }
-        | BlockKind::Raw { raw }
-        | BlockKind::Definition { raw } => raw.clone(),
-        _ => return None,
-    };
-    let len = text.len();
-    let caret_offset = caret.offset.min(len);
-    let selection = if selection.is_empty() {
-        None
-    } else {
-        let (start, end) = editor.doc.ordered_selection(&selection);
-        if start.block == caret.block
-            && end.block == caret.block
-            && start.path == caret.path
-            && end.path == caret.path
-        {
-            let lo = start.offset.min(len);
-            let hi = end.offset.min(len);
-            Some((lo.min(hi), lo.max(hi)))
-        } else {
-            None
-        }
-    };
-    Some(SourceContext {
-        block: block.id,
-        text,
-        caret: caret_offset,
-        selection,
-    })
-}
+use crate::TextEdit;
 
 /// 统一换行：`\r\n` / `\r` → `\n`。
 pub fn normalize_newlines(raw: &str) -> String {
@@ -68,94 +17,198 @@ pub fn normalize_newlines(raw: &str) -> String {
     }
 }
 
-/// 在源码框内插入文本（替换选区或光标处），返回新源文本与新光标。
-pub fn source_insert(ctx: &SourceContext, raw: &str) -> Option<(String, usize)> {
-    let text = normalize_newlines(raw);
-    let (lo, hi) = ctx.selection.unwrap_or((ctx.caret, ctx.caret));
-    let lo = lo.min(ctx.text.len());
-    let hi = hi.min(ctx.text.len()).max(lo);
-    if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
-        return None;
+fn snap_in(text: &str, byte: usize, lo: usize, hi: usize) -> usize {
+    let mut at = byte.clamp(lo, hi);
+    while at > lo && !text.is_char_boundary(at) {
+        at -= 1;
     }
-    let mut next = String::with_capacity(ctx.text.len() + text.len());
-    next.push_str(&ctx.text[..lo]);
-    next.push_str(&text);
-    next.push_str(&ctx.text[hi..]);
-    Some((next, lo + text.len()))
+    at
 }
 
-/// 源码框内退格：有选区删选区，否则删光标前一个字符（按 UTF-8 边界）。
-pub fn source_backspace(ctx: &SourceContext) -> Option<(String, usize)> {
-    if let Some((lo, hi)) = ctx.selection
-        && lo < hi
-    {
-        // 与 `source_insert` 同款边界校验（审计 43·22）：调用方传入的偏移
-        // 必须落在字符边界，越界/半字符直接拒绝而非 panic。
-        if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
-            return None;
-        }
-        let mut next = ctx.text.clone();
-        next.replace_range(lo..hi, "");
-        return Some((next, lo));
-    }
-    if ctx.caret == 0 || !ctx.text.is_char_boundary(ctx.caret) {
+fn clamp_range(text: &str, range: Range<usize>) -> Range<usize> {
+    let lo = snap_in(text, range.start, 0, text.len());
+    let hi = snap_in(text, range.end, lo, text.len());
+    lo..hi
+}
+
+/// 把规范选区钳制到块源区间内（UTF-8 字符边界向字符起点吸附）。
+pub fn clamp_selection(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+) -> SourceSelection {
+    let range = clamp_range(text, range);
+    let selection = selection.snapped(text);
+    SourceSelection::new(
+        snap_in(text, selection.anchor, range.start, range.end),
+        snap_in(text, selection.caret, range.start, range.end),
+    )
+}
+
+fn prev_char(text: &str, at: usize, lo: usize) -> Option<usize> {
+    if at <= lo {
         return None;
     }
-    let mut prev = ctx.caret - 1;
-    while prev > 0 && !ctx.text.is_char_boundary(prev) {
+    let mut prev = at - 1;
+    while prev > lo && !text.is_char_boundary(prev) {
         prev -= 1;
     }
-    let mut next = ctx.text.clone();
-    next.replace_range(prev..ctx.caret, "");
-    Some((next, prev))
+    (prev >= lo).then_some(prev)
 }
 
-/// 源码框内删除键：有选区删选区，否则删光标后一个字符（按 UTF-8 边界）。
-pub fn source_delete(ctx: &SourceContext) -> Option<(String, usize)> {
-    if let Some((lo, hi)) = ctx.selection
-        && lo < hi
-    {
-        if !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
-            return None;
-        }
-        let mut next = ctx.text.clone();
-        next.replace_range(lo..hi, "");
-        return Some((next, lo));
-    }
-    if ctx.caret >= ctx.text.len() || !ctx.text.is_char_boundary(ctx.caret) {
+fn next_char(text: &str, at: usize, hi: usize) -> Option<usize> {
+    if at >= hi {
         return None;
     }
-    let mut next = ctx.caret + 1;
-    while next < ctx.text.len() && !ctx.text.is_char_boundary(next) {
+    let mut next = at + 1;
+    while next < hi && !text.is_char_boundary(next) {
         next += 1;
     }
-    let mut text = ctx.text.clone();
-    text.replace_range(ctx.caret..next, "");
-    Some((text, ctx.caret))
+    Some(next)
 }
 
-/// 源码框内剪切选区：无选区返回 None（交普通剪贴板路径处理）。
-pub fn source_cut_selection(ctx: &SourceContext) -> Option<(String, usize)> {
-    let (lo, hi) = ctx.selection?;
-    if lo >= hi || !ctx.text.is_char_boundary(lo) || !ctx.text.is_char_boundary(hi) {
+/// 在源码卡内插入/替换选区：返回原子文本编辑（光标落插入文本之后）。
+pub fn insert_edit(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+    raw: &str,
+    kind: EditKind,
+) -> Option<TextEdit> {
+    let insert = normalize_newlines(raw);
+    let range = clamp_range(text, range);
+    let selection = clamp_selection(text, range, selection);
+    let target = selection.range();
+    if target.is_empty() && insert.is_empty() {
         return None;
     }
-    let mut next = ctx.text.clone();
-    next.replace_range(lo..hi, "");
-    Some((next, lo))
+    let caret = target.start + insert.len();
+    Some(TextEdit::new(
+        target,
+        insert,
+        SourceSelection::caret(caret),
+        kind,
+    ))
+}
+
+/// 删除当前选区（源码卡内非空选区）；无选区返回 `None`。
+pub fn delete_selection_edit(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+    kind: EditKind,
+) -> Option<TextEdit> {
+    let range = clamp_range(text, range);
+    let selection = clamp_selection(text, range, selection);
+    let target = selection.range();
+    if target.is_empty() {
+        return None;
+    }
+    Some(TextEdit::new(
+        target.clone(),
+        String::new(),
+        SourceSelection::caret(target.start),
+        kind,
+    ))
+}
+
+/// 源码卡内退格：优先删选区，否则删光标前一个字符（不越过块源起点）。
+pub fn backspace_edit(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+) -> Option<TextEdit> {
+    if let Some(edit) = delete_selection_edit(text, range.clone(), selection, EditKind::Deleting) {
+        return Some(edit);
+    }
+    let range = clamp_range(text, range);
+    let selection = clamp_selection(text, range.clone(), selection);
+    let prev = prev_char(text, selection.caret, range.start)?;
+    Some(TextEdit::new(
+        prev..selection.caret,
+        String::new(),
+        SourceSelection::caret(prev),
+        EditKind::Deleting,
+    ))
+}
+
+/// 源码卡内删除键：优先删选区，否则删光标后一个字符（不越过块源终点）。
+pub fn delete_edit(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+) -> Option<TextEdit> {
+    if let Some(edit) = delete_selection_edit(text, range.clone(), selection, EditKind::Deleting) {
+        return Some(edit);
+    }
+    let range = clamp_range(text, range);
+    let selection = clamp_selection(text, range.clone(), selection);
+    let next = next_char(text, selection.caret, range.end)?;
+    Some(TextEdit::new(
+        selection.caret..next,
+        String::new(),
+        SourceSelection::caret(selection.caret),
+        EditKind::Deleting,
+    ))
+}
+
+/// 左右方向键：按 UTF-8 字符边界移动卡内光标。
+pub fn move_horizontal(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+    forward: bool,
+    extend: bool,
+) -> SourceSelection {
+    let range = clamp_range(text, range);
+    let selection = clamp_selection(text, range.clone(), selection);
+    let caret = if forward {
+        next_char(text, selection.caret, range.end).unwrap_or(selection.caret)
+    } else {
+        prev_char(text, selection.caret, range.start).unwrap_or(selection.caret)
+    };
+    if extend {
+        SourceSelection::new(selection.anchor, caret)
+    } else {
+        SourceSelection::caret(caret)
+    }
+}
+
+/// Home/End：移动到当前源码卡逻辑行的行首/行尾（钳制在块源区间内）。
+pub fn move_line_edge(
+    text: &str,
+    range: Range<usize>,
+    selection: SourceSelection,
+    line: Range<usize>,
+    end: bool,
+    extend: bool,
+) -> SourceSelection {
+    let range = clamp_range(text, range);
+    let selection = clamp_selection(text, range.clone(), selection);
+    let raw = if end { line.end } else { line.start };
+    let caret = clamp_selection(text, range, SourceSelection::caret(raw)).caret;
+    if extend {
+        SourceSelection::new(selection.anchor, caret)
+    } else {
+        SourceSelection::caret(caret)
+    }
+}
+
+/// 源码卡内双击选词：按卡内源文本词边界返回选区。
+pub fn word_selection(text: &str, range: Range<usize>, source: usize) -> SourceSelection {
+    let range = clamp_range(text, range);
+    let at = clamp_selection(text, range.clone(), SourceSelection::caret(source)).caret;
+    let slice = &text[range.clone()];
+    let word = aimio_markdown::query::word_range(slice, at - range.start);
+    SourceSelection::new(range.start + word.start, range.start + word.end)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ctx(text: &str, caret: usize, selection: Option<(usize, usize)>) -> SourceContext {
-        SourceContext {
-            block: 0,
-            text: text.to_owned(),
-            caret,
-            selection,
-        }
+    fn sel(anchor: usize, caret: usize) -> SourceSelection {
+        SourceSelection::new(anchor, caret)
     }
 
     #[test]
@@ -165,28 +218,48 @@ mod tests {
     }
 
     #[test]
-    fn insert_backspace_delete_and_cut_respect_char_boundaries() {
-        let base = ctx("中文abc", 6, None);
-        let (text, caret) = source_insert(&base, "X").unwrap();
-        assert_eq!(text, "中文Xabc");
-        assert_eq!(caret, 7);
+    fn edits_stay_inside_block_range_and_respect_char_boundaries() {
+        let text = "甲abc乙";
+        let block = 3..6;
+        // 选区越界到块外时钳制到块源区间。
+        let clamped = clamp_selection(text, block.clone(), sel(0, text.len()));
+        assert_eq!(clamped, sel(3, 6));
+        let edit = insert_edit(text, block.clone(), sel(5, 5), "X", EditKind::Typing).unwrap();
+        assert_eq!(edit.range, 5..5);
+        assert_eq!(edit.insert, "X");
+        assert_eq!(edit.selection_after, SourceSelection::caret(6));
 
-        let (text, caret) = source_insert(&ctx("abc", 0, Some((0, 2))), "XY").unwrap();
-        assert_eq!(text, "XYc");
-        assert_eq!(caret, 2);
+        let replace = insert_edit(text, block.clone(), sel(3, 5), "XY", EditKind::Typing).unwrap();
+        assert_eq!(replace.range, 3..5);
+        assert_eq!(replace.insert, "XY");
+        assert_eq!(replace.selection_after, SourceSelection::caret(5));
 
-        let (text, caret) = source_backspace(&ctx("中文", 6, None)).unwrap();
-        assert_eq!(text, "中");
-        assert_eq!(caret, 3);
-        assert!(source_backspace(&ctx("a", 0, None)).is_none());
+        // 块首不能删到前一块，块尾不能删到后一块。
+        assert!(backspace_edit(text, block.clone(), sel(3, 3)).is_none());
+        assert!(delete_edit(text, block.clone(), sel(6, 6)).is_none());
+        let back = backspace_edit(text, block.clone(), sel(5, 5)).unwrap();
+        assert_eq!(back.range, 4..5);
+        let forward = delete_edit(text, block.clone(), sel(5, 5)).unwrap();
+        assert_eq!(forward.range, 5..6);
+    }
 
-        let (text, caret) = source_delete(&ctx("中文", 0, None)).unwrap();
-        assert_eq!(text, "文");
-        assert_eq!(caret, 0);
-        assert!(source_delete(&ctx("a", 1, None)).is_none());
-
-        let cut = source_cut_selection(&ctx("abcdef", 0, Some((1, 4)))).unwrap();
-        assert_eq!(cut, ("aef".to_owned(), 1));
-        assert!(source_cut_selection(&ctx("abc", 0, None)).is_none());
+    #[test]
+    fn navigation_and_word_selection_stay_in_block() {
+        let text = "头 hello 尾";
+        let block = 3..10;
+        assert_eq!(
+            move_horizontal(text, block.clone(), sel(8, 8), false, false).caret,
+            7
+        );
+        assert_eq!(
+            move_horizontal(text, block.clone(), sel(8, 8), true, true),
+            sel(8, 9)
+        );
+        assert_eq!(
+            move_line_edge(text, block.clone(), sel(5, 5), 0..text.len(), true, false).caret,
+            10
+        );
+        let word = word_selection(text, block, 8);
+        assert_eq!(word.range(), 4..9);
     }
 }

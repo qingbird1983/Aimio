@@ -247,13 +247,18 @@ pub(crate) fn scroll_caret_into_view(
     if !state.follow {
         return;
     }
-    let Some(editor) = state.editor.as_ref() else {
-        state.follow = false;
-        return;
-    };
-    let caret = editor.doc_selection().caret.clone();
     let engine = CpuiText(fonts);
-    let Some(rect) = query::caret_rect(laid, &engine, &caret) else {
+    let rect = if let Some(block) = state.source_focus {
+        query::source_card_caret_rect(laid, &engine, block, app.text.selection().caret)
+    } else {
+        let Some(editor) = state.editor.as_ref() else {
+            state.follow = false;
+            return;
+        };
+        let caret = editor.doc_selection().caret.clone();
+        query::caret_rect(laid, &engine, &caret)
+    };
+    let Some(rect) = rect else {
         return;
     };
     if state.view_h <= 1.0 {

@@ -3,46 +3,12 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use crate::document::PlacePath;
 use crate::ports::TextEngine;
 use crate::scene::{Color, FontSpec as Font};
 
-use super::layout::{BlockSource, BuiltBlock, Ctx};
+use super::layout::{BuiltBlock, Ctx};
 use super::text::TextEngineExt;
 use super::types::{BlockUiState, Item};
-
-/// HTML 顶层块级源码卡：贴在块内容下方，沿用统一源卡（复制/关闭/行号）。
-pub(super) fn layout_block_source_chrome(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    source: &BlockSource,
-    height: f32,
-    ui: &BlockUiState,
-) -> f32 {
-    let card_y = height + super::media_card::source_gap(ctx);
-    let first_line = Some(line_number_at(ctx.source, out.source_start));
-    let visible = super::media_card::layout_source_card(
-        ctx,
-        out,
-        &PlacePath::Text,
-        &source.text,
-        crate::render::highlight::resolve_fence("html"),
-        0,
-        0.0,
-        card_y,
-        ctx.width,
-        1000,
-        source.editable,
-        ui,
-        false,
-        first_line,
-    );
-    if visible > 0.0 {
-        card_y + visible
-    } else {
-        height
-    }
-}
 
 /// 源字节位置对应的 1-based 全文行号（按 `\n` 计数，CRLF 与源码页一致）。
 pub(super) fn line_number_at(source: &str, byte: usize) -> usize {

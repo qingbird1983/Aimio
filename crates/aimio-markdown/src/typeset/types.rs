@@ -481,6 +481,15 @@ pub struct MediaSlot {
     pub link: Option<MediaLink>,
 }
 
+/// 统一块级源码卡在 `LaidBlock.text` 中的位置及其对应的整篇源字节范围。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceCardMap {
+    /// 源码卡正文在 `LaidBlock.text` 中的字节区间。
+    pub text_range: Range<usize>,
+    /// 源码卡正文在整篇源文本中的字节区间。
+    pub source_range: Range<usize>,
+}
+
 /// 一个顶层块（方框）的排版结果。
 #[derive(Clone, Debug)]
 pub struct LaidBlock {
@@ -492,6 +501,8 @@ pub struct LaidBlock {
     pub media: Vec<MediaSlot>,
     /// 本块是否有块级 HTML 源码卡（`source_media == None` 表示块级目标而非首个媒体槽）。
     pub block_source: bool,
+    /// 统一块级源码卡映射（展开时存在；点击/光标/选区经它直接落到源码字节）。
+    pub source_card: Option<SourceCardMap>,
     /// 块级悬停操作胶囊（代码折行/复制、表格复制、源码卡头按钮；悬停显隐由场景瞬时消费）。
     pub chrome: Vec<BlockChrome>,
     /// 代码 / Mermaid 卡片悬停蓝色发丝焦点环几何（场景按 `block_hover` 瞬时发射）。

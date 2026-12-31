@@ -83,12 +83,19 @@ fn html_table_with_images_expands_editable_raw_and_writes_back() {
             "table block raw is editable caret text: {:?}",
             block.text
         );
+        assert_eq!(
+            harness.app.rich_editor.source_focus,
+            Some(block_id),
+            "unified source card takes editing focus"
+        );
         let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.doc_selection().caret.block, block_id);
-        assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
+        assert_eq!(
+            harness.app.text.selection().caret,
+            editor.doc.blocks[0].source.start
+        );
         assert!(
-            aimio_editor::source_context(editor).is_some(),
-            "table raw has a source editing context"
+            editor.doc.find_block(block_id).is_some(),
+            "table raw has a unified source editing target"
         );
         let line = block
             .lines
@@ -107,17 +114,13 @@ fn html_table_with_images_expands_editable_raw_and_writes_back() {
         origin.y + raw_line.1 + raw_line.2 * 0.5,
     ));
     harness.settle();
-    assert_eq!(
-        harness
-            .app
-            .rich_editor
-            .editor
-            .as_ref()
-            .unwrap()
-            .doc_selection()
-            .caret
-            .block,
-        block_id
+    assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
+    let caret = harness.app.text.selection().caret;
+    assert!(
+        harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0]
+            .source
+            .contains(&caret),
+        "clicking the source card places the source caret inside the block range"
     );
     harness.type_text("!");
     harness.settle();
@@ -148,27 +151,6 @@ const KESTRAY_TABLE: &str = r#"<table>
     </td>
   </tr>
 </table>"#;
-
-fn hit_center_for(harness: &Harness<App>, kind: ActionKind, payload: Option<&str>) -> (f32, f32) {
-    let origin = editor_rect(harness);
-    harness
-        .app
-        .rich_editor
-        .scene_hits
-        .iter()
-        .find_map(|hit| match &hit.payload {
-            HitPayload::Action {
-                kind: k,
-                payload: p,
-                ..
-            } if *k == kind && payload.is_none_or(|want| want == p) => Some((
-                origin.x + hit.rect.x + hit.rect.width * 0.5,
-                origin.y + hit.rect.y + hit.rect.height * 0.5,
-            )),
-            _ => None,
-        })
-        .expect("action hit")
-}
 
 #[test]
 fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
@@ -392,97 +374,63 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     harness.key(Key::Escape);
     harness.settle();
 
-    // 4) 表格内徽标/头像图片带源码按钮：悬停展开各自 raw `<img>` 标签源码卡并落光标到标签偏移。
-    let media = {
+    // 4) 表格内图片收拢到统一块级源码卡：媒体槽只留放大按钮，不再有每图 `<img>` 标签源码卡。
+    {
+        let laid = harness.app.rich_editor.laid.as_ref().unwrap();
+        let block = &laid.blocks[0];
+        assert_eq!(block.media.len(), 2, "avatar and badge media slots exist");
+        for slot in &block.media {
+            let tag = slot.source.as_deref().expect("image tag source metadata");
+            assert!(
+                tag.starts_with("<img "),
+                "slot keeps raw img tag metadata: {tag:?}"
+            );
+            assert!(
+                !slot
+                    .buttons
+                    .iter()
+                    .any(|button| button.kind == ActionKind::MediaSourceToggle),
+                "no per-image source toggle on HTML table media slots"
+            );
+        }
+        assert!(
+            !block.text.contains("<img"),
+            "collapsed block does not show raw source"
+        );
+    }
+    harness.move_to(source_center);
+    harness.settle();
+    harness.click_at(source_center);
+    harness.settle();
+    {
         let state = &harness.app.rich_editor;
+        assert_eq!(state.source_open, Some(block_id));
+        assert_eq!(state.source_focus, Some(block_id));
         let laid = state.laid.as_ref().unwrap();
         let block = &laid.blocks[0];
-        let mut items = Vec::new();
-        for (index, slot) in block.media.iter().enumerate() {
-            if let Some(source) = &slot.source {
-                items.push((
-                    index,
-                    source.clone(),
-                    (
-                        origin.x + slot.rect.x + slot.rect.width * 0.5,
-                        origin.y + laid.tops[0] + slot.rect.y + slot.rect.height * 0.5,
-                    ),
-                ));
-            }
-        }
-        items
-    };
-    assert_eq!(
-        media.len(),
-        2,
-        "avatar and badge both expose sources: {media:?}"
-    );
-    let avatar = media
-        .iter()
-        .find(|(_, source, _)| source.contains("kestray-64.png"))
-        .expect("avatar source");
-    let badge = media
-        .iter()
-        .find(|(_, source, _)| source.contains("img.shields.io"))
-        .expect("badge source");
-    for (index, tag, _) in [avatar, badge] {
+        let map = block
+            .source_card
+            .as_ref()
+            .expect("unified block source card");
+        let source = &block.text[map.text_range.clone()];
         assert!(
-            tag.starts_with("<img "),
-            "source is the raw img tag: {tag:?}"
+            source.contains("kestray-64.png") && source.contains("img.shields.io"),
+            "unified card shows the whole table raw source: {source:?}"
         );
-        let center = {
-            let origin = editor_rect(&harness);
-            let state = &harness.app.rich_editor;
-            let laid = state.laid.as_ref().unwrap();
-            let slot = &laid.blocks[0].media[*index];
-            (
-                origin.x + slot.rect.x + slot.rect.width * 0.5,
-                origin.y + laid.tops[0] + slot.rect.y + slot.rect.height * 0.5,
-            )
-        };
-        harness.move_to(center);
-        harness.settle();
-        let toggle = hit_center_for(
-            &harness,
-            ActionKind::MediaSourceToggle,
-            Some(&index.to_string()),
+        assert!(
+            block.chrome.iter().any(|chrome| {
+                chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == KESTRAY_TABLE
+            }),
+            "unified card copies the whole block raw"
         );
-        harness.move_to(toggle);
-        harness.settle();
-        harness.click_at(toggle);
-        harness.settle();
-        {
-            let state = &harness.app.rich_editor;
-            assert_eq!(state.source_open, Some(block_id));
-            assert_eq!(
-                state.source_media.get(&block_id).copied().flatten(),
-                Some(*index as u32)
-            );
-            let laid = state.laid.as_ref().unwrap();
-            let block = &laid.blocks[0];
-            assert!(
-                block.text.contains(tag.as_str()),
-                "image source card shows raw img tag: {:?}",
-                block.text
-            );
-            assert!(
-                block.chrome.iter().any(|chrome| {
-                    chrome.kind == ActionKind::MediaSourceCopy && chrome.payload == *tag
-                }),
-                "image source card copies only the img tag"
-            );
-            let editor = state.editor.as_ref().unwrap();
-            assert_eq!(editor.doc_selection().caret.block, block_id);
-            let raw = &editor.doc.blocks[0];
-            let aimio_markdown::document::BlockKind::HtmlBlock { raw } = &raw.kind else {
-                panic!("html block");
-            };
-            assert_eq!(
-                editor.doc_selection().caret.offset,
-                raw.find(tag.as_str()).expect("tag offset in raw")
-            );
-        }
+        assert!(!block.media.iter().any(|slot| {
+            slot.buttons
+                .iter()
+                .any(|button| button.kind == ActionKind::MediaSourceToggle)
+        }));
     }
+    harness.key(Key::Escape);
+    harness.settle();
 
     // 5) 全宽：左右页边对称 38（内侧 24 放表外图标 + 外侧 12 滚动条极限 + 2 保险），不为滚动条单独让位。
     harness.app.config.body_width = aimio_config::BodyWidth::Full;
