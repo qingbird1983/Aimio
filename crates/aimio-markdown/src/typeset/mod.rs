@@ -10,6 +10,7 @@ mod cache_estimate;
 mod code;
 mod code_card;
 mod diagram_card;
+mod display;
 mod footnote_layout;
 mod images;
 mod inline_flat;
@@ -44,6 +45,7 @@ pub mod wrap;
 
 pub use cache::LayoutCache;
 pub use cache_support::LayoutEnv;
+pub use display::{MarkerTransient, SourceDisplay};
 pub use layout::layout_doc;
 pub use style::RenderStyle;
 pub use text::TextEngineExt;

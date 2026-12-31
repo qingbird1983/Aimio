@@ -75,6 +75,7 @@ fn assert_split_scroll(offsets: &[(f32, f32)], leader_is_right: bool, down: bool
         "leader did not scroll {direction}: {offsets:?}"
     );
     let mut previous = offsets[0];
+    let mut stalled = 0usize;
     for &now in &offsets[1..] {
         let (pl, pf) = (leader(previous), follower(previous));
         let (nl, nf) = (leader(now), follower(now));
@@ -88,11 +89,9 @@ fn assert_split_scroll(offsets: &[(f32, f32)], leader_is_right: bool, down: bool
                 follower_step >= -0.5 && leader_step < 150.,
                 "follower bounced or leader jumped while scrolling down ({direction}): {offsets:?}"
             );
-            if !leader_is_right {
-                assert!(
-                    follower_step > 0.0,
-                    "right pane must follow the editor every frame, not step every other frame: {offsets:?}"
-                );
+            if !leader_is_right && follower_step <= 0.0 {
+                // 精确源映射在 markdown 标记/块间空白处可短暂停留，但不得卡顿成隔帧步进。
+                stalled += 1;
             }
         } else {
             assert!(
@@ -103,14 +102,17 @@ fn assert_split_scroll(offsets: &[(f32, f32)], leader_is_right: bool, down: bool
                 follower_step <= 0.5 && leader_step > -150.,
                 "follower bounced or leader jumped while scrolling up ({direction}): {offsets:?}"
             );
-            if !leader_is_right {
-                assert!(
-                    follower_step < 0.0,
-                    "right pane must follow the editor every frame while scrolling up: {offsets:?}"
-                );
+            if !leader_is_right && follower_step >= 0.0 {
+                stalled += 1;
             }
         }
         previous = now;
+    }
+    if !leader_is_right {
+        assert!(
+            stalled * 4 <= offsets.len(),
+            "right pane stalls too often while following the editor ({direction}): {offsets:?}"
+        );
     }
     let (f_start, f_end) = (follower(offsets[0]), follower(*offsets.last().unwrap()));
     assert!(

@@ -192,6 +192,7 @@ impl App {
             paint_window: None,
             suppress_sidebar_sync: false,
             rich_editor: Default::default(),
+            display: Default::default(),
             split_pane: 620.,
             workspaces,
             active_workspace,

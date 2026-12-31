@@ -176,6 +176,7 @@ impl App {
         self.base_reading.clear_document_cache();
         self.translate_base.clear();
         self.rich_editor.clear();
+        self.display.clear();
         self.cache = aimio_translate::TranslationCache::new();
         self.cache_file = None;
         self.source.clear();
@@ -464,6 +465,7 @@ impl App {
         self.page_locked = true;
         self.pending_open_edit = false;
         self.rich_editor.clear();
+        self.display.clear();
         self.layout = self.config.default_layout.into();
         self.translation_on = false;
         self.viewport.reset();

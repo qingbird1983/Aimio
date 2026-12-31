@@ -358,6 +358,8 @@ pub(crate) struct App {
     /// Phase-10：锁/编辑两态（默认锁住阅读页）与解锁编辑页会话状态。
     pub(crate) page_locked: bool,
     pub(crate) rich_editor: crate::richtext::RichEditorState,
+    /// Phase-29 共享显示状态（源码展开 / 标记固定显隐）；预览/编辑/分栏共用，切文档清空。
+    pub(crate) display: aimio_markdown::typeset::SourceDisplay,
     /// 分栏右栏宽度(320..1000;拖动不落盘,原版只存内存)。
     pub(crate) split_pane: f32,
     // ===== 侧栏(sidebar) =====

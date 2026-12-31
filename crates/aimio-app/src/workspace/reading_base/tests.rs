@@ -139,6 +139,47 @@ fn base_selection_copy_and_double_click_work() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[test]
+fn reading_selection_survives_unlock_into_editing() {
+    let markdown = "# 标题\n\n段落文本 复制我 结尾。\n";
+    let (mut harness, root) = open_doc("unlock-selection", markdown, 1000, 600);
+    let rect = harness
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name().is_some_and(|n| n.contains("段落文本")))
+        .expect("paragraph label")
+        .rect();
+    let y = rect.y + rect.h * 0.5;
+    harness.drag_at((rect.x + 1.0, y), (rect.x + rect.w - 1.0, y));
+    let before = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich session")
+        .selection;
+    assert!(!before.is_empty(), "reading drag writes session selection");
+    harness.app.toggle_lock();
+    harness.settle();
+    assert!(!harness.app.page_locked, "unlocks into editing mode");
+    let editor = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich session");
+    assert_eq!(
+        editor.selection, before,
+        "unlock keeps the canonical selection"
+    );
+    assert_eq!(
+        editor.doc_selection().caret.block,
+        editor.doc.blocks[1].id,
+        "selection resolves back to the clicked paragraph"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 pub(super) fn block_point(
     harness: &Harness<crate::app::App>,
     predicate: impl Fn(&BlockKind) -> bool,

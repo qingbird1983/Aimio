@@ -43,6 +43,7 @@ pub(crate) fn poll(app: &mut App, ui: &mut Ui<'_>) {
     } else if app.gallery_memory.in_document {
         app.gallery_memory.in_document = false;
         app.rich_editor.release_document_page();
+        app.display.clear();
         app.source_editor.layout = None;
         app.source_editor.highlights.reset();
         app.local_images.clear();

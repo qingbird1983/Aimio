@@ -134,29 +134,37 @@ pub(crate) fn editor_offset_for_byte(app: &App, byte: f32) -> Option<f32> {
     Some(PAD_TOP + row as f32 * layout.line_h)
 }
 
-/// 源码字节 → 右栏视口锚点 `(BlockId, 块内偏移)`（按顶层块源码范围比例换算）。
-pub(crate) fn byte_to_anchor(doc: &RichDoc, laid: &LaidDoc, byte: f32) -> Option<(BlockId, f32)> {
-    if doc.blocks.is_empty() || laid.blocks.is_empty() {
+/// 源字节所在顶层块索引（按块源码范围定位，块间空隙归下一块；末尾归最后一块）。
+fn block_index_at_source(doc: &RichDoc, byte: usize) -> Option<usize> {
+    if doc.blocks.is_empty() {
         return None;
     }
-    let byte = byte.max(0.0);
-    let mut chosen: Option<usize> = None;
+    let mut chosen = None;
     for (index, block) in doc.blocks.iter().enumerate() {
         let range = &block.source;
         if range.start == range.end {
             continue;
         }
-        if (range.start as f32) <= byte && byte < range.end as f32 {
+        if range.start <= byte && byte < range.end {
             chosen = Some(index);
             break;
         }
-        if range.start as f32 > byte {
+        if range.start > byte {
             chosen = Some(index);
             break;
         }
     }
-    let chosen = chosen.or_else(|| doc.blocks.len().checked_sub(1))?;
-    // 跳过预览/编辑不占几何的块（如仅 Definition 被折叠）到最近可见块。
+    chosen.or_else(|| doc.blocks.len().checked_sub(1))
+}
+
+/// 源字节 → 右侧块锚点（块 id + 块内行几何位置；不按整块高度比例估算）。
+pub(crate) fn byte_to_anchor(doc: &RichDoc, laid: &LaidDoc, byte: f32) -> Option<(BlockId, f32)> {
+    if laid.blocks.is_empty() {
+        return None;
+    }
+    let byte = byte.max(0.0) as usize;
+    let chosen = block_index_at_source(doc, byte)?;
+    // 跳过折叠/零高占位块（如 Definition 块），取最近可见块。
     let laid_index = (chosen..doc.blocks.len())
         .find_map(|source| laid.sources.iter().position(|&s| s == source))
         .or_else(|| {
@@ -165,46 +173,61 @@ pub(crate) fn byte_to_anchor(doc: &RichDoc, laid: &LaidDoc, byte: f32) -> Option
                 .find_map(|source| laid.sources.iter().position(|&s| s == source))
         })?;
     let block = laid.blocks.get(laid_index)?;
-    let source = doc.blocks.get(chosen)?;
-    let len = source.source.len() as f32;
-    let ratio = if len > 0.0 {
-        ((byte - source.source.start as f32) / len).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    Some((block.id, ratio * block.height.max(0.0)))
-}
-
-/// 源码字节 → 顶层块锚点（不依赖已排几何；用于切入阅读页前尚无 `LaidDoc` 的场景）。
-pub(crate) fn byte_to_block_anchor(doc: &RichDoc, byte: f32) -> Option<(BlockId, f32)> {
-    let byte = byte.max(0.0);
-    let chosen = doc
-        .blocks
-        .iter()
-        .find(|block| {
-            let range = &block.source;
-            range.start < range.end && byte < range.end as f32
+    let within = query::source_to_reading_pos(doc, laid, byte)
+        .filter(|(id, _)| *id == block.id)
+        .and_then(|(_, offset)| {
+            let line = block
+                .lines
+                .iter()
+                .find(|line| offset >= line.range.start && offset < line.range.end)
+                .or_else(|| {
+                    block
+                        .lines
+                        .iter()
+                        .rev()
+                        .find(|line| offset <= line.range.end)
+                })?;
+            let len = line.range.len().max(1);
+            let fraction =
+                ((offset.saturating_sub(line.range.start)) as f32 / len as f32).clamp(0.0, 1.0);
+            Some(line.top + fraction * line.line_h)
         })
-        .or_else(|| doc.blocks.last())?;
-    Some((chosen.id, 0.0))
+        .unwrap_or(0.0);
+    Some((block.id, within))
 }
 
-/// 右栏视口锚点 → 对应源码字节位置。
+/// 源字节 → 块首锚点（切换布局时在无 `LaidDoc` 场合使用）。
+pub(crate) fn byte_to_block_anchor(doc: &RichDoc, byte: f32) -> Option<(BlockId, f32)> {
+    let chosen = block_index_at_source(doc, byte.max(0.0) as usize)?;
+    Some((doc.blocks.get(chosen)?.id, 0.0))
+}
+
+/// 块锚点 → 源字节（按块内行几何与 `SourceMap` 反算，不做整块像素比例）。
 pub(crate) fn anchor_to_byte(doc: &RichDoc, laid: &LaidDoc, anchor: (BlockId, f32)) -> Option<f32> {
     let (id, within) = anchor;
     let index = laid.blocks.iter().position(|block| block.id == id)?;
     let block = laid.blocks.get(index)?;
     let source_index = laid.sources.get(index).copied().unwrap_or(index);
     let source = doc.blocks.get(source_index)?;
-    if source.source.is_empty() {
-        return Some(source.source.start as f32);
+    let start = source.source.start as f32;
+    if within <= 0.0 || block.lines.is_empty() {
+        return Some(start);
     }
-    let ratio = if block.height > 0.0 {
-        (within / block.height).clamp(0.0, 1.0)
+    let line = block
+        .lines
+        .iter()
+        .find(|line| within >= line.top && within < line.top + line.line_h.max(1.0))
+        .or_else(|| block.lines.last())?;
+    if line.range.is_empty() {
+        return Some(start);
+    }
+    let fraction = if line.line_h > 0.0 {
+        ((within - line.top) / line.line_h).clamp(0.0, 1.0)
     } else {
         0.0
     };
-    Some(source.source.start as f32 + ratio * source.source.len() as f32)
+    let offset = line.range.start + (fraction * line.range.len() as f32).floor() as usize;
+    Some(query::reading_pos_to_source(doc, laid, (id, offset)).map_or(start, |byte| byte as f32))
 }
 
 /// 当前右栏（预览或译文）的活文档与排版几何。
@@ -283,6 +306,74 @@ pub(crate) fn tick(app: &mut App, ui: &mut Ui<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_bytes_and_anchors_use_block_boundaries_without_ratio() {
+        use aimio_markdown::document::import;
+        use aimio_markdown::scene::Color;
+        use aimio_markdown::typeset::{
+            DisplayKey, DisplayOptions, LaidBlock, LaidDoc, RenderStyle,
+        };
+        use std::rc::Rc;
+
+        let doc = import("# A\n\nalpha beta\n\ngamma\n").unwrap();
+        let ids: Vec<_> = doc.blocks.iter().map(|block| block.id).collect();
+        let start = doc.blocks[1].source.start;
+        let end = doc.blocks[1].source.end;
+        assert_eq!(byte_to_block_anchor(&doc, 0.0), Some((ids[0], 0.0)));
+        assert_eq!(
+            byte_to_block_anchor(&doc, (start + 1) as f32),
+            Some((ids[1], 0.0))
+        );
+        assert_eq!(
+            byte_to_block_anchor(&doc, (end - 1) as f32),
+            Some((ids[1], 0.0))
+        );
+
+        let style = RenderStyle::new(
+            false,
+            16,
+            1.625,
+            Color {
+                r: 0.12,
+                g: 0.14,
+                b: 0.16,
+                a: 1.0,
+            },
+        );
+        let key = DisplayKey::new(400.0, &style, DisplayOptions::default());
+        let laid = LaidDoc {
+            blocks: vec![Rc::new(LaidBlock {
+                id: ids[1],
+                height: 100.0,
+                items: Vec::new(),
+                media: Vec::new(),
+                block_source: false,
+                chrome: Vec::new(),
+                hover_ring: None,
+                text: String::new(),
+                spans: Vec::new(),
+                lines: Vec::new(),
+                leaves: Vec::new(),
+                anchors: Vec::new(),
+                scrolls: Vec::new(),
+                media_requests: Vec::new(),
+            })],
+            tops: vec![0.0],
+            sources: vec![1],
+            estimated: vec![false],
+            total_height: 100.0,
+            key,
+        };
+        assert_eq!(
+            byte_to_anchor(&doc, &laid, (start + 1) as f32),
+            Some((ids[1], 0.0))
+        );
+        assert_eq!(
+            anchor_to_byte(&doc, &laid, (ids[1], 50.0)),
+            Some(start as f32)
+        );
+    }
 
     #[test]
     fn no_movement_produces_no_step() {
