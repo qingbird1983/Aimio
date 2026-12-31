@@ -70,11 +70,13 @@
       - `app.rs::ui_inner` 帧首：非解锁编辑页且无 `source_focus` 时把 `text.selection()` 同步到 `EditPlanner.selection`（源码页/分栏左栏点击驱动选区，右栏同帧读 `text.selection` 高亮跟随）；解锁编辑页内仍由 `handle_input`/`with_editor` 维护，避免覆盖页内对象/公式浮层选区（修复 4 个编辑页回归测试）。
       - 守卫：app `structure_guard::phase29_unified_selection_and_display_guards`（`ReadingBase` 禁持选区字段、阅读页唯一选区接线、分栏 refocus/follow 接线、禁 `source_open`/`source_fading`/`source_media`/`source_reveal`/`source_target:`/`expanded_blocks`/`MathTarget::Block`/`struct TextDoc`/`struct EditorState`、禁 editor/richtext/md_base 用 `chars().count()` 估算宽度）；markdown `phase29_guard` 补 `SourceDisplay.expanded: Option<BlockId>` 与 `MarkerTransient` 断言。
       - 测试：`split_source_sync_tests::split_right_preview_selection_syncs_to_left_source_editor`（右栏点击/拖选写唯一选区、焦点回左栏、`follow` 消费、左栏点击后右栏同段落区域像素随共享选区改变）；`reading_base::tests::base_selection_copy_and_double_click_work` 增断言 `text.selection == editor.selection`；全量 workspace 测试（app lib 447 passed）、fmt、clippy、check-size、check-secrets、`cargo test -p xtask` 通过。
-      - P3 待定：分栏右栏当前只画选区高亮、不画折叠光标标记；待所有者实机验收确认是否补。
+      - P3 已定（所有者 2027-01-01 验收通过并要求补齐）：只读预览（锁定阅读页/分栏右栏）`selection.is_empty()` 时按 `query::caret_rect_for_source` 画 2px 正文色折叠光标竖条（不闪烁、不接收输入）；非空选区只画选区高亮；`overlay.rs` 加入守卫断言与像素测试。
 
 ## 边界与未完成（下一步）
 
-- M4 开发与自验完成（上方 15 条）；下一步请所有者实机走查分栏右栏选区同步（点击/拖选/双击/Ctrl+A、左栏焦点与光标 reveal、左栏移动右栏高亮跟随、切换布局选区不跳）与 P3 折叠光标取舍；验收合格后按惯例重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio.iss`）。发布需所有者明确要求。
+- M4 已获所有者验收通过（2027-01-01）并补齐右栏折叠光标标记（上方 15 条已更新）；安装版已重建（版本 0.1.4 不升）。发布需所有者明确要求。
+- 安装版（2027-01-01 构建）：`dist/aimio-0.1.4-setup.exe` 8,842,529 B（2027-01-01 01:35:21，sha256 `ada6a3d30d65eecc40fec684012b125eebd13e6012ec61c83bd39ca7e12ad003`）；`target/release/aimio.exe` 24,317,440 B（01:35:11）。
+- 可选后续（未列入当前阶段）：`EditPlan`/规划函数改纯输出 `TextEdit`、正文 `EditPlanner::apply` 改用 `reparse_blocks` 统一派生；增量重解析局部块类扩展（列表/引用/表格等）；长文档性能验收（`cargo xtask bench` 已知 parse 超预算，markdown 1.0 限制）。
 - 增量重解析当前局部覆盖仅段落/标题/代码块；表格/列表/引用/公式/HTML/frontmatter/图片块内编辑仍回退整篇（结果正确，后续按对拍扩展）。未变块按值 clone 未做结构共享（`shortcut:`）。
 - `EditPlanner`（原 `RichEditor`）规划器实例仍持派生 `RichDoc` + 规范选区 + 待定样式 + 待提交 `TextEdit` 队列，但无历史/导出接口（`document::mod` 不再导出 `History`/`MAX_HISTORY_*`）。撤销/重做后的派生重建走 `reparse` 的 id 映射（交换块按位置匹配可能对调 id，选区经源字节恢复不受影响）。
 - 标记显隐当前覆盖：行内 bold/italic/delete/highlight/sub/sup/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。
@@ -83,4 +85,4 @@
 ## 验证（本轮）
 
 - **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 447 passed；markdown `phase29_reparse` 4 条含 300 步随机对拍）、`scripts/check-size`、`scripts/check-secrets`、`cargo test -p xtask` 7 passed。
-- **安装版**：M2 验收态 `dist/aimio-0.1.4-setup.exe` 8,837,506 B（2026-12-31 23:48:59，`sha256:94b32099…d1d4b7`）；M3/M4 代码未进安装版，待所有者 M4 实机验收后重建（版本 0.1.4 不升）。
+- **安装版**：M4 验收态（含右栏折叠光标）已重建 `dist/aimio-0.1.4-setup.exe` 8,842,529 B（2027-01-01 01:35:21，`sha256:ada6a3d30d65eecc40fec684012b125eebd13e6012ec61c83bd39ca7e12ad003`）；`target/release/aimio.exe` 24,317,440 B（01:35:11）；版本 0.1.4 不升。

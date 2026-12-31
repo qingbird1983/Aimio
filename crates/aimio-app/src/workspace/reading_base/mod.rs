@@ -20,6 +20,7 @@ use aimio_markdown::semantic::footnote::FootnoteIndex;
 mod action;
 pub(crate) use action::{LinkClick, OutlineMap, click_link, open_in_browser, open_in_default_app};
 mod context_menu;
+mod selection;
 mod shell;
 pub(crate) use shell::{advance_jump, maybe_start_jump, reading_scroll_shell};
 

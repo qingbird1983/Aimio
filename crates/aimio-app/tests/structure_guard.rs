@@ -1070,6 +1070,14 @@ fn phase29_unified_selection_and_display_guards() {
         app.contains("editor.selection = self.text.selection().snapped(&editor.doc.source);"),
         "derived planner selection mirrors TextDoc selection every frame"
     );
+    let overlay = read("workspace/reading_base/overlay.rs");
+    let selection_overlay = read("workspace/reading_base/selection.rs");
+    assert!(
+        overlay.contains("super::selection::paint(")
+            && selection_overlay.contains("query::caret_rect_for_source(")
+            && selection_overlay.contains("selection.is_empty()"),
+        "readonly preview paints the collapsed caret marker for a collapsed selection"
+    );
     let src = crate_root().join("src");
     let mut files = Vec::new();
     collect_rs(&src, &mut files);

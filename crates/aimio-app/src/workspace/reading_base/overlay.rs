@@ -7,9 +7,7 @@ use std::path::Path;
 
 use aimio_markdown::document::{BlockId, RichDoc, SourceSelection};
 use aimio_markdown::query;
-use aimio_markdown::scene::{
-    A11yNode, A11yRole, ActionKind, HitPayload, Point, Rect as CoreRect, Scene,
-};
+use aimio_markdown::scene::{A11yNode, A11yRole, ActionKind, HitPayload, Point, Scene};
 use aimio_markdown::semantic::ImageGalleryItem;
 use cpui::accesskit::Role;
 use cpui::{CursorIcon, Key, Rect, Ui};
@@ -25,10 +23,6 @@ use super::{COPY_FEEDBACK, LinkClick, PreviewAction, ReadingBase, click_link};
 pub(super) struct LayersOutput {
     pub(super) link: Option<LinkClick>,
     pub(super) action: Option<PreviewAction>,
-}
-
-fn cpui_rect(rect: &CoreRect) -> Rect {
-    Rect::new(rect.x, rect.y, rect.width, rect.height)
 }
 
 fn declare_a11y(ui: &mut Ui<'_>, node: &A11yNode, page_top: f32) {
@@ -78,39 +72,10 @@ pub(super) fn layers(
 ) -> LayersOutput {
     let engine = CpuiText(fonts);
 
-    // 选区高亮（内容坐标；半透明覆盖）：读取唯一规范选区（源字节），经 SourceMap 换回阅读坐标。
-    if !selection.is_empty()
-        && let (Some(anchor), Some(caret)) = (
-            query::source_to_reading_pos(rich, laid, selection.anchor),
-            query::source_to_reading_pos(rich, laid, selection.caret),
-        )
-    {
-        // 视口过滤下推到查询层（审计 27·4）：视口外行不再逐行测量
-        let rects = query::text_selection_rects(laid, &engine, anchor, caret, Some(viewport));
-        let color = ui.theme().selection;
-        let highlight: Vec<Rect> = rects
-            .into_iter()
-            .filter(|r| r.y + r.height >= viewport.0 && r.y <= viewport.1)
-            .map(|r| cpui_rect(&r))
-            .collect();
-        if !highlight.is_empty() {
-            ui.column()
-                .absolute()
-                .left(0.0)
-                .top(page_top)
-                .w(width)
-                .h(total_h)
-                .children(|ui| {
-                    ui.canvas(width, total_h)
-                        .pointer_events_none()
-                        .paint(move |p| {
-                            for rect in &highlight {
-                                p.rect(*rect, color);
-                            }
-                        });
-                });
-        }
-    }
+    // 选区高亮 / 折叠光标（读取唯一规范选区，经 SourceMap 换回阅读坐标）。
+    super::selection::paint(
+        ui, rich, laid, &engine, *selection, viewport, page_top, width, total_h,
+    );
 
     // 横向滚动代理（宽表 / 不折行代码）：手势与滚动条走 cpui scroll，偏移驱动基座重排裁剪。
     let reset_scroll = state.scroll_reset;
