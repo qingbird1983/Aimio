@@ -63,7 +63,6 @@ pub(super) fn handle_pointer_input(
                 ui.focus(canvas);
                 app.rich_editor.focused = true;
                 input_source::focus_card(app, hit.block, hit.source, ui.input().shift);
-                app.rich_editor.selected_block = None;
                 app.rich_editor.source_drag_anchor = Some(app.text.selection().caret);
                 app.rich_editor.source_drag_origin = Some((local_x, local_y));
                 app.rich_editor.dragging = None;
@@ -73,7 +72,6 @@ pub(super) fn handle_pointer_input(
                 app.rich_editor.focused = true;
                 input_source::clear_focus(app);
                 if let Some(pos) = hit_at(app, local_x, local_y) {
-                    app.rich_editor.selected_block = None;
                     if let Some(editor) = app.rich_editor.editor.as_mut() {
                         editor.select_caret(pos.clone());
                     }
@@ -83,11 +81,7 @@ pub(super) fn handle_pointer_input(
                     app.rich_editor.preferred_x = None;
                     app.rich_editor.follow = true;
                 } else {
-                    // 不可编辑区域/对象：仅设置选中块（1px accent 发丝焦点环），无反馈动作。
-                    app.rich_editor.selected_block =
-                        query::block_at(laid, Point::new(local_x, local_y))
-                            .and_then(|index| laid.blocks.get(index))
-                            .map(|block| block.id);
+                    // 不可编辑区域/对象：无附加动作（不画选中环/不弹层/不展开；媒体自身悬停环保留）。
                     app.rich_editor.dragging = None;
                     app.rich_editor.drag_origin = None;
                 }
@@ -261,7 +255,7 @@ pub(super) fn handle_ime(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) -> b
     if raw.is_empty() {
         return false;
     }
-    let inserted = if input_source::has_edit_target(app) {
+    if input_source::has_edit_target(app) {
         let kind = if pasted {
             EditKind::Paste
         } else if was_composing {
@@ -278,11 +272,7 @@ pub(super) fn handle_ime(app: &mut App, ui: &mut Ui<'_>, canvas: &Response) -> b
         insert_text(app, &raw, true)
     } else {
         insert_text(app, &raw, false)
-    };
-    if inserted {
-        app.rich_editor.selected_block = None;
     }
-    inserted
 }
 
 pub(super) fn handle_key(
@@ -463,21 +453,6 @@ pub(super) fn handle_key(
             }
         }
         _ => {}
-    }
-    if changed
-        || matches!(
-            key,
-            Key::Left
-                | Key::Right
-                | Key::Up
-                | Key::Down
-                | Key::Home
-                | Key::End
-                | Key::Escape
-                | Key::SelectAll
-        )
-    {
-        app.rich_editor.selected_block = None;
     }
     changed
 }

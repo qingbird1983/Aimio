@@ -3,10 +3,10 @@
 
 use std::ops::Range;
 
-use aimio_markdown::document::{BlockId, DocSelection};
+use aimio_markdown::document::DocSelection;
 use aimio_markdown::query;
 use aimio_markdown::scene::Rect as CoreRect;
-use cpui::{Color, Painter, Path, Rect, StrokeStyle, Ui};
+use cpui::{Color, Painter, Rect, Ui};
 
 use crate::app::App;
 use crate::md_base::CpuiText;
@@ -79,35 +79,6 @@ pub(crate) fn paint_caret(
     if caret_visible {
         p.rect(Rect::new(shown.0, shown.1, 2.0, shown.2.max(1.0)), ink);
     }
-}
-
-/// 不可编辑块/对象选中态：整列 1px accent 像素对齐圆角发丝焦点环（与媒体/代码悬停环同口径）。
-pub(crate) fn paint_selected_ring(
-    p: &mut Painter<'_>,
-    laid: &crate::md_base::LaidDoc,
-    selected: BlockId,
-) {
-    let Some(index) = laid.blocks.iter().position(|block| block.id == selected) else {
-        return;
-    };
-    let Some(&top) = laid.tops.get(index) else {
-        return;
-    };
-    let block = &laid.blocks[index];
-    let x0 = 0.0f32;
-    let y0 = top.round();
-    let x1 = laid.key.width.round();
-    let y1 = (top + block.height).round();
-    let w = (x1 - x0 - 1.0).max(0.0);
-    let h = (y1 - y0 - 1.0).max(0.0);
-    if w <= 0.0 || h <= 0.0 {
-        return;
-    }
-    let radius = (aimio_markdown::render::typography::TYPOGRAPHY.code.radius - 0.5).max(0.0);
-    let accent = p.theme().accent;
-    let mut path = Path::new();
-    path.rounded_rect(Rect::new(x0 + 0.5, y0 + 0.5, w, h), radius);
-    p.stroke_path(&path, StrokeStyle::new(1.0), accent);
 }
 
 /// IME 预编辑临时布局输入：正文临时 `EditPlanner` 与源码卡临时源区间。

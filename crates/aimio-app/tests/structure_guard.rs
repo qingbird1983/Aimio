@@ -1124,6 +1124,8 @@ fn phase29_unified_selection_and_display_guards() {
             "source_reveal",
             "source_target:",
             "expanded_blocks",
+            "selected_block",
+            "paint_selected_ring",
             "MathTarget::Block",
             "struct TextDoc",
             "struct EditorState",

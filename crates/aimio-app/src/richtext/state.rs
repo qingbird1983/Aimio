@@ -48,8 +48,6 @@ pub(crate) struct RichEditorState {
     pub(crate) callout_toggled: HashSet<BlockId>,
     pub(crate) copied: HashMap<BlockId, Duration>,
     pub(crate) hover: Option<BlockId>,
-    /// 单击不可编辑块/对象后的选中块（1px accent 发丝焦点环；点可编辑区/源码卡/键入时清除）。
-    pub(crate) selected_block: Option<BlockId>,
     pub(crate) lang_hover: Option<BlockId>,
     /// 当前悬停的块内媒体项序号（Phase-22；多徽标按单个徽标定位）。
     pub(crate) hover_media: Option<u32>,

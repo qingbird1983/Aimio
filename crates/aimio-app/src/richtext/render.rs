@@ -118,7 +118,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .map(|editor| editor.doc_selection().clone())
     };
     let focused = app.rich_editor.focused;
-    let selected_block = app.rich_editor.selected_block;
     let selection_color = ui.theme().selection;
     let ink = ui.theme().foreground;
     let elapsed = ui.elapsed().as_millis();
@@ -278,9 +277,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             crate::preview::media_chrome::paint_media_chrome(
                                 p, &laid, &ui_state, &style,
                             );
-                            if let Some(selected) = selected_block {
-                                overlay::paint_selected_ring(p, &laid, selected);
-                            }
                             if focused && let Some((anchor, shown)) = caret {
                                 overlay::paint_caret(
                                     p,

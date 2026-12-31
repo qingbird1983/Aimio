@@ -136,34 +136,32 @@ fn source_card_undo_and_redo_shift_marker_pins() {
 }
 
 #[test]
-fn clicking_non_editable_block_selects_it_and_double_click_expands() {
+fn clicking_non_editable_block_draws_no_ring_and_double_click_expands() {
     let (mut harness, root) = open_document("phase29-select", "<div>Hello</div>\n\nBody\n");
     unlock(&mut harness);
     let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
-    assert_eq!(harness.app.rich_editor.selected_block, None);
-    let point = html_block_point(&harness);
-    let before = harness.snapshot().pixels.clone();
-    harness.click_at(point);
-    harness.settle();
-    assert_eq!(harness.app.rich_editor.selected_block, Some(block_id));
-    assert_ne!(
-        harness.snapshot().pixels,
-        before,
-        "selected block paints the accent ring"
-    );
-
-    // 点击可编辑段落 → 落光标并清选中态。
+    // 先点可编辑段落落光标，画布聚焦态稳定后记录像素基准。
     let (bx, by) = super::paragraph_screen_point(&harness, "Body");
     harness.click_at((bx, by));
     harness.settle();
-    assert_eq!(harness.app.rich_editor.selected_block, None);
+    assert!(harness.app.text.selection().caret > 0);
+    let point = html_block_point(&harness);
+    harness.move_to(point);
+    harness.settle();
+    let before = harness.snapshot().pixels.clone();
+    harness.click_at(point);
+    harness.settle();
+    assert_eq!(
+        harness.snapshot().pixels,
+        before,
+        "clicking a non-editable object paints no block selection ring"
+    );
 
-    // 双击不可编辑块 → 展开统一源码卡并清选中态。
+    // 双击不可编辑块 → 展开统一源码卡。
     harness.advance(Duration::from_millis(600));
     let point = html_block_point(&harness);
     double_click(&mut harness, point);
     assert_eq!(harness.app.display.expanded, Some(block_id));
-    assert_eq!(harness.app.rich_editor.selected_block, None);
     let _ = std::fs::remove_dir_all(&root);
 }
 

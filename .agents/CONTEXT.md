@@ -79,10 +79,15 @@
        - 守卫：app `phase29_unified_selection_and_display_guards` 断言 `blocks::source_fold_progress`/`render`/`reading_base` 接线与 `keep_source_viewport` 锚点/清 follow；markdown `phase29_guard` 断言 `BlockUiState.source_fold: Option<u16>` 与 `source_box` 读 `source_fold`/`display.is_expanded`。
        - 测试：`richtext::tests_phase29::{source_card_expand_and_collapse_animate_without_scrolling_viewport, double_click_expand_near_viewport_bottom_keeps_upper_content_still}`（motion=true；后者用超高代码块使源码卡落在视口外，断言展开/收起不滚动、块顶不动、后续块下移）；`reading_base::tests_source::base_media_source_toggle_expands_with_fold_animation`；核心 `audit36_markdown::source_card_fold_frames_clip_height_and_only_invalidate_expanded_block`（动画帧高度随进度递增、无编辑映射、展开只 miss 1 块）。
 
+   17. 取消不可编辑对象单击选中环（2027-01-01，所有者要求：媒体自身已有悬停蓝环，整块环错位重叠且口径不同）：
+       - 删除 `RichEditorState.selected_block` 字段及所有读写（`focus_reset`/`blur`/`close_source`/`toggle_source`/`keys.rs` 落光标/输入/按键清理）；删除 `richtext/overlay.rs::paint_selected_ring` 与 `render.rs` 绘制（连带清理 `overlay.rs` 的 `BlockId`/`Path`/`StrokeStyle` imports）；`keys.rs` 单击不可编辑区域改为无附加动作（仅清 `dragging`/`drag_origin`），媒体/代码自身悬停环照旧。
+       - 守卫：app `structure_guard::phase29_unified_selection_and_display_guards` 禁词新增 `selected_block`/`paint_selected_ring`；测试改写为 `richtext::tests_phase29::clicking_non_editable_block_draws_no_ring_and_double_click_expands`（先点可编辑段落稳定聚焦、`move_to` 停稳 hover 后记录快照，单击不可编辑 HTML 块像素不变；双击仍展开统一源码卡）。
+       - 文档同步：设计稿手势总表单击不可编辑区改「无附加动作/无整块焦点环（媒体悬停保留）」、删除选中态视觉条款、app 单击路由与验收条目同步；roadmap Phase-29 行更新。
+
 ## 边界与未完成（下一步）
 
-- M4 已获所有者验收通过（2027-01-01）；验收后依次：曾按要求补右栏折叠光标 → 所有者随即取消（已移除，只读预览只画选区高亮）；本次按要求修复双击展开上下乱跳（只向下展开、视口锚定不滚）并加展开/收叠 fold 动效。安装版按最终状态重建（版本 0.1.4 不升）。发布需所有者明确要求。
-- 安装版（2027-01-01 构建）：`dist/aimio-0.1.4-setup.exe` 8,842,676 B（2027-01-01 02:17:10，sha256 `d266a20b84d4372e269e1b1e08497e2cdddd150c5e9e9f1691c300485114895e`）；`target/release/aimio.exe` 24,314,880 B（02:17:05）。
+- M4 已获所有者验收通过（2027-01-01）；验收后依次：曾按要求补右栏折叠光标 → 所有者随即取消（已移除，只读预览只画选区高亮）；按要求修复双击展开上下乱跳（只向下展开、视口锚定不滚）并加展开/收叠 fold 动效；按要求取消不可编辑对象单击整块选中环（`selected_block`/`paint_selected_ring` 删除，媒体/代码自身悬停环保留）。安装版按最终状态重建（版本 0.1.4 不升）。发布需所有者明确要求。
+- 安装版（2027-01-01 构建）：`dist/aimio-0.1.4-setup.exe` 8,842,034 B（2027-01-01 02:30:36，sha256 `a071ac4cc8db9d61371e9f1515d7a1d65c999f036928920cbb1e7b8c64328e26`）；`target/release/aimio.exe` 24,313,856 B（02:30:31）。
 - 可选后续（未列入当前阶段）：`EditPlan`/规划函数改纯输出 `TextEdit`、正文 `EditPlanner::apply` 改用 `reparse_blocks` 统一派生；增量重解析局部块类扩展（列表/引用/表格等）；长文档性能验收（`cargo xtask bench` 已知 parse 超预算，markdown 1.0 限制）。
 - 增量重解析当前局部覆盖仅段落/标题/代码块；表格/列表/引用/公式/HTML/frontmatter/图片块内编辑仍回退整篇（结果正确，后续按对拍扩展）。未变块按值 clone 未做结构共享（`shortcut:`）。
 - 源码卡展开动效：动画帧（`source_fold` 0..999）不可编辑/不可命中、无头部按钮（卡高足够时显示复制/关闭按钮）；已完成展开（`None`/1000）走原完整路径。阅读页与编辑页各自持有动画活跃集（同帧独立键，视觉同步）；切页回来若展开块仍存在会按新页首次入场播放一次展开动效。`SourceDisplay` 展开切换瞬间骨架 display 变化走一次全量窗口循环（其它块块缓存命中，不再重排）。
@@ -93,4 +98,4 @@
 ## 验证（本轮）
 
 - **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 450 passed；markdown `audit36_markdown` 新增 fold 动画帧/单块失效测试）、`scripts/check-size`、`scripts/check-secrets`、`cargo test -p xtask` 7 passed。
-- **安装版**：本次（双击展开不跳 + 展开/收叠 fold 动效）已重建 `dist/aimio-0.1.4-setup.exe` 8,842,676 B（2027-01-01 02:17:10，`sha256:d266a20b84d4372e269e1b1e08497e2cdddd150c5e9e9f1691c300485114895e`）；`target/release/aimio.exe` 24,314,880 B（02:17:05）；版本 0.1.4 不升。
+- **安装版**：本次（取消不可编辑对象单击选中环，含双击展开不跳 + 展开/收叠 fold 动效）已重建 `dist/aimio-0.1.4-setup.exe` 8,842,034 B（2027-01-01 02:30:36，`sha256:a071ac4cc8db9d61371e9f1515d7a1d65c999f036928920cbb1e7b8c64328e26`）；`target/release/aimio.exe` 24,313,856 B（02:30:31）；版本 0.1.4 不升。
