@@ -245,12 +245,41 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
     let (mut harness, root) = open_document("m1b-math", markdown);
     unlock(&mut harness);
 
+    // 单击行内公式仅落光标，不弹浮层。
     click_object(&mut harness, |object| {
         matches!(object, InlineObject::Math(_))
     });
     assert!(
+        harness.app.rich_editor.math_edit.is_none(),
+        "single click on inline math only selects"
+    );
+
+    // 对象选区按 Enter 打开公式浮层（不改选区/不拆段）。
+    let select_math = |harness: &mut Harness<App>| {
+        let math_pos = object_pos(harness, |object| matches!(object, InlineObject::Math(_)));
+        let end = DocPos {
+            offset: math_pos.offset + OBJECT_CHAR.len_utf8(),
+            ..math_pos.clone()
+        };
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_mut()
+            .unwrap()
+            .set_selection(DocSelection::new(math_pos, end));
+        harness.settle();
+    };
+    select_math(&mut harness);
+    assert!(
+        harness.app.rich_editor.focused,
+        "canvas focused before Enter"
+    );
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
         harness.app.rich_editor.math_edit.is_some(),
-        "clicking math hit opens popup"
+        "Enter on object selection opens popup"
     );
     harness.get(Role::MultilineTextInput, tr("richtext-inline-math-label"));
     harness.shortcut(Shortcut::command('a'));
@@ -275,9 +304,9 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
     assert_eq!(harness.app.editor, markdown);
 
     // Esc 取消不改文档。
-    click_object(&mut harness, |object| {
-        matches!(object, InlineObject::Math(_))
-    });
+    select_math(&mut harness);
+    harness.key(Key::Enter);
+    harness.settle();
     assert!(harness.app.rich_editor.math_edit.is_some());
     harness.key(Key::Escape);
     harness.settle();
@@ -286,31 +315,6 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
         "Esc closes math popup"
     );
     assert_eq!(harness.app.editor, markdown);
-
-    // 对象选区按 Enter 打开公式浮层（不改选区/不拆段）。
-    let math_pos = object_pos(&harness, |object| matches!(object, InlineObject::Math(_)));
-    let end = DocPos {
-        offset: math_pos.offset + OBJECT_CHAR.len_utf8(),
-        ..math_pos.clone()
-    };
-    {
-        let editor = harness.app.rich_editor.editor.as_mut().unwrap();
-        editor.set_selection(DocSelection::new(math_pos.clone(), end));
-    }
-    harness.settle();
-    assert!(
-        harness.app.rich_editor.focused,
-        "canvas focused before Enter"
-    );
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness.app.rich_editor.math_edit.is_some(),
-        "Enter on object selection opens popup"
-    );
-    assert_eq!(harness.app.editor, markdown);
-    harness.key(Key::Escape);
-    harness.settle();
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -338,13 +342,13 @@ fn inline_image_click_no_longer_opens_bare_edit_bar() {
             "Use $x^2$ and ![alt](pic.png) and ![r][ref].\n\n[ref]: https://e.test/pic.png\n"
         );
     }
-    // 点击行内公式仍弹锚定浮层。
+    // 点击行内公式仅落光标，不再弹锚定浮层（右键「编辑公式」/对象选区 Enter 才打开）。
     click_object(&mut harness, |object| {
         matches!(object, InlineObject::Math(_))
     });
     assert!(
-        harness.app.rich_editor.math_edit.is_some(),
-        "inline math popup still opens"
+        harness.app.rich_editor.math_edit.is_none(),
+        "inline math click only selects"
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -352,14 +356,33 @@ fn inline_image_click_no_longer_opens_bare_edit_bar() {
 #[test]
 fn long_math_tex_wraps_and_popup_fits_rendered_formula() {
     let long = format!("{}a+b", "x_{1}+".repeat(100));
-    let markdown = format!("$$\n{long}\n$$\n\nTail\n");
+    let markdown = format!("Use ${long}$ here\n");
     let (mut harness, root) = open_document("m1b-math-wrap", &markdown);
     unlock(&mut harness);
-    let math_y = super::phase22::media_points(&harness)[0].1;
-    harness.click_at((editor_rect(&harness).x + 20.0, math_y));
+    let (ux, uy) = paragraph_screen_point(&harness, "Use");
+    harness.click_at((ux, uy));
     harness.settle();
+    let math_pos = object_pos(&harness, |object| matches!(object, InlineObject::Math(_)));
+    let end = DocPos {
+        offset: math_pos.offset + OBJECT_CHAR.len_utf8(),
+        ..math_pos.clone()
+    };
+    harness
+        .app
+        .rich_editor
+        .editor
+        .as_mut()
+        .unwrap()
+        .set_selection(DocSelection::new(math_pos, end));
+    harness.settle();
+    harness.key(Key::Enter);
+    harness.settle();
+    assert!(
+        harness.app.rich_editor.math_edit.is_some(),
+        "long inline formula popup opens"
+    );
     let input = harness
-        .get(Role::MultilineTextInput, tr("richtext-block-math-label"))
+        .get(Role::MultilineTextInput, tr("richtext-inline-math-label"))
         .rect();
     let preview = harness
         .get(Role::Image, tr("richtext-inline-math-preview"))

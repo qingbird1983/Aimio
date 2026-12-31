@@ -1,9 +1,9 @@
-//! 编辑页基础文本输入（第一轮）：鼠标点击/拖选/选词选块、键盘移动与编辑、IME 预编辑/提交、
+//! 编辑页基础文本输入（第一轮）：鼠标点击/拖选、键盘移动与编辑、IME 预编辑/提交、
 //! 块级输入规则、撤销/重做、剪贴板与滚动跟随；所有修改经 `aimio_markdown::document::RichEditor` 事务。
-//! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与 Mermaid/HTML 等源码框；公式走浮层。
+//! 只读属性块点击/导航自动跳过，编辑操作仅作用于基础文本与 Mermaid/HTML 等源码框。
 
 use aimio_markdown::document::{
-    DocPos, DocSelection, RichDoc, RichEditor, RuleTrigger, apply_block_rule, detect_block_rule,
+    DocSelection, RichEditor, RuleTrigger, apply_block_rule, detect_block_rule,
 };
 use aimio_markdown::query;
 use aimio_markdown::scene::Scene;
@@ -31,10 +31,6 @@ fn can_edit_selection(app: &App) -> bool {
     app.rich_editor.editor.as_ref().is_some_and(|editor| {
         query::caret::editable_selection(&editor.doc, &editor.doc_selection())
     })
-}
-
-fn leaf_text(doc: &RichDoc, pos: &DocPos) -> Option<String> {
-    doc.text_at(pos).map(|text| text.text.clone())
 }
 
 fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
@@ -124,10 +120,9 @@ fn apply_move(app: &mut App, laid: &LaidDoc, engine: &CpuiText<'_>, direction: M
     let Some((target, preferred)) = result else {
         return;
     };
-    super::blocks::open_media_source_if_folded(app, target.block);
-    // 键盘进入块级公式：与点击一样打开公式浮层（不走源码卡）。
-    if !shift {
-        let _ = super::inline_edit::open_block(app, target.block);
+    // 键盘进入折叠代码块时自动展开（源码卡展开不随导航自动触发，仅双击/按钮）。
+    if app.rich_editor.code_collapsed.remove(&target.block) {
+        app.rich_editor.preferred_x = None;
     }
     let Some(editor) = app.rich_editor.editor.as_mut() else {
         return;
@@ -140,37 +135,6 @@ fn apply_move(app: &mut App, laid: &LaidDoc, engine: &CpuiText<'_>, direction: M
     editor.set_selection(selection);
     app.rich_editor.preferred_x = preferred;
     app.rich_editor.follow = true;
-}
-
-fn apply_pointer_word(app: &mut App, pos: DocPos, whole_leaf: bool) {
-    let range = {
-        let Some(editor) = app.rich_editor.editor.as_ref() else {
-            return;
-        };
-        let Some(text) = leaf_text(&editor.doc, &pos) else {
-            return;
-        };
-        let offset = pos.offset.min(text.len());
-        let range = if whole_leaf {
-            0..text.len()
-        } else {
-            query::word_range(&text, offset)
-        };
-        let start = DocPos {
-            offset: range.start,
-            ..pos.clone()
-        };
-        let end = DocPos {
-            offset: range.end,
-            ..pos.clone()
-        };
-        (start, end)
-    };
-    if let Some(editor) = app.rich_editor.editor.as_mut() {
-        editor.set_selection(DocSelection::new(range.0, range.1));
-    }
-    app.rich_editor.dragging = None;
-    app.rich_editor.preferred_x = None;
 }
 
 pub(crate) fn handle_input(

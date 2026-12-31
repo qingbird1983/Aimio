@@ -1,5 +1,7 @@
 //! Phase-13 M3 Harness 回归：块输入规则、跨叶格式与 pending、剪贴板 Markdown/源码框。
 
+use std::time::Duration;
+
 use cpui::{Key, Shortcut};
 use cpui_test::Harness;
 
@@ -13,6 +15,7 @@ fn shift_key(harness: &mut Harness<App>, key: Key) {
 
 fn click_block_start(harness: &mut Harness<App>, needle: &str) {
     let (x, y) = paragraph_screen_point(harness, needle);
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::Home);
@@ -20,6 +23,24 @@ fn click_block_start(harness: &mut Harness<App>, needle: &str) {
 }
 
 /// 模拟剪贴板粘贴：文本进 `input.text`，Ctrl+V 触发 `pasted()`。
+fn card_line_point(harness: &Harness<App>, needle: &str) -> (f32, f32) {
+    let origin = editor_rect(harness);
+    let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
+    for (bi, block) in laid.blocks.iter().enumerate() {
+        if let Some(line) = block
+            .lines
+            .iter()
+            .find(|line| line.source_card && block.text[line.range.clone()].contains(needle))
+        {
+            return (
+                origin.x + line.left + 4.0,
+                origin.y + laid.tops[bi] + line.top + line.line_h * 0.5,
+            );
+        }
+    }
+    panic!("source card line containing {needle}");
+}
+
 fn paste(harness: &mut Harness<App>, text: &str) {
     harness.ctx.input.text.push_str(text);
     harness.ctx.input.push_shortcut(Shortcut::command('v'));
@@ -273,43 +294,28 @@ fn structured_plain_and_source_box_paste() {
     );
     let _ = std::fs::remove_dir_all(&root);
 
-    // 块公式浮层内粘贴走同一公式事务：tex 变化、其余块不变、一步撤销。
+    // 块公式走统一源码卡：卡内粘贴直写 TextDoc（仅替换公式行），其余块不变、一步撤销。
     let markdown = "$$\nE = mc^2\n$$\n\nTail\n";
     let (mut harness, root) = open_document("m3-paste-source", markdown);
     unlock(&mut harness);
-    let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
-    let (bi, rect) = laid
-        .blocks
-        .iter()
-        .enumerate()
-        .find_map(|(bi, block)| {
-            block.items.iter().find_map(|item| match item {
-                aimio_markdown::typeset::Item::Math { rect, .. } => Some((bi, *rect)),
-                _ => None,
-            })
-        })
-        .expect("math rect");
-    let editor = editor_rect(&harness);
-    harness.click_at((
-        editor.x + rect.x + rect.width * 0.5,
-        editor.y + laid.tops[bi] + rect.y + rect.height * 0.5,
-    ));
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    harness.app.display.expand(block_id);
     harness.settle();
-    assert!(
-        harness.app.rich_editor.math_edit.is_some(),
-        "math popup opens for block formula"
-    );
-    harness.shortcut(Shortcut::command('a'));
+    let point = card_line_point(&harness, "E = mc^2");
+    harness.click_at(point);
+    harness.settle();
+    harness.key(Key::End);
+    harness.settle();
+    harness.ctx.input.shift = true;
+    harness.key(Key::Home);
+    harness.ctx.input.shift = false;
     harness.settle();
     paste(&mut harness, "E = mc^2 + y");
-    harness.key(Key::Enter);
     harness.settle();
-    assert!(
-        harness.app.editor.contains("E = mc^2 + y"),
-        "formula popup paste edits tex: {:?}",
-        harness.app.editor
+    assert_eq!(
+        harness.app.editor, "$$\nE = mc^2 + y\n$$\n\nTail\n",
+        "source card paste edits formula tex"
     );
-    assert!(harness.app.editor.ends_with("\n\nTail\n"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.editor, markdown);

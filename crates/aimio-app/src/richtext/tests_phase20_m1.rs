@@ -1,5 +1,7 @@
 //! Phase-20 M1 Harness 回归：编辑页输入辅助（行内定界符转换/自动配对/智能标点/开关/排除域）。
 
+use std::time::Duration;
+
 use cpui::{Key, Shortcut};
 use cpui_test::Harness;
 
@@ -8,6 +10,7 @@ use crate::app::App;
 
 fn click_block_end(harness: &mut Harness<App>, needle: &str) {
     let (x, y) = paragraph_screen_point(harness, needle);
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);
@@ -227,37 +230,34 @@ fn input_assist_skips_code_blocks_and_source_boxes() {
     );
     let _ = std::fs::remove_dir_all(&root);
 
-    // 公式浮层输入走独立文本框，不参与编辑页输入辅助（字面 `--` 不被改写）。
+    // 公式源码卡输入直写 TextDoc，不参与编辑页输入辅助（字面 `--` 不被改写）。
     let (mut harness, root) = open_document("phase20-src", "$$\nE = mc^2\n$$\n");
     unlock(&mut harness);
-    let laid = harness.app.rich_editor.laid.as_ref().expect("laid").clone();
-    let (bi, rect) = laid
-        .blocks
-        .iter()
-        .enumerate()
-        .find_map(|(bi, block)| {
-            block.items.iter().find_map(|item| match item {
-                aimio_markdown::typeset::Item::Math { rect, .. } => Some((bi, *rect)),
-                _ => None,
-            })
-        })
-        .expect("math rect");
-    let canvas = editor_rect(&harness);
-    harness.click_at((
-        canvas.x + rect.x + rect.width * 0.5,
-        canvas.y + laid.tops[bi] + rect.y + rect.height * 0.5,
-    ));
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    harness.app.display.expand(block_id);
     harness.settle();
-    assert!(harness.app.rich_editor.math_edit.is_some());
-    harness.shortcut(Shortcut::command('a'));
+    let point = {
+        let origin = editor_rect(&harness);
+        let laid = harness.app.rich_editor.laid.as_ref().expect("laid");
+        let block = &laid.blocks[0];
+        let line = block
+            .lines
+            .iter()
+            .find(|line| line.source_card && block.text[line.range.clone()].contains("E = mc^2"))
+            .expect("source card line");
+        (
+            origin.x + line.left + 4.0,
+            origin.y + laid.tops[0] + line.top + line.line_h * 0.5,
+        )
+    };
+    harness.click_at(point);
     harness.settle();
-    type_chars(&mut harness, "E = mc^2--");
-    harness.key(Key::Enter);
+    harness.key(Key::End);
     harness.settle();
-    assert!(
-        harness.app.editor.contains("E = mc^2--"),
-        "formula popup keeps literal dashes: {:?}",
-        harness.app.editor
+    type_chars(&mut harness, "--");
+    assert_eq!(
+        harness.app.editor, "$$\nE = mc^2--\n$$\n",
+        "formula source card keeps literal dashes"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

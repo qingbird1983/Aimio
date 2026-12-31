@@ -148,24 +148,6 @@ pub(crate) fn media_reveals(
     reveals
 }
 
-/// 键盘导航进入折叠媒体块时自动展开源码卡；进入折叠代码块时自动展开代码块。
-pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
-    if app.rich_editor.code_collapsed.remove(&block) {
-        app.rich_editor.preferred_x = None;
-        return;
-    }
-    let open = app.rich_editor.editor.as_ref().is_some_and(|editor| {
-        is_media_source_block(&editor.doc, block) && app.display.expanded != Some(block)
-    });
-    if open {
-        app.rich_editor.source_fading = None;
-        app.rich_editor.source_open = Some(block);
-        app.rich_editor.source_media.retain(|id, _| *id == block);
-        app.rich_editor.source_media.insert(block, None);
-        app.display.expand(block);
-    }
-}
-
 fn collapse_if_expanded(display: &mut aimio_markdown::typeset::SourceDisplay, block: BlockId) {
     if display.expanded == Some(block) {
         display.collapse();

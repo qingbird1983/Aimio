@@ -276,10 +276,12 @@ fn ime_commit_is_its_own_step_and_copy_cut_work() {
     harness.settle();
     assert!(harness.app.editor.contains("Hello world.中x"));
 
-    // 双击选词 → 复制 → 剪切 → 撤销恢复。
-    let (x, y) = paragraph_screen_point(&harness, "Hello");
-    harness.click_at((x + 20.0, y));
-    harness.click_at((x + 20.0, y));
+    // 选区 → 复制 → 剪切 → 撤销恢复（渲染区双击已改作展开源码卡）。
+    harness.key(Key::Home);
+    harness.settle();
+    harness.ctx.input.shift = true;
+    harness.key(Key::End);
+    harness.ctx.input.shift = false;
     harness.settle();
     let copied = harness.shortcut(Shortcut::command('c'));
     let word = copied
@@ -467,7 +469,7 @@ fn base_blocks_render_in_editing_page_and_code_blocks_edit() {
 }
 
 #[test]
-fn image_renders_like_preview_and_formula_edits_in_popup() {
+fn image_renders_like_preview_without_source_box() {
     let markdown = "![Alt text](pic.png)\n\n$$\nE = mc^2\n$$\n";
     let (mut harness, root) = open_document("image-formula", markdown);
     unlock(&mut harness);
@@ -505,41 +507,6 @@ fn image_renders_like_preview_and_formula_edits_in_popup() {
         "image keeps preview accessibility/caption semantics"
     );
 
-    // 块公式点击打开与行内公式同一浮层，提交后写回 tex。
-    let laid = harness.app.rich_editor.laid.clone().expect("base layout");
-    let (bi, math) = laid
-        .blocks
-        .iter()
-        .enumerate()
-        .find_map(|(bi, block)| {
-            block.items.iter().find_map(|item| match item {
-                Item::Math { rect, .. } => Some((bi, *rect)),
-                _ => None,
-            })
-        })
-        .expect("math block");
-    let rect = editor_rect(&harness);
-    harness.click_at((
-        rect.x + math.x + math.width * 0.5,
-        rect.y + laid.tops[bi] + math.y + math.height * 0.5,
-    ));
-    harness.settle();
-    assert!(
-        harness.app.rich_editor.math_edit.is_some(),
-        "clicking block math opens formula popup"
-    );
-    harness.shortcut(Shortcut::command('a'));
-    harness.settle();
-    harness.type_text("a^2+b^2");
-    harness.settle();
-    harness.key(Key::Enter);
-    harness.settle();
-    assert!(
-        harness.app.editor.contains("$$\na^2+b^2\n$$"),
-        "block formula popup writes back tex: {:?}",
-        harness.app.editor
-    );
-    assert!(harness.app.rich_editor.math_edit.is_none());
     let _ = std::fs::remove_dir_all(&root);
 }
 

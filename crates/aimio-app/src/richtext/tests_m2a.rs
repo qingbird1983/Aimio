@@ -333,6 +333,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
 
     // 上下方向键按视觉行同列移动（表头 H1 ↔ 体行 alpha）。
     let (x, y) = paragraph_screen_point(&harness, "H1");
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::Down);
@@ -366,6 +367,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
 
     // Enter 表头进入下一行同列（文档不变）；末行 Enter 插入新行（一步撤销）。
     let (x, y) = paragraph_screen_point(&harness, "H1");
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::Enter);
@@ -382,6 +384,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     assert_eq!(caret.path, PlacePath::Cell(2));
     assert_eq!(harness.app.editor, markdown);
     let (x, y) = paragraph_screen_point(&harness, "alpha");
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::Enter);
@@ -406,6 +409,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
 
     // Shift+Enter 单元格内硬换行（导出 <br>）并可撤销；首格退格不跨格。
     let (x, y) = paragraph_screen_point(&harness, "alpha");
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::End);
@@ -427,6 +431,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     harness.settle();
     assert_eq!(harness.app.editor, markdown);
     let (x, y) = paragraph_screen_point(&harness, "alpha");
+    harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
     harness.settle();
     harness.key(Key::Home);

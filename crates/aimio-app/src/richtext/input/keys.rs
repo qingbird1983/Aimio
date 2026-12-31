@@ -13,7 +13,7 @@ use crate::md_base::{CpuiText, LaidDoc};
 use super::super::command::with_editor;
 use super::super::input_source;
 use super::super::{blocks, clipboard, hits, inline_edit, selection_toolbar, slash_menu};
-use super::{Move, apply_move, apply_pointer_word, apply_rule, can_edit_selection, insert_text};
+use super::{Move, apply_move, apply_rule, can_edit_selection, insert_text};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn handle_pointer_input(
@@ -39,7 +39,7 @@ pub(super) fn handle_pointer_input(
     };
     let mut redraw = false;
 
-    // ---- 鼠标：点击落光标 / 拖选（边缘自动滚动）/ 双击选词 / 三击选块 ----
+    // ---- 鼠标：点击落光标 / 拖选（边缘自动滚动）/ 源码卡内双击选词 / 三击选块 ----
     if let Some(pt) = pointer {
         let inside =
             pt.0 >= rect.x && pt.0 <= rect.right() && pt.1 >= rect.y && pt.1 <= rect.bottom();
@@ -69,15 +69,6 @@ pub(super) fn handle_pointer_input(
                 app.rich_editor.source_drag_origin = Some((local_x, local_y));
                 app.rich_editor.dragging = None;
                 app.rich_editor.follow = false;
-            } else if let Some(pos) = inline_edit::object_pos_at(scene, local_x, local_y)
-                && inline_edit::open_at(app, pos)
-            {
-                app.rich_editor.dragging = None;
-            } else if let Some(block) =
-                inline_edit::block_math_at(app, laid, Point::new(local_x, local_y))
-                && inline_edit::open_block(app, block)
-            {
-                app.rich_editor.dragging = None;
             } else {
                 ui.focus(canvas);
                 app.rich_editor.focused = true;
@@ -212,13 +203,8 @@ pub(super) fn handle_pointer_input(
                     input_source::focus_card(app, hit.block, hit.source, false);
                     input_source::select_word(app, hit.source);
                 }
-            } else if let Some(pos) = hit_at(app, point.x, point.y) {
-                if canvas.clicks() >= 3 {
-                    apply_pointer_word(app, pos, true);
-                } else if canvas.double_clicked() {
-                    apply_pointer_word(app, pos, false);
-                }
             } else if canvas.double_clicked() {
+                // 渲染区双击统一走块级展开路由（含可编辑文本块），不回退选词。
                 expand = app.rich_editor.editor.as_ref().and_then(|editor| {
                     query::double_click_expand_target(&editor.doc, laid, point, |kind| {
                         app.config.editor_expand_kinds.contains(&kind)

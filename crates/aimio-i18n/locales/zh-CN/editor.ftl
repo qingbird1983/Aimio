@@ -42,7 +42,7 @@ richtext-image-url-placeholder = 图片地址
 richtext-image-alt-placeholder = 替代文本
 richtext-inline-math-edit = 编辑公式…
 richtext-inline-math-label = 行内公式
-richtext-block-math-label = 公式块
+
 richtext-inline-math-placeholder = 输入 TeX 源码
 richtext-image-failed = 图片无法显示
 richtext-image-remote = 远程图片请在锁定阅读页查看
