@@ -20,6 +20,8 @@ pub use crate::typeset::types::Hit;
 pub mod caret;
 mod media_hover;
 pub use media_hover::media_hover_at;
+mod source;
+pub use source::*;
 mod page;
 pub use page::*;
 fn as_inline_line(line: &LaidLine) -> InlineLine {

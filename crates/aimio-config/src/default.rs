@@ -6,7 +6,7 @@ use crate::{
     BodyWidth, Config, DefaultLayout, DefaultTranslation, DisplaySettings, FORMAT_VERSION,
     Features, GallerySettings, LocaleChoice, OutlineSide, ProxySettings, RAIL_OPACITY_DEFAULT,
     READING_FONT_SIZE_DEFAULT, READING_LINE_HEIGHT_DEFAULT, READING_PARAGRAPH_SPACING_DEFAULT,
-    SIDEBAR_WIDTH_DEFAULT, Startup, Theme, UpdateSettings,
+    SIDEBAR_WIDTH_DEFAULT, SourceExpandKind, Startup, Theme, UpdateSettings,
 };
 
 impl Default for Config {
@@ -41,6 +41,7 @@ impl Default for Config {
             proxy: ProxySettings::default(),
             show_status_bar: false,
             show_markup: false,
+            editor_expand_kinds: SourceExpandKind::ALL.to_vec(),
             input_assist: true,
             reduce_motion: false,
             display: DisplaySettings::default(),

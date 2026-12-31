@@ -17,3 +17,4 @@ gif = { workspace = true }
 png = { workspace = true }
 zune-jpeg = { workspace = true }
 resvg = { workspace = true }
+serde = { workspace = true }

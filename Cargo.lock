@@ -239,6 +239,7 @@ dependencies = [
  "markdown",
  "png",
  "resvg",
+ "serde",
  "unicode-segmentation",
  "zune-jpeg",
 ]

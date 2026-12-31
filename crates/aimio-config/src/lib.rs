@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+pub use aimio_markdown::query::SourceExpandKind;
 use serde::{Deserialize, Serialize};
 
 mod atomic;
@@ -304,6 +305,8 @@ pub struct Config {
     /// 编辑页显示 Markdown 源码标记（如 `#`、`**`、`[text](url)`）：默认关；
     /// 仅影响编辑视图外观，不改变文档内容（Phase-12 M4c）。
     pub show_markup: bool,
+    /// 双击展开源码的块类（缺省全开；仅影响后续双击判定）。
+    pub editor_expand_kinds: Vec<SourceExpandKind>,
     /// 编辑页输入辅助（Phase-20 M1）：行内定界符自动转换、自动配对括号/引号、智能标点；
     /// 默认开，仅影响键入行为，不改变已有文档。
     pub input_assist: bool,
