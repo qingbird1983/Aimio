@@ -1,6 +1,6 @@
 # 本轮工作交接（薄入口）
 
-- 日期：2026-12-31 · 会话主题：**Phase-29 M2：统一源码卡编辑 + 渲染区手势总表冲突清理** · 分支 `phase-29-unified-source-truth`
+- 日期：2026-12-31 · 会话主题：**Phase-29 M2 完成（统一源码卡 / 手势 / 标记显隐 / 选中态与固定标记）** · 分支 `phase-29-unified-source-truth`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -34,21 +34,25 @@
      - 删除编辑页 `RichEditorState.source_open/source_fading/source_media`、`blocks::media_reveals`/`source_target_valid`、`ReadingBase.source_target`、`UiState.source_reveal`/`BlockUiState.source_reveal/source_media`/`source_open_block`/`source_open_media`/`source_card_editable`；展开唯一真源 = `SourceDisplay.expanded`（阅读页与编辑页同源），同帧切换/收起，不再有展开/渐退动画帧。
      - `media_card::layout_source_card` 去掉 `reveal` 参数与进度裁剪；`source_active` 焦点环由 `ui_state` 对展开块+活动源码焦点判定。
      - 测试：`common::display_for_ui` 仅兼容 `frontmatter_open`；旧 `source_reveal` 用例改传显式 `SourceDisplay { expanded: Some(id), .. }`；删除 `removing_html_image_clears_out_of_range_source_media`（过渡目标槽已不存在）。现状仍无展开/收起动画（按需再议）。
-  10. M2 收尾（2026-12-31，待收尾提交）：
-     - 源码卡 IME 预编辑：`render.rs::preedit_state` 在 `source_focus` 时把预编辑插入临时源文本并 `reparse_preserving_ids` 重建临时派生文档（块 id/展开态保持）交给基座排版，`source_underline`/`source_caret_pos` 供覆盖层画预编辑下划线并把光标放在预编辑末尾；不写 `TextDoc`、不入撤销；提交仍走 `input_source::insert`。`source_card_hit` 仍只命中卡内行内区域（卡 padding 不落焦点）。
+  10. M2 收尾（2026-12-31，提交 `1714f84`）：
+     - 源码卡 IME 预编辑：`overlay::preedit_state`（自 `render.rs` 迁入覆盖层，原 `render.rs::preedit_state`）在 `source_focus` 时把预编辑插入临时源文本并 `reparse_preserving_ids` 重建临时派生文档（块 id/展开态保持）交给基座排版，`source_underline`/`source_caret_pos` 供覆盖层画预编辑下划线并把光标放在预编辑末尾；不写 `TextDoc`、不入撤销；提交仍走 `input_source::insert`。`source_card_hit` 仍只命中卡内行内区域（卡 padding 不落焦点）。
      - 撤销重做 pin 平移：`aimio_editor::diff_bounds`（自 app `bridge.rs` 迁入 `aimio-editor::text_doc`）；`App::shift_pins_after` 在 `TextDoc::undo/redo` 后按前后最小差异调用 `display.shift_edits`；接入源码页 `EditorCommand::Undo/Redo` 与源码卡 `input_source::undo/redo`。
      - typeset 合成标记补齐 `sub`/`sup`（`~`/`^`；`RevealFlags`/`RunState` 增两字段，`inline_spans` 消费），与 `marker_reveal_ranges`/`marker_pins` 同口径。
      - 测试：`phase29_markers::sub_and_sup_markers_reveal_by_source_range`；`tests_phase29` 增源码卡双击选词/三击选块、源码卡 IME 预编辑、源码卡撤销重做平移 pin；`editor::commands::tests::undo_and_redo_shift_marker_pins`；`text_doc_tests::diff_bounds_finds_minimal_utf8_replacement`。
+  11. 不可编辑对象选中态 + 手动固定标记 UI 入口（2026-12-31，所有者定样式/手势，待收尾提交）：
+     - 选中态：`RichEditorState.selected_block: Option<BlockId>`（`focus_reset`/`blur`/`close_source` 清除）；`input/keys.rs` 按下不可编辑区（`hit_at` 无命中）按 `query::block_at` 设块选中，可编辑落光标/源码卡命中/双击展开/键入/导航/Esc 清除；`overlay::paint_selected_ring` 画整块 1px `accent` 像素对齐圆角发丝焦点环（`TYPOGRAPHY.code.radius`，与媒体/代码悬停环同口径，不改布局）。
+     - 固定标记：`SourceDisplay::{has_pin_for, pin_reveal_ranges, unpin_reveal_ranges}`（相交/端点相接、去重、空区间忽略）；`RichEditorState.menu_pin: Option<Vec<Range<usize>>>`；`context_menu::open_context` 经 `hit_editable_pos` 取右键可编辑位置 → `query::marker_reveal_ranges`；右键菜单「固定显示标记/取消固定标记」（`richtext-marker-pin/unpin`）→ `RichCommand::ToggleMarkerPin` 改 `app.display.marker_pins`（不改文档/dirty，仅重排）；`context_menu::render` 透传 `CpuiText` engine。不可编辑对象/空白处不显示该项。
+     - 测试：`tests_phase29::{clicking_non_editable_block_selects_it_and_double_click_expands, context_menu_pins_and_unpins_markers}`；`typeset::display::tests::marker_pins_toggle_and_match_by_overlap`。
 
 ## 边界与未完成（下一步）
 
-- `reparse_preserving_ids` 目前每次源码卡编辑整篇重解析 + `source_map` 重建（已标 `shortcut:`）；M3 局部重解析后替换。
+- 下一步：M3（规划器迁移输出 `TextEdit` + 增量重解析 + 删除 `RichEditor`/`App.editor` 第二副本与 `edit_source_block`）；待所有者实机验收本轮 UI 后启动，安装版验收后重建。
+- `reparse_preserving_ids` 目前每次源码卡编辑/IME 预编辑整篇重解析 + `source_map` 重建（已标 `shortcut:`）；M3 局部重解析后替换。
 - `RichEditor` 仍是过渡编辑规划器（自身保留 doc/history/`edit_source_block` 供 CLI 与行内公式浮层等旧入口）；`App.editor` 快照与 `EditorState` 旧字段保留到 M3；`RichEditor.history` 与 `TextDoc` 历史在源码卡/正文交替编辑时未完全合栈。
-- **不可编辑对象单击“仅选中”的视觉选中态尚未实现**：当前单击图片/公式/HTML/frontmatter 等仅无动作（不弹层/不放大/不展开/不跳转），未落下块选中态也无选中边框；需与所有者定视觉样式后补 `selected_block` 状态与覆盖层绘制。
 - 标记显隐当前覆盖：行内 bold/italic/delete/highlight/sub/sup/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。
-- **手动固定/取消标记（`marker_pins`）的 UI 手势尚未定稿/实现**：核心已支持区间固定并在预览/编辑生效（含正向编辑与 undo/redo 的源码偏移平移），但 app 还没有右键/选区入口；需所有者定交互后再接 UI。undo 与编辑区间相交时 pin 直接丢弃（不保留 pin 历史）。
+- 选中态口径：块级整块环（不细分块内子对象）；`query::block_at` 命中哪块就选哪块，块间空白清空选中。固定标记入口仅在编辑页渲染区可编辑文字处右键；源码卡内、预览/阅读页尚未提供固定入口。取消固定按“与候选区间相交”移除 pin（可能连带移除重叠的相邻固定）；undo/redo 与编辑区间相交时 pin 丢弃（不保留 pin 历史）。
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 444 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（通过）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 446 passed）、`scripts/check-size`（超限 0，活文档 167 软上限告警仍在）、`scripts/check-secrets`（通过）。
 - **not run**：安装包重建/UI 目测（本轮未改发布态与版本号；手势与标记显隐的实机观感需所有者走查）。

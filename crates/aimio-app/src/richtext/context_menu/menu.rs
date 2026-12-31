@@ -58,6 +58,8 @@ pub(super) struct MenuState {
     math_target: Option<aimio_markdown::document::DocPos>,
     table_ctx: Option<aimio_markdown::document::TableContext>,
     callout_ctx: Option<BlockId>,
+    marker_pin: Option<Vec<std::ops::Range<usize>>>,
+    marker_pin_label: Option<&'static str>,
 }
 
 pub(super) fn collect_menu_state(app: &App) -> MenuState {
@@ -133,6 +135,14 @@ pub(super) fn collect_menu_state(app: &App) -> MenuState {
     });
     let table_ctx = app.rich_editor.menu_table;
     let callout_ctx = app.rich_editor.menu_callout;
+    let marker_pin = app.rich_editor.menu_pin.clone();
+    let marker_pin_label = marker_pin.as_deref().map(|ranges| {
+        if app.display.has_pin_for(ranges) {
+            t!("richtext-marker-unpin")
+        } else {
+            t!("richtext-marker-pin")
+        }
+    });
     MenuState {
         clipboard,
         can_paste,
@@ -176,6 +186,8 @@ pub(super) fn collect_menu_state(app: &App) -> MenuState {
         math_target,
         table_ctx,
         callout_ctx,
+        marker_pin,
+        marker_pin_label,
     }
 }
 
@@ -285,6 +297,13 @@ pub(super) fn show_menu<'c>(
         m.item(
             Item::new(state.remove_link_label).icon(IconName::Unlink),
             RichCommand::RemoveLink,
+        );
+    }
+    if let Some(label) = state.marker_pin_label {
+        m.separator();
+        m.item(
+            Item::new(label).icon(IconName::Pin),
+            RichCommand::ToggleMarkerPin,
         );
     }
     m.separator();
@@ -452,6 +471,15 @@ pub(super) fn apply_command(
         RichCommand::EditMath => {
             if let Some(pos) = &state.math_target {
                 inline_edit::open_at(app, pos.clone());
+            }
+        }
+        RichCommand::ToggleMarkerPin => {
+            if let Some(ranges) = state.marker_pin.as_deref() {
+                if app.display.has_pin_for(ranges) {
+                    app.display.unpin_reveal_ranges(ranges);
+                } else {
+                    app.display.pin_reveal_ranges(ranges);
+                }
             }
         }
     }

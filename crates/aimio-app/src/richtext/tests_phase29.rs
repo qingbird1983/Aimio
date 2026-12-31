@@ -2,9 +2,10 @@
 
 use std::time::Duration;
 
+use aimio_i18n::tr;
 use aimio_markdown::query::SourceExpandKind;
 use cpui::Shortcut;
-use cpui_test::Harness;
+use cpui_test::{Harness, Role};
 
 use crate::app::App;
 
@@ -126,6 +127,83 @@ fn source_card_undo_and_redo_shift_marker_pins() {
         harness.app.display.marker_pins,
         vec![shifted],
         "redo shifts fixed markers forward"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn clicking_non_editable_block_selects_it_and_double_click_expands() {
+    let (mut harness, root) = open_document("phase29-select", "<div>Hello</div>\n\nBody\n");
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    assert_eq!(harness.app.rich_editor.selected_block, None);
+    let point = html_block_point(&harness);
+    let before = harness.snapshot().pixels.clone();
+    harness.click_at(point);
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.selected_block, Some(block_id));
+    assert_ne!(
+        harness.snapshot().pixels,
+        before,
+        "selected block paints the accent ring"
+    );
+
+    // 点击可编辑段落 → 落光标并清选中态。
+    let (bx, by) = super::paragraph_screen_point(&harness, "Body");
+    harness.click_at((bx, by));
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.selected_block, None);
+
+    // 双击不可编辑块 → 展开统一源码卡并清选中态。
+    harness.advance(Duration::from_millis(600));
+    let point = html_block_point(&harness);
+    double_click(&mut harness, point);
+    assert_eq!(harness.app.display.expanded, Some(block_id));
+    assert_eq!(harness.app.rich_editor.selected_block, None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn context_menu_pins_and_unpins_markers() {
+    let markdown = "**bold** alpha\n\nTail\n";
+    let (mut harness, root) = open_document("phase29-pin", markdown);
+    unlock(&mut harness);
+    let (x, y) = super::paragraph_screen_point(&harness, "bold");
+    harness.secondary_click_at((x, y));
+    harness.settle();
+    harness.get(Role::MenuItem, tr("richtext-marker-pin"));
+    harness.click(Role::MenuItem, tr("richtext-marker-pin"));
+    harness.settle();
+    assert_eq!(harness.app.display.marker_pins.len(), 1);
+    let pin = harness.app.display.marker_pins[0].clone();
+    assert_eq!(&markdown[pin], "bold");
+
+    let (tx, ty) = super::paragraph_screen_point(&harness, "Tail");
+    harness.advance(Duration::from_millis(600));
+    harness.click_at((tx, ty));
+    harness.settle();
+    let block0 = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
+    assert!(
+        block0.text.contains("**bold**"),
+        "pinned markers stay visible after caret leaves: {:?}",
+        block0.text
+    );
+
+    harness.advance(Duration::from_millis(600));
+    harness.secondary_click_at((x, y));
+    harness.settle();
+    harness.get(Role::MenuItem, tr("richtext-marker-unpin"));
+    harness.click(Role::MenuItem, tr("richtext-marker-unpin"));
+    harness.settle();
+    assert!(harness.app.display.marker_pins.is_empty());
+    harness.advance(Duration::from_millis(600));
+    harness.click_at((tx, ty));
+    harness.settle();
+    let block0 = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
+    assert!(
+        !block0.text.contains("**bold**"),
+        "unpinned markers hide again after caret leaves: {:?}",
+        block0.text
     );
     let _ = std::fs::remove_dir_all(&root);
 }

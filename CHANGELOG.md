@@ -7,6 +7,12 @@
 
 ### Added
 
+- **Phase-29 M2 收尾：不可编辑对象选中态与右键固定标记（2026-12-31，所有者定样式/手势）**：
+  - 不可编辑对象单击选中态：编辑页单击不可编辑块/对象（图片、公式/Mermaid 渲染体、HTML/frontmatter 等）仅设置 `RichEditorState.selected_block`，覆盖层绘制整块 1px `accent` 像素对齐圆角发丝焦点环（与媒体/代码悬停环同口径，圆角取 `TYPOGRAPHY.code.radius`，不改布局/不触发重排）；点击可编辑区、源码卡、键入/导航或双击展开源码卡时清除；源码卡 Esc/收起同步清除。点击可编辑区的落光标路径不变。
+  - 手动固定/取消标记入口：编辑页渲染区可编辑文字处右键菜单新增「固定显示标记 / 取消固定标记」（`richtext-marker-pin`/`richtext-marker-unpin`，中英）；打开菜单时记录 `query::marker_reveal_ranges` 候选区间（`RichEditorState.menu_pin`），点击按 `SourceDisplay::{has_pin_for, pin_reveal_ranges, unpin_reveal_ranges}` 固定或取消；不可编辑对象/空白处不显示该项；预览与编辑共用 `SourceDisplay.marker_pins`。
+  - 纯逻辑归核心：`SourceDisplay` 新增 `has_pin_for`/`pin_reveal_ranges`/`unpin_reveal_ranges`（区间相交/端点相接判定、去重、空区间忽略）。
+  - 重构（守 600 行）：`PreeditState`/`preedit_state` 自 `richtext/render.rs` 移入 `richtext/overlay.rs`（`overlay::paint_selected_ring` 一并入覆盖层）；`context_menu::render`/`open_context` 透传 `CpuiText` 以定位右键可编辑位置。
+  - 测试：`richtext::tests_phase29::{clicking_non_editable_block_selects_it_and_double_click_expands, context_menu_pins_and_unpins_markers}`；`typeset::display::tests::marker_pins_toggle_and_match_by_overlap`。
 - **Phase-29 M2 收尾：源码卡 IME 预编辑、撤销重做 pin 平移与上下标标记（2026-12-31）**：
   - 源码卡焦点下 IME 预编辑文本插入临时源文本并经 `reparse_preserving_ids` 重建临时派生文档（块 id 与展开态保持）交给基座排版占位，覆盖层在源码卡画预编辑下划线；预编辑不写 `TextDoc` 不入撤销，提交后按原路径写入。
   - `diff_bounds` 自 app 迁入 `aimio-editor::text_doc`（公开为 `aimio_editor::diff_bounds`）；`App::shift_pins_after` 在 `TextDoc::undo/redo` 后用前后最小差异平移 `SourceDisplay.marker_pins`，源码页 `EditorCommand::Undo/Redo` 与源码卡 `input_source::undo/redo` 均接上。

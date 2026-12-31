@@ -58,13 +58,13 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
 
     // IME 预编辑占位：组合文本作为临时文档交给基座排版，光标后的文字与折行随预编辑
     // 增长正确让位；不进入真实文档与历史。预编辑区间留给覆盖层画下划线。
-    let PreeditState {
+    let overlay::PreeditState {
         composed,
         underline: preedit_underline,
         display_selection,
         source_underline,
         source_caret_pos,
-    } = preedit_state(app, ui);
+    } = overlay::preedit_state(app, ui);
 
     // 标记显隐统一走源区间：光标接触元素的 reveal 只作当前视图瞬态输入。
     let transient = if app.config.show_markup
@@ -107,6 +107,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
             .map(|editor| editor.doc_selection().clone())
     };
     let focused = app.rich_editor.focused;
+    let selected_block = app.rich_editor.selected_block;
     let selection_color = ui.theme().selection;
     let ink = ui.theme().foreground;
     let elapsed = ui.elapsed().as_millis();
@@ -266,6 +267,9 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             crate::preview::media_chrome::paint_media_chrome(
                                 p, &laid, &ui_state, &style,
                             );
+                            if let Some(selected) = selected_block {
+                                overlay::paint_selected_ring(p, &laid, selected);
+                            }
                             if focused && let Some((anchor, shown)) = caret {
                                 overlay::paint_caret(
                                     p,
@@ -299,73 +303,6 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         blink_start,
         page_top,
     );
-}
-
-struct PreeditState {
-    composed: Option<aimio_markdown::document::RichEditor>,
-    underline: Option<aimio_markdown::document::DocSelection>,
-    display_selection: aimio_markdown::document::DocSelection,
-    /// 源码卡预编辑在整篇源文本中的字节区间（临时文档坐标）。
-    source_underline: Option<std::ops::Range<usize>>,
-    /// 源码卡预编辑光标（预编辑文本末尾，临时文档坐标）。
-    source_caret_pos: Option<usize>,
-}
-
-fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
-    let mut composed: Option<aimio_markdown::document::RichEditor> = None;
-    let mut preedit_underline: Option<aimio_markdown::document::DocSelection> = None;
-    let mut source_underline: Option<std::ops::Range<usize>> = None;
-    let mut source_caret_pos: Option<usize> = None;
-    if app.rich_editor.focused && !ui.input().preedit.is_empty() {
-        let preedit = ui.input().preedit.replace("\r\n", "\n").replace('\r', "\n");
-        if !preedit.is_empty() {
-            let editor = app.rich_editor.editor.as_ref().expect("rich session");
-            if app.rich_editor.source_focus.is_some() {
-                // 源码卡：组合文本插入临时源文本并重解析派生文档（块 id 保持，展开态不变）。
-                let range = app.text.selection().range();
-                let mut temp_text = app.text.text().to_owned();
-                temp_text.replace_range(range.clone(), &preedit);
-                if let Ok(doc) =
-                    aimio_markdown::document::reparse_preserving_ids(&temp_text, &editor.doc)
-                {
-                    source_underline = Some(range.start..range.start + preedit.len());
-                    source_caret_pos = Some(range.start + preedit.len());
-                    composed = Some(aimio_markdown::document::RichEditor::new(doc));
-                }
-            } else {
-                let mut temp = aimio_markdown::document::RichEditor::new(editor.doc.clone());
-                temp.set_selection(editor.doc_selection().clone());
-                temp.pending_marks = editor.pending_marks.clone();
-                if temp
-                    .insert_text(&preedit, aimio_markdown::document::EditKind::Ime)
-                    .is_ok()
-                {
-                    let start = editor.doc.ordered_selection(&editor.doc_selection()).0;
-                    preedit_underline = Some(aimio_markdown::document::DocSelection::new(
-                        start,
-                        temp.doc_selection().caret,
-                    ));
-                    composed = Some(temp);
-                }
-            }
-        }
-    }
-    let display_selection = match composed.as_ref() {
-        Some(temp) => temp.doc_selection(),
-        None => app
-            .rich_editor
-            .editor
-            .as_ref()
-            .expect("rich session")
-            .doc_selection(),
-    };
-    PreeditState {
-        composed,
-        underline: preedit_underline,
-        display_selection,
-        source_underline,
-        source_caret_pos,
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -566,7 +503,7 @@ fn render_editing_overlays(
     hits::render_hits(app, ui, canvas, scene, scroll_rect);
     let drag_poll = block_handle::render(app, ui, canvas, laid, scroll_rect, scroll_resp);
     if !drag_poll.inhibit_context {
-        context_menu::render(app, ui, canvas, laid, scene);
+        context_menu::render(app, ui, canvas, laid, scene, engine);
     }
     selection_toolbar::render(app, ui, canvas, laid, engine, scroll_rect);
     slash_menu::render(app, ui, canvas, laid, engine, scroll_rect);

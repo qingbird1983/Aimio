@@ -275,6 +275,7 @@ pub(crate) fn close_source(app: &mut App, block: BlockId) {
     if app.rich_editor.source_focus == Some(block) {
         super::input_source::clear_focus(app);
     }
+    app.rich_editor.selected_block = None;
     app.rich_editor.preferred_x = None;
 }
 
@@ -285,6 +286,7 @@ pub(crate) fn toggle_source(app: &mut App, block: BlockId, _target: Option<u32>)
         return;
     }
     app.display.expand(block);
+    app.rich_editor.selected_block = None;
     if let Some(range) = super::input_source::block_range(app, block) {
         super::input_source::focus_card(app, block, range.start, false);
     }

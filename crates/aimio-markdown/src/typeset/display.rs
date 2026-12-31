@@ -157,6 +157,35 @@ impl SourceDisplay {
             })
             .collect();
     }
+
+    /// 候选源区间是否已有手动固定（相交/端点相接）。
+    pub fn has_pin_for(&self, ranges: &[Range<usize>]) -> bool {
+        self.marker_pins.iter().any(|pin| {
+            !pin.is_empty()
+                && ranges.iter().any(|range| {
+                    !range.is_empty() && pin.start <= range.end && range.start <= pin.end
+                })
+        })
+    }
+
+    /// 手动固定标记：追加源区间（去重，空区间忽略）。
+    pub fn pin_reveal_ranges(&mut self, ranges: &[Range<usize>]) {
+        for range in ranges {
+            if !range.is_empty() && !self.marker_pins.contains(range) {
+                self.marker_pins.push(range.clone());
+            }
+        }
+    }
+
+    /// 取消手动固定：移除与给定区间相交/端点相接的固定区间。
+    pub fn unpin_reveal_ranges(&mut self, ranges: &[Range<usize>]) {
+        self.marker_pins.retain(|pin| {
+            pin.is_empty()
+                || !ranges.iter().any(|range| {
+                    !range.is_empty() && pin.start <= range.end && range.start <= pin.end
+                })
+        });
+    }
 }
 
 /// 视图瞬态：光标接触 reveal 等只在当前视图生效的标记显示区间。
@@ -211,6 +240,24 @@ mod tests {
         assert_eq!(display.expanded, Some(3));
         display.retain_blocks(|block| block != 3);
         assert_eq!(display.expanded, None);
+    }
+
+    #[test]
+    fn marker_pins_toggle_and_match_by_overlap() {
+        let mut display = SourceDisplay::default();
+        let bold = 6..10;
+        let heading = 0..2;
+        let overlap = 6..7;
+        let other = 3..5;
+        assert!(!display.has_pin_for(std::slice::from_ref(&bold)));
+        display.pin_reveal_ranges(&[bold.clone(), heading.clone()]);
+        display.pin_reveal_ranges(std::slice::from_ref(&bold));
+        assert_eq!(display.marker_pins, vec![bold.clone(), heading.clone()]);
+        assert!(display.has_pin_for(std::slice::from_ref(&bold)));
+        assert!(display.has_pin_for(std::slice::from_ref(&overlap)));
+        assert!(!display.has_pin_for(std::slice::from_ref(&other)));
+        display.unpin_reveal_ranges(std::slice::from_ref(&overlap));
+        assert_eq!(display.marker_pins, vec![heading]);
     }
 
     #[test]
