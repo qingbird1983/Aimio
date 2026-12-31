@@ -36,6 +36,8 @@ pub(crate) struct ReadingBase {
     unwrapped: HashSet<BlockId>,
     code_collapsed: HashSet<BlockId>,
     frontmatter_open: HashSet<BlockId>,
+    /// 共享 `SourceDisplay.expanded` 指向块时，展开块级源码（None）还是第 i 个媒体槽。
+    source_target: HashMap<BlockId, Option<u32>>,
     /// 用户点击过折叠切换的 callout（XOR 文档 fold 标记 = 实际折叠；research 44·B1）。
     callout_toggled: HashSet<BlockId>,
     copied: HashMap<BlockId, Duration>,
@@ -60,6 +62,23 @@ pub(crate) struct ReadingBase {
 }
 
 impl ReadingBase {
+    /// 切换共享源码显示目标；展开时记录块级（None）或第 i 个媒体槽。
+    pub(super) fn source_display_action(
+        &mut self,
+        display: &mut aimio_markdown::typeset::SourceDisplay,
+        block: BlockId,
+        kind: aimio_markdown::scene::ActionKind,
+        payload: &str,
+    ) {
+        if display.expanded == Some(block) {
+            display.collapse();
+            self.source_target.remove(&block);
+        } else if kind == aimio_markdown::scene::ActionKind::MediaSourceToggle {
+            display.expand(block);
+            self.source_target.insert(block, payload.parse().ok());
+        }
+    }
+
     /// 清空注入的远程图片（切文档/清文档时调用；审计 33·2——注入条目无预算，
     /// 跨文档存活会让会话内存随浏览无界增长；磁盘缓存 LRU 保留）。
     pub(crate) fn clear_remote_images(&mut self) {
@@ -115,6 +134,7 @@ impl ReadingBase {
         self.unwrapped.clear();
         self.code_collapsed.clear();
         self.frontmatter_open.clear();
+        self.source_target.clear();
         self.callout_toggled.clear();
         self.copied.clear();
         self.hover = None;
@@ -168,6 +188,8 @@ mod overlay;
 mod tests;
 #[cfg(test)]
 mod tests_q226;
+#[cfg(test)]
+mod tests_source;
 
 /// 代码家族卡片折叠进度：统一 `motion::fold`（每块独立 key）驱动，进 `UiState.code_folded`。
 fn code_fold_progress(
@@ -223,7 +245,7 @@ pub(crate) fn render_document(
     menu: &mut crate::ui::menu_system::MenuSystem,
     // Phase-29 唯一规范选区（源字节）：阅读选区高亮/复制/右键读取它，交互写回它。
     selection: &mut SourceSelection,
-    display: &aimio_markdown::typeset::SourceDisplay,
+    display: &mut aimio_markdown::typeset::SourceDisplay,
     transient: &aimio_markdown::typeset::MarkerTransient,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
@@ -302,6 +324,12 @@ pub(crate) fn render_document(
     }
     for &id in &state.frontmatter_open {
         ui_state.block_mut(id).frontmatter_open = true;
+    }
+    if let Some(id) = display.expanded {
+        let block = ui_state.block_mut(id);
+        block.frontmatter_open = true;
+        block.source_reveal = 1000;
+        block.source_media = state.source_target.get(&id).copied().flatten();
     }
     for &id in &state.callout_toggled {
         ui_state.block_mut(id).callout_toggled = true;
@@ -420,6 +448,7 @@ pub(crate) fn render_document(
         menu,
         base,
         selection,
+        display,
     );
     let mut link_action = output.link;
     let mut preview_action = output.action;

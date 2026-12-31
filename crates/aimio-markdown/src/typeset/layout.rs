@@ -17,19 +17,19 @@ use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::blocks::{
     layout_callout, layout_empty_paragraph, layout_fallback_source, layout_frontmatter_block,
-    layout_math, layout_quote,
+    layout_quote,
 };
 use super::blocks_table::layout_list;
 use super::code::layout_code;
 use super::diagram_card::layout_mermaid_card;
+use super::display::SourceDisplay;
 use super::footnote_layout::layout_footnote;
-use super::images::layout_image_block;
 use super::inline_flat::{FlatInline, flatten_inlines};
 use super::layout_flow::{layout_html_group, layout_paragraph};
 use super::style::RenderStyle;
 use super::table_layout::layout_table;
 use super::text::TextEngineExt;
-use super::types::{DisplayOptions, Item, LaidBlock, LaidDoc, LaidLine, ScrollRegion, Span};
+use super::types::{Item, LaidBlock, LaidDoc, LaidLine, ScrollRegion, Span};
 use super::{inline, source_box};
 
 pub fn layout_doc(
@@ -47,7 +47,8 @@ pub(super) struct Ctx<'a> {
     pub(super) media: &'a MediaEnv<'a>,
     pub(super) localizer: &'a dyn Localizer,
     pub(super) width: f32,
-    pub(super) options: DisplayOptions,
+    pub(super) options: crate::typeset::DisplayOptions,
+    pub(super) display: &'a SourceDisplay,
     pub(super) meta: &'a DocMeta,
     pub(super) highlight: &'a RefCell<HighlightCache>,
     pub(super) source_cards: &'a RefCell<super::media_card::SourceCardCache>,
@@ -64,18 +65,16 @@ pub(super) struct BlockEnv {
     pub(super) list_depth: usize,
     pub(super) task_done: bool,
     pub(super) first_doc: bool,
-    pub(super) editing: bool,
     pub(super) align: Align,
 }
 
 impl BlockEnv {
-    pub(super) fn top(index: usize, options: DisplayOptions, align: Align) -> Self {
+    pub(super) fn top(index: usize, align: Align) -> Self {
         Self {
             quote_depth: 0,
             list_depth: 0,
             task_done: false,
             first_doc: index == 0,
-            editing: options.editing,
             align,
         }
     }
@@ -99,8 +98,8 @@ pub(super) fn layout_group_top(ctx: &Ctx<'_>, group: &LayoutGroup, env: BlockEnv
         }
         y
     };
-    // 编辑态与阅读预览都计算媒体槽按钮几何（预览悬停放大按钮，Q-245）；仅缩略静态模式跳过。
-    let height = if ctx.options.editing || !ctx.style.still {
+    // 阅读/编辑/分栏共享媒体槽按钮几何；仅缩略静态模式跳过。
+    let height = if !ctx.style.still {
         super::media_card::finish_block_chrome(ctx, &mut out, height)
     } else {
         height
@@ -335,7 +334,7 @@ pub(super) fn append_inline_impl(
         first_line_width,
         strike_all,
         align,
-        ctx.options.editing,
+        true,
     );
     let items = super::inline_query::items(&laid, ctx.engine, origin_x, origin_y, out.id);
     out.items.extend(items);
@@ -367,12 +366,6 @@ pub(super) fn layout_block_into(
     let typo = &ctx.style.typo;
     let colors = ctx.style.colors;
     let z = typo.z();
-    if env.editing
-        && let Some(height) =
-            source_box::layout_editing_block(ctx, out, block, env, origin_x, origin_y, width)
-    {
-        return height;
-    }
     match &block.family {
         LayoutFamily::Paragraph => {
             layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
@@ -409,16 +402,7 @@ pub(super) fn layout_block_into(
                 .as_deref()
                 .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
             {
-                layout_mermaid_card(
-                    ctx,
-                    out,
-                    &block.path,
-                    source,
-                    origin_x,
-                    origin_y,
-                    width,
-                    env.editing,
-                )
+                layout_mermaid_card(ctx, out, &block.path, source, origin_x, origin_y, width)
             } else {
                 layout_code(
                     ctx,
@@ -428,69 +412,27 @@ pub(super) fn layout_block_into(
                     origin_x,
                     origin_y,
                     width,
-                    env,
                     lang.as_deref(),
                 )
             }
         }
-        LayoutFamily::MathBlock { tex } => {
-            layout_math(ctx, out, &block.path, tex, origin_x, origin_y, width, env)
-        }
+        LayoutFamily::MathBlock { tex } => source_box::layout_math_media(
+            ctx,
+            out,
+            &block.path,
+            tex,
+            origin_x,
+            origin_y,
+            width,
+            env,
+        ),
         LayoutFamily::Diagram { kind, source } => match kind {
-            DiagramKind::Mermaid => layout_mermaid_card(
-                ctx,
-                out,
-                &block.path,
-                source,
-                origin_x,
-                origin_y,
-                width,
-                env.editing,
-            ),
+            DiagramKind::Mermaid => {
+                layout_mermaid_card(ctx, out, &block.path, source, origin_x, origin_y, width)
+            }
         },
         LayoutFamily::ImageBlock(image) => {
-            let items_before = out.items.len();
-            let height = layout_image_block(
-                ctx,
-                out,
-                &block.path,
-                image,
-                block.object_anchor,
-                block.align.unwrap_or(env.align),
-                origin_x,
-                origin_y,
-                width,
-                true,
-            );
-            // 阅读预览（非编辑）也登记图片媒体槽：悬停放大按钮 + 媒体槽命中（Q-245）；
-            // 缩略静态模式（still）与编辑态（source_box 已登记）不重复登记。
-            if !env.editing && !ctx.style.still {
-                let mut info: Option<(Rect, f32, bool)> = None;
-                for item in &out.items[items_before..] {
-                    match item {
-                        Item::Image { rect, radius, .. } => info = Some((*rect, *radius, true)),
-                        Item::A11yImage { rect, .. } if info.is_none() => {
-                            info = Some((*rect, 8.0 * super::media_card::z(ctx), false));
-                        }
-                        _ => {}
-                    }
-                }
-                // 仅已加载可放大的图片登记预览媒体槽（Q-245）；失败/未加载占位不登记，
-                // 避免悬停只画 accent 空环却没有任何按钮（审计 45 附录）。
-                if let Some((rect, radius, zoomable)) = info
-                    && zoomable
-                {
-                    let mut spec = super::media_card::MediaSpec::new(
-                        super::types::MediaKind::Image,
-                        rect,
-                        rect,
-                        radius,
-                    );
-                    spec.zoomable = zoomable;
-                    super::media_card::register_media(ctx, out, spec);
-                }
-            }
-            height
+            source_box::layout_image_media(ctx, out, block, image, origin_x, origin_y, width, env)
         }
         LayoutFamily::Table(table) => layout_table(ctx, out, table, origin_x, origin_y, width, env),
         LayoutFamily::List { ordered, start } => layout_list(

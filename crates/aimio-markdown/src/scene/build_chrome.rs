@@ -18,6 +18,7 @@ pub(super) fn emit_block_chrome(
     ui: &UiState,
     localizer: &dyn Localizer,
     paint_visible: bool,
+    display_expanded: bool,
 ) {
     let state = ui.of(block.id);
     let hovered = ui.block_hover == Some(block.id);
@@ -48,7 +49,7 @@ pub(super) fn emit_block_chrome(
             continue;
         }
         let a11y = scene.a11y.len();
-        let name = localizer.text(action_label_key(chrome.kind, &state));
+        let name = localizer.text(action_label_key(chrome.kind, &state, display_expanded));
         scene.a11y.push(A11yNode {
             role: A11yRole::Button,
             name,

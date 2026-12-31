@@ -8,7 +8,7 @@ use crate::semantic::source::{LayoutBlock, LayoutFamily, LayoutGroup};
 
 use super::inline;
 use super::inline_flat::synthetic_text;
-use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at, layout_block_into, linear_color};
+use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at, layout_block_into};
 use super::types::Item;
 
 /// 顶层块前/后间距（统一基座口径，供排版与估算共用）。
@@ -38,39 +38,23 @@ pub(super) fn layout_empty_paragraph(
     block: &LayoutBlock,
     origin_x: f32,
     origin_y: f32,
-    width: f32,
-    env: BlockEnv,
+    _width: f32,
+    _env: BlockEnv,
 ) -> f32 {
     let typo = &ctx.style.typo;
-    if ctx.options.editing {
-        let laid = inline::empty_anchor_line(
-            ctx.engine,
-            out.id,
-            &block.path,
-            1.0,
-            typo.body.size,
-            typo.body.line_height,
-        );
-        out.push_inline(ctx.engine, origin_x, origin_y, &laid);
-        // 空段落不占高度（预览基准）：锚点行只提供覆盖层的光标/命中几何。
-        return laid.height;
+    if !ctx.options.editing {
+        return 0.0;
     }
-    let align = block.align.unwrap_or(env.align);
-    let laid = append_inline_at(
-        ctx,
-        out,
+    let laid = inline::empty_anchor_line(
+        ctx.engine,
+        out.id,
         &block.path,
-        &[],
-        Font::ui(typo.body.size),
+        1.0,
         typo.body.size,
-        linear_color(ctx, env),
         typo.body.line_height,
-        origin_x,
-        origin_y,
-        width,
-        false,
-        align,
     );
+    out.push_inline(ctx.engine, origin_x, origin_y, &laid);
+    // 空段落不占高度：编辑覆盖层补零高锚点行供光标/命中；阅读态仅留空块。
     laid.height
 }
 
@@ -166,7 +150,7 @@ pub(super) fn layout_frontmatter_summary(
 ) -> f32 {
     let colors = ctx.style.colors;
     let typo = &ctx.style.typo;
-    let ui = ctx.ui.of(out.id);
+    let expanded = ctx.display.is_expanded(out.id);
     let row_h = 24.0;
     let summary = crate::document::meta::frontmatter_summary(raw);
     if ctx.style.still {
@@ -202,7 +186,7 @@ pub(super) fn layout_frontmatter_summary(
         payload: String::new(),
     });
     out.items.push(Item::NativeIcon {
-        name: if ui.frontmatter_open {
+        name: if expanded {
             crate::scene::IconName::ChevronDown
         } else {
             crate::scene::IconName::ChevronRight
@@ -220,60 +204,11 @@ pub(super) fn layout_frontmatter_summary(
         font: text_font,
         color: colors.caption,
     });
-    // 编辑态展开由下方可编辑源码框承接（见 layout.rs），摘要行只保留折叠按钮。
-    if !ui.frontmatter_open || ctx.options.editing {
-        return row_h;
-    }
-    let spec = &typo.code;
-    let z = typo.z();
-    let pad_x = spec.fallback_pad_x;
-    let pad_y = spec.fallback_pad_y;
-    let gap = 2.0 * z;
-    let metrics = ctx.engine.font_metrics(text_font);
-    let line_h = (metrics.ascent + metrics.descent).ceil();
-    // 展开卡走轻量 YAML 子集解析（research 44·C1）：嵌套键合并为点分路径、
-    // 列表项逐行输出——此前逐行 `split_once(':')` 会把无冒号的列表项整行丢弃、
-    // 嵌套缩进层级丢失。
-    let entries = crate::document::meta::frontmatter_entries(raw);
-    let rows_h = entries.len() as f32 * line_h + entries.len().saturating_sub(1) as f32 * gap;
-    let card_h = pad_y * 2.0 + rows_h;
-    let card_y = origin_y + row_h;
-    out.items.push(Item::Fill {
-        rect: Rect::new(origin_x, card_y, width, card_h),
-        color: colors.code_fill,
-        radius: spec.fallback_radius,
-    });
-    out.items.push(Item::Border {
-        rect: Rect::new(origin_x, card_y, width, card_h),
-        color: colors.code_border,
-        width: spec.border,
-        radius: spec.fallback_radius,
-        inside: true,
-    });
-    let mut y = card_y + pad_y;
-    for (key, value) in entries {
-        let baseline = y + inline::baseline_in(&metrics, line_h);
-        let key_w = ctx.engine.width(text_font, &key);
-        out.items.push(Item::Text {
-            x: origin_x + pad_x,
-            baseline_y: baseline,
-            text: key,
-            font: text_font,
-            color: colors.caption,
-        });
-        out.items.push(Item::Text {
-            x: origin_x + pad_x + key_w + 8.0 * z,
-            baseline_y: baseline,
-            text: value,
-            font: text_font,
-            color: colors.text,
-        });
-        y += line_h + gap;
-    }
-    row_h + card_h
+    let _ = (raw, width);
+    row_h
 }
 
-/// frontmatter 编辑态：折叠为摘要行；展开为摘要行（折叠按钮）+ 可编辑源码框（阅读展开仍键值卡）。
+/// frontmatter：折叠为摘要行；共享显示状态展开时在摘要行下接可编辑源码框（预览/编辑一致）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_frontmatter_block(
     ctx: &Ctx<'_>,
@@ -285,7 +220,7 @@ pub(super) fn layout_frontmatter_block(
     width: f32,
 ) -> f32 {
     let head = layout_frontmatter_summary(ctx, out, path, raw, origin_x, origin_y, width);
-    if !(ctx.options.editing && ctx.ui.of(out.id).frontmatter_open) {
+    if !ctx.display.is_expanded(out.id) {
         return head;
     }
     let body = super::source_box::layout_editable_source(
@@ -371,7 +306,7 @@ pub(super) fn layout_callout(
         });
     }
     if ctx.options.editing {
-        // 编辑态标题区命中：点击打开类型与标题面板（避开 chevron 折叠窄区）。
+        // 编辑覆盖层命中：点击打开类型与标题面板（阅读页不生成该交互命中）。
         let edit_x = if foldable { content_x } else { origin_x + pad };
         out.items.push(Item::Action {
             kind: super::types::ActionKind::CalloutEdit,

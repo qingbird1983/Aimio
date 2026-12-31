@@ -51,7 +51,6 @@ pub(super) fn env_hash(env: BlockEnv) -> u64 {
     env.list_depth.hash(&mut hasher);
     env.task_done.hash(&mut hasher);
     env.first_doc.hash(&mut hasher);
-    env.editing.hash(&mut hasher);
     align_code(env.align).hash(&mut hasher);
     hasher.finish()
 }

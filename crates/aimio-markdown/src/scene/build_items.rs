@@ -31,7 +31,11 @@ fn push_asset(assets: &mut Vec<SceneAsset>, asset: SceneAsset) -> AssetId {
     assets.push(asset);
     id
 }
-pub(super) fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'static str {
+pub(super) fn action_label_key(
+    kind: ActionKind,
+    state: &BlockUiState,
+    display_expanded: bool,
+) -> &'static str {
     match kind {
         ActionKind::CodeWrap => {
             if state.code_unwrapped {
@@ -79,10 +83,10 @@ pub(super) fn action_label_key(kind: ActionKind, state: &BlockUiState) -> &'stat
         }
         ActionKind::CalloutEdit => "richtext-callout-edit",
         ActionKind::MediaSourceToggle => {
-            if state.source_reveal == 0 {
-                "richtext-media-source-open"
-            } else {
+            if display_expanded {
                 "richtext-media-source-close"
+            } else {
+                "richtext-media-source-open"
             }
         }
         ActionKind::MediaSourceClose => "richtext-media-source-close",
@@ -107,6 +111,7 @@ pub(crate) fn emit_items(
     hit_visible: bool,
     ui: &UiState,
     localizer: &dyn Localizer,
+    display_expanded: bool,
 ) {
     for item in items {
         match item {
@@ -134,6 +139,7 @@ pub(crate) fn emit_items(
                 hit_visible,
                 ui,
                 localizer,
+                display_expanded,
             ),
         }
     }

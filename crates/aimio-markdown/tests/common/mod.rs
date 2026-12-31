@@ -14,6 +14,17 @@ use aimio_markdown::typeset::{
     UiState,
 };
 
+/// 测试夹具兼容：旧用例用 `UiState` 的 source_reveal/frontmatter_open 表示展开，
+/// 迁移后的几何只看共享 `SourceDisplay.expanded`，这里把夹具状态映射为单开显示。
+pub fn display_for_ui(doc: &RichDoc, ui: &UiState) -> SourceDisplay {
+    let mut display = SourceDisplay::EMPTY;
+    display.expanded = doc.blocks.iter().find_map(|block| {
+        let state = ui.of(block.id);
+        (state.source_reveal > 0 || state.frontmatter_open).then_some(block.id)
+    });
+    display
+}
+
 /// metrics 统一口径（两版 MockText 共用）。
 fn metrics(font: &FontSpec) -> FontMetrics {
     FontMetrics {
@@ -82,6 +93,18 @@ fn style() -> RenderStyle {
 /// 统一 lay：宽度/编辑态可调；其余规格（暗色 false、16px、1.625 行距、
 /// 0x1f2329 墨色、无 base_path、缩放 1.0）与各文件复制版一致。
 pub fn lay(doc: &RichDoc, width: f32, editing: bool, ui: &UiState) -> LaidDoc {
+    let display = display_for_ui(doc, ui);
+    lay_with_display(doc, width, editing, ui, &display)
+}
+
+/// 以显式共享显示状态排版（测试单开块源码/标记状态）。
+pub fn lay_with_display(
+    doc: &RichDoc,
+    width: f32,
+    editing: bool,
+    ui: &UiState,
+    display: &SourceDisplay,
+) -> LaidDoc {
     let style = style();
     let text = MockText;
     let codec = EmptyCodec;
@@ -96,7 +119,7 @@ pub fn lay(doc: &RichDoc, width: f32, editing: bool, ui: &UiState) -> LaidDoc {
             editing,
             ..Default::default()
         },
-        display: SourceDisplay::empty(),
+        display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,

@@ -8,7 +8,7 @@ use crate::scene::{FontSpec as Font, Rect};
 
 use super::inline;
 use super::inline_query;
-use super::layout::{BlockEnv, BuiltBlock, Ctx};
+use super::layout::{BuiltBlock, Ctx};
 use super::types::{Item, ScrollRegion};
 use crate::render::highlight::Token;
 
@@ -21,7 +21,6 @@ pub(super) fn layout_code(
     origin_x: f32,
     origin_y: f32,
     width: f32,
-    env: BlockEnv,
     lang: Option<&str>,
 ) -> f32 {
     use crate::render::highlight::{TokenKind, language_label, resolve_fence};
@@ -101,7 +100,6 @@ pub(super) fn layout_code(
             path,
             &source_lines,
             &token_lines,
-            env,
             origin_x,
             body_top,
             line_w,
@@ -143,7 +141,6 @@ pub(super) fn layout_code(
             path,
             &source_lines,
             &token_lines,
-            env,
             origin_x,
             body_top,
             line_w,
@@ -192,7 +189,6 @@ pub(super) fn layout_code(
         header_h,
         &label,
         lang,
-        env.editing,
         wrap,
         ui.copied,
         value,
@@ -209,7 +205,6 @@ fn layout_code_lines(
     path: &PlacePath,
     source_lines: &[&str],
     token_lines: &[Vec<Token>],
-    env: BlockEnv,
     origin_x: f32,
     body_top: f32,
     line_w: f32,
@@ -235,7 +230,7 @@ fn layout_code_lines(
             spec.size,
             spec.line_height,
             line_w,
-            env.editing,
+            true,
         );
         if show_numbers {
             let label = (index + 1).to_string();

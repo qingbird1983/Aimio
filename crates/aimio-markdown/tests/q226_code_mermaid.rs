@@ -269,11 +269,11 @@ fn mermaid_preview_uses_code_family_card_with_zoom_and_scroll() {
         let _ = find_chrome(block, kind);
     }
     assert!(
-        !block
+        block
             .chrome
             .iter()
             .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle),
-        "preview Mermaid has no source button"
+        "preview Mermaid shares the source toggle with editing"
     );
     assert_eq!(block.media.len(), 1);
     assert_eq!(block.media[0].kind, MediaKind::Mermaid);

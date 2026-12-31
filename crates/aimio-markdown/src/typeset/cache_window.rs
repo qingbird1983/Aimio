@@ -188,6 +188,7 @@ impl LayoutCache {
                 localizer: env.localizer,
                 width: env.width.max(1.0),
                 options: env.options,
+                display: env.display,
                 meta,
                 highlight: &self.highlight,
                 source_cards: &self.source_cards,
@@ -215,13 +216,7 @@ impl LayoutCache {
                     self.skeleton_rows[idx].key = key.clone();
                     key
                 };
-                let normalized = normalize_group(
-                    block,
-                    meta,
-                    inherited,
-                    env.style.colors.is_dark,
-                    env.options.editing,
-                );
+                let normalized = normalize_group(block, meta, inherited, env.style.colors.is_dark);
                 let laid_block = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                 let bytes = cached_block_bytes(&laid_block);
                 self.bytes += bytes;

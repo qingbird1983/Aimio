@@ -74,6 +74,7 @@ pub(super) fn layers(
     menu: &mut MenuSystem,
     base: &Path,
     selection: &mut SourceSelection,
+    display: &mut aimio_markdown::typeset::SourceDisplay,
 ) -> LayersOutput {
     let engine = CpuiText(fonts);
 
@@ -161,7 +162,9 @@ pub(super) fn layers(
     }
 
     // 交互命中区：链接 / 任务 / 块级操作胶囊 / 图片 lightbox。
-    let mut link_action = handle_scene_hits(ui, scene, rich, base, laid, state, lightbox, page_top);
+    let mut link_action = handle_scene_hits(
+        ui, scene, rich, base, laid, state, lightbox, page_top, display,
+    );
 
     // 预览右键菜单（空白 / 选区 / 图片）：打开期间屏蔽正文选择输入。
     let (menu_link, action, menu_active) = context_menu::handle(
@@ -214,6 +217,7 @@ fn handle_scene_hits(
     state: &mut ReadingBase,
     lightbox: &mut Lightbox,
     page_top: f32,
+    display: &mut aimio_markdown::typeset::SourceDisplay,
 ) -> Option<LinkClick> {
     let mut link_action: Option<LinkClick> = None;
     let now = ui.elapsed();
@@ -377,7 +381,12 @@ fn handle_scene_hits(
                             }
                             ActionKind::CodeLanguage | ActionKind::CalloutEdit => {}
                             ActionKind::FrontmatterToggle => {
-                                if !state.frontmatter_open.remove(scope) {
+                                if display.expanded == Some(*scope) {
+                                    display.collapse();
+                                    state.frontmatter_open.remove(scope);
+                                } else {
+                                    display.expand(*scope);
+                                    state.frontmatter_open.clear();
                                     state.frontmatter_open.insert(*scope);
                                 }
                             }
@@ -386,9 +395,14 @@ fn handle_scene_hits(
                                     state.callout_toggled.insert(*scope);
                                 }
                             }
-                            ActionKind::MediaSourceToggle
-                            | ActionKind::MediaSourceClose
-                            | ActionKind::MediaSourceCopy => {}
+                            ActionKind::MediaSourceToggle | ActionKind::MediaSourceClose => {
+                                state.source_display_action(display, *scope, *kind, payload);
+                            }
+                            ActionKind::MediaSourceCopy => {
+                                ui.copy_text(payload.clone());
+                                state.copied.insert(*scope, now + COPY_FEEDBACK);
+                                ui.request_repaint_after(COPY_FEEDBACK);
+                            }
                         }
                         ui.request_repaint();
                     }

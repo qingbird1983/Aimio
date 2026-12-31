@@ -337,6 +337,7 @@ impl LayoutCache {
             localizer: env.localizer,
             width,
             options: env.options,
+            display: env.display,
             meta: &meta,
             highlight: &self.highlight,
             source_cards: &self.source_cards,
@@ -363,7 +364,7 @@ impl LayoutCache {
                 Some(crate::semantic::Align::Right) => Align::Right,
                 _ => Align::Left,
             };
-            let block_env = BlockEnv::top(index, env.options, core_align);
+            let block_env = BlockEnv::top(index, core_align);
             let key = BlockCacheKey {
                 block: block.id,
                 // origin_hash 随内容维护（不变量测试保证与 semantic_hash 一致），长文档不再重复哈希。
@@ -420,13 +421,7 @@ impl LayoutCache {
             };
             let mut group: Option<LayoutGroup> = None;
             if estimate_cached.is_none() {
-                let normalized = normalize_group(
-                    block,
-                    &meta,
-                    inherited,
-                    env.style.colors.is_dark,
-                    env.options.editing,
-                );
+                let normalized = normalize_group(block, &meta, inherited, env.style.colors.is_dark);
                 group = Some(normalized);
             }
             let (before, after, estimate) = if let Some((before, after, height)) = estimate_cached {
@@ -471,13 +466,7 @@ impl LayoutCache {
                 } else {
                     self.last_misses += 1;
                     let normalized = group.take().unwrap_or_else(|| {
-                        normalize_group(
-                            block,
-                            &meta,
-                            inherited,
-                            env.style.colors.is_dark,
-                            env.options.editing,
-                        )
+                        normalize_group(block, &meta, inherited, env.style.colors.is_dark)
                     });
                     let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                     let bytes = cached_block_bytes(&laid);

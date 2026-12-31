@@ -46,7 +46,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         ui.request_repaint();
     }
     // 媒体源码卡展开进度：每帧对可折叠源码的媒体块登记 fold key（首次展开从 0 起动画）。
-    let reveals = blocks::media_reveals(ui, &mut app.rich_editor);
+    let reveals = blocks::media_reveals(ui, &mut app.rich_editor, &mut app.display);
     let code_folds = blocks::code_fold_progress(ui, &app.rich_editor);
     let mut ui_state = blocks::ui_state(&app.rich_editor, now, &reveals, &code_folds);
     let view_h = if app.rich_editor.view_h > 1.0 {

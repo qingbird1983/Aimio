@@ -98,7 +98,7 @@ pub(super) fn set_hover_ring(
     });
 }
 
-/// 顶栏：折叠三角 + 语言名（编辑态可点改语言）+ 右侧操作按钮组。
+/// 顶栏：折叠三角 + 语言名（可点改语言）+ 右侧操作按钮组。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn push_header(
     ctx: &Ctx<'_>,
@@ -110,7 +110,6 @@ pub(super) fn push_header(
     header_h: f32,
     label: &str,
     lang: Option<&str>,
-    editing: bool,
     wrap: bool,
     copied: bool,
     value: &str,
@@ -156,7 +155,7 @@ pub(super) fn push_header(
         payload: String::new(),
     });
     push_language_chip(
-        ctx, out, path, origin_x, origin_y, header_h, label, lang, editing, spec,
+        ctx, out, path, origin_x, origin_y, header_h, label, lang, spec,
     );
     push_header_buttons(
         ctx, out, origin_x, origin_y, width, header_h, wrap, copied, value, extras,
@@ -173,7 +172,6 @@ fn push_language_chip(
     header_h: f32,
     label: &str,
     lang: Option<&str>,
-    editing: bool,
     spec: &crate::render::typography::CodeSpec,
 ) {
     let colors = ctx.style.colors;
@@ -219,8 +217,8 @@ fn push_language_chip(
         rect,
         text: pill_label,
     });
-    if editing {
-        // 编辑页语言名可点击改语言（阅读态不生成，保持只读语义）。
+    if ctx.options.editing {
+        // 编辑覆盖层命中：语言名可点击改语言（阅读页不生成该交互命中）。
         out.items.push(Item::Action {
             kind: ActionKind::CodeLanguage,
             rect,

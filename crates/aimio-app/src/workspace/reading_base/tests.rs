@@ -314,11 +314,15 @@ fn base_frontmatter_toggle_expands_entries() {
         "expanded frontmatter should grow: {height_after} vs {height_before}"
     );
     let laid = harness.app.base_reading.last_layout.as_ref().unwrap();
-    let has_value = laid.blocks[0]
-        .items
-        .iter()
-        .any(|item| matches!(item, crate::md_base::Item::Text { text, .. } if text == "Demo"));
-    assert!(has_value, "expanded entries should render values");
+    assert!(
+        laid.blocks[0].text.contains("title: Demo"),
+        "expanded frontmatter uses the shared source card: {:?}",
+        laid.blocks[0].text
+    );
+    assert!(
+        harness.app.display.expanded == Some(laid.blocks[0].id),
+        "preview toggle updates shared display state"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

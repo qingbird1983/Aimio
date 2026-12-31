@@ -29,8 +29,10 @@ pub(crate) fn paint_media_chrome(
                 continue;
             }
             let hovered = ui.media_hover == Some((block.id, index as u32));
-            let open = slot.source.is_some() && state.source_open_media(index, block.block_source);
-            let reveal = if open { state.source_reveal } else { 0 };
+            let expanded = laid.key.display.is_expanded(block.id);
+            let open = slot.source.is_some()
+                && state.source_open_media(index, block.block_source, expanded);
+            let reveal = if open { 1000 } else { 0 };
             if !hovered && reveal == 0 {
                 continue;
             }

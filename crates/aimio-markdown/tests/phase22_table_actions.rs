@@ -152,8 +152,8 @@ fn html_table_copy_and_source_icons_stack_outside_right_and_hover_beyond_column(
         read_block
             .chrome
             .iter()
-            .all(|chrome| chrome.kind != ActionKind::MediaSourceToggle),
-        "reading HTML table has no block source toggle"
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceToggle),
+        "reading HTML table shares the block source toggle"
     );
     let read_center = Point::new(
         read_copy.rect.x + read_copy.rect.width * 0.5,

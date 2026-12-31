@@ -55,11 +55,12 @@ pub fn build(
         let block_bottom = top + block.height;
         let hit_visible = block_bottom >= hit_vp.0 && top <= hit_vp.1;
         let paint_visible = block_bottom >= viewport.0 && top <= viewport.1;
+        let display_expanded = laid.key.display.is_expanded(block.id);
 
         // 本块未就绪/失败媒体需求（可见块转发到场景，由适配器决定加载/下载）。
         if hit_visible {
             merge_media_requests(&mut scene.media_requests, &block.media_requests);
-            emit_media_chrome(&mut scene, block, top, ui, localizer);
+            emit_media_chrome(&mut scene, block, top, ui, localizer, display_expanded);
         }
 
         // 行内文本叶无障碍节点（旧覆盖层按可见块声明 Label/aria_value）。
@@ -87,6 +88,7 @@ pub fn build(
             hit_visible,
             ui,
             localizer,
+            display_expanded,
         );
         // 块级悬停胶囊绘制在块背景/文本之上（本轮 ops 末尾），命中在视口附近即登记。
         if hit_visible {
@@ -97,6 +99,7 @@ pub fn build(
                 ui,
                 localizer,
                 paint_visible,
+                display_expanded,
             );
         }
 
@@ -125,6 +128,7 @@ fn emit_media_chrome(
     top: f32,
     ui: &UiState,
     localizer: &dyn Localizer,
+    display_expanded: bool,
 ) {
     if block.media.is_empty() {
         return;
@@ -164,13 +168,10 @@ fn emit_media_chrome(
     let state = ui.of(block.id);
     for (index, slot) in block.media.iter().enumerate() {
         let hovered = ui.media_hover == Some((block.id, index as u32));
-        let open = slot.source.is_some() && state.source_open_media(index, block.block_source);
-        let reveal = if open { state.source_reveal } else { 0 };
+        let open = slot.source.is_some()
+            && state.source_open_media(index, block.block_source, display_expanded);
+        let reveal = if open { 1000 } else { 0 };
         if !hovered && reveal == 0 {
-            continue;
-        }
-        // 源码卡动画中间进度只画不生成按钮命中。
-        if reveal > 0 && reveal < 1000 {
             continue;
         }
         for button in &slot.buttons {
@@ -183,7 +184,7 @@ fn emit_media_chrome(
                 } else {
                     "richtext-media-source-open"
                 }),
-                _ => localizer.text(action_label_key(kind, &state)),
+                _ => localizer.text(action_label_key(kind, &state, display_expanded)),
             };
             scene.a11y.push(A11yNode {
                 role: A11yRole::Button,

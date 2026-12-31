@@ -33,7 +33,11 @@ impl Localizer for KeyLocalizer {
     }
 }
 
-fn env<'a>(style: &'a RenderStyle, codec: &'a SmallCodec) -> LayoutEnv<'a> {
+fn env<'a>(
+    style: &'a RenderStyle,
+    codec: &'a SmallCodec,
+    display: &'a SourceDisplay,
+) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
@@ -44,7 +48,7 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a SmallCodec) -> LayoutEnv<'a> {
             editing: true,
             ..DisplayOptions::default()
         },
-        display: SourceDisplay::empty(),
+        display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
@@ -78,8 +82,12 @@ fn paragraph_badges_have_read_only_sources_and_shared_switchable_card() {
     let doc = import(&markdown).expect("import");
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let codec = SmallCodec;
-    let folded =
-        LayoutCache::default().layout(&doc, &env(&style, &codec), None, &UiState::default());
+    let folded = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, SourceDisplay::empty()),
+        None,
+        &UiState::default(),
+    );
     let block = &folded.blocks[0];
     assert_eq!(block.media.len(), 2, "two markdown badges");
     assert_eq!(
@@ -139,11 +147,15 @@ fn paragraph_badges_have_read_only_sources_and_shared_switchable_card() {
     let mut ui0 = UiState::default();
     ui0.block_mut(id).source_reveal = 1000;
     ui0.block_mut(id).source_media = Some(0);
-    let laid0 = LayoutCache::default().layout(&doc, &env(&style, &codec), None, &ui0);
+    let display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let laid0 = LayoutCache::default().layout(&doc, &env(&style, &codec, &display), None, &ui0);
     let mut ui1 = UiState::default();
     ui1.block_mut(id).source_reveal = 1000;
     ui1.block_mut(id).source_media = Some(1);
-    let laid1 = LayoutCache::default().layout(&doc, &env(&style, &codec), None, &ui1);
+    let laid1 = LayoutCache::default().layout(&doc, &env(&style, &codec, &display), None, &ui1);
     let top0 = card_top(&laid0.blocks[0]).expect("source card for badge 0");
     let top1 = card_top(&laid1.blocks[0]).expect("source card for badge 1");
     assert!(
@@ -176,7 +188,12 @@ fn html_block_img_tag_source_stays_editable() {
     let doc = import(&markdown).expect("import");
     let style = RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329));
     let codec = SmallCodec;
-    let laid = LayoutCache::default().layout(&doc, &env(&style, &codec), None, &UiState::default());
+    let laid = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, SourceDisplay::empty()),
+        None,
+        &UiState::default(),
+    );
     let block = &laid.blocks[0];
     let slot = &block.media[0];
     let source = slot.source.as_deref().expect("html img source");

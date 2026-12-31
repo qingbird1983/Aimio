@@ -162,7 +162,7 @@ fn reading_body(
     let mut remote_images = std::mem::take(&mut app.remote_images);
     let mut lightbox = std::mem::take(&mut app.lightbox);
     let mut menu = std::mem::take(&mut app.menu);
-    let display = app.display.clone();
+    let mut display = app.display.clone();
     let transient = aimio_markdown::typeset::MarkerTransient::EMPTY;
     remote_images.configure(
         crate::settings::settings_proxy::effective_proxy(app),
@@ -200,7 +200,7 @@ fn reading_body(
                     geo.side_space(),
                     &mut menu,
                     &mut editor.selection,
-                    &display,
+                    &mut display,
                     &transient,
                 );
                 jump_y = map.jump;
@@ -216,6 +216,7 @@ fn reading_body(
             }
         },
     );
+    app.display = display;
     app.gifs = gifs;
     app.remote_images = remote_images;
     app.lightbox = lightbox;

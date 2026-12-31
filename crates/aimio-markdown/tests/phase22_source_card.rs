@@ -32,7 +32,12 @@ impl Localizer for KeyLocalizer {
     }
 }
 
-fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, editing: bool) -> LayoutEnv<'a> {
+fn env<'a>(
+    style: &'a RenderStyle,
+    codec: &'a dyn RasterCodec,
+    editing: bool,
+    display: &'a SourceDisplay,
+) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
@@ -43,7 +48,7 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, editing: bool) ->
             editing,
             ..DisplayOptions::default()
         },
-        display: SourceDisplay::empty(),
+        display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
@@ -57,12 +62,17 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
     let codec = SizedCodec;
     let doc = import(&format!("![Alt text]({DATA_PNG})\n")).expect("import");
     let id = doc.blocks[0].id;
-    let folded =
-        LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &UiState::default());
+    let folded = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, true, SourceDisplay::empty()),
+        None,
+        &UiState::default(),
+    );
     let content_h = folded.blocks[0].height;
     let mut ui = UiState::default();
     ui.block_mut(id).source_reveal = 1000;
-    let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
+    let display = common::display_for_ui(&doc, &ui);
+    let laid = LayoutCache::default().layout(&doc, &env(&style, &codec, true, &display), None, &ui);
     let block = &laid.blocks[0];
     // 源码卡文本走 Markdown 语法高亮（不再整卡单色 code_text）。
     assert!(
@@ -116,7 +126,8 @@ fn image_source_card_sits_8px_below_caption_and_accents_when_active() {
     );
     assert_eq!(border.1, style.colors.code_border);
     ui.block_mut(id).source_active = true;
-    let active = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
+    let active =
+        LayoutCache::default().layout(&doc, &env(&style, &codec, true, &display), None, &ui);
     assert!(
         active.blocks[0].items.iter().any(|item| matches!(
             item,
@@ -133,8 +144,18 @@ fn editing_and_reading_share_same_top_without_ring_inset() {
     let codec = SizedCodec;
     let doc = import(&format!("![Alt text]({DATA_PNG})\n")).expect("import");
     let ui = UiState::default();
-    let editing = LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &ui);
-    let reading = LayoutCache::default().layout(&doc, &env(&style, &codec, false), None, &ui);
+    let editing = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, true, SourceDisplay::empty()),
+        None,
+        &ui,
+    );
+    let reading = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, false, SourceDisplay::empty()),
+        None,
+        &ui,
+    );
     // 编辑/阅读共用同一排版坐标：不再为焦点环给编辑页整体加顶留（切换不跳高度）。
     assert!(
         editing.tops[0].abs() < 0.01,
@@ -174,10 +195,18 @@ fn linked_badge_caption_shows_in_editing_like_reading() {
         "[![Listed on Awesome MyGo]({DATA_PNG})](https://awesomemygo.dev/apps/arcmd)\n"
     ))
     .expect("import");
-    let read =
-        LayoutCache::default().layout(&doc, &env(&style, &codec, false), None, &UiState::default());
-    let edit =
-        LayoutCache::default().layout(&doc, &env(&style, &codec, true), None, &UiState::default());
+    let read = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, false, SourceDisplay::empty()),
+        None,
+        &UiState::default(),
+    );
+    let edit = LayoutCache::default().layout(
+        &doc,
+        &env(&style, &codec, true, SourceDisplay::empty()),
+        None,
+        &UiState::default(),
+    );
     let caption = |block: &aimio_markdown::typeset::LaidBlock| {
         block
             .items

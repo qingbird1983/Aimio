@@ -79,8 +79,8 @@ fn trailing_spaces_advance_caret_in_editing_layout() {
             .x
     };
     assert!(
-        (rx - x_end).abs() < 0.01,
-        "reading layout trims trailing spaces: {rx} vs {x_end}"
+        rx > x_end + 1.0,
+        "reading layout shares trailing-space caret geometry: {rx} vs {x_end}"
     );
 }
 

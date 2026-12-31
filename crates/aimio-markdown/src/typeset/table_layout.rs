@@ -261,7 +261,7 @@ fn layout_table_cell(
     };
     let text_atoms: Vec<FlatInline> = atoms.into_iter().filter(|atom| !atom.is_image()).collect();
     let pieces = if text_atoms.is_empty() {
-        if images.is_empty() && env.editing && !table.from_html {
+        if images.is_empty() && ctx.options.editing && !table.from_html {
             Some(inline::empty_anchor_line(
                 ctx.engine,
                 out.id,
@@ -301,7 +301,7 @@ fn layout_table_cell(
             None,
             env.task_done,
             align,
-            env.editing,
+            true,
         ))
     };
     let pieces_h = pieces.as_ref().map_or(0.0, |laid| laid.height);

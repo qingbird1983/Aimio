@@ -26,6 +26,7 @@ fn layout(
         1.625,
         aimio_markdown::scene::Color::hex(0x1f2329),
     );
+    let display = common::display_for_ui(doc, ui);
     let env = LayoutEnv {
         style: &style,
         text: &MockText,
@@ -36,7 +37,7 @@ fn layout(
             editing: true,
             ..DisplayOptions::default()
         },
-        display: SourceDisplay::empty(),
+        display: &display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
@@ -232,7 +233,15 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
     let folded = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
     let mut ui = UiState::default();
     ui.block_mut(id).source_reveal = 1000;
-    let laid = LayoutCache::default().layout(&doc, &env, None, &ui);
+    let open_display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let open_env = LayoutEnv {
+        display: &open_display,
+        ..env
+    };
+    let laid = LayoutCache::default().layout(&doc, &open_env, None, &ui);
     let block = &laid.blocks[0];
     let border = block
         .items
@@ -253,7 +262,7 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
     assert_eq!(border.1, style.colors.code_border);
 
     ui.block_mut(id).source_active = true;
-    let active = LayoutCache::default().layout(&doc, &env, None, &ui);
+    let active = LayoutCache::default().layout(&doc, &open_env, None, &ui);
     assert!(
         active.blocks[0].items.iter().any(|item| matches!(
             item,

@@ -1,12 +1,10 @@
-//! 编辑显示态源码框与媒体槽登记（Phase-12 M4a/M4d；Phase-22 统一媒体域）：
-//! 公式与 Mermaid / 独占图片默认只显示渲染结果；Mermaid / 图片需要时在媒体下方展开源码卡，
-//! 块公式源码改由行内同款公式浮层编辑（媒体槽仅保留定位 path）。
-//! 本文件只登记媒体槽（几何 / 能力 / 源码），悬停 chrome 显隐由场景命中 + app 覆盖层即时消费。
+//! 源码框卡片与媒体槽（源码显示由 `SourceDisplay.expanded` 决定，不再依赖编辑布尔）。
+//! 公式/图片排版同时登记统一 `MediaSlot`，供源码/放大按钮与命中消费。
 
 use crate::document::{DocPos, PlacePath};
 use crate::scene::{Align, FontSpec as Font, Rect};
 use crate::semantic::image::ImageNode;
-use crate::semantic::source::{LayoutBlock, LayoutFamily};
+use crate::semantic::source::LayoutBlock;
 use crate::typeset::inline_flat::synthetic_text;
 use crate::typeset::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at};
 use crate::typeset::media_card as mc;
@@ -67,7 +65,7 @@ fn append_source_card(
     card_h
 }
 
-/// 编辑态源码框（Definition）：可定位模型文本的源码卡片。
+/// 可定位模型文本的源码卡片（frontmatter 等共享源码显示）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn layout_editable_source(
     ctx: &Ctx<'_>,
@@ -94,10 +92,9 @@ fn added_media_rect(out: &BuiltBlock, items_before: usize) -> Option<Rect> {
         })
 }
 
-/// 编辑态公式块：公式排版 + 登记媒体槽（无源码卡；源码由行内公式同款浮层编辑）。
-/// 槽保留 `source_path` 供点击/浮层锚点定位到公式块自身 id（含嵌套子块）。
+/// 公式块：公式排版 + 登记媒体槽（源码由行内公式浮层编辑；槽保留 `source_path` 定位）。
 #[allow(clippy::too_many_arguments)]
-fn layout_math_editing(
+pub(super) fn layout_math_media(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     path: &PlacePath,
@@ -123,9 +120,9 @@ fn layout_math_editing(
     media_h
 }
 
-/// 编辑态图片块（独占图片 / 链接单图段落）：与阅读态同排图片 + alt 题注 + 登记媒体槽。
+/// 图片块：与阅读态同排图片 + alt 题注 + 统一媒体槽（链接/源码元数据两态一致）。
 #[allow(clippy::too_many_arguments)]
-fn layout_image_editing(
+pub(super) fn layout_image_media(
     ctx: &Ctx<'_>,
     out: &mut BuiltBlock,
     block: &LayoutBlock,
@@ -133,7 +130,7 @@ fn layout_image_editing(
     origin_x: f32,
     origin_y: f32,
     width: f32,
-    align: Align,
+    env: BlockEnv,
 ) -> f32 {
     let items_before = out.items.len();
     let media_h = super::images::layout_image_block(
@@ -142,7 +139,7 @@ fn layout_image_editing(
         &block.path,
         image,
         block.object_anchor,
-        align,
+        block.align.unwrap_or(env.align),
         origin_x,
         origin_y,
         width,
@@ -158,7 +155,9 @@ fn layout_image_editing(
             _ => {}
         }
     }
-    if let Some((rect, radius, zoomable)) = info {
+    if let Some((rect, radius, zoomable)) = info
+        && !ctx.style.still
+    {
         let link = block
             .object_anchor
             .zip(mc::linked_url(image))
@@ -181,40 +180,4 @@ fn layout_image_editing(
         mc::register_media(ctx, out, spec);
     }
     media_h
-}
-
-/// 编辑显示态块分派（`editing=true`）：公式 / Mermaid / 图片默认折叠源码（媒体在上）；
-/// 展开态在媒体下方追加统一源码卡；`Definition` 按原文位置显示可编辑源码框。
-/// 其余块族返回 `None`，统一走阅读态唯一排版路径。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn layout_editing_block(
-    ctx: &Ctx<'_>,
-    out: &mut BuiltBlock,
-    block: &LayoutBlock,
-    env: BlockEnv,
-    origin_x: f32,
-    origin_y: f32,
-    width: f32,
-) -> Option<f32> {
-    let path = &block.path;
-    Some(match &block.family {
-        LayoutFamily::CodeBlock { .. } => return None,
-        LayoutFamily::MathBlock { tex } => {
-            layout_math_editing(ctx, out, path, tex, origin_x, origin_y, width, env)
-        }
-        // Mermaid 统一走代码家族卡片（`diagram_card`），不再在此分叉。
-        LayoutFamily::Diagram { .. } => return None,
-        LayoutFamily::ImageBlock(image) => layout_image_editing(
-            ctx,
-            out,
-            block,
-            image,
-            origin_x,
-            origin_y,
-            width,
-            block.align.unwrap_or(env.align),
-        ),
-        LayoutFamily::Definition { .. } => return None,
-        _ => return None,
-    })
 }

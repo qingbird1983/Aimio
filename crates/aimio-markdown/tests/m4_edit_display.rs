@@ -52,6 +52,16 @@ fn env<'a>(
     width: f32,
     editing: bool,
 ) -> LayoutEnv<'a> {
+    env_with(style, codec, width, editing, SourceDisplay::empty())
+}
+
+fn env_with<'a>(
+    style: &'a RenderStyle,
+    codec: &'a dyn RasterCodec,
+    width: f32,
+    editing: bool,
+    display: &'a SourceDisplay,
+) -> LayoutEnv<'a> {
     LayoutEnv {
         style,
         text: &MockText,
@@ -62,7 +72,7 @@ fn env<'a>(
             editing,
             ..DisplayOptions::default()
         },
-        display: SourceDisplay::empty(),
+        display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
@@ -132,10 +142,17 @@ fn math_block_edit_shows_preview_without_source_box() {
     assert!((edit_block.height - read_block.height).abs() < 0.01);
 
     // 块公式源码由浮层编辑：即使残留 source_reveal 也不展开源码卡，渲染/高度与阅读一致。
-    let mut open = UiState::default();
-    open.block_mut(doc.blocks[0].id).source_reveal = 1000;
-    let revealed =
-        LayoutCache::default().layout(&doc, &env(&style, &codec, 400.0, true), None, &open);
+    let open = UiState::default();
+    let math_display = SourceDisplay {
+        expanded: Some(doc.blocks[0].id),
+        ..Default::default()
+    };
+    let revealed = LayoutCache::default().layout(
+        &doc,
+        &env_with(&style, &codec, 400.0, true, &math_display),
+        None,
+        &open,
+    );
     let revealed_block = &revealed.blocks[0];
     assert!(!has_border(revealed_block));
     assert_eq!(revealed_block.text, "");
@@ -262,9 +279,17 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
         "raw stays folded by default"
     );
     assert!(!has_border(edit_block));
-    let mut open = UiState::default();
-    open.block_mut(html_doc.blocks[0].id).source_reveal = 1000;
-    let opened = cache.layout(&html_doc, &env(&style, &codec, 400.0, true), None, &open);
+    let open = UiState::default();
+    let html_display = SourceDisplay {
+        expanded: Some(html_doc.blocks[0].id),
+        ..Default::default()
+    };
+    let opened = cache.layout(
+        &html_doc,
+        &env_with(&style, &codec, 400.0, true, &html_display),
+        None,
+        &open,
+    );
     let opened_block = &opened.blocks[0];
     assert!(opened_block.text.contains("<p>Hello <b>World</b></p>"));
     assert!(has_border(opened_block));
@@ -289,23 +314,34 @@ fn image_stays_preview_and_html_frontmatter_sources_in_editing() {
     assert!(!has_border(&edit.blocks[0]));
     assert!(text_items(&edit.blocks[0]).contains(&"title: Hello"));
 
-    let mut open = UiState::default();
-    open.block_mut(fm_id).frontmatter_open = true;
-    let edit_open =
-        LayoutCache::default().layout(&fm_doc, &env(&style, &codec, 400.0, true), None, &open);
+    let open = UiState::default();
+    let fm_display = SourceDisplay {
+        expanded: Some(fm_id),
+        ..Default::default()
+    };
+    let edit_open = LayoutCache::default().layout(
+        &fm_doc,
+        &env_with(&style, &codec, 400.0, true, &fm_display),
+        None,
+        &open,
+    );
     assert!(
         edit_open.blocks[0].text.contains("title: Hello"),
-        "expanded editing frontmatter is an editable source box"
+        "expanded frontmatter uses the shared source card"
     );
     assert!(has_border(&edit_open.blocks[0]));
-    let read_open =
-        LayoutCache::default().layout(&fm_doc, &env(&style, &codec, 400.0, false), None, &open);
-    assert!(text_items(&read_open.blocks[0]).contains(&"title"));
-    assert!(text_items(&read_open.blocks[0]).contains(&"Hello"));
-    assert!(
-        !read_open.blocks[0].text.contains("title: Hello"),
-        "reading expanded frontmatter stays a key-value card"
+    let read_open = LayoutCache::default().layout(
+        &fm_doc,
+        &env_with(&style, &codec, 400.0, false, &fm_display),
+        None,
+        &open,
     );
+    assert!(
+        read_open.blocks[0].text.contains("title: Hello"),
+        "preview shares the same expanded source card geometry"
+    );
+    assert_eq!(read_open.blocks[0].height, edit_open.blocks[0].height);
+    assert_eq!(read_open.blocks[0].text, edit_open.blocks[0].text);
 }
 
 #[test]
@@ -380,10 +416,17 @@ fn mermaid_code_block_edit_shows_card_and_preview() {
 
     // 展开态：图表与源码在同一卡片内，卡片向下扩大；源码在常规发丝分隔线下方，
     // 整卡只有一个外框。
-    let mut open = UiState::default();
-    open.block_mut(doc.blocks[0].id).source_reveal = 1000;
-    let revealed =
-        LayoutCache::default().layout(&doc, &env(&style, &SizedCodec, 400.0, true), None, &open);
+    let open = UiState::default();
+    let mermaid_display = SourceDisplay {
+        expanded: Some(doc.blocks[0].id),
+        ..Default::default()
+    };
+    let revealed = LayoutCache::default().layout(
+        &doc,
+        &env_with(&style, &SizedCodec, 400.0, true, &mermaid_display),
+        None,
+        &open,
+    );
     let revealed_block = &revealed.blocks[0];
     assert_eq!(revealed_block.text, source);
     assert!(

@@ -168,7 +168,10 @@ fn button_rects(anchor: Rect, count: usize, inset: f32) -> Vec<Rect> {
 fn push_block_source_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f32) {
     let z = z(ctx);
     let colors = ctx.style.colors;
-    let open = ctx.ui.of(out.id).source_open_block();
+    let open = ctx
+        .ui
+        .of(out.id)
+        .source_open_block(ctx.display.is_expanded(out.id));
     let table_copy = out
         .chrome
         .iter()
@@ -220,6 +223,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         return height;
     }
     let ui = ctx.ui.of(out.id);
+    let expanded = ctx.display.is_expanded(out.id);
     let z = z(ctx);
     let mut total_h = height;
     if has_block_source {
@@ -255,8 +259,8 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         out.media[index].buttons = buttons;
         out.media[index].hit_rect = hit_rect;
 
-        let reveal = if has_source && ui.source_open_media(index, has_block_source) {
-            ui.source_reveal
+        let reveal = if has_source && ui.source_open_media(index, has_block_source, expanded) {
+            1000
         } else {
             0
         };
@@ -290,10 +294,9 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
         }
     }
     if let Some(source) = out.block_source.clone()
-        && ui.source_open_block()
+        && ui.source_open_block(expanded)
     {
-        let progress = (ui.source_reveal.min(1000) as f32 / 1000.0).clamp(0.0, 1.0);
-        let card_y = height + source_gap(ctx) * progress;
+        let card_y = height + source_gap(ctx);
         let visible = layout_source_card(
             ctx,
             out,
@@ -304,7 +307,7 @@ pub(super) fn finish_block_chrome(ctx: &Ctx<'_>, out: &mut BuiltBlock, height: f
             0.0,
             card_y,
             ctx.width,
-            ui.source_reveal,
+            1000,
             source.editable,
             &ui,
             false,

@@ -3,9 +3,7 @@
 use aimio_markdown::document::{BlockKind, DocPos, PlacePath, import};
 use aimio_markdown::query;
 use aimio_markdown::scene::ActionKind;
-use aimio_markdown::typeset::{
-    DisplayOptions, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay, UiState,
-};
+use aimio_markdown::typeset::{SourceDisplay, UiState};
 
 mod common;
 
@@ -19,33 +17,17 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
                     <a href=\"https://e.com/x\"><img src=\"https://e.com/x.png\" alt=\"x\"></a>\n\n\
                     ![独占图](https://e.com/m.png)\n";
     let doc = import(markdown).unwrap();
-    let style = RenderStyle::new(
-        false,
-        16,
-        1.625,
-        aimio_markdown::scene::Color::hex(0x1f2329),
+    let folded = common::lay_with_display(
+        &doc,
+        400.0,
+        true,
+        &UiState::default(),
+        SourceDisplay::empty(),
     );
-    let env = LayoutEnv {
-        style: &style,
-        text: &MockText,
-        codec: &common::EmptyCodec,
-        localizer: &common::KeyLocalizer,
-        width: 400.0,
-        options: DisplayOptions {
-            editing: true,
-            ..DisplayOptions::default()
-        },
-        display: SourceDisplay::empty(),
-        transient: MarkerTransient::empty(),
-        base_path: None,
-        scale_factor: 1.0,
-    };
-    let folded = LayoutCache::default().layout(&doc, &env, None, &UiState::default());
     let mut open = UiState::default();
     for block in &doc.blocks {
         open.block_mut(block.id).source_reveal = 1000;
     }
-    let opened = LayoutCache::default().layout(&doc, &env, None, &open);
     assert!(
         doc.blocks
             .iter()
@@ -59,6 +41,11 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
     let mut exclusive_image_has_source = false;
     for (index, doc_block) in doc.blocks.iter().enumerate() {
         let block = &folded.blocks[index];
+        let display = SourceDisplay {
+            expanded: Some(doc_block.id),
+            ..Default::default()
+        };
+        let opened = common::lay_with_display(&doc, 400.0, true, &open, &display);
         let opened_block = &opened.blocks[index];
         match &doc_block.kind {
             BlockKind::HtmlBlock { raw } => {
@@ -143,7 +130,11 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
     let mut open_tag = UiState::default();
     open_tag.block_mut(logo_id).source_reveal = 1000;
     open_tag.block_mut(logo_id).source_media = Some(0);
-    let tag_laid = LayoutCache::default().layout(&doc, &env, None, &open_tag);
+    let logo_display = SourceDisplay {
+        expanded: Some(logo_id),
+        ..Default::default()
+    };
+    let tag_laid = common::lay_with_display(&doc, 400.0, true, &open_tag, &logo_display);
     assert!(tag_laid.blocks[logo].chrome.iter().any(|chrome| {
         chrome.kind == ActionKind::MediaSourceCopy
             && chrome.payload == "<img src=\"https://e.com/logo.png\" alt=\"logo\">"
@@ -184,7 +175,11 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
     let mut open_cell = UiState::default();
     open_cell.block_mut(doc.blocks[html_table].id).source_reveal = 1000;
     open_cell.block_mut(doc.blocks[html_table].id).source_media = Some(0);
-    let cell_opened = LayoutCache::default().layout(&doc, &env, None, &open_cell);
+    let table_display = SourceDisplay {
+        expanded: Some(doc.blocks[html_table].id),
+        ..Default::default()
+    };
+    let cell_opened = common::lay_with_display(&doc, 400.0, true, &open_cell, &table_display);
     let vb = &cell_opened.blocks[html_table];
     assert!(
         vb.chrome

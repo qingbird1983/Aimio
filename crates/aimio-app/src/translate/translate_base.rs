@@ -175,6 +175,7 @@ pub(crate) fn render(
             style.typo.page.bottom,
             |ui| {
                 if let Some(rich) = projected.as_ref() {
+                    let mut translation_display = aimio_markdown::typeset::SourceDisplay::EMPTY;
                     let map = render_document(
                         ui,
                         rich,
@@ -193,7 +194,7 @@ pub(crate) fn render(
                         geo.side_space(),
                         &mut menu,
                         &mut selection,
-                        aimio_markdown::typeset::SourceDisplay::empty(),
+                        &mut translation_display,
                         aimio_markdown::typeset::MarkerTransient::empty(),
                     );
                     jump_offset = map.jump_offset;

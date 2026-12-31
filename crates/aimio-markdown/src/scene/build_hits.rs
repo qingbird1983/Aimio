@@ -44,6 +44,7 @@ pub(super) fn emit_hit_items(scene: &mut Scene, item: &Item, top: f32, hit_visib
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emit_hit_a11y_items(
     scene: &mut Scene,
     item: &Item,
@@ -52,6 +53,7 @@ pub(super) fn emit_hit_a11y_items(
     hit_visible: bool,
     ui: &UiState,
     localizer: &dyn Localizer,
+    display_expanded: bool,
 ) {
     match item {
         Item::Task {
@@ -128,7 +130,7 @@ pub(super) fn emit_hit_a11y_items(
                 return;
             }
             let state = ui.of(block_id);
-            let name = localizer.text(action_label_key(*kind, &state));
+            let name = localizer.text(action_label_key(*kind, &state, display_expanded));
             let abs = abs_rect(*rect, top);
             let a11y = scene.a11y.len();
             scene.a11y.push(A11yNode {

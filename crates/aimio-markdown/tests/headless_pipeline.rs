@@ -278,12 +278,23 @@ fn headless_pipeline_editing_shows_source_and_preview() {
     );
     assert!(folded.blocks.iter().all(|block| block.text.is_empty()));
 
-    // 展开源码卡后：公式 / 图表与源码同显（源码卡在媒体下方）。
-    let mut open = UiState::default();
-    for block in &doc.blocks {
-        open.block_mut(block.id).source_reveal = 1000;
-    }
-    let laid = LayoutCache::default().layout(&doc, &env, None, &open);
+    // 共享显示状态展开 Mermaid 源码：与图表同卡显示；公式仍走行内浮层无源码卡。
+    let mermaid = doc.blocks.iter().find(|block| {
+        matches!(
+            &block.kind,
+            aimio_markdown::document::BlockKind::CodeBlock { lang: Some(lang) }
+                if lang.eq_ignore_ascii_case("mermaid")
+        )
+    });
+    let open_display = SourceDisplay {
+        expanded: mermaid.map(|block| block.id),
+        ..Default::default()
+    };
+    let open_env = LayoutEnv {
+        display: &open_display,
+        ..env
+    };
+    let laid = LayoutCache::default().layout(&doc, &open_env, None, &UiState::default());
     let items: Vec<&Item> = laid
         .blocks
         .iter()
@@ -307,5 +318,21 @@ fn headless_pipeline_editing_shows_source_and_preview() {
         laid.blocks
             .iter()
             .any(|block| block.text.contains("graph TD"))
+    );
+    let math_id = doc.blocks[0].id;
+    let math_display = SourceDisplay {
+        expanded: Some(math_id),
+        ..Default::default()
+    };
+    let math_env = LayoutEnv {
+        display: &math_display,
+        ..env
+    };
+    let math_open = LayoutCache::default().layout(&doc, &math_env, None, &UiState::default());
+    assert!(
+        math_open
+            .blocks
+            .iter()
+            .all(|block| !block.text.contains("E = mc^2"))
     );
 }

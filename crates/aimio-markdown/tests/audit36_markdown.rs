@@ -43,6 +43,7 @@ fn lay_with(
         1.625,
         aimio_markdown::scene::Color::hex(0x1f2329),
     );
+    let display = common::display_for_ui(doc, ui);
     let env = LayoutEnv {
         style: &style,
         text: &MockText,
@@ -53,7 +54,7 @@ fn lay_with(
             editing,
             ..DisplayOptions::default()
         },
-        display: SourceDisplay::empty(),
+        display: &display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
@@ -408,7 +409,7 @@ fn empty_rendering_html_blocks_keep_placeholder_height_and_source_entry() {
 }
 
 #[test]
-fn source_card_reveal_frames_are_consistent_with_fresh_layout() {
+fn source_card_expansion_uses_shared_display_and_cache_is_consistent() {
     let doc = import("<div>E = mc^2</div>\n\nTail paragraph.\n").unwrap();
     let id = doc.blocks[0].id;
     let style = RenderStyle::new(
@@ -417,7 +418,11 @@ fn source_card_reveal_frames_are_consistent_with_fresh_layout() {
         1.625,
         aimio_markdown::scene::Color::hex(0x1f2329),
     );
-    let env = LayoutEnv {
+    let open_display = SourceDisplay {
+        expanded: Some(id),
+        ..Default::default()
+    };
+    let open_env = LayoutEnv {
         style: &style,
         text: &MockText,
         codec: &common::EmptyCodec,
@@ -427,24 +432,39 @@ fn source_card_reveal_frames_are_consistent_with_fresh_layout() {
             editing: true,
             ..DisplayOptions::default()
         },
-        display: SourceDisplay::empty(),
+        display: &open_display,
         transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };
+    let closed_env = LayoutEnv {
+        display: SourceDisplay::empty(),
+        ..open_env
+    };
     let mut cache = LayoutCache::default();
-    let mut half_ui = UiState::default();
-    half_ui.block_mut(id).source_reveal = 500;
-    let half = cache.layout(&doc, &env, None, &half_ui);
-    let mut full_ui = UiState::default();
-    full_ui.block_mut(id).source_reveal = 1000;
-    let cached_full = cache.layout(&doc, &env, None, &full_ui);
-    let fresh_full = LayoutCache::default().layout(&doc, &env, None, &full_ui);
-    assert!(half.blocks[0].height < cached_full.blocks[0].height);
-    assert_eq!(cached_full.blocks[0].text, fresh_full.blocks[0].text);
+    let ui = UiState::default();
+    let closed = cache.layout(&doc, &closed_env, None, &ui);
+    let source_copy = |laid: &aimio_markdown::typeset::LaidDoc| {
+        laid.blocks[0]
+            .chrome
+            .iter()
+            .any(|chrome| chrome.kind == ActionKind::MediaSourceCopy)
+    };
     assert!(
-        (cached_full.blocks[0].height - fresh_full.blocks[0].height).abs() < 0.01,
-        "cached animation frame matches fresh layout height"
+        !source_copy(&closed),
+        "collapsed HTML block has no source card"
+    );
+    let cached_open = cache.layout(&doc, &open_env, None, &ui);
+    let fresh_open = LayoutCache::default().layout(&doc, &open_env, None, &ui);
+    assert_eq!(cached_open.blocks[0].text, fresh_open.blocks[0].text);
+    assert!(
+        source_copy(&cached_open),
+        "expanded HTML block has source card"
+    );
+    assert!(cached_open.blocks[0].height > closed.blocks[0].height);
+    assert!(
+        (cached_open.blocks[0].height - fresh_open.blocks[0].height).abs() < 0.01,
+        "cached expanded frame matches fresh layout height"
     );
     let payloads = |laid: &aimio_markdown::typeset::LaidDoc| {
         laid.blocks[0]
@@ -459,11 +479,15 @@ fn source_card_reveal_frames_are_consistent_with_fresh_layout() {
             .map(|chrome| (chrome.kind, chrome.payload.clone()))
             .collect::<Vec<_>>()
     };
-    assert_eq!(payloads(&cached_full), payloads(&fresh_full));
-    // 同一帧二次请求命中整块缓存，不再重排。
-    let again = cache.layout(&doc, &env, None, &full_ui);
+    assert_eq!(payloads(&cached_open), payloads(&fresh_open));
+    // 同一显示状态第二次排版命中块缓存，不重复重建。
+    let again = cache.layout(&doc, &open_env, None, &ui);
     assert_eq!(cache.last_misses, 0);
-    assert_eq!(again.blocks[0].text, fresh_full.blocks[0].text);
+    assert_eq!(again.blocks[0].text, fresh_open.blocks[0].text);
+    // 收起共享显示状态后恢复折叠几何。
+    let closed_again = cache.layout(&doc, &closed_env, None, &ui);
+    assert!((closed_again.blocks[0].height - closed.blocks[0].height).abs() < 0.01);
+    assert!(!source_copy(&closed_again));
 }
 
 #[test]

@@ -42,14 +42,14 @@ pub struct BlockUiState {
 }
 
 impl BlockUiState {
-    /// 块级 HTML 源码卡是否展开（仅 `block_source` 块有意义）。
-    pub fn source_open_block(&self) -> bool {
-        self.source_reveal > 0 && self.source_media.is_none()
+    /// 块级 HTML 源码卡是否展开（仅 `block_source` 块有意义；展开与否由共享显示状态决定）。
+    pub fn source_open_block(&self, expanded: bool) -> bool {
+        expanded && self.source_media.is_none()
     }
 
     /// 第 `media` 个媒体槽的源码卡是否展开：无块级源码的普通媒体块，`None` 视作第 0 槽。
-    pub fn source_open_media(&self, media: usize, block_has_source: bool) -> bool {
-        self.source_reveal > 0
+    pub fn source_open_media(&self, media: usize, block_has_source: bool, expanded: bool) -> bool {
+        expanded
             && match self.source_media {
                 Some(index) => index as usize == media,
                 None => !block_has_source && media == 0,

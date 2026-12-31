@@ -213,17 +213,11 @@ pub(super) fn layout_html_group(
     group_source: Option<&str>,
     env: BlockEnv,
 ) -> f32 {
-    let block_source = ctx
-        .options
-        .editing
-        .then(|| {
-            group_source.map(|text| super::layout::BlockSource {
-                // 编辑页全局可编辑：HTML 块级 raw（含含图/表格块）一律可编辑，不再按内容锁只读。
-                text: text.to_owned(),
-                editable: true,
-            })
-        })
-        .flatten();
+    let block_source = group_source.map(|text| super::layout::BlockSource {
+        // HTML 块级 raw 共享源码入口，预览/编辑同一可编辑源区间。
+        text: text.to_owned(),
+        editable: true,
+    });
     let typo = &ctx.style.typo;
     let z = typo.z();
     let gap = 6.0 * z;
@@ -299,34 +293,32 @@ pub(super) fn layout_html_group(
         let height = layout_block_into(ctx, out, block, 0.0, y, ctx.width, env);
         y += height;
     }
-    if ctx.options.editing {
-        // 编辑态渲染外观（所见即所得预览）不可落光标：模型映射只留给源码卡追加的 raw spans
-        // 与 HTML 表格单元格文字（直接映射整块 raw，可原地编辑单元格文字）。
-        let table_ranges: Vec<std::ops::Range<usize>> = out
-            .lines
-            .iter()
-            .filter(|line| line.html_table)
-            .map(|line| line.range.clone())
-            .collect();
-        for span in &mut out.spans {
-            // 折行会把同一段文本切成跨多行的 span；逐行覆盖判断，不能因跨行整段退化 Synthetic。
-            let mut at = span.range.start;
-            let mut covered = true;
-            while at < span.range.end {
-                match table_ranges
-                    .iter()
-                    .find(|range| at >= range.start && at < range.end)
-                {
-                    Some(range) => at = range.end.min(span.range.end),
-                    None => {
-                        covered = false;
-                        break;
-                    }
+    // 渲染外观（所见即所得预览）不可落光标：模型映射只留给源码卡追加的 raw spans
+    // 与 HTML 表格单元格文字（直接映射整块 raw，可原地编辑单元格文字）。
+    let table_ranges: Vec<std::ops::Range<usize>> = out
+        .lines
+        .iter()
+        .filter(|line| line.html_table)
+        .map(|line| line.range.clone())
+        .collect();
+    for span in &mut out.spans {
+        // 折行会把同一段文本切成跨多行的 span；逐行覆盖判断，不能因跨行整段退化 Synthetic。
+        let mut at = span.range.start;
+        let mut covered = true;
+        while at < span.range.end {
+            match table_ranges
+                .iter()
+                .find(|range| at >= range.start && at < range.end)
+            {
+                Some(range) => at = range.end.min(span.range.end),
+                None => {
+                    covered = false;
+                    break;
                 }
             }
-            if !covered {
-                span.model = super::types::ModelMap::Synthetic;
-            }
+        }
+        if !covered {
+            span.model = super::types::ModelMap::Synthetic;
         }
     }
     out.block_source = block_source;

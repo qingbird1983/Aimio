@@ -22,8 +22,8 @@ pub(super) fn layout_mermaid_card(
     origin_x: f32,
     origin_y: f32,
     width: f32,
-    editing: bool,
 ) -> f32 {
+    let expanded = ctx.display.is_expanded(out.id);
     let typo = &ctx.style.typo;
     let z = typo.z();
     let spec = &typo.code;
@@ -78,7 +78,7 @@ pub(super) fn layout_mermaid_card(
     } else {
         header_h + body_h * open
     };
-    let source_open = editing && diagram_open && ui.source_open_media(0, false);
+    let source_open = expanded && diagram_open && ui.source_open_media(0, false, expanded);
     if diagram_open {
         out.items.push(Item::Mermaid {
             vector: Rc::new(crate::media::diagram::to_vector_asset(&layout, ctx.engine)),
@@ -99,13 +99,10 @@ pub(super) fn layout_mermaid_card(
             spec.radius,
         );
         media.zoomable = true;
-        if editing {
-            media = media.source(source.to_owned(), true, path.clone(), 0, origin_x, width);
-        }
+        media = media.source(source.to_owned(), true, path.clone(), 0, origin_x, width);
         media_card::register_media(ctx, out, media);
-        // 编辑页展开源码：图与源码同在一个代码家族卡片内，卡片向下扩大；
-        // 常规发丝分隔线，外框与悬停环覆盖整体（不出现独立源码卡蓝框）。
-        if source_open && ui.source_reveal > 0 {
+        // 图与源码同在一个代码家族卡片内，展开时向下扩大；发丝分隔线，外框覆盖整体。
+        if source_open {
             let divider_y = origin_y + base_h;
             out.items.push(Item::Fill {
                 rect: Rect::new(origin_x, divider_y, width.max(1.0), 1.0),
@@ -123,7 +120,7 @@ pub(super) fn layout_mermaid_card(
                 origin_x,
                 divider_y + 1.0,
                 width,
-                ui.source_reveal,
+                1000,
                 true,
                 &ui,
                 true,
@@ -143,7 +140,7 @@ pub(super) fn layout_mermaid_card(
         spec,
         collapsed,
     );
-    let active_border = source_open && ui.source_reveal >= 1000 && ui.source_active;
+    let active_border = source_open && ui.source_active;
     code_card::push_border(
         out,
         origin_x,
@@ -167,13 +164,12 @@ pub(super) fn layout_mermaid_card(
         header_h,
         "Mermaid",
         Some("mermaid"),
-        editing,
         wrap,
         ui.copied,
         source,
         HeaderExtras {
             zoom: diagram_open,
-            source: (editing && diagram_open).then_some(source_open),
+            source: diagram_open.then_some(source_open),
         },
     );
     code_card::set_hover_ring(ctx, out, origin_x, origin_y, width, height, spec);

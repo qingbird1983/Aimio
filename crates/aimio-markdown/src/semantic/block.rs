@@ -36,7 +36,7 @@ pub fn normalize_layout(doc: &RichDoc, meta: &DocMeta, dark: bool) -> Vec<Layout
     let mut groups = Vec::with_capacity(doc.blocks.len());
     for block in doc.blocks.iter() {
         let inherited = step_align(block, &mut stack);
-        groups.push(normalize_group(block, meta, inherited, dark, false));
+        groups.push(normalize_group(block, meta, inherited, dark));
     }
     groups
 }
@@ -51,13 +51,11 @@ pub fn step_align(block: &DocBlock, stack: &mut Vec<(String, Option<Align>)>) ->
 }
 
 /// 单个顶层块的布局投影（L3 缓存未命中时调用）。
-/// `editing` 为真时保留段落首尾空白节点（编辑页光标/映射不能丢尾随空格）。
 pub fn normalize_group(
     block: &DocBlock,
     meta: &DocMeta,
     inherited: Option<Align>,
     dark: bool,
-    editing: bool,
 ) -> LayoutGroup {
     let mut blocks = Vec::new();
     let (from_html, edit_source) = match &block.kind {
@@ -65,7 +63,7 @@ pub fn normalize_group(
         _ => (false, None),
     };
     let chain: &[u32] = &[];
-    normalize_block_layout(block, meta, inherited, dark, chain, editing, &mut blocks);
+    normalize_block_layout(block, meta, inherited, dark, chain, &mut blocks);
     LayoutGroup {
         id: block.id,
         from_html,
@@ -96,21 +94,12 @@ fn normalize_children(
     inherited: Option<Align>,
     dark: bool,
     chain: &[u32],
-    editing: bool,
 ) -> Vec<LayoutBlock> {
     let mut out = Vec::new();
     for (index, child) in children.iter().enumerate() {
         let mut child_chain = chain.to_vec();
         child_chain.push(index as u32);
-        normalize_block_layout(
-            child,
-            meta,
-            inherited,
-            dark,
-            &child_chain,
-            editing,
-            &mut out,
-        );
+        normalize_block_layout(child, meta, inherited, dark, &child_chain, &mut out);
     }
     out
 }
@@ -121,7 +110,6 @@ fn normalize_block_layout(
     inherited: Option<Align>,
     dark: bool,
     chain: &[u32],
-    editing: bool,
     out: &mut Vec<LayoutBlock>,
 ) {
     let ctx = inline_ctx(meta, ImagePresentation::Inline);
@@ -130,9 +118,7 @@ fn normalize_block_layout(
     match &block.kind {
         BlockKind::Paragraph => {
             let inlines = normalize_inlines_sourced(&block.text, &ctx);
-            out.extend(paragraph_blocks(
-                inlines, inherited, text_path, source, editing,
-            ));
+            out.extend(paragraph_blocks(inlines, inherited, text_path, source));
         }
         BlockKind::Heading { level } => {
             let mut laid = LayoutBlock::empty(
@@ -157,8 +143,7 @@ fn normalize_block_layout(
                 None => LayoutFamily::Blockquote,
             };
             let mut laid = LayoutBlock::empty(text_path, family, inherited, source);
-            laid.children =
-                normalize_children(&block.children, meta, inherited, dark, chain, editing);
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
         }
         BlockKind::List { ordered, start } => {
@@ -171,8 +156,7 @@ fn normalize_block_layout(
                 inherited,
                 source,
             );
-            laid.children =
-                normalize_children(&block.children, meta, inherited, dark, chain, editing);
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
         }
         BlockKind::ListItem { checked } => {
@@ -182,8 +166,7 @@ fn normalize_block_layout(
                 inherited,
                 source,
             );
-            laid.children =
-                normalize_children(&block.children, meta, inherited, dark, chain, editing);
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
         }
         BlockKind::CodeBlock { lang } => {
@@ -234,15 +217,8 @@ fn normalize_block_layout(
             for laid in &mut blocks {
                 laid.path = leaf_path(chain, PlacePath::Text);
             }
-            // 空渲染 HTML 块（注释/空 div/纯 script）编辑态也要有占位块，才能显示高度/源码入口。
-            if blocks.is_empty() && editing {
-                blocks.push(LayoutBlock::empty(
-                    text_path,
-                    LayoutFamily::EmptyParagraph,
-                    inherited,
-                    source.clone(),
-                ));
-            }
+            // 空渲染 HTML 块（注释/空 div/纯 script）保持空块列表：布局层仍保留零高
+            // 占位 `LaidBlock` 与块源码入口，不插入额外语义块打乱对齐投影。
             out.extend(blocks);
         }
         BlockKind::ThematicBreak => {
@@ -264,8 +240,7 @@ fn normalize_block_layout(
                 inherited,
                 source,
             );
-            laid.children =
-                normalize_children(&block.children, meta, inherited, dark, chain, editing);
+            laid.children = normalize_children(&block.children, meta, inherited, dark, chain);
             out.push(laid);
         }
         BlockKind::Frontmatter { raw } => {
@@ -300,17 +275,14 @@ pub(super) fn paragraph_blocks(
     align: Option<Align>,
     path: PlacePath,
     source: std::ops::Range<usize>,
-    editing: bool,
 ) -> Vec<LayoutBlock> {
-    // 段落首尾的空白文本不占排版几何（预览基准）。编辑态只保留非换行空白
-    // （如尾随空格）供光标/映射定位；源块尾的换行是原文边界，两侧一样裁掉。
+    // 段落首尾只裁掉含换行的空白边界；尾随空格保留供统一光标/映射定位。
     let edge_blank = |node: &super::source::SourcedInline| {
         is_blank_text(&node.node)
-            && (!editing
-                || matches!(
-                    &node.node,
-                    InlineNode::Text { text, .. } if text.contains('\n') || text.contains('\r')
-                ))
+            && matches!(
+                &node.node,
+                InlineNode::Text { text, .. } if text.contains('\n') || text.contains('\r')
+            )
     };
     while inlines.first().is_some_and(edge_blank) {
         inlines.remove(0);

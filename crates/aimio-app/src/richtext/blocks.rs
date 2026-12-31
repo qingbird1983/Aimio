@@ -80,7 +80,11 @@ fn source_target_valid(state: &RichEditorState, block: BlockId, target: u32) -> 
 }
 
 /// 每帧驱动全页唯一的源码卡展开进度（0..1000）：切换新块不共存，显式关闭保留渐退动画。
-pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> HashMap<BlockId, u16> {
+pub(crate) fn media_reveals(
+    ui: &mut Ui<'_>,
+    state: &mut RichEditorState,
+    display: &mut aimio_markdown::typeset::SourceDisplay,
+) -> HashMap<BlockId, u16> {
     let fold_ids: Vec<BlockId> = state
         .editor
         .as_ref()
@@ -94,7 +98,14 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
                 .collect()
         })
         .unwrap_or_default();
+    let previous_open = state.source_open;
     state.source_open = state.source_open.filter(|id| fold_ids.contains(id));
+    if let Some(id) = previous_open
+        && state.source_open != Some(id)
+        && display.expanded == Some(id)
+    {
+        display.collapse();
+    }
     state.source_fading = state
         .source_fading
         .filter(|id| fold_ids.contains(id) && Some(*id) != state.source_open);
@@ -113,6 +124,9 @@ pub(crate) fn media_reveals(ui: &mut Ui<'_>, state: &mut RichEditorState) -> Has
         state.source_media.remove(&id);
         if state.source_open == Some(id) {
             state.source_open = None;
+        }
+        if display.expanded == Some(id) {
+            display.collapse();
         }
         if state.source_fading == Some(id) {
             state.source_fading = None;
@@ -152,6 +166,13 @@ pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
         app.rich_editor.source_open = Some(block);
         app.rich_editor.source_media.retain(|id, _| *id == block);
         app.rich_editor.source_media.insert(block, Some(0));
+        app.display.expand(block);
+    }
+}
+
+fn collapse_if_expanded(display: &mut aimio_markdown::typeset::SourceDisplay, block: BlockId) {
+    if display.expanded == Some(block) {
+        display.collapse();
     }
 }
 
@@ -347,6 +368,7 @@ pub(crate) fn close_source(app: &mut App, block: BlockId) {
         app.rich_editor.source_open = None;
         app.rich_editor.source_fading = Some(block);
     }
+    collapse_if_expanded(&mut app.display, block);
     // 只有可编辑源码卡且源码卡处于激活态（聚焦、光标在块内）才把光标移出块；
     // 只读徽标/图片/表格卡收起必须保持原光标/选区（审计 36 Should 14）。
     let editable = was_open
@@ -380,6 +402,7 @@ fn toggle_source(app: &mut App, block: BlockId, target: Option<u32>) {
     app.rich_editor.source_open = Some(block);
     app.rich_editor.source_media.retain(|id, _| *id == block);
     app.rich_editor.source_media.insert(block, target);
+    app.display.expand(block);
     // 可编辑源码槽（HTML `<img>` 标签映射整块 raw）光标落到源码起点；只读槽（行内徽标/图片）不落光标。
     let target_slot = app
         .rich_editor
@@ -436,6 +459,7 @@ pub(super) fn apply_action(
                     if app.rich_editor.source_open == Some(scope) {
                         app.rich_editor.source_open = None;
                     }
+                    collapse_if_expanded(&mut app.display, scope);
                     app.rich_editor.source_fading = None;
                     app.rich_editor.source_media.remove(&scope);
                 }
@@ -483,8 +507,11 @@ pub(super) fn apply_action(
             super::lang_bar::open(app, scope, value);
         }
         ActionKind::FrontmatterToggle => {
-            if !app.rich_editor.frontmatter_open.remove(&scope) {
+            if app.rich_editor.frontmatter_open.remove(&scope) {
+                collapse_if_expanded(&mut app.display, scope);
+            } else {
                 app.rich_editor.frontmatter_open.insert(scope);
+                app.display.expand(scope);
             }
         }
         ActionKind::CalloutFold => {
