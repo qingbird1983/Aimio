@@ -32,6 +32,7 @@ mod parse_rich;
 mod paste;
 pub mod rules;
 pub mod search;
+mod selection;
 mod source;
 mod source_map;
 mod sync;
@@ -74,6 +75,7 @@ pub use rules::{BlockRule, RuleTrigger, apply_block_rule, detect_block_rule};
 pub use search::{
     FIND_MATCH_LIMIT, FindMatch, FindResults, find_ranges, replace_all, replace_match,
 };
+pub use selection::SourceSelection;
 pub use source::{
     set_callout_head, set_code_language, set_inline_image, set_inline_image_full,
     set_inline_image_ref, set_inline_math, set_source_block,

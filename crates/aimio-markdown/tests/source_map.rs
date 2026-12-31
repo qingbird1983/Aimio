@@ -182,6 +182,34 @@ fn callout_body_lines_map_back_to_original_quote_lines() {
 }
 
 #[test]
+fn source_selection_round_trips_doc_selection_and_snaps() {
+    use aimio_markdown::document::{DocSelection, SourceSelection};
+    let source = "第一段 **粗** 尾\n\n第二段";
+    let doc = top(source);
+    let a = doc.blocks[0].id;
+    let b = doc.blocks[1].id;
+    let start = pos(&doc, a, PlacePath::Text, 0);
+    let end = pos(&doc, b, PlacePath::Text, "第二段".len());
+    let sel = DocSelection::new(start.clone(), end.clone());
+    let src = doc.source_selection(&sel);
+    assert_eq!(src.anchor, 0);
+    assert_eq!(src.caret, source.len());
+    assert_eq!(doc.doc_selection(src), sel);
+    // 单光标与方向保留。
+    let caret = doc.source_selection(&DocSelection::caret(start.clone()));
+    assert_eq!(caret, SourceSelection::caret(0));
+    assert!(caret.is_empty());
+    let reversed = SourceSelection::new(src.caret, src.anchor);
+    let back = doc.doc_selection(reversed);
+    assert_eq!(back.anchor, end);
+    assert_eq!(back.caret, start);
+    // 非字符边界/越界钳制。
+    let snapped = SourceSelection::new(1, source.len() + 99).snapped(source);
+    assert!(source.is_char_boundary(snapped.anchor));
+    assert_eq!(snapped.caret, source.len());
+}
+
+#[test]
 fn from_source_maps_to_nearby_editable_position() {
     let source = "第一段\n\n第二段";
     let doc = top(source);

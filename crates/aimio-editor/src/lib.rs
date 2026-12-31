@@ -12,6 +12,7 @@ mod model;
 mod source_box;
 mod word_nav;
 
+pub use aimio_markdown::document::SourceSelection;
 pub use commands::{SelectionPayload, SelectionReceiver, link_plan, wrap_plan};
 pub use find::{FindState, replacement_edits, step, sync_matches};
 pub use find_edit::{FindEdit, next_match_after};
