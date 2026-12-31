@@ -499,6 +499,15 @@ impl App {
         // 旧焦点让全局快捷键改到看不见的编辑器（审计 20·3 / 25·1）。
         self.editor_was_focused = self.source_editor.focused;
         self.source_editor.focused = false;
+        // Phase-29 M4：`TextDoc.selection` 是唯一选区；非解锁编辑页（源码页/分栏/锁定阅读）
+        // 的点击与右栏点选需把派生规划器选区副本同步回来；编辑页内由 `handle_input`
+        // /`with_editor` 自己维护两份选区，帧首不得覆盖页内对象/浮层选区。
+        if !self.is_editing_page()
+            && self.rich_editor.source_focus.is_none()
+            && let Some(editor) = self.rich_editor.editor.as_mut()
+        {
+            editor.selection = self.text.selection().snapped(&editor.doc.source);
+        }
         // 全局消息位置:固定中下(cpui toast 默认右下,这里统一)。
         ui.set_toast_position(cpui::ToastPosition::BottomCenter);
 

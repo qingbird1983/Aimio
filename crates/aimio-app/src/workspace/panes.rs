@@ -175,13 +175,16 @@ fn reading_body(
     let mut link_action = None;
     let mut preview_action = None;
     let mut tops = Vec::new();
+    // 阅读页（含分栏右栏）读写会话唯一选区（源字节），不再传规划器内部选区副本。
+    let selection_before = app.text.selection();
+    let mut selection = selection_before;
     let scroll = crate::workspace::reading_base::reading_scroll_shell(
         ui,
         geo.column,
         page.top,
         page.bottom,
         |ui| {
-            if let Some(editor) = app.rich_editor.editor.as_mut() {
+            if let Some(editor) = app.rich_editor.editor.as_ref() {
                 let map = crate::workspace::reading_base::render_document(
                     ui,
                     &editor.doc,
@@ -199,7 +202,7 @@ fn reading_body(
                     &mut gifs,
                     geo.side_space(),
                     &mut menu,
-                    &mut editor.selection,
+                    &mut selection,
                     &mut display,
                     &transient,
                 );
@@ -216,6 +219,18 @@ fn reading_body(
             }
         },
     );
+    if selection != selection_before {
+        app.text.set_selection(selection);
+        if let Some(editor) = app.rich_editor.editor.as_mut() {
+            editor.selection = selection.snapped(&editor.doc.source);
+        }
+        // 分栏右栏读写选区：焦点归左栏源码视图，并把光标行滚入视口（reveal_caret）。
+        if app.layout == Layout::Split {
+            app.source_editor.follow = true;
+            app.source_editor.preferred_x = None;
+            app.source_editor.refocus = true;
+        }
+    }
     app.display = display;
     app.gifs = gifs;
     app.remote_images = remote_images;

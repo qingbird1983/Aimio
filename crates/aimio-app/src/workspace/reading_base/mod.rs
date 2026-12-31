@@ -32,7 +32,8 @@ pub(crate) const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 #[derive(Default)]
 pub(crate) struct ReadingBase {
     pub(crate) cache: md_base::LayoutCache,
-    /// 持久交互态：代码不折行 / 代码折叠 / frontmatter 展开 / callout 折叠切换 / 复制反馈 / 悬停块 / 选择。
+    /// 持久交互态：代码不折行 / 代码折叠 / frontmatter 展开 / callout 折叠切换 / 复制反馈 / 悬停块 / 拖选态
+    ///（选区不在此：统一由 `TextDoc.selection` 持有）。
     unwrapped: HashSet<BlockId>,
     code_collapsed: HashSet<BlockId>,
     frontmatter_open: HashSet<BlockId>,

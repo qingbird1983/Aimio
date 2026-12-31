@@ -1,6 +1,6 @@
 # 本轮工作交接（薄入口）
 
-- 日期：2027-01-01 · 会话主题：**Phase-29 M3 正文编辑接 TextDoc 与删第二副本（M3-1 增量重解析 + M3-2 统一提交）** · 分支 `phase-29-unified-source-truth`
+- 日期：2027-01-01 · 会话主题：**Phase-29 M4 分栏右栏选区同步 + 守卫 + 收尾（待所有者实机验收）** · 分支 `phase-29-unified-source-truth`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -65,9 +65,16 @@
       - 守卫：新增 `crates/aimio-markdown/tests/phase29_guard.rs`（禁旧 `RichEditor`/`History`/历史与源码块事务接口回潮）；app `structure_guard::unified_source_truth_has_no_second_editor_copy` 更新为禁 `EditPlanner::from_source`/`edit_source_block`/`.history.`/`editor.export/undo/redo`。
       - 测试：`text_doc_tests::ime_commits_are_never_merged_and_history_caps_at_limit`；全量 workspace 测试、fmt、clippy `-D warnings`、check-size、check-secrets 通过。
 
+  15. M4 分栏右栏选区同步 + 守卫 + 收尾（2027-01-01，待所有者实机验收后构建安装版）：
+      - `panes::reading_body` 改为以 `app.text.selection()` 为阅读选区输入传给 `render_document`（不再借用 `editor.selection`）；帧末选区变化时 `app.text.set_selection` 并写 `editor.selection`；分栏（`Layout::Split`）选区变化时设 `source_editor.refocus=true`、`follow=true`、`preferred_x=None`（焦点归左栏源码编辑器并滚入光标行）。
+      - `app.rs::ui_inner` 帧首：非解锁编辑页且无 `source_focus` 时把 `text.selection()` 同步到 `EditPlanner.selection`（源码页/分栏左栏点击驱动选区，右栏同帧读 `text.selection` 高亮跟随）；解锁编辑页内仍由 `handle_input`/`with_editor` 维护，避免覆盖页内对象/公式浮层选区（修复 4 个编辑页回归测试）。
+      - 守卫：app `structure_guard::phase29_unified_selection_and_display_guards`（`ReadingBase` 禁持选区字段、阅读页唯一选区接线、分栏 refocus/follow 接线、禁 `source_open`/`source_fading`/`source_media`/`source_reveal`/`source_target:`/`expanded_blocks`/`MathTarget::Block`/`struct TextDoc`/`struct EditorState`、禁 editor/richtext/md_base 用 `chars().count()` 估算宽度）；markdown `phase29_guard` 补 `SourceDisplay.expanded: Option<BlockId>` 与 `MarkerTransient` 断言。
+      - 测试：`split_source_sync_tests::split_right_preview_selection_syncs_to_left_source_editor`（右栏点击/拖选写唯一选区、焦点回左栏、`follow` 消费、左栏点击后右栏同段落区域像素随共享选区改变）；`reading_base::tests::base_selection_copy_and_double_click_work` 增断言 `text.selection == editor.selection`；全量 workspace 测试（app lib 447 passed）、fmt、clippy、check-size、check-secrets、`cargo test -p xtask` 通过。
+      - P3 待定：分栏右栏当前只画选区高亮、不画折叠光标标记；待所有者实机验收确认是否补。
+
 ## 边界与未完成（下一步）
 
-- 下一步（M3 收尾）：M3-3 已删除旧 `RichEditor` 会话/`History`（`document/history` → `document/planner`，纯规划器 `EditPlanner` + `TextEdit` 队列）并迁移 markdown 测试（含 `phase29_guard.rs`）。仍可选的后续：`EditPlan`/规划函数改纯输出 `TextEdit`、正文 `EditPlanner::apply` 改用 `reparse_blocks` 统一派生（当前采用规划器 `doc_after` 保块身份及选块行为，仅源码卡/撤销重做走 reparse）。随后 M4（分栏右栏选区同步 + 守卫/性能/全量回归）。
+- M4 开发与自验完成（上方 15 条）；下一步请所有者实机走查分栏右栏选区同步（点击/拖选/双击/Ctrl+A、左栏焦点与光标 reveal、左栏移动右栏高亮跟随、切换布局选区不跳）与 P3 折叠光标取舍；验收合格后按惯例重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio.iss`）。发布需所有者明确要求。
 - 增量重解析当前局部覆盖仅段落/标题/代码块；表格/列表/引用/公式/HTML/frontmatter/图片块内编辑仍回退整篇（结果正确，后续按对拍扩展）。未变块按值 clone 未做结构共享（`shortcut:`）。
 - `EditPlanner`（原 `RichEditor`）规划器实例仍持派生 `RichDoc` + 规范选区 + 待定样式 + 待提交 `TextEdit` 队列，但无历史/导出接口（`document::mod` 不再导出 `History`/`MAX_HISTORY_*`）。撤销/重做后的派生重建走 `reparse` 的 id 映射（交换块按位置匹配可能对调 id，选区经源字节恢复不受影响）。
 - 标记显隐当前覆盖：行内 bold/italic/delete/highlight/sub/sup/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。
@@ -75,5 +82,5 @@
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 446 passed；markdown `phase29_reparse` 4 条含 300 步随机对拍）、`scripts/check-size`、`scripts/check-secrets`。
-- **安装版**：M2 验收态 `dist/aimio-0.1.4-setup.exe` 8,837,506 B（2026-12-31 23:48:59，`sha256:94b32099…d1d4b7`），M3 批次未进安装版（内部行为，无可见 UI 变化，待所有者验收后重建）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 447 passed；markdown `phase29_reparse` 4 条含 300 步随机对拍）、`scripts/check-size`、`scripts/check-secrets`、`cargo test -p xtask` 7 passed。
+- **安装版**：M2 验收态 `dist/aimio-0.1.4-setup.exe` 8,837,506 B（2026-12-31 23:48:59，`sha256:94b32099…d1d4b7`）；M3/M4 代码未进安装版，待所有者 M4 实机验收后重建（版本 0.1.4 不升）。

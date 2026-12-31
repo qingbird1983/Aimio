@@ -271,6 +271,7 @@ pub fn selection_rects_for_source(doc: &RichDoc, laid: &LaidDoc, engine: &dyn Te
 pub fn selection_text_source(doc: &RichDoc, laid: &LaidDoc, sel: SourceSelection) -> String;
 ```
 - 删除各页面自持的选区字段：`ReadingBase.selection`、`RichEditor.selection`（`RichEditor` 随 M3 删除）、源码框上下文、各页 `pending_anchor` 的像素/块偏移交接；`SourceSelection` 是唯一真值。
+  - M4 进展（2027-01-01）：`ReadingBase` 不再持选区；`panes::reading_body` 以 `TextDoc.selection` 作为阅读选区输入，帧末变化写回 `TextDoc` 并同步 `EditPlanner.selection`；分栏右栏选区变化触发左栏源码编辑器 `refocus` + `follow`（焦点归左栏、光标行 reveal）；左栏移动光标/选区右栏高亮每帧读取同一 `TextDoc.selection` 跟随。P3 当前只画选区高亮、未画折叠光标（待所有者验收确认）。
 - 滚动锚点：`DocViewport.anchor` 改为 `source_byte: usize` + 视口内比例（或由 `SourceMap`/`LaidDoc` 即时换算），分栏/切页传同一源字节；删除 `scroll_sync::{byte_to_anchor, anchor_to_byte}` 的比例估算。
 - 块源码展开层（M2）：`SourceDisplay.expanded` 中的块在块下方追加源码行（范围由 `SourceMap::block_range` 提供，内容取 `TextDoc`）；展开/收起的源码行是统一布局流程的一部分，同一 `SourceDisplay` 下预览/编辑/分栏几何一致；块内输入/选区/撤销绑定同一 `TextDoc` 的该源区间。UI 是否响应某块类的双击展开由设置项 `editor_expand_kinds` 决定（见下），核心不按块类写几何特例。
 - 源码行号（M2，`aimio-editor` 行索引统一提供）：

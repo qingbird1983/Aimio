@@ -116,6 +116,11 @@ fn base_selection_copy_and_double_click_work() {
         !editor.selection.is_empty(),
         "reading drag writes session selection"
     );
+    assert_eq!(
+        harness.app.text.selection(),
+        editor.selection,
+        "reading selection is the canonical session selection"
+    );
     let slice = &editor.doc.source[editor.selection.range()];
     assert!(
         slice.contains("段落文本"),

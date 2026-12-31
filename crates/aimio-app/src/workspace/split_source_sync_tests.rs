@@ -413,3 +413,112 @@ fn editing_session_keeps_live_document_when_background_parse_lands() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn split_right_preview_selection_syncs_to_left_source_editor() {
+    let (mut harness, root, _path) = open_split(
+        "split-selection",
+        "# 标题\n\n第一段正文 复制我 结尾。\n\n第二段正文。\n",
+    );
+    let left = harness
+        .app
+        .editor_response
+        .expect("source editor response")
+        .rect();
+    let rect = harness
+        .all(Role::Label)
+        .into_iter()
+        .find(|e| e.name().is_some_and(|n| n.contains("第一段正文")))
+        .expect("right paragraph label")
+        .rect();
+    assert!(
+        rect.x >= left.right() - 1.0,
+        "paragraph label belongs to the right preview pane: {rect:?} vs {left:?}"
+    );
+
+    // 右栏单击落会话唯一选区，焦点回左栏源码编辑器。
+    harness.click_at((rect.x + 8.0, rect.y + rect.h * 0.5));
+    harness.settle();
+    let clicked = harness.app.text.selection();
+    let editor_selection = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("editor")
+        .selection;
+    assert_eq!(
+        clicked, editor_selection,
+        "right preview click writes the single session selection"
+    );
+    assert!(clicked.caret > 0, "clicked byte in document");
+    assert!(
+        harness.app.source_editor.focused || harness.app.editor_was_focused,
+        "focus returns to the left source editor"
+    );
+
+    // 右栏拖选写非空选区并同步左栏；左栏源码视图跟随光标（follow 被消费）。
+    let y = rect.y + rect.h * 0.5;
+    harness.drag_at((rect.x + 2.0, y), (rect.x + rect.w - 2.0, y));
+    harness.settle();
+    let dragged = harness.app.text.selection();
+    assert!(
+        !dragged.is_empty(),
+        "right preview drag writes a non-empty selection"
+    );
+    let slice = &harness.app.text.text()[dragged.range()];
+    assert!(
+        slice.contains("第一段正文"),
+        "selected source slice: {slice:?}"
+    );
+    let editor = harness.app.rich_editor.editor.as_ref().expect("editor");
+    assert_eq!(
+        editor.selection, dragged,
+        "planner selection mirrors canonical selection"
+    );
+    assert!(
+        !harness.app.source_editor.follow,
+        "left source reveal consumed follow flag"
+    );
+
+    let picked_pixels = harness.snapshot().pixels.clone();
+    // 左栏移动光标：写同一会话选区（右栏每帧读取同一值绘制高亮）。
+    harness.click_at((left.x + 40.0, left.y + 40.0));
+    harness.settle();
+    let left_selection = harness.app.text.selection();
+    assert_ne!(
+        left_selection, dragged,
+        "left source click moves the shared selection"
+    );
+    assert_eq!(
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .expect("editor")
+            .selection,
+        left_selection
+    );
+    // 右栏同一段落区域像素随共享选区改变（高亮跟随左栏选区，无本地选区残留）。
+    let moved = harness.snapshot();
+    let scale = moved.width as f32 / 1400.0;
+    let width = moved.width as usize;
+    let x0 = ((rect.x - 1.0).max(0.0) * scale) as usize;
+    let x1 = (((rect.x + rect.w + 1.0) * scale).ceil() as usize).min(width);
+    let y0 = ((rect.y - 1.0).max(0.0) * scale) as usize;
+    let y1 = (((rect.y + rect.h + 1.0) * scale).ceil() as usize).min(moved.height as usize);
+    let mut changed = 0usize;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if picked_pixels[y * width + x] != moved.pixels[y * width + x] {
+                changed += 1;
+            }
+        }
+    }
+    assert!(
+        changed > 0,
+        "right preview highlight follows the shared selection"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

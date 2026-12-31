@@ -1033,6 +1033,89 @@ fn action_ids_used_in_menus_and_shortcuts_exist_in_registry() {
     }
 }
 
+/// Phase-29 M4：统一选区（`TextDoc.selection`）与单一 `SourceDisplay` 展开状态守卫。
+#[test]
+fn phase29_unified_selection_and_display_guards() {
+    let reading = read("workspace/reading_base/mod.rs");
+    let start = reading
+        .find("pub(crate) struct ReadingBase {")
+        .expect("ReadingBase struct");
+    let end = reading[start..]
+        .find("\n}")
+        .map(|offset| start + offset)
+        .expect("ReadingBase struct end");
+    let reading_fields: String = reading[start..end]
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !reading_fields.contains("selection"),
+        "ReadingBase must not hold a local selection field (canonical selection lives in TextDoc)"
+    );
+    let panes = read("workspace/panes.rs");
+    assert!(
+        panes.contains("let selection_before = app.text.selection();")
+            && panes.contains("app.text.set_selection(selection);"),
+        "reading page (incl. split right pane) reads/writes the canonical TextDoc selection"
+    );
+    assert!(
+        panes.contains("app.layout == Layout::Split")
+            && panes.contains("app.source_editor.refocus = true")
+            && panes.contains("app.source_editor.follow = true"),
+        "split right-pane selection returns focus and reveals caret in the left source editor"
+    );
+    let app = read("app.rs");
+    assert!(
+        app.contains("editor.selection = self.text.selection().snapped(&editor.doc.source);"),
+        "derived planner selection mirrors TextDoc selection every frame"
+    );
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [
+            "source_open",
+            "source_fading",
+            "source_media",
+            "source_reveal",
+            "source_target:",
+            "expanded_blocks",
+            "MathTarget::Block",
+            "struct TextDoc",
+            "struct EditorState",
+        ] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} contains retired Phase-29 state `{needle}`"
+            );
+        }
+        if rel.starts_with("editor/") || rel.starts_with("richtext/") || rel.starts_with("md_base/")
+        {
+            assert!(
+                !code.contains("chars().count()"),
+                "app src/{rel} estimates width by character count (use TextEngine measurement)"
+            );
+        }
+    }
+}
+
 /// Phase-29 M3：`TextDoc` 是唯一可变真源；正文编辑只能经规划器产出 `TextEdit` 写入，
 /// 不得复活字符串副本、导出回写或第二份富编辑历史。
 #[test]

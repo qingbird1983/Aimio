@@ -66,4 +66,13 @@ fn retired_editor_session_and_history_stay_deleted() {
         !document.contains("RichEditor") && !document.contains("History"),
         "document must not re-export retired RichEditor/History"
     );
+    let display = fs::read_to_string(root.join("typeset/display.rs")).expect("typeset/display.rs");
+    assert!(
+        display.contains("pub expanded: Option<BlockId>"),
+        "SourceDisplay.expanded must stay single-open Option<BlockId>"
+    );
+    assert!(
+        display.contains("pub struct MarkerTransient"),
+        "MarkerTransient stays the transient reveal input"
+    );
 }
