@@ -165,7 +165,7 @@ fn enter_quote_continuation_and_exit() {
     let plan = flow::enter(&doc, &caret(end), false).unwrap();
     let mut editor = RichEditor::new(doc);
     editor.apply(plan);
-    let plan2 = flow::enter(&editor.doc, &editor.selection, false).unwrap();
+    let plan2 = flow::enter(&editor.doc, &editor.doc_selection(), false).unwrap();
     let after = apply(&editor.doc, &plan2);
     assert!(matches!(after.blocks[0].kind, BlockKind::Blockquote { .. }));
     assert!(matches!(after.blocks[1].kind, BlockKind::Paragraph));
@@ -736,7 +736,7 @@ fn multi_block_convert_and_cleanup_single_undo() {
     editor.select_caret(top_pos(&editor.doc, 0, 0));
     editor.type_text("# ").unwrap();
     // 文本现在是 "# hello"，光标 offset 2；cleanup 0..2 转标题
-    let caret_pos = editor.selection.caret.clone();
+    let caret_pos = editor.doc_selection().caret.clone();
     assert_eq!(caret_pos.offset, 2);
     let cleanup = DocSelection::new(
         DocPos {
@@ -750,7 +750,7 @@ fn multi_block_convert_and_cleanup_single_undo() {
     );
     let plan = set_block_kind(
         &editor.doc,
-        &editor.selection,
+        &editor.doc_selection(),
         Some(cleanup),
         BlockTarget::Heading(1),
     )
@@ -942,7 +942,7 @@ fn rules_prefix_fullwidth_and_two_step_undo() {
             offset: 0,
         });
         editor.type_text(marker).unwrap();
-        let caret_pos = editor.selection.caret.clone();
+        let caret_pos = editor.doc_selection().caret.clone();
         let rule = detect(&editor.doc, &caret_pos)
             .unwrap_or_else(|| panic!("marker {marker:?} must trigger"));
         assert_eq!(rule.target, target, "marker {marker:?}");
@@ -954,7 +954,8 @@ fn rules_prefix_fullwidth_and_two_step_undo() {
             marker,
             "marker {marker:?}"
         );
-        let plan = apply_block_rule(&editor.doc, &editor.selection, &caret_pos, &rule).unwrap();
+        let plan =
+            apply_block_rule(&editor.doc, &editor.doc_selection(), &caret_pos, &rule).unwrap();
         assert_eq!(plan.doc_after.export(), expected, "marker {marker:?}");
         editor.apply(plan);
         roundtrip(&editor.doc, marker);
@@ -978,7 +979,7 @@ fn rules_prefix_fullwidth_and_two_step_undo() {
         offset: 0,
     });
     editor.type_text("####### ").unwrap();
-    assert!(detect_block_rule(&editor.doc, &editor.selection.caret).is_none());
+    assert!(detect_block_rule(&editor.doc, &editor.doc_selection().caret).is_none());
 
     let doc = import("**# **hello\n").unwrap();
     let caret_pos = DocPos {
@@ -1060,12 +1061,12 @@ fn rules_enter_fence_and_thematic_break() {
     // 围栏代码行（整段）→ Enter 规则
     let mut editor = RichEditor::from_source("").unwrap();
     editor.type_text("```rust").unwrap();
-    let caret_pos = editor.selection.caret.clone();
+    let caret_pos = editor.doc_selection().caret.clone();
     let rule = detect(&editor.doc, &caret_pos).expect("fence rule");
     assert_eq!(rule.target, BlockTarget::CodeBlock);
     assert_eq!(rule.trigger, RuleTrigger::Enter);
     assert_eq!(rule.code_lang.as_deref(), Some("rust"));
-    let plan = apply_block_rule(&editor.doc, &editor.selection, &caret_pos, &rule).unwrap();
+    let plan = apply_block_rule(&editor.doc, &editor.doc_selection(), &caret_pos, &rule).unwrap();
     assert!(matches!(
         plan.doc_after.blocks[0].kind,
         BlockKind::CodeBlock { lang: Some(ref lang) } if lang == "rust"
@@ -1088,11 +1089,11 @@ fn rules_enter_fence_and_thematic_break() {
     editor.enter(false).unwrap();
     // 现在是两个段落，光标在第二空段
     editor.type_text("---").unwrap();
-    let caret_pos = editor.selection.caret.clone();
+    let caret_pos = editor.doc_selection().caret.clone();
     let rule = detect(&editor.doc, &caret_pos).expect("thematic rule");
     assert_eq!(rule.target, BlockTarget::ThematicBreak);
     assert_eq!(rule.trigger, RuleTrigger::Enter);
-    let plan = apply_block_rule(&editor.doc, &editor.selection, &caret_pos, &rule).unwrap();
+    let plan = apply_block_rule(&editor.doc, &editor.doc_selection(), &caret_pos, &rule).unwrap();
     let after = &plan.doc_after;
     assert_eq!(after.export(), "intro\n\n---");
     assert!(matches!(after.blocks[1].kind, BlockKind::ThematicBreak));
@@ -1106,11 +1107,11 @@ fn rules_enter_fence_and_thematic_break() {
     // 首块段落里的 --- 不触发（避免与 frontmatter 歧义）
     let mut editor = RichEditor::from_source("").unwrap();
     editor.type_text("---").unwrap();
-    assert!(detect_block_rule(&editor.doc, &editor.selection.caret).is_none());
+    assert!(detect_block_rule(&editor.doc, &editor.doc_selection().caret).is_none());
     // 混合标记不触发
     let mut editor = RichEditor::from_source("").unwrap();
     editor.type_text("-*-").unwrap();
-    assert!(detect_block_rule(&editor.doc, &editor.selection.caret).is_none());
+    assert!(detect_block_rule(&editor.doc, &editor.doc_selection().caret).is_none());
 }
 
 // ---------------------------------------------------------------------------

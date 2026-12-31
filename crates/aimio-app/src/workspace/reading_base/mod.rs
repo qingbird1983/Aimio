@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-use aimio_markdown::document::{BlockId, RichDoc};
+use aimio_markdown::document::{BlockId, RichDoc, SourceSelection};
 use aimio_markdown::ports::PaintBackend;
 use aimio_markdown::query;
 use aimio_markdown::scene::Point;
@@ -27,13 +27,8 @@ pub(crate) use crate::preview::image_actions::PreviewAction;
 
 pub(crate) const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Selection {
-    anchor: (BlockId, usize),
-    caret: (BlockId, usize),
-}
-
 /// 阅读基座状态（挂在 `App.base_reading`；不含第二套高度表）。
+/// Phase-29：选区不再由本状态持有，统一由文档会话的 `RichEditor.selection`（`SourceSelection`）持有。
 #[derive(Default)]
 pub(crate) struct ReadingBase {
     pub(crate) cache: md_base::LayoutCache,
@@ -46,7 +41,6 @@ pub(crate) struct ReadingBase {
     copied: HashMap<BlockId, Duration>,
     hover: Option<BlockId>,
     lang_hover: Option<BlockId>,
-    selection: Option<Selection>,
     dragging: bool,
     /// 上一帧排版与内容原点（窗口坐标），供悬停命中。
     last_layout: Option<LaidDoc>,
@@ -125,7 +119,6 @@ impl ReadingBase {
         self.copied.clear();
         self.hover = None;
         self.lang_hover = None;
-        self.selection = None;
         self.dragging = false;
         self.last_layout = None;
         self.last_origin = None;
@@ -228,6 +221,8 @@ pub(crate) fn render_document(
     side_space: f32,
     // 应用级菜单状态（预览右键菜单复用同一会话）。
     menu: &mut crate::ui::menu_system::MenuSystem,
+    // Phase-29 唯一规范选区（源字节）：阅读选区高亮/复制/右键读取它，交互写回它。
+    selection: &mut SourceSelection,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
     let page_top = top;
@@ -420,6 +415,7 @@ pub(crate) fn render_document(
         lightbox,
         menu,
         base,
+        selection,
     );
     let mut link_action = output.link;
     let mut preview_action = output.action;

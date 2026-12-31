@@ -158,7 +158,7 @@ pub(crate) fn open_media_source_if_folded(app: &mut App, block: BlockId) {
 /// Esc 优先收起光标所在媒体块的源码卡并回焦；处理则返回 true。
 pub(crate) fn escape_close_source(app: &mut App) -> bool {
     let source_block = app.rich_editor.editor.as_ref().and_then(|editor| {
-        let block = editor.selection.caret.block;
+        let block = editor.doc_selection().caret.block;
         (app.rich_editor.source_open == Some(block)
             && editor
                 .doc
@@ -303,7 +303,7 @@ pub(crate) fn ui_state(
             state
                 .editor
                 .as_ref()
-                .map(|editor| editor.selection.caret.block)
+                .map(|editor| editor.doc_selection().caret.block)
         })
         .flatten();
     let editable_doc = state.editor.as_ref().map(|editor| &editor.doc);
@@ -338,7 +338,7 @@ fn caret_in_block(app: &App, block: BlockId) -> bool {
     app.rich_editor
         .editor
         .as_ref()
-        .is_some_and(|editor| editor.selection.caret.block == block)
+        .is_some_and(|editor| editor.doc_selection().caret.block == block)
 }
 
 pub(crate) fn close_source(app: &mut App, block: BlockId) {
@@ -504,8 +504,8 @@ pub(super) fn apply_action(
 pub(crate) fn open_context(app: &mut App) {
     let (table, callout) = match app.rich_editor.editor.as_ref() {
         Some(editor) => (
-            aimio_markdown::document::table_context(&editor.doc, &editor.selection.caret),
-            callout_block(&editor.doc, &editor.selection.caret),
+            aimio_markdown::document::table_context(&editor.doc, &editor.doc_selection().caret),
+            callout_block(&editor.doc, &editor.doc_selection().caret),
         ),
         None => (None, None),
     };

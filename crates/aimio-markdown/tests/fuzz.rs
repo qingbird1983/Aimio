@@ -106,7 +106,7 @@ fn apply_changed(
     if plan.doc_after == editor.doc {
         return Err(EditError::EmptySelection);
     }
-    editor.selection = selection;
+    editor.selection = editor.doc.source_selection(&selection);
     editor.apply(plan);
     Ok(())
 }
@@ -153,7 +153,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let plan = insert_text(&editor.doc, &selection, &token, EditKind::Typing);
                 match plan {
                     Ok(plan) => {
-                        editor.selection = selection;
+                        editor.selection = editor.doc.source_selection(&selection);
                         editor.apply(plan);
                         Ok(())
                     }
@@ -190,7 +190,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let plan = delete_selection(&editor.doc, &selection, EditKind::Deleting);
                 match plan {
                     Ok(plan) => {
-                        editor.selection = selection;
+                        editor.selection = editor.doc.source_selection(&selection);
                         editor.apply(plan);
                         Ok(())
                     }
@@ -214,7 +214,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let plan = split_block(&editor.doc, &pos);
                 match plan {
                     Ok(plan) => {
-                        editor.selection = DocSelection::caret(pos);
+                        editor.selection = editor.doc.source_selection(&DocSelection::caret(pos));
                         editor.apply(plan);
                         Ok(())
                     }
@@ -253,7 +253,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let plan = toggle_format(&editor.doc, &selection, mark);
                 match plan {
                     Ok(plan) => {
-                        editor.selection = selection;
+                        editor.selection = editor.doc.source_selection(&selection);
                         editor.apply(plan);
                         Ok(())
                     }
@@ -273,7 +273,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let plan = split_block(&editor.doc, &selection.caret);
                 match plan {
                     Ok(plan) => {
-                        editor.selection = selection;
+                        editor.selection = editor.doc.source_selection(&selection);
                         editor.apply(plan);
                         Ok(())
                     }
@@ -299,7 +299,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let plan = aimio_markdown::document::paste(&editor.doc, &selection, &paste_text);
                 match plan {
                     Ok(plan) => {
-                        editor.selection = selection;
+                        editor.selection = editor.doc.source_selection(&selection);
                         editor.apply(plan);
                         Ok(())
                     }
@@ -315,7 +315,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                     continue;
                 }
                 let id = tasks[rng.below(tasks.len())];
-                let selection = editor.selection.clone();
+                let selection = editor.doc_selection().clone();
                 let plan = toggle_task(&editor.doc, id, &selection);
                 match plan {
                     Ok(plan) => {
@@ -486,7 +486,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let op = ops[rng.below(ops.len())];
                 let row = rng.below(row_count);
                 let col = rng.below(col_count);
-                let selection = editor.selection.clone();
+                let selection = editor.doc_selection().clone();
                 match edit_table(&editor.doc, table.id, row, col, op, &selection) {
                     Ok(plan) => apply_changed(&mut editor, selection, plan),
                     Err(error) => Err(error),
@@ -554,7 +554,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
                 let replacement = replacements[rng.below(replacements.len())];
                 match replace_all(&editor.doc, query, replacement) {
                     Ok(plan) => {
-                        let selection = editor.selection.clone();
+                        let selection = editor.doc_selection().clone();
                         apply_changed(&mut editor, selection, plan)
                     }
                     Err(error) => Err(error),
@@ -582,13 +582,14 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
 
         // 单步 undo→redo 必须精确还原当前态。
         let after_doc = editor.doc.clone();
-        let after_sel = editor.selection.clone();
+        let after_sel = editor.doc_selection().clone();
         assert!(editor.undo(), "step {step}: undo available after edit");
         check_invariants(&editor.doc).unwrap();
         assert!(editor.redo(), "step {step}: redo available after undo");
         assert_eq!(editor.doc, after_doc, "step {step}: redo doc exact");
         assert_eq!(
-            editor.selection, after_sel,
+            editor.doc_selection(),
+            after_sel,
             "step {step}: redo selection exact"
         );
     }
@@ -598,7 +599,7 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
         "seed {seed:#x}: too few applied ops ({applied})"
     );
     let final_doc = editor.doc.clone();
-    let final_sel = editor.selection.clone();
+    let final_sel = editor.doc_selection().clone();
     let mut undone = 0usize;
     let mut last_doc = editor.doc.clone();
     while editor.undo() {
@@ -626,7 +627,8 @@ fn fuzz_seed(seed: u64, initial_source: &str, iterations: usize) {
         "seed {seed:#x}: redo all restores final doc"
     );
     assert_eq!(
-        editor.selection, final_sel,
+        editor.doc_selection(),
+        final_sel,
         "seed {seed:#x}: redo restores selection"
     );
     eprintln!("seed {seed:#x}: applied={applied} rejected={rejected} undo_steps={undone}");

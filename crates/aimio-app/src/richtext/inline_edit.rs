@@ -62,7 +62,7 @@ fn inline_object_at(doc: &RichDoc, pos: &DocPos) -> Option<InlineObject> {
 /// 当前非空选区是否恰好覆盖一个行内对象 run（Enter 打开对象编辑）。
 pub(crate) fn selected_object_pos(app: &App) -> Option<DocPos> {
     let editor = app.rich_editor.editor.as_ref()?;
-    let selection = &editor.selection;
+    let selection = &editor.doc_selection();
     if selection.is_empty() {
         return None;
     }
@@ -94,7 +94,7 @@ pub(crate) fn open_selected(app: &mut App) -> bool {
         .rich_editor
         .editor
         .as_ref()
-        .map(|editor| editor.selection.caret.block);
+        .map(|editor| editor.doc_selection().caret.block);
     block.is_some_and(|block| open_block(app, block))
 }
 
@@ -157,7 +157,7 @@ fn leave_block_math(app: &mut App, block: BlockId) {
         .rich_editor
         .editor
         .as_ref()
-        .is_none_or(|editor| editor.selection.caret.block != block)
+        .is_none_or(|editor| editor.doc_selection().caret.block != block)
     {
         return;
     }

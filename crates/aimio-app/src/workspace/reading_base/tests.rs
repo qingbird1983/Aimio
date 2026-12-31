@@ -105,6 +105,22 @@ fn base_selection_copy_and_double_click_work() {
         copied.contains("段落文本") && copied.contains("结尾"),
         "drag selection copy: {copied:?}"
     );
+    // Phase-29：阅读页选区写入文档会话唯一 SourceSelection（源字节），不再由 ReadingBase 持有。
+    let editor = harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .expect("rich session");
+    assert!(
+        !editor.selection.is_empty(),
+        "reading drag writes session selection"
+    );
+    let slice = &editor.doc.source[editor.selection.range()];
+    assert!(
+        slice.contains("段落文本"),
+        "source selection slice: {slice:?}"
+    );
     // 双击选词：在“复制我”的中点双击。
     let probe = harness
         .all(Role::Label)

@@ -110,7 +110,7 @@ pub(crate) fn convert_choices(app: &App) -> Vec<Choice<BlockTarget>> {
                 shortcut: shortcut_id
                     .and_then(|id| crate::shell::menu::shortcut_text(&app.config, id)),
                 disabled: !editor.is_some_and(|editor| {
-                    can_convert_target(&editor.doc, &editor.selection, target)
+                    can_convert_target(&editor.doc, &editor.doc_selection(), target)
                 }),
             }
         })
@@ -122,7 +122,7 @@ pub(crate) fn insert_choices(app: &App) -> Vec<Choice<InsertBlock>> {
         .rich_editor
         .editor
         .as_ref()
-        .is_some_and(|editor| can_insert_block(&editor.doc, &editor.selection));
+        .is_some_and(|editor| can_insert_block(&editor.doc, &editor.doc_selection()));
     [
         (
             InsertBlock::Table { cols: 3 },

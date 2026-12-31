@@ -265,26 +265,26 @@ fn table_empty_cell_anchor_navigation_and_boundaries() {
     editor.select_caret(cell(table_id, 0, 0));
     assert!(editor.table_enter().expect("table enter"));
     assert_eq!(editor.export(), markdown);
-    assert_eq!(editor.selection.caret.path, PlacePath::Cell(2));
+    assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(2));
     editor.select_caret(cell(table_id, 2, 0));
     assert!(editor.table_enter().expect("table enter inserts row"));
     assert_eq!(
         editor.export(),
         "| H1 | H2 |\n| :--- | ---: |\n| alpha |  |\n|  |  |\n"
     );
-    assert_eq!(editor.selection.caret.path, PlacePath::Cell(4));
+    assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(4));
     assert!(editor.undo());
     assert_eq!(editor.export(), markdown);
 
     // table_tab facade：前进选中 Cell 1 内容，Shift+Tab 返回 Cell 0。
     editor.select_caret(cell(table_id, 0, 0));
     assert!(editor.table_tab(false));
-    assert_eq!(editor.selection.caret.path, PlacePath::Cell(1));
-    assert_eq!(editor.selection.anchor.offset, 0);
-    assert_eq!(editor.selection.caret.offset, 2);
+    assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(1));
+    assert_eq!(editor.doc_selection().anchor.offset, 0);
+    assert_eq!(editor.doc_selection().caret.offset, 2);
     assert!(editor.table_tab(true));
-    assert_eq!(editor.selection.caret.path, PlacePath::Cell(0));
-    assert_eq!(editor.selection.caret.offset, 2);
+    assert_eq!(editor.doc_selection().caret.path, PlacePath::Cell(0));
+    assert_eq!(editor.doc_selection().caret.offset, 2);
 
     // 单元格首/尾退格删除不跨格；表内结构操作经核心事务并一步撤销。
     editor.select_caret(cell(table_id, 2, 0));

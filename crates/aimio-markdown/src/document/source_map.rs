@@ -4,14 +4,13 @@
 //! 分段映射 `显示区间 ↔ 源码区间`（等长逐字节对应，不等长时只保证端点吸附；零长源码区间
 //! 表示生成文字/占位对象对应点）。查询规则见 Phase-29 设计稿 §映射吸附规则。
 //!
-//! shortcut: 目前只在 import 生成，RichDoc 编辑事务回写后不刷新；M3 切源码真源/单源重解析时
-//! 统一重建，M1 不接编辑期查询。
+//! shortcut: 导入时由 AST 生成；编辑提交后 `refresh` 目前整篇重解析并映射回现有块 id，
+//! M3 切源码真源/单源重解析时改为按变更块增量重建。
 
 use std::ops::Range;
 
 use crate::document::model::{
-    Block, BlockId, DocPos, PlacePath, RichDoc, RichText, first_pos_in_block, last_pos_in_block,
-    table_cell_ref,
+    Block, BlockId, DocPos, PlacePath, RichDoc, RichText, first_pos_in_block, table_cell_ref,
 };
 
 /// 单段映射：显示字节区间 ↔ 源码字节区间（绝对整篇偏移）。
@@ -90,6 +89,21 @@ impl SourceMapBuilder {
 
     /// 记录文本节点：`raw` 为节点原文切片，`value` 为归一文本，`display_base` 为 `value`
     /// 在叶文本中的起始字节；`source_of(raw_relative_offset)` 返回整篇源码绝对字节。
+    /// 记录空单元格/空叶文本的锚点（源码零长度位置）。
+    pub(crate) fn record_empty_leaf(&mut self, block: BlockId, cell: Option<u32>, at: usize) {
+        let _ = self.entry_mut(block, cell);
+        if let Some(seg) = Segment::equal(0..0, at..at) {
+            self.push_segment(block, cell, seg);
+        }
+    }
+
+    pub(crate) fn record_source_block(&mut self, block: BlockId, source: Range<usize>) {
+        let _ = self.entry_mut(block, None);
+        if let Some(seg) = Segment::equal(0..source.len(), source) {
+            self.push_segment(block, None, seg);
+        }
+    }
+
     pub(crate) fn record_text(
         &mut self,
         block: BlockId,
@@ -333,7 +347,9 @@ fn leaf_path(
     let len = find_block(top, block_id)
         .map(|block| match cell {
             Some(c) => table_cell_ref(block, c as usize).map_or(0, |t| t.text.len()),
-            None => block.text.text.len(),
+            None => {
+                crate::document::model::source_text(block).map_or(block.text.text.len(), str::len)
+            }
         })
         .unwrap_or(0);
     Some((top.id, path, len))
@@ -368,7 +384,11 @@ impl SourceMap {
         let Some(leaf) = self.leaf_entry(resolved.block.id, resolved.cell) else {
             return fallback;
         };
-        let offset = pos.offset.min(resolved.text.text.len());
+        let max_display = leaf
+            .segments
+            .last()
+            .map_or(0, |seg| seg.display.end as usize);
+        let offset = pos.offset.min(resolved.text.text.len().max(max_display));
         if leaf.segments.is_empty() {
             return leaf.source.start.max(fallback);
         }
@@ -410,8 +430,21 @@ impl SourceMap {
         let top = doc
             .blocks
             .iter()
-            .find(|block| {
-                !block.source.is_empty() && block.source.start <= byte && byte < block.source.end
+            .rev()
+            // 空块锚点优先（连续空段落共享同一锚点时取最后一个，对应新插入的空段）。
+            .find(|block| block.source.is_empty() && block.source.start == byte)
+            .or_else(|| {
+                doc.blocks.iter().find(|block| {
+                    !block.source.is_empty()
+                        && block.source.start <= byte
+                        && byte < block.source.end
+                })
+            })
+            .or_else(|| {
+                // 块尾边界（不含分隔换行）优先落在该块末端，而不是跳到下一块。
+                doc.blocks
+                    .iter()
+                    .find(|block| !block.source.is_empty() && block.source.end == byte)
             })
             .or_else(|| {
                 doc.blocks
@@ -449,6 +482,9 @@ impl SourceMap {
             .copied();
         let (leaf, pinned) = if let Some(leaf) = containing {
             (leaf, None)
+        } else if let Some(leaf) = candidates.iter().find(|leaf| leaf.source.end == byte) {
+            // 叶文本末尾（如表格单元格文本后的填充空格）精确落回前一个叶末端。
+            (*leaf, Some(usize::MAX))
         } else if let Some(next) = candidates.iter().find(|leaf| leaf.source.start > byte) {
             (*next, Some(0usize))
         } else if let Some(last) = candidates.last() {
@@ -494,78 +530,6 @@ impl SourceMap {
     }
 }
 
-fn map_leaf_from_source(leaf: &LeafMap, byte: usize) -> usize {
-    if leaf.segments.is_empty() {
-        return 0;
-    }
-    let next = leaf
-        .segments
-        .iter()
-        .find(|seg| (seg.source.end as usize) > byte && (seg.source.start as usize) <= byte);
-    if let Some(seg) = next {
-        let display_start = seg.display.start as usize;
-        let display_len = (seg.display.end - seg.display.start) as usize;
-        let source_start = seg.source.start as usize;
-        let source_len = (seg.source.end - seg.source.start) as usize;
-        if display_len == 0 {
-            return display_start;
-        }
-        if byte == source_start {
-            return display_start;
-        }
-        if display_len == source_len {
-            return display_start + (byte - source_start).min(display_len);
-        }
-        return display_start + display_len;
-    }
-    // 落在两个叶段之间的语法标记上：吸附到后一个可落位文本首；没有则前段尾。
-    if let Some(seg) = leaf
-        .segments
-        .iter()
-        .find(|seg| (seg.source.start as usize) > byte)
-    {
-        return seg.display.start as usize;
-    }
-    leaf.segments
-        .last()
-        .map_or(0, |seg| seg.display.end as usize)
-}
-
-fn snap_boundary(doc: &RichDoc, block: BlockId, path: &PlacePath, offset: usize) -> usize {
-    let pos = DocPos {
-        block,
-        path: path.clone(),
-        offset,
-    };
-    let Some(text) = doc.text_at(&pos).map(|t| &t.text) else {
-        return 0;
-    };
-    let mut clamped = offset.min(text.len());
-    while clamped > 0 && !text.is_char_boundary(clamped) {
-        clamped -= 1;
-    }
-    clamped
-}
-
-fn find_near_pos(doc: &RichDoc, top: &Block, fallback: DocPos, byte: usize) -> DocPos {
-    if byte >= top.source.end
-        && let Some(pos) = last_pos(top, top.id)
-    {
-        return pos;
-    }
-    if let Some(pos) = first_pos(top, top.id) {
-        return pos;
-    }
-    let _ = doc;
-    fallback
-}
-
-fn first_pos(block: &Block, top: BlockId) -> Option<DocPos> {
-    let mut indices = Vec::new();
-    first_pos_in_block(block, top, &mut indices)
-}
-
-fn last_pos(block: &Block, top: BlockId) -> Option<DocPos> {
-    let mut indices = Vec::new();
-    last_pos_in_block(block, top, &mut indices)
-}
+mod remap;
+pub(crate) use remap::refresh;
+use remap::{find_near_pos, map_leaf_from_source, snap_boundary};

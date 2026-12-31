@@ -13,10 +13,9 @@ use super::input_source::{
 };
 
 fn can_edit_selection(app: &App) -> bool {
-    app.rich_editor
-        .editor
-        .as_ref()
-        .is_some_and(|editor| query::caret::editable_selection(&editor.doc, &editor.selection))
+    app.rich_editor.editor.as_ref().is_some_and(|editor| {
+        query::caret::editable_selection(&editor.doc, &editor.doc_selection())
+    })
 }
 
 /// 粘贴剪贴板文本：`plain` 强制纯文本；源码框走源字符串插入、普通位置先试结构化解析再回退。
@@ -55,7 +54,9 @@ pub(crate) fn copy_selection(app: &mut App, ui: &mut Ui<'_>, cut: bool) -> bool 
         .rich_editor
         .editor
         .as_ref()
-        .map(|editor| aimio_markdown::document::selection_markdown(&editor.doc, &editor.selection))
+        .map(|editor| {
+            aimio_markdown::document::selection_markdown(&editor.doc, &editor.doc_selection())
+        })
         .unwrap_or_default();
     if text.is_empty() {
         return false;

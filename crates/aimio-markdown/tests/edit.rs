@@ -80,11 +80,11 @@ fn typing_merges_into_one_undo_step_and_redo_restores() {
 
     assert!(editor.undo());
     assert_eq!(editor.export(), "hello");
-    assert_eq!(editor.selection.caret, end);
+    assert_eq!(editor.doc_selection().caret, end);
     assert!(!editor.undo());
     assert!(editor.redo());
     assert_eq!(editor.export(), "hello world");
-    assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 11));
+    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 11));
     roundtrip(&editor.doc, "redo typing");
 }
 
@@ -128,7 +128,7 @@ fn ime_commit_is_own_step_and_break_group_splits_typing() {
     assert_eq!(editor.export(), "ab");
     assert!(editor.undo());
     assert!(editor.doc.blocks.is_empty());
-    assert_eq!(editor.selection, DocSelection::caret(DocPos::start()));
+    assert_eq!(editor.doc_selection(), DocSelection::caret(DocPos::start()));
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn backspace_deletes_merge_and_typing_is_separate() {
     assert_eq!(editor.export(), "ab");
     assert!(editor.undo());
     assert_eq!(editor.export(), "abcd");
-    assert_eq!(editor.selection.caret, end);
+    assert_eq!(editor.doc_selection().caret, end);
     assert!(editor.redo());
     assert_eq!(editor.export(), "ab");
     assert!(editor.redo());
@@ -160,7 +160,7 @@ fn backspace_deletes_merge_and_typing_is_separate() {
     editor.delete_forward().unwrap();
     assert_eq!(editor.export(), "cd");
     assert_eq!(editor.history.undo_steps(), 1);
-    assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 0));
+    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 0));
 }
 
 #[test]
@@ -184,18 +184,18 @@ fn split_block_keeps_untouched_bytes_and_undo_redo_is_exact() {
         "{exported:?}"
     );
     assert!(exported.ends_with("\n\nTail **bold**\n"), "{exported:?}");
-    assert_eq!(editor.selection.caret.block, editor.doc.blocks[2].id);
-    assert_eq!(editor.selection.caret.offset, 0);
+    assert_eq!(editor.doc_selection().caret.block, editor.doc.blocks[2].id);
+    assert_eq!(editor.doc_selection().caret.offset, 0);
     roundtrip(&editor.doc, "split");
     let after_split = editor.doc.clone();
-    let after_split_sel = editor.selection.clone();
+    let after_split_sel = editor.doc_selection().clone();
 
     assert!(editor.undo());
     assert_eq!(editor.export(), source);
-    assert_eq!(editor.selection.caret, split_at);
+    assert_eq!(editor.doc_selection().caret, split_at);
     assert!(editor.redo());
     assert_eq!(editor.doc, after_split);
-    assert_eq!(editor.selection, after_split_sel);
+    assert_eq!(editor.doc_selection(), after_split_sel);
 
     // 跨块选区并入首块：末块后缀并入首块、删中间顶层块；尾块字节不变。
     let b1 = editor.doc.blocks[1].id;
@@ -211,7 +211,7 @@ fn split_block_keeps_untouched_bytes_and_undo_redo_is_exact() {
         offset: 3,
     };
     editor.select(start, end);
-    let plan = delete_selection(&editor.doc, &editor.selection, EditKind::Deleting).unwrap();
+    let plan = delete_selection(&editor.doc, &editor.doc_selection(), EditKind::Deleting).unwrap();
     editor.apply(plan);
     assert_eq!(editor.doc.blocks[1].text.text, "Helrld");
     assert_eq!(editor.doc.blocks.len(), 3);
@@ -240,8 +240,8 @@ fn deleting_all_text_prunes_paragraphs_and_can_revive() {
     editor.delete_selection(EditKind::Deleting).unwrap();
     assert_eq!(editor.export(), "Alpha\n\nGamma\n");
     assert_eq!(editor.doc.blocks.len(), 2);
-    assert_eq!(editor.selection.caret.block, editor.doc.blocks[1].id);
-    assert_eq!(editor.selection.caret.offset, 0);
+    assert_eq!(editor.doc_selection().caret.block, editor.doc.blocks[1].id);
+    assert_eq!(editor.doc_selection().caret.offset, 0);
     roundtrip(&editor.doc, "prune middle paragraph");
 
     // 全选删除清空文档 → 再输入自动建段。
@@ -250,7 +250,7 @@ fn deleting_all_text_prunes_paragraphs_and_can_revive() {
     editor.delete_selection(EditKind::Deleting).unwrap();
     assert!(editor.doc.blocks.is_empty());
     assert_eq!(editor.export(), "");
-    assert_eq!(editor.selection, DocSelection::caret(DocPos::start()));
+    assert_eq!(editor.doc_selection(), DocSelection::caret(DocPos::start()));
     roundtrip(&editor.doc, "empty doc");
     assert!(editor.undo());
     assert_eq!(editor.export(), "First\n\nSecond **bold**\n");
@@ -834,7 +834,7 @@ fn reload_clears_history_and_invalidates_undo() {
     assert_eq!(editor.export(), "# New\n\nBody\n");
     assert!(!editor.history.can_undo());
     assert!(!editor.history.can_redo());
-    assert_eq!(editor.selection.caret, editor.doc.start_pos());
+    assert_eq!(editor.doc_selection().caret, editor.doc.start_pos());
     assert!(!editor.undo());
     roundtrip(&editor.doc, "reload");
 }

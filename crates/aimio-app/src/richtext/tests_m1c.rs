@@ -150,7 +150,7 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
             .rich_editor
             .editor
             .as_ref()
-            .is_some_and(|editor| !editor.selection.is_empty())
+            .is_some_and(|editor| !editor.doc_selection().is_empty())
     );
     // 点击转换下拉并选择无序列表（命令层同一分发；回焦）。
     let convert = harness.get(Role::Button, tr("richtext-menu-convert"));
@@ -220,7 +220,7 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
             .rich_editor
             .editor
             .as_ref()
-            .is_some_and(|editor| !editor.selection.is_empty())
+            .is_some_and(|editor| !editor.doc_selection().is_empty())
     );
     shift_key(&mut harness, Key::Left);
     assert!(

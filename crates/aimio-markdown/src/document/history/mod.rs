@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 
 use crate::parse::ParseError;
 
+use crate::document::SourceSelection;
 use crate::document::edit::{self, EditError, EditKind, EditPlan, FormatMark};
 use crate::document::import::import;
 use crate::document::model::*;
@@ -22,7 +23,8 @@ pub use store::{History, MAX_HISTORY_BYTES, MAX_HISTORY_STEPS};
 /// 富编辑器状态：文档模型 + 选区 + 历史；所有编辑经纯函数规划后统一落位。
 pub struct RichEditor {
     pub doc: RichDoc,
-    pub selection: DocSelection,
+    /// Phase-29：唯一规范选区（整篇源码字节），模型内 `DocSelection` 作为瞬时坐标。
+    pub selection: crate::document::SourceSelection,
     pub history: History,
     /// 空选区格式命令待定样式（只含 5 个文本样式位；不进撤销快照）。
     pub pending_marks: Option<Marks>,
@@ -35,7 +37,7 @@ pub struct RichEditor {
 
 impl RichEditor {
     pub fn new(doc: RichDoc) -> Self {
-        let selection = DocSelection::caret(doc.start_pos());
+        let selection = doc.source_selection(&DocSelection::caret(doc.start_pos()));
         let doc_hash = doc.semantic_hash();
         Self {
             doc,
@@ -55,7 +57,7 @@ impl RichEditor {
     /// 外部改写/切换文档后重导入：清空历史，选区回到文首。
     pub fn reload(&mut self, source: &str) -> Result<(), ParseError> {
         let doc = import(source)?;
-        self.selection = DocSelection::caret(doc.start_pos());
+        self.selection = doc.source_selection(&DocSelection::caret(doc.start_pos()));
         self.doc_hash = doc.semantic_hash();
         self.doc = doc;
         self.history.clear();
@@ -77,13 +79,19 @@ impl RichEditor {
         // 哈希不同必变化（常态路径 O(1)）；哈希相同再深比较兜哈希冲突
         // （审计 27·11：此前每次按键全文档深比较）。
         let changed = plan.doc_hash != self.doc_hash || plan.doc_after != self.doc;
-        if changed {
+        let selection_after = if changed {
+            let mut doc_after = plan.doc_after;
+            crate::document::source_map::refresh(&mut doc_after);
+            let source = doc_after.source_selection(&plan.selection_after);
             self.history
-                .record(&self.doc, &self.selection, &plan.selection_after, plan.kind);
-            self.doc = plan.doc_after;
+                .record(&self.doc, &self.selection, &source, plan.kind);
+            self.doc = doc_after;
             self.doc_hash = plan.doc_hash;
-        }
-        self.selection = plan.selection_after;
+            source
+        } else {
+            self.doc.source_selection(&plan.selection_after)
+        };
+        self.selection = selection_after;
         if !matches!(
             plan.kind,
             EditKind::Typing | EditKind::Deleting | EditKind::Ime
@@ -130,33 +138,34 @@ impl RichEditor {
     }
 
     fn effective_marks_for_insert(&self) -> Marks {
-        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&self.selection.caret) {
+        let selection = self.doc_selection();
+        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&selection.caret) {
             return Marks::default();
         }
         if let Some(pending) = &self.pending_marks {
             return pending.text_style();
         }
-        if self.selection.is_empty() {
-            return self.effective_at(&self.doc, &self.selection.caret);
+        if selection.is_empty() {
+            return self.effective_at(&self.doc, &selection.caret);
         }
         let mut scratch = self.doc.clone();
-        let caret =
-            crate::document::mutation::delete_selection_in_work(&mut scratch, &self.selection)
-                .unwrap_or_else(|_| self.selection.caret.clone());
+        let caret = crate::document::mutation::delete_selection_in_work(&mut scratch, &selection)
+            .unwrap_or_else(|_| selection.caret.clone());
         self.effective_at(&scratch, &caret)
     }
 
     /// 当前有效文本样式（pending 优先，否则继承光标前一个字符的文本样式；
     /// 空选区格式命令/浮动工具栏激活态共用）。
     pub fn effective_marks(&self) -> Marks {
-        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&self.selection.caret) {
+        let selection = self.doc_selection();
+        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&selection.caret) {
             return Marks::default();
         }
-        if self.selection.is_empty() {
+        if selection.is_empty() {
             if let Some(pending) = &self.pending_marks {
                 return pending.text_style();
             }
-            return self.effective_at(&self.doc, &self.selection.caret);
+            return self.effective_at(&self.doc, &selection.caret);
         }
         self.pending_marks
             .as_ref()
@@ -166,12 +175,13 @@ impl RichEditor {
 
     /// 空选区格式命令：切换待定样式位（不记历史、不改文档）。
     pub fn toggle_pending(&mut self, mark: FormatMark) {
-        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&self.selection.caret) {
+        let selection = self.doc_selection();
+        if !self.doc.blocks.is_empty() && self.plain_leaf_at(&selection.caret) {
             return;
         }
         let mut base = match &self.pending_marks {
             Some(pending) => pending.text_style(),
-            None => self.effective_at(&self.doc, &self.selection.caret),
+            None => self.effective_at(&self.doc, &selection.caret),
         };
         match mark {
             FormatMark::Bold => base.bold = !base.bold,
@@ -190,9 +200,19 @@ impl RichEditor {
 
     pub fn insert_text(&mut self, text: &str, kind: EditKind) -> Result<(), EditError> {
         let marks = self.effective_marks_for_insert();
-        let plan = edit::insert_text_styled(&self.doc, &self.selection, text, kind, Some(&marks))?;
+        let selection = self.doc_selection();
+        let plan = edit::insert_text_styled(&self.doc, &selection, text, kind, Some(&marks))?;
         self.apply(plan);
         Ok(())
+    }
+
+    /// 模型选区视图（由唯一 `SourceSelection` 经 `SourceMap` 换算，仅作规划输入）。
+    pub fn doc_selection(&self) -> DocSelection {
+        self.doc.doc_selection(self.selection)
+    }
+
+    pub fn doc_caret(&self) -> DocPos {
+        self.doc_selection().caret
     }
 
     pub fn type_text(&mut self, text: &str) -> Result<(), EditError> {
@@ -210,11 +230,9 @@ impl RichEditor {
             )
         {
             let marks = self.effective_marks_for_insert();
+            let selection = self.doc_selection();
             if let Some(hit) = crate::document::inline_rules::apply_input_assist(
-                &self.doc,
-                &self.selection,
-                ch,
-                &marks,
+                &self.doc, &selection, ch, &marks,
             )? {
                 match hit {
                     crate::document::inline_rules::InputAssistHit::Plan {
@@ -233,7 +251,7 @@ impl RichEditor {
                     // 文档未变（type-over 闭字符跳过）：只移动光标，不占撤销步、
                     // 不打断键入分组（审计 35·19）。
                     crate::document::inline_rules::InputAssistHit::Selection(selection_after) => {
-                        self.selection = selection_after;
+                        self.selection = self.doc.source_selection(&selection_after);
                     }
                 }
                 return Ok(());
@@ -247,21 +265,24 @@ impl RichEditor {
     }
 
     pub fn delete_selection(&mut self, kind: EditKind) -> Result<(), EditError> {
-        let plan = edit::delete_selection(&self.doc, &self.selection, kind)?;
+        let selection = self.doc_selection();
+        let plan = edit::delete_selection(&self.doc, &selection, kind)?;
         self.apply(plan);
         Ok(())
     }
 
     /// 设置/清除选区行内链接（W3）。
     pub fn set_link(&mut self, url: Option<&str>) -> Result<(), EditError> {
-        let plan = edit::set_link(&self.doc, &self.selection, url)?;
+        let selection = self.doc_selection();
+        let plan = edit::set_link(&self.doc, &selection, url)?;
         self.apply(plan);
         Ok(())
     }
 
     /// 粘贴纯文本（W3）：多行按硬换行/空行分段规则插入，独立撤销步。
     pub fn paste(&mut self, text: &str) -> Result<(), EditError> {
-        let plan = edit::paste(&self.doc, &self.selection, text)?;
+        let selection = self.doc_selection();
+        let plan = edit::paste(&self.doc, &selection, text)?;
         self.apply(plan);
         Ok(())
     }
@@ -288,8 +309,9 @@ impl RichEditor {
         col: usize,
         op: TableEdit,
     ) -> Result<(), EditError> {
+        let selection = self.doc_selection();
         let plan =
-            crate::document::table::edit_table(&self.doc, block_id, row, col, op, &self.selection)?;
+            crate::document::table::edit_table(&self.doc, block_id, row, col, op, &selection)?;
         self.apply(plan);
         Ok(())
     }
@@ -300,12 +322,9 @@ impl RichEditor {
         block_id: BlockId,
         language: Option<&str>,
     ) -> Result<(), EditError> {
-        let plan = crate::document::source::set_code_language(
-            &self.doc,
-            block_id,
-            language,
-            &self.selection,
-        )?;
+        let selection = self.doc_selection();
+        let plan =
+            crate::document::source::set_code_language(&self.doc, block_id, language, &selection)?;
         self.apply(plan);
         Ok(())
     }
@@ -330,19 +349,22 @@ impl RichEditor {
     }
 
     pub fn split_at_caret(&mut self) -> Result<(), EditError> {
-        let plan = edit::split_block(&self.doc, &self.selection.caret)?;
+        let caret = self.doc_caret();
+        let plan = edit::split_block(&self.doc, &caret)?;
         self.apply(plan);
         Ok(())
     }
 
     pub fn toggle_format(&mut self, mark: FormatMark) -> Result<(), EditError> {
-        let plan = edit::toggle_format(&self.doc, &self.selection, mark)?;
+        let selection = self.doc_selection();
+        let plan = edit::toggle_format(&self.doc, &selection, mark)?;
         self.apply(plan);
         Ok(())
     }
 
     pub fn toggle_task(&mut self, block_id: BlockId) -> Result<(), EditError> {
-        let plan = edit::toggle_task(&self.doc, block_id, &self.selection)?;
+        let selection = self.doc_selection();
+        let plan = edit::toggle_task(&self.doc, block_id, &selection)?;
         self.apply(plan);
         Ok(())
     }
@@ -353,26 +375,25 @@ impl RichEditor {
         block: BlockId,
         dir: crate::document::block_ops::BlockMove,
     ) -> Result<(), EditError> {
-        let plan = crate::document::block_ops::move_block(&self.doc, &self.selection, block, dir)?;
+        let selection = self.doc_selection();
+        let plan = crate::document::block_ops::move_block(&self.doc, &selection, block, dir)?;
         self.apply(plan);
         Ok(())
     }
 
     /// 顶层块重排到最终下标（M4 拖拽复用；`Structure` 一步撤销）。
     pub fn move_block_to(&mut self, block: BlockId, target_index: usize) -> Result<(), EditError> {
-        let plan = crate::document::block_ops::move_block_to(
-            &self.doc,
-            &self.selection,
-            block,
-            target_index,
-        )?;
+        let selection = self.doc_selection();
+        let plan =
+            crate::document::block_ops::move_block_to(&self.doc, &selection, block, target_index)?;
         self.apply(plan);
         Ok(())
     }
 
     /// 删除顶层块（`Structure` 一步撤销；光标落邻块起点，空文档落占位起点）。
     pub fn delete_block(&mut self, block: BlockId) -> Result<(), EditError> {
-        let plan = crate::document::block_ops::delete_block(&self.doc, block, &self.selection)?;
+        let selection = self.doc_selection();
+        let plan = crate::document::block_ops::delete_block(&self.doc, block, &selection)?;
         self.apply(plan);
         Ok(())
     }
@@ -399,9 +420,16 @@ impl RichEditor {
         changed
     }
 
+    /// 写模型选区（仅作局部坐标，换算为唯一 `SourceSelection` 存储）。
     pub fn set_selection(&mut self, selection: DocSelection) {
+        let source = self.doc.source_selection(&selection);
+        self.set_source_selection(source);
+    }
+
+    /// 写唯一规范选区（源字节）。
+    pub fn set_source_selection(&mut self, selection: crate::document::SourceSelection) {
         self.history.break_group();
-        self.selection = selection;
+        self.selection = selection.snapped(&self.doc.source);
         self.pending_marks = None;
         self.smart_rollback = None;
     }

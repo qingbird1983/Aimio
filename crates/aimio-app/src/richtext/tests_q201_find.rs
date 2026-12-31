@@ -79,7 +79,7 @@ fn rich_find_bar_floats_top_right_and_stays_pinned_while_body_scrolls() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
     let canvas = editor_rect(&harness);
     let offset_before = harness.app.viewport.offset();
@@ -147,7 +147,13 @@ fn rich_find_bar_floats_top_right_and_stays_pinned_while_body_scrolls() {
         "the editor viewport rect is unaffected by the body scroll"
     );
     assert_eq!(
-        harness.app.rich_editor.editor.as_ref().unwrap().selection,
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection(),
         selection_before,
         "find jump must not change the editor selection"
     );
@@ -170,7 +176,13 @@ fn rich_find_bar_floats_top_right_and_stays_pinned_while_body_scrolls() {
         "outside press must not edit the document"
     );
     assert_eq!(
-        harness.app.rich_editor.editor.as_ref().unwrap().selection,
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection(),
         selection_before,
         "outside press must not reach the editor caret"
     );
@@ -200,7 +212,7 @@ fn rich_find_replace_row_stays_in_overlay_and_escape_restores_editing() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
     let canvas = editor_rect(&harness);
     let offset_before = harness.app.viewport.offset();
@@ -275,7 +287,13 @@ fn rich_find_replace_row_stays_in_overlay_and_escape_restores_editing() {
         "Escape must not edit the document"
     );
     assert_eq!(
-        harness.app.rich_editor.editor.as_ref().unwrap().selection,
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection(),
         selection_before,
         "Escape must not reach the editor caret"
     );

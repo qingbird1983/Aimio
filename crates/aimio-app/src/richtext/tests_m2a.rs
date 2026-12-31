@@ -147,7 +147,7 @@ fn code_block_edit_structure_actions_and_feedback() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
 
     // 悬停折行按钮：默认自动换行态显示「自动换行」；点击激活横向滚动（蓝色常显「横向滚动」）；再点恢复。
@@ -230,7 +230,7 @@ fn code_edit_fold_moves_caret_out_and_keyboard_enter_expands() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .caret
             .block,
         code_id
@@ -245,7 +245,7 @@ fn code_edit_fold_moves_caret_out_and_keyboard_enter_expands() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .caret
             .block,
         code_id,
@@ -312,7 +312,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
     assert_eq!(selection.caret.path, PlacePath::Cell(1));
     assert!(!selection.is_empty());
@@ -327,7 +327,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
     assert_eq!(selection.caret.path, PlacePath::Cell(0));
 
@@ -343,7 +343,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret
         .clone();
     assert_eq!(caret.path, PlacePath::Cell(2), "down stays in same column");
@@ -355,7 +355,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret
         .clone();
     assert_eq!(
@@ -376,7 +376,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret
         .clone();
     assert_eq!(caret.path, PlacePath::Cell(2));
@@ -396,7 +396,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret
         .clone();
     assert_eq!(caret.path, PlacePath::Cell(4));

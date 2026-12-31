@@ -67,16 +67,14 @@ pub(super) fn collect_menu_state(app: &App) -> MenuState {
         Some(editor) => (
             editor.history.can_undo(),
             editor.history.can_redo(),
-            !editor.selection.is_empty(),
+            !editor.doc_selection().is_empty(),
             true,
         ),
         None => (false, false, false, false),
     };
-    let can_format = app
-        .rich_editor
-        .editor
-        .as_ref()
-        .is_some_and(|editor| query::caret::editable_selection(&editor.doc, &editor.selection));
+    let can_format = app.rich_editor.editor.as_ref().is_some_and(|editor| {
+        query::caret::editable_selection(&editor.doc, &editor.doc_selection())
+    });
     let (undo, redo) = (t!("menu-undo"), t!("menu-redo"));
     let (cut, copy, paste, select_all) = (
         t!("menu-cut"),

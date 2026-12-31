@@ -10,8 +10,8 @@ struct Step {
     group: u64,
     /// undo 栈存变更前文档；redo 栈存变更后文档。
     doc: RichDoc,
-    selection_before: DocSelection,
-    selection_after: DocSelection,
+    selection_before: SourceSelection,
+    selection_after: SourceSelection,
     bytes: usize,
 }
 
@@ -61,8 +61,8 @@ impl History {
     pub(crate) fn record(
         &mut self,
         before_doc: &RichDoc,
-        before_selection: &DocSelection,
-        after_selection: &DocSelection,
+        before_selection: &SourceSelection,
+        after_selection: &SourceSelection,
         kind: EditKind,
     ) {
         let merge = !self.merge_blocked
@@ -74,7 +74,7 @@ impl History {
             });
         if merge {
             if let Some(last) = self.undo.back_mut() {
-                last.selection_after = after_selection.clone();
+                last.selection_after = *after_selection;
             }
             self.redo.clear();
             self.redo_bytes = 0;
@@ -85,8 +85,8 @@ impl History {
             kind,
             group: self.group,
             doc: before_doc.clone(),
-            selection_before: before_selection.clone(),
-            selection_after: after_selection.clone(),
+            selection_before: *before_selection,
+            selection_after: *after_selection,
             bytes,
         });
         self.undo_bytes += bytes;
@@ -109,7 +109,7 @@ impl History {
         }
     }
 
-    pub(crate) fn undo(&mut self, doc: &mut RichDoc, selection: &mut DocSelection) -> bool {
+    pub(crate) fn undo(&mut self, doc: &mut RichDoc, selection: &mut SourceSelection) -> bool {
         let Some(step) = self.undo.pop_back() else {
             return false;
         };
@@ -120,8 +120,8 @@ impl History {
             kind: step.kind,
             group: step.group,
             doc: current,
-            selection_before: step.selection_before.clone(),
-            selection_after: step.selection_after.clone(),
+            selection_before: step.selection_before,
+            selection_after: step.selection_after,
             bytes,
         });
         self.redo_bytes += bytes;
@@ -131,7 +131,7 @@ impl History {
         true
     }
 
-    pub(crate) fn redo(&mut self, doc: &mut RichDoc, selection: &mut DocSelection) -> bool {
+    pub(crate) fn redo(&mut self, doc: &mut RichDoc, selection: &mut SourceSelection) -> bool {
         let Some(step) = self.redo.pop() else {
             return false;
         };
@@ -142,8 +142,8 @@ impl History {
             kind: step.kind,
             group: self.group,
             doc: current,
-            selection_before: step.selection_before.clone(),
-            selection_after: step.selection_after.clone(),
+            selection_before: step.selection_before,
+            selection_after: step.selection_after,
             bytes,
         });
         self.undo_bytes += bytes;

@@ -12,8 +12,8 @@ use common::MockText;
 
 fn caret_xy(editor: &RichEditor, width: f32, editing: bool) -> (f32, f32) {
     let laid = common::lay(&editor.doc, width, editing, &UiState::default());
-    let rect = query::caret_rect(&laid, &MockText, &editor.selection.caret)
-        .unwrap_or_else(|| panic!("caret rect for {:?}", editor.selection.caret));
+    let rect = query::caret_rect(&laid, &MockText, &editor.doc_selection().caret)
+        .unwrap_or_else(|| panic!("caret rect for {:?}", editor.doc_selection().caret));
     (rect.x, rect.y)
 }
 
@@ -24,8 +24,8 @@ fn caret_xy_revealed(editor: &RichEditor, width: f32) -> (f32, f32) {
         ui.block_mut(block.id).source_reveal = 1000;
     }
     let laid = common::lay(&editor.doc, width, true, &ui);
-    let rect = query::caret_rect(&laid, &MockText, &editor.selection.caret)
-        .unwrap_or_else(|| panic!("caret rect for {:?}", editor.selection.caret));
+    let rect = query::caret_rect(&laid, &MockText, &editor.doc_selection().caret)
+        .unwrap_or_else(|| panic!("caret rect for {:?}", editor.doc_selection().caret));
     (rect.x, rect.y)
 }
 

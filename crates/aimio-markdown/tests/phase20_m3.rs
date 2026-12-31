@@ -63,8 +63,8 @@ fn move_block_reorders_keeps_caret_and_undoes_in_one_step() {
     assert_eq!(editor.export(), "Second\n\nFirst\n\nThird\n");
     assert!(editor.undo());
     assert_eq!(editor.export(), "First\n\nSecond\n\nThird\n");
-    assert_eq!(editor.selection.caret.block, second);
-    assert_eq!(editor.selection.caret.offset, 2);
+    assert_eq!(editor.doc_selection().caret.block, second);
+    assert_eq!(editor.doc_selection().caret.offset, 2);
     assert!(editor.redo());
     assert_eq!(editor.export(), "Second\n\nFirst\n\nThird\n");
 }
@@ -151,7 +151,7 @@ fn delete_block_lands_on_neighbor_start_and_can_empty_document() {
     editor.delete_block(id).expect("delete only");
     assert!(editor.doc.blocks.is_empty());
     assert_eq!(editor.export(), "");
-    assert_eq!(editor.selection, DocSelection::caret(DocPos::start()));
+    assert_eq!(editor.doc_selection(), DocSelection::caret(DocPos::start()));
     assert!(editor.undo());
     assert_eq!(editor.export(), "Only\n");
     assert_eq!(editor.doc.blocks.len(), 1);

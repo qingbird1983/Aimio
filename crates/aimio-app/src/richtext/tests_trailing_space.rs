@@ -28,7 +28,7 @@ fn typed_spaces_advance_editing_caret_geometry() {
             .editor
             .as_ref()
             .expect("editor")
-            .selection
+            .doc_selection()
             .caret
             .clone();
         let rect = query::caret_rect(laid, &engine, &caret).expect("caret rect");

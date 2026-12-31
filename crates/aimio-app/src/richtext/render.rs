@@ -82,7 +82,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         app.rich_editor
             .editor
             .as_ref()
-            .map(|editor| editor.selection.clone())
+            .map(|editor| editor.doc_selection().clone())
     };
     let focused = app.rich_editor.focused;
     let selection_color = ui.theme().selection;
@@ -250,30 +250,29 @@ fn preedit_state(
         if !preedit.is_empty() {
             let editor = app.rich_editor.editor.as_ref().expect("rich session");
             let mut temp = aimio_markdown::document::RichEditor::new(editor.doc.clone());
-            temp.set_selection(editor.selection.clone());
+            temp.set_selection(editor.doc_selection().clone());
             temp.pending_marks = editor.pending_marks.clone();
             if temp
                 .insert_text(&preedit, aimio_markdown::document::EditKind::Ime)
                 .is_ok()
             {
-                let start = editor.doc.ordered_selection(&editor.selection).0;
+                let start = editor.doc.ordered_selection(&editor.doc_selection()).0;
                 preedit_underline = Some(aimio_markdown::document::DocSelection::new(
                     start,
-                    temp.selection.caret.clone(),
+                    temp.doc_selection().caret,
                 ));
                 composed = Some(temp);
             }
         }
     }
     let display_selection = match composed.as_ref() {
-        Some(temp) => temp.selection.clone(),
+        Some(temp) => temp.doc_selection(),
         None => app
             .rich_editor
             .editor
             .as_ref()
             .expect("rich session")
-            .selection
-            .clone(),
+            .doc_selection(),
     };
     // 智能标记只在聚焦编辑时跟随光标显现；未聚焦时保留的默认/旧选区不提前显示标记。
     if app.config.show_markup && app.rich_editor.focused {
@@ -367,10 +366,11 @@ fn layout_editing_document(
     // 预编辑期间排版文档是派生副本，不能拿它改写真实光标。
     if composed.is_none()
         && let Some(editor) = app.rich_editor.editor.as_mut()
-        && editor.selection.is_empty()
+        && editor.doc_selection().is_empty()
     {
-        let normalized = query::caret::normalize_caret(&laid, &editor.doc, &editor.selection.caret);
-        if normalized != editor.selection.caret {
+        let normalized =
+            query::caret::normalize_caret(&laid, &editor.doc, &editor.doc_selection().caret);
+        if normalized != editor.doc_selection().caret {
             editor.select_caret(normalized);
         }
     }
@@ -492,7 +492,7 @@ fn render_editing_overlays(
 
     if app.outline_open && !app.outline_tops.is_empty() {
         let current_source = app.rich_editor.editor.as_ref().and_then(|editor| {
-            let block = editor.selection.caret.block;
+            let block = editor.doc_selection().caret.block;
             editor.doc.blocks.iter().position(|b| b.id == block)
         });
         let active = current_source.and_then(|source| {

@@ -154,6 +154,12 @@ pub(crate) fn render(
     let mut jump_y: Option<f32> = None;
     let mut link_jump: Option<usize> = None;
     let mut preview_action = None;
+    let mut selection = app
+        .rich_editor
+        .editor
+        .as_ref()
+        .map(|editor| editor.selection)
+        .unwrap_or_default();
     let scroll = {
         let TranslateViewState { view: reading, .. } = &mut view;
         reading_scroll_shell(
@@ -180,6 +186,7 @@ pub(crate) fn render(
                         &mut gifs,
                         geo.side_space(),
                         &mut menu,
+                        &mut selection,
                     );
                     jump_offset = map.jump_offset;
                     jump_rendered = map.jump_rendered;
@@ -203,6 +210,9 @@ pub(crate) fn render(
     app.remote_images = remote_images;
     app.lightbox = lightbox;
     app.menu = menu;
+    if let Some(editor) = app.rich_editor.editor.as_mut() {
+        editor.selection = selection;
+    }
     app.translation_projection = projected;
     view.scroll_view = ui
         .scroll_metrics(&scroll)

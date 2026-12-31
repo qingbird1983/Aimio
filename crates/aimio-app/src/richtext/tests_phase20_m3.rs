@@ -177,7 +177,7 @@ fn alt_arrows_move_current_block_and_stop_at_edges() {
         .editor
         .as_ref()
         .expect("editor")
-        .selection
+        .doc_selection()
         .caret
         .block;
     let alt_up = Shortcut::parse("alt-up").expect("alt-up");
@@ -193,7 +193,7 @@ fn alt_arrows_move_current_block_and_stop_at_edges() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .caret
             .block,
         two_id,
@@ -215,7 +215,7 @@ fn alt_arrows_move_current_block_and_stop_at_edges() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .caret
             .block,
         two_id

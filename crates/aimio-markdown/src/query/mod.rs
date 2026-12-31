@@ -269,6 +269,31 @@ fn locate_text(doc: &LaidDoc, pos: (BlockId, usize)) -> Option<(usize, usize)> {
     Some((index, offset))
 }
 
+/// 阅读选区坐标（顶层块 id + 布局文本偏移）→ 整篇源字节。
+pub fn reading_pos_to_source(
+    rich: &RichDoc,
+    laid: &LaidDoc,
+    pos: (BlockId, usize),
+) -> Option<usize> {
+    let (index, offset) = locate_text(laid, pos)?;
+    let block = laid.blocks.get(index)?;
+    let model = inline_query::model_at(&block.spans, block.text.len(), offset)?;
+    Some(rich.source_map().to_source(rich, &model))
+}
+
+/// 整篇源字节 → 阅读选区坐标（顶层块 id + 布局文本偏移）。
+pub fn source_to_reading_pos(
+    rich: &RichDoc,
+    laid: &LaidDoc,
+    byte: usize,
+) -> Option<(BlockId, usize)> {
+    let model = rich.source_map().from_source(rich, byte);
+    let index = laid.blocks.iter().position(|b| b.id == model.block)?;
+    let block = laid.blocks.get(index)?;
+    let offset = inline_query::offset_for_model(&block.spans, &model)?;
+    Some((block.id, offset))
+}
+
 fn ordered_span(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
     if a <= b { (a, b) } else { (b, a) }
 }

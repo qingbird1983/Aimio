@@ -40,7 +40,10 @@ pub(crate) struct ToolbarState {
 
 /// 每帧输入前同步选区快照：选区变化重置 Esc 收起/关闭下拉。
 pub(crate) fn sync(state: &mut RichEditorState) {
-    let current = state.editor.as_ref().map(|editor| editor.selection.clone());
+    let current = state
+        .editor
+        .as_ref()
+        .map(|editor| editor.doc_selection().clone());
     if state.toolbar.seen != current {
         state.toolbar.seen = current;
         state.toolbar.dismissed = false;
@@ -56,12 +59,12 @@ fn prose_selection(state: &RichEditorState) -> bool {
     let Some(editor) = state.editor.as_ref() else {
         return false;
     };
-    if editor.selection.is_empty()
-        || !query::caret::editable_selection(&editor.doc, &editor.selection)
+    if editor.doc_selection().is_empty()
+        || !query::caret::editable_selection(&editor.doc, &editor.doc_selection())
     {
         return false;
     }
-    let (start, end) = editor.doc.ordered_selection(&editor.selection);
+    let (start, end) = editor.doc.ordered_selection(&editor.doc_selection());
     [start, end].iter().all(|pos| {
         query::caret::resolve_block(&editor.doc, pos).is_some_and(|block| {
             matches!(block.kind, BlockKind::Paragraph | BlockKind::Heading { .. })
@@ -359,10 +362,10 @@ pub(crate) fn render(
         let state = &app.rich_editor;
         let editor = state.editor.as_ref().expect("rich editor");
         (
-            aimio_markdown::document::selection_activity(&editor.doc, &editor.selection),
+            aimio_markdown::document::selection_activity(&editor.doc, &editor.doc_selection()),
             state.col_x,
             state.col_w,
-            editor.selection.clone(),
+            editor.doc_selection().clone(),
         )
     };
     let rects = query::selection_rects(laid, engine, &selection);

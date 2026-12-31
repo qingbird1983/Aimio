@@ -261,8 +261,8 @@ pub(crate) fn validate(state: &mut RichEditorState) {
     if valid {
         valid = false;
         if let Some(editor) = state.editor.as_ref() {
-            let caret = &editor.selection.caret;
-            if editor.selection.is_empty()
+            let caret = &editor.doc_selection().caret;
+            if editor.doc_selection().is_empty()
                 && caret.block == block_id
                 && caret.path == path
                 && is_text_block(&editor.doc, caret)
@@ -323,7 +323,7 @@ pub(crate) fn after_text_input(app: &mut App, inserted: &str) {
         let Some(editor) = state.editor.as_ref() else {
             return;
         };
-        let selection = &editor.selection;
+        let selection = &editor.doc_selection();
         if !selection.is_empty() || !is_text_block(&editor.doc, &selection.caret) {
             return;
         }
@@ -417,8 +417,8 @@ pub(crate) fn accept(app: &mut App, choice: usize) -> bool {
         let Some(editor) = app.rich_editor.editor.as_ref() else {
             return false;
         };
-        let caret = editor.selection.caret.clone();
-        let ok = editor.selection.is_empty()
+        let caret = editor.doc_selection().caret.clone();
+        let ok = editor.doc_selection().is_empty()
             && caret.block == menu.block
             && caret.path == menu.path
             && caret.offset > menu.trigger_offset;

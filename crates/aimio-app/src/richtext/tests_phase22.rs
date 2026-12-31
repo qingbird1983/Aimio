@@ -301,9 +301,9 @@ fn keyboard_entering_folded_media_opens_formula_popup_and_escape_leaves_block() 
         .expect("formula popup");
     assert_eq!(edit.tex, "E = mc^2");
     let editor = harness.app.rich_editor.editor.as_ref().unwrap();
-    assert_eq!(editor.selection.caret.block, math_id);
-    assert_eq!(editor.selection.caret.path, PlacePath::Text);
-    assert_eq!(editor.selection.caret.offset, 0);
+    assert_eq!(editor.doc_selection().caret.block, math_id);
+    assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
+    assert_eq!(editor.doc_selection().caret.offset, 0);
     let laid = harness.app.rich_editor.laid.as_ref().unwrap();
     let block = laid
         .blocks
@@ -333,7 +333,7 @@ fn keyboard_entering_folded_media_opens_formula_popup_and_escape_leaves_block() 
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret;
     assert_eq!(caret.block, tail_end);
     assert_eq!(caret.offset, 0);

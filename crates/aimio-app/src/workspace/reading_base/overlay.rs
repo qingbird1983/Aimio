@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use aimio_markdown::document::{BlockId, RichDoc};
+use aimio_markdown::document::{BlockId, RichDoc, SourceSelection};
 use aimio_markdown::query;
 use aimio_markdown::scene::{
     A11yNode, A11yRole, ActionKind, HitPayload, Point, Rect as CoreRect, Scene,
@@ -19,7 +19,7 @@ use crate::preview::lightbox::{Lightbox, open_scene_image};
 use crate::ui::menu_system::MenuSystem;
 
 use super::context_menu;
-use super::{COPY_FEEDBACK, LinkClick, PreviewAction, ReadingBase, Selection, click_link};
+use super::{COPY_FEEDBACK, LinkClick, PreviewAction, ReadingBase, click_link};
 
 /// 覆盖层本帧输出（链接动作与需 App 执行的预览动作）。
 pub(super) struct LayersOutput {
@@ -73,19 +73,19 @@ pub(super) fn layers(
     lightbox: &mut Lightbox,
     menu: &mut MenuSystem,
     base: &Path,
+    selection: &mut SourceSelection,
 ) -> LayersOutput {
     let engine = CpuiText(fonts);
 
-    // 选区高亮（内容坐标；半透明覆盖）。
-    if let Some(selection) = state.selection.clone() {
+    // 选区高亮（内容坐标；半透明覆盖）：读取唯一规范选区（源字节），经 SourceMap 换回阅读坐标。
+    if !selection.is_empty()
+        && let (Some(anchor), Some(caret)) = (
+            query::source_to_reading_pos(rich, laid, selection.anchor),
+            query::source_to_reading_pos(rich, laid, selection.caret),
+        )
+    {
         // 视口过滤下推到查询层（审计 27·4）：视口外行不再逐行测量
-        let rects = query::text_selection_rects(
-            laid,
-            &engine,
-            selection.anchor,
-            selection.caret,
-            Some(viewport),
-        );
+        let rects = query::text_selection_rects(laid, &engine, anchor, caret, Some(viewport));
         let color = ui.theme().selection;
         let highlight: Vec<Rect> = rects
             .into_iter()
@@ -176,6 +176,7 @@ pub(super) fn layers(
         menu,
         &engine,
         viewport,
+        selection,
     );
     if link_action.is_none() {
         link_action = menu_link;
@@ -193,6 +194,7 @@ pub(super) fn layers(
             canvas_rect,
             canvas_response,
             scroll_view,
+            selection,
         );
     }
 
@@ -471,6 +473,7 @@ fn handle_selection_and_clipboard(
     canvas_rect: Rect,
     canvas_response: &cpui::Response,
     scroll_view: (f32, f32),
+    selection: &mut SourceSelection,
 ) {
     let (pressed, down, released, copy_key, select_all) = {
         let input = ui.input();
@@ -490,11 +493,15 @@ fn handle_selection_and_clipboard(
             && py <= scroll_view.0 + scroll_view.1
     });
     let local = pointer.map(|(px, py)| (px - canvas_rect.x, py - canvas_rect.y));
-    let hit_at = |local: (f32, f32)| -> Option<(BlockId, usize)> {
+    let reading_hit = |local: (f32, f32)| -> Option<(BlockId, usize)> {
         let hit = query::hit_test(laid, engine, Point::new(local.0, local.1))?;
         let id = laid.blocks.get(hit.block)?.id;
         let offset = hit.text_offset.unwrap_or(0);
         Some((id, offset))
+    };
+    let hit_source = |local: (f32, f32)| -> Option<usize> {
+        let at = reading_hit(local)?;
+        query::reading_pos_to_source(rich, laid, at)
     };
     let on_control = local.is_some_and(|(x, y)| {
         let point = Point::new(x, y);
@@ -508,12 +515,9 @@ fn handle_selection_and_clipboard(
         && inside
         && !on_control
         && let Some(local) = local
-        && let Some(at) = hit_at(local)
+        && let Some(byte) = hit_source(local)
     {
-        state.selection = Some(Selection {
-            anchor: at,
-            caret: at,
-        });
+        *selection = SourceSelection::caret(byte);
         state.dragging = true;
         ui.clear_focus();
         ui.request_repaint();
@@ -521,11 +525,10 @@ fn handle_selection_and_clipboard(
     if down
         && state.dragging
         && let Some(local) = local
-        && let Some(at) = hit_at(local)
-        && let Some(selection) = state.selection.as_mut()
-        && selection.caret != at
+        && let Some(byte) = hit_source(local)
+        && selection.caret != byte
     {
-        selection.caret = at;
+        selection.caret = byte;
         ui.request_repaint();
     }
     if released {
@@ -535,7 +538,7 @@ fn handle_selection_and_clipboard(
         && inside
         && !on_control
         && let Some(local) = local
-        && let Some(at) = hit_at(local)
+        && let Some(at) = reading_hit(local)
     {
         let count = canvas_response.clicks();
         let range = if count >= 3 {
@@ -545,23 +548,37 @@ fn handle_selection_and_clipboard(
         } else {
             None
         };
-        if let Some((id, start, end)) = range {
-            state.selection = Some(Selection {
-                anchor: (id, start),
-                caret: (id, end),
-            });
+        if let Some((id, start, end)) = range
+            && let (Some(a), Some(b)) = (
+                query::reading_pos_to_source(rich, laid, (id, start)),
+                query::reading_pos_to_source(rich, laid, (id, end)),
+            )
+        {
+            *selection = SourceSelection::new(a, b);
             state.dragging = false;
             ui.request_repaint();
         }
     }
     // Ctrl+A：全文全选（整篇模型范围，含离屏估算占位块，Q-245 / 审计 45·3）。
-    if select_all && let Some((anchor, caret)) = query::document_range_hit(laid, rich) {
-        state.selection = Some(Selection { anchor, caret });
+    if select_all
+        && let Some((anchor, caret)) = query::document_range_hit(laid, rich)
+        && let (Some(a), Some(b)) = (
+            query::reading_pos_to_source(rich, laid, anchor),
+            query::reading_pos_to_source(rich, laid, caret),
+        )
+    {
+        *selection = SourceSelection::new(a, b);
         state.dragging = false;
         ui.request_repaint();
     }
-    if copy_key && let Some(selection) = state.selection.as_ref() {
-        let text = query::selection_text(laid, rich, selection.anchor, selection.caret);
+    if copy_key
+        && !selection.is_empty()
+        && let (Some(anchor), Some(caret)) = (
+            query::source_to_reading_pos(rich, laid, selection.anchor),
+            query::source_to_reading_pos(rich, laid, selection.caret),
+        )
+    {
+        let text = query::selection_text(laid, rich, anchor, caret);
         if !text.is_empty() {
             ui.copy_text(text);
         }

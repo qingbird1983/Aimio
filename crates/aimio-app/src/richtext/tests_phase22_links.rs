@@ -176,7 +176,8 @@ fn link_hover_hint_ctrl_click_open_and_plain_click_caret_on_text_badges_and_imag
         let editor = harness.app.rich_editor.editor.as_ref().unwrap();
         let paragraph = editor.doc.blocks.get(1).unwrap().id;
         assert_eq!(
-            editor.selection.caret.block, paragraph,
+            editor.doc_selection().caret.block,
+            paragraph,
             "plain click places caret inside the link paragraph"
         );
     }
@@ -410,9 +411,9 @@ fn clicking_plain_text_after_link_hover_places_caret() {
     harness.click_at((tail_x, tail_y));
     harness.settle();
     let editor = harness.app.rich_editor.editor.as_ref().unwrap();
-    assert_eq!(editor.selection.caret.block, editor.doc.blocks[0].id);
+    assert_eq!(editor.doc_selection().caret.block, editor.doc.blocks[0].id);
     assert!(
-        editor.selection.caret.path == aimio_markdown::document::PlacePath::Text,
+        editor.doc_selection().caret.path == aimio_markdown::document::PlacePath::Text,
         "plain text click still places caret"
     );
     let _ = std::fs::remove_dir_all(&root);

@@ -30,10 +30,9 @@ pub(crate) fn toast_unsupported(app: &mut App) {
 }
 
 fn can_edit_selection(app: &App) -> bool {
-    app.rich_editor
-        .editor
-        .as_ref()
-        .is_some_and(|editor| query::caret::editable_selection(&editor.doc, &editor.selection))
+    app.rich_editor.editor.as_ref().is_some_and(|editor| {
+        query::caret::editable_selection(&editor.doc, &editor.doc_selection())
+    })
 }
 
 pub(crate) fn apply_format(app: &mut App, mark: FormatMark) -> bool {
@@ -42,7 +41,7 @@ pub(crate) fn apply_format(app: &mut App, mark: FormatMark) -> bool {
         return false;
     }
     let outcome = app.rich_editor.editor.as_mut().map(|editor| {
-        if editor.selection.is_empty() {
+        if editor.doc_selection().is_empty() {
             editor.toggle_pending(mark);
             Ok(false)
         } else {
@@ -117,7 +116,7 @@ pub(crate) fn open_link_shortcut(app: &mut App) {
 
 /// 光标所在顶层块 id。
 fn caret_top_block(editor: &RichEditor) -> Option<BlockId> {
-    let index = editor.doc.top_index(editor.selection.caret.block)?;
+    let index = editor.doc.top_index(editor.doc_selection().caret.block)?;
     editor.doc.blocks.get(index).map(|block| block.id)
 }
 

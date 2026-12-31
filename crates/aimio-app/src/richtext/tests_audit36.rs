@@ -59,7 +59,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret
         .block;
     let before = harness
@@ -68,7 +68,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret
         .clone();
 
@@ -86,7 +86,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .caret
             .block,
         block_id,
@@ -105,7 +105,7 @@ fn closing_readonly_badge_source_keeps_caret_in_block() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .caret;
     assert_eq!(
         after.block, before.block,
@@ -182,7 +182,7 @@ fn selecting_link_text_allows_remove_link_from_context_menu() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .is_empty(),
         "selection covers link text"
     );

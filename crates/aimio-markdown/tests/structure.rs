@@ -50,7 +50,7 @@ fn split_at_paragraph_end_creates_blank_paragraph_without_touching_projection() 
     assert!(is_blank(&editor.doc.blocks[2]));
     let blank = editor.doc.blocks[2].id;
     assert_eq!(
-        editor.selection.caret,
+        editor.doc_selection().caret,
         DocPos {
             block: blank,
             path: PlacePath::Text,
@@ -66,7 +66,7 @@ fn split_at_paragraph_end_creates_blank_paragraph_without_touching_projection() 
     assert_eq!(editor.doc.blocks.len(), 5);
     assert!(is_blank(&editor.doc.blocks[2]) && is_blank(&editor.doc.blocks[3]));
     let second_blank = editor.doc.blocks[3].id;
-    assert_eq!(editor.selection.caret.block, second_blank);
+    assert_eq!(editor.doc_selection().caret.block, second_blank);
     roundtrip(&editor.doc, "empty paragraph enter");
 
     // 在空段输入文字：只在投影里插入新段，原块与邻块字节保留。
@@ -135,7 +135,7 @@ fn split_at_heading_end_and_document_end_creates_paragraph() {
     assert_eq!(editor.doc.blocks.len(), 2);
     assert!(editor.doc.blocks.iter().all(is_blank));
     assert_eq!(editor.export(), "");
-    assert_eq!(editor.selection.caret.block, editor.doc.blocks[1].id);
+    assert_eq!(editor.doc_selection().caret.block, editor.doc.blocks[1].id);
     editor.type_text("Hello").unwrap();
     assert_eq!(editor.export(), "Hello");
     assert_eq!(editor.doc.blocks.len(), 2);
@@ -168,7 +168,7 @@ fn backspace_merges_previous_block_and_removes_blank_paragraph() {
     editor.delete_backward().unwrap();
     assert_eq!(editor.export(), "FirstSecond\n\n# Head\n");
     assert_eq!(editor.doc.blocks.len(), 2);
-    assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 5));
+    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 5));
     roundtrip(&editor.doc, "merge paragraphs");
     assert!(editor.undo());
     assert_eq!(editor.export(), source);
@@ -190,7 +190,7 @@ fn backspace_merges_previous_block_and_removes_blank_paragraph() {
     editor.delete_backward().unwrap();
     assert_eq!(editor.export(), "Alpha\n\nTail\n");
     assert_eq!(editor.doc.blocks.len(), 2);
-    assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 5));
+    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 5));
     roundtrip(&editor.doc, "backspace blank paragraph");
 
     // 嵌套列表项段首退格并入前项文本（跨叶选区通用删除；审计 25·2）。
@@ -214,7 +214,7 @@ fn paste_single_and_soft_multiline_inserts_break_marks() {
     editor.select_caret(text_pos(&editor.doc, 0, 5));
     editor.paste(" brave").unwrap();
     assert_eq!(editor.export(), "Hello brave world\n");
-    assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 11));
+    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 11));
     roundtrip(&editor.doc, "single-line paste");
 
     // 打字合并步与粘贴独立撤销步互不吞并。
@@ -233,7 +233,7 @@ fn paste_single_and_soft_multiline_inserts_break_marks() {
     let mut editor = RichEditor::from_source("AB\n").unwrap();
     editor.select_caret(text_pos(&editor.doc, 0, 1));
     editor.paste("x\r\ny\n").unwrap();
-    assert_eq!(editor.selection.caret, text_pos(&editor.doc, 0, 6));
+    assert_eq!(editor.doc_selection().caret, text_pos(&editor.doc, 0, 6));
     let block = &editor.doc.blocks[0];
     assert!(
         block

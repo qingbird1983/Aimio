@@ -60,7 +60,7 @@ fn hovered_block(
 
 fn caret_block(app: &App) -> Option<BlockId> {
     let editor = app.rich_editor.editor.as_ref()?;
-    let index = editor.doc.top_index(editor.selection.caret.block)?;
+    let index = editor.doc.top_index(editor.doc_selection().caret.block)?;
     editor.doc.blocks.get(index).map(|block| block.id)
 }
 

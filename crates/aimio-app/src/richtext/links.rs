@@ -59,11 +59,10 @@ fn finish_link_edit(app: &mut App, values: Option<(&str, &str, &str)>) -> bool {
 
 /// 打开链接面板（上下文由核心按选区/光标计算；跨叶/代码块等拒绝并 toast）。
 pub(crate) fn open_panel(app: &mut App) {
-    let context = app
-        .rich_editor
-        .editor
-        .as_ref()
-        .map(|editor| aimio_markdown::document::link_context(&editor.doc, &editor.selection));
+    let context =
+        app.rich_editor.editor.as_ref().map(|editor| {
+            aimio_markdown::document::link_context(&editor.doc, &editor.doc_selection())
+        });
     let Some(result) = context else {
         toast_unsupported(app);
         return;
@@ -88,7 +87,7 @@ pub(crate) fn caret_in_link(app: &App) -> bool {
     let Some(editor) = app.rich_editor.editor.as_ref() else {
         return false;
     };
-    let selection = &editor.selection;
+    let selection = &editor.doc_selection();
     if selection.is_empty() {
         return matches!(
             aimio_markdown::document::link_context(&editor.doc, selection),

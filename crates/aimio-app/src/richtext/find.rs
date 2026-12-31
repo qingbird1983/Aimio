@@ -127,7 +127,11 @@ fn replace_current(app: &mut App) {
         let Some(editor) = editor.as_ref() else {
             return;
         };
-        aimio_editor::next_match_after(&editor.doc, &find.results.matches, &editor.selection.caret)
+        aimio_editor::next_match_after(
+            &editor.doc,
+            &find.results.matches,
+            &editor.doc_selection().caret,
+        )
     };
     let find = &mut app.rich_editor.find;
     if let Some(index) = next {

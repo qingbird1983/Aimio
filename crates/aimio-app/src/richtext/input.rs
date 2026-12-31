@@ -28,10 +28,9 @@ enum Move {
 }
 
 fn can_edit_selection(app: &App) -> bool {
-    app.rich_editor
-        .editor
-        .as_ref()
-        .is_some_and(|editor| query::caret::editable_selection(&editor.doc, &editor.selection))
+    app.rich_editor.editor.as_ref().is_some_and(|editor| {
+        query::caret::editable_selection(&editor.doc, &editor.doc_selection())
+    })
 }
 
 fn leaf_text(doc: &RichDoc, pos: &DocPos) -> Option<String> {
@@ -39,14 +38,14 @@ fn leaf_text(doc: &RichDoc, pos: &DocPos) -> Option<String> {
 }
 
 fn apply_rule(editor: &mut RichEditor, trigger: RuleTrigger) -> bool {
-    let caret = editor.selection.caret.clone();
+    let caret = editor.doc_selection().caret.clone();
     let Some(rule) = detect_block_rule(&editor.doc, &caret) else {
         return false;
     };
     if rule.trigger != trigger {
         return false;
     }
-    match apply_block_rule(&editor.doc, &editor.selection, &caret, &rule) {
+    match apply_block_rule(&editor.doc, &editor.doc_selection(), &caret, &rule) {
         Ok(plan) => {
             editor.apply(plan);
             true
@@ -88,7 +87,7 @@ fn apply_move(app: &mut App, laid: &LaidDoc, engine: &CpuiText<'_>, direction: M
         let Some(editor) = app.rich_editor.editor.as_ref() else {
             return;
         };
-        let caret = &editor.selection.caret;
+        let caret = &editor.doc_selection().caret;
         match direction {
             Move::Left => {
                 query::caret::move_horizontal(laid, &editor.doc, caret, false).map(|p| (p, None))
@@ -134,7 +133,7 @@ fn apply_move(app: &mut App, laid: &LaidDoc, engine: &CpuiText<'_>, direction: M
         return;
     };
     let selection = if shift {
-        DocSelection::new(editor.selection.anchor.clone(), target)
+        DocSelection::new(editor.doc_selection().anchor.clone(), target)
     } else {
         DocSelection::caret(target)
     };
@@ -252,7 +251,7 @@ pub(crate) fn scroll_caret_into_view(
         state.follow = false;
         return;
     };
-    let caret = editor.selection.caret.clone();
+    let caret = editor.doc_selection().caret.clone();
     let engine = CpuiText(fonts);
     let Some(rect) = query::caret_rect(laid, &engine, &caret) else {
         return;

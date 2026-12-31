@@ -18,7 +18,8 @@ fn is_mermaid(lang: Option<&str>) -> bool {
 
 /// 解析当前光标是否位于可编辑的公式/图表源码框（含源码框选择范围校验）。
 pub fn source_context(editor: &RichEditor) -> Option<SourceContext> {
-    let caret = &editor.selection.caret;
+    let selection = editor.doc_selection();
+    let caret = &selection.caret;
     if caret.path != PlacePath::Text {
         return None;
     }
@@ -34,10 +35,10 @@ pub fn source_context(editor: &RichEditor) -> Option<SourceContext> {
     };
     let len = text.len();
     let caret_offset = caret.offset.min(len);
-    let selection = if editor.selection.is_empty() {
+    let selection = if selection.is_empty() {
         None
     } else {
-        let (start, end) = editor.doc.ordered_selection(&editor.selection);
+        let (start, end) = editor.doc.ordered_selection(&selection);
         if start.block == caret.block
             && end.block == caret.block
             && start.path == caret.path

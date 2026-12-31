@@ -106,7 +106,7 @@ fn show_markup_click_inside_bold_does_not_select_after_marker_shift() {
         .editor
         .as_ref()
         .expect("editor")
-        .selection;
+        .doc_selection();
     assert!(
         selection.is_empty(),
         "single click keeps a caret without selecting shifted text: {selection:?}"
@@ -120,7 +120,7 @@ fn show_markup_click_inside_bold_does_not_select_after_marker_shift() {
             .editor
             .as_ref()
             .expect("editor")
-            .selection
+            .doc_selection()
             .is_empty()
     );
     harness.type_text("!");
@@ -220,13 +220,19 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
     harness.key(Key::Enter);
     harness.settle();
     assert_eq!(harness.app.rich_editor.find.current, 1);
     assert_eq!(
-        harness.app.rich_editor.editor.as_ref().unwrap().selection,
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection(),
         before_selection,
         "find jump does not move the model selection"
     );

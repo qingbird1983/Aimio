@@ -84,8 +84,8 @@ fn html_table_with_images_expands_editable_raw_and_writes_back() {
             block.text
         );
         let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, block_id);
-        assert_eq!(editor.selection.caret.path, PlacePath::Text);
+        assert_eq!(editor.doc_selection().caret.block, block_id);
+        assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
         assert!(
             aimio_editor::source_context(editor).is_some(),
             "table raw has a source editing context"
@@ -114,7 +114,7 @@ fn html_table_with_images_expands_editable_raw_and_writes_back() {
             .editor
             .as_ref()
             .unwrap()
-            .selection
+            .doc_selection()
             .caret
             .block,
         block_id
@@ -226,18 +226,18 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     harness.settle();
     {
         let editor = harness.app.rich_editor.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, block_id);
-        assert_eq!(editor.selection.caret.path, PlacePath::Text);
+        assert_eq!(editor.doc_selection().caret.block, block_id);
+        assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
         let raw = &editor.doc.blocks[0];
         let aimio_markdown::document::BlockKind::HtmlBlock { raw } = &raw.kind else {
             panic!("html block");
         };
         let target = raw.find("Kestray</a>").unwrap();
         assert!(
-            editor.selection.caret.offset >= target
-                && editor.selection.caret.offset <= target + "Kestray".len(),
+            editor.doc_selection().caret.offset >= target
+                && editor.doc_selection().caret.offset <= target + "Kestray".len(),
             "caret offset={} target={target}",
-            editor.selection.caret.offset
+            editor.doc_selection().caret.offset
         );
     }
     harness.type_text("新");
@@ -280,13 +280,13 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     let press_raw = KESTRAY_TABLE.find("按下快捷键").unwrap();
     {
         let editor = harness.app.rich_editor.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, block_id);
-        assert_eq!(editor.selection.caret.path, PlacePath::Text);
+        assert_eq!(editor.doc_selection().caret.block, block_id);
+        assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
         assert!(
-            editor.selection.caret.offset >= press_raw
-                && editor.selection.caret.offset <= press_raw + "按下快捷键".len(),
+            editor.doc_selection().caret.offset >= press_raw
+                && editor.doc_selection().caret.offset <= press_raw + "按下快捷键".len(),
             "caret offset={} press_raw={press_raw}",
-            editor.selection.caret.offset
+            editor.doc_selection().caret.offset
         );
     }
     harness.type_text("试");
@@ -472,13 +472,13 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
                 "image source card copies only the img tag"
             );
             let editor = state.editor.as_ref().unwrap();
-            assert_eq!(editor.selection.caret.block, block_id);
+            assert_eq!(editor.doc_selection().caret.block, block_id);
             let raw = &editor.doc.blocks[0];
             let aimio_markdown::document::BlockKind::HtmlBlock { raw } = &raw.kind else {
                 panic!("html block");
             };
             assert_eq!(
-                editor.selection.caret.offset,
+                editor.doc_selection().caret.offset,
                 raw.find(tag.as_str()).expect("tag offset in raw")
             );
         }

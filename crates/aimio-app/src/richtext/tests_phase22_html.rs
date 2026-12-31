@@ -338,9 +338,9 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
             block.text
         );
         let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, block_id);
-        assert_eq!(editor.selection.caret.path, PlacePath::Text);
-        assert_eq!(editor.selection.caret.offset, 0);
+        assert_eq!(editor.doc_selection().caret.block, block_id);
+        assert_eq!(editor.doc_selection().caret.path, PlacePath::Text);
+        assert_eq!(editor.doc_selection().caret.offset, 0);
     }
 
     // 点击源码卡文本行并输入 → 写回 HtmlBlock raw（可撤销）。
@@ -377,8 +377,8 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
         let laid = state.laid.as_ref().unwrap();
         assert!(!laid.blocks[0].text.contains("<p"));
         let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, tail_id);
-        assert_eq!(editor.selection.caret.offset, 0);
+        assert_eq!(editor.doc_selection().caret.block, tail_id);
+        assert_eq!(editor.doc_selection().caret.offset, 0);
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -466,8 +466,8 @@ fn html_image_block_sources_are_editable_including_img_tag() {
             "block raw is editable caret text"
         );
         let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, block_id);
-        assert_eq!(editor.selection.caret.offset, 0);
+        assert_eq!(editor.doc_selection().caret.block, block_id);
+        assert_eq!(editor.doc_selection().caret.offset, 0);
         assert!(aimio_editor::source_context(editor).is_some());
     }
     harness.type_text("!");
@@ -497,9 +497,10 @@ fn html_image_block_sources_are_editable_including_img_tag() {
             "img tag card is editable"
         );
         let editor = state.editor.as_ref().unwrap();
-        assert_eq!(editor.selection.caret.block, block_id);
+        assert_eq!(editor.doc_selection().caret.block, block_id);
         assert_eq!(
-            editor.selection.caret.offset, tag_base,
+            editor.doc_selection().caret.offset,
+            tag_base,
             "caret lands on the img tag's raw offset"
         );
     }

@@ -149,7 +149,7 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
         set_caret(&mut editor, 0, 2);
         editor.type_text_assisted(&open.to_string()).expect("pair");
         assert_eq!(top_text(&editor, 0), format!("ab{open}{close}"));
-        assert_eq!(editor.selection.caret.offset, 2 + open.len_utf8());
+        assert_eq!(editor.doc_selection().caret.offset, 2 + open.len_utf8());
         editor.type_text_assisted("x").expect("content");
         assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}"));
     }
@@ -174,7 +174,7 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
     editor.set_selection(DocSelection::new(start, end));
     editor.type_text_assisted("(").expect("wrap");
     assert_eq!(top_text(&editor, 0), "(word)");
-    assert_eq!(editor.selection.caret.offset, 6);
+    assert_eq!(editor.doc_selection().caret.offset, 6);
     roundtrip(&editor);
     // 代码块允许括号配对。
     let mut editor = RichEditor::from_source("```rust\nlet x = 1;\n```\n").expect("parse");
@@ -182,7 +182,7 @@ fn auto_pair_inserts_closers_and_wraps_selection() {
     set_caret(&mut editor, 0, len);
     editor.type_text_assisted("(").expect("code pair");
     assert_eq!(&top_text(&editor, 0)[len..], "()");
-    assert_eq!(editor.selection.caret.offset, len + 1);
+    assert_eq!(editor.doc_selection().caret.offset, len + 1);
 }
 
 #[test]
@@ -235,12 +235,12 @@ fn closer_typing_skips_existing_pair_closer() {
         set_caret(&mut editor, 0, 2);
         type_chars(&mut editor, &format!("{open}x"));
         assert_eq!(top_text(&editor, 0), format!("ab{open}x{close}"));
-        assert_eq!(editor.selection.caret.offset, 2 + open.len_utf8() + 1);
+        assert_eq!(editor.doc_selection().caret.offset, 2 + open.len_utf8() + 1);
         let before = top_text(&editor, 0).to_owned();
         type_chars(&mut editor, &close.to_string());
         assert_eq!(top_text(&editor, 0), before, "skip {close}");
         assert_eq!(
-            editor.selection.caret.offset,
+            editor.doc_selection().caret.offset,
             2 + open.len_utf8() + 1 + close.len_utf8()
         );
         type_chars(&mut editor, "y");
@@ -260,7 +260,7 @@ fn closer_typing_skips_existing_pair_closer() {
     type_chars(&mut editor, "(");
     type_chars(&mut editor, ")");
     assert_eq!(&top_text(&editor, 0)[len..], "()");
-    assert_eq!(editor.selection.caret.offset, len + 2);
+    assert_eq!(editor.doc_selection().caret.offset, len + 2);
     assert!(editor.undo());
     assert_eq!(top_text(&editor, 0).len(), len);
 }
@@ -275,7 +275,7 @@ fn smart_input_rolls_back_and_empty_pairs_delete_together() {
     editor.backspace().expect("rollback delimiter");
     assert_eq!(top_text(&editor, 0), "中文**粗**");
     assert!(!editor.doc.blocks[0].text.marks_at("中文".len()).bold);
-    assert_eq!(editor.selection.caret.offset, "中文**粗**".len());
+    assert_eq!(editor.doc_selection().caret.offset, "中文**粗**".len());
     editor.backspace().expect("delete literal char");
     assert_eq!(top_text(&editor, 0), "中文**粗*");
 
@@ -315,7 +315,7 @@ fn tab_exits_active_pair_to_closer_end() {
     type_chars(&mut editor, "(x");
     assert_eq!(top_text(&editor, 0), "ab(x)");
     assert!(editor.tab_out_pair(), "caret inside pair tabs out");
-    assert_eq!(editor.selection.caret.offset, "ab(x)".len());
+    assert_eq!(editor.doc_selection().caret.offset, "ab(x)".len());
     type_chars(&mut editor, "y");
     assert_eq!(top_text(&editor, 0), "ab(x)y");
 
@@ -324,7 +324,7 @@ fn tab_exits_active_pair_to_closer_end() {
     type_chars(&mut editor, "\"x");
     assert_eq!(top_text(&editor, 0), "ab\"x\"");
     assert!(editor.tab_out_pair(), "quote pair tabs out");
-    assert_eq!(editor.selection.caret.offset, "ab\"x\"".len());
+    assert_eq!(editor.doc_selection().caret.offset, "ab\"x\"".len());
 
     let mut editor = RichEditor::from_source("ab\n").expect("parse");
     set_caret(&mut editor, 0, 1);

@@ -58,7 +58,7 @@ fn link_panel_floats_without_moving_the_page_and_dismisses_cleanly() {
         .editor
         .as_ref()
         .unwrap()
-        .selection
+        .doc_selection()
         .clone();
 
     harness.shortcut(Shortcut::command('k'));
@@ -97,7 +97,13 @@ fn link_panel_floats_without_moving_the_page_and_dismisses_cleanly() {
         "outside press must not edit the document"
     );
     assert_eq!(
-        harness.app.rich_editor.editor.as_ref().unwrap().selection,
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection(),
         selection_before,
         "outside press must not reach the editor caret"
     );

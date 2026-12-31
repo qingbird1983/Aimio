@@ -161,8 +161,8 @@ pub(super) fn handle_pointer_input(
             && let Some(pos) = hit_at(app, local_x, local_y)
         {
             let inside_selection = app.rich_editor.editor.as_ref().is_some_and(|editor| {
-                !editor.selection.is_empty() && {
-                    let (start, end) = editor.doc.ordered_selection(&editor.selection);
+                !editor.doc_selection().is_empty() && {
+                    let (start, end) = editor.doc.ordered_selection(&editor.doc_selection());
                     editor.doc.cmp_pos(&pos, &start) != std::cmp::Ordering::Less
                         && editor.doc.cmp_pos(&pos, &end) != std::cmp::Ordering::Greater
                 }

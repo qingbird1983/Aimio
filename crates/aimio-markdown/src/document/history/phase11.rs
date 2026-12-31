@@ -6,10 +6,11 @@ impl RichEditor {
     /// Backspace：删除选区或光标前一个字符；块首跨块合并前一可编辑叶（顶层段落/标题）。
     /// 代码块与表格单元格首不跨块/跨格（M2）。
     pub fn delete_backward(&mut self) -> Result<(), EditError> {
-        if !self.selection.is_empty() {
+        let current = self.doc_selection();
+        if !current.is_empty() {
             return self.delete_selection(EditKind::Deleting);
         }
-        let caret = self.selection.caret.clone();
+        let caret = current.caret;
         let text = self
             .doc
             .text_at(&caret)
@@ -50,10 +51,11 @@ impl RichEditor {
     /// Delete：删除选区或光标后一个字符；块尾跨块并入下一可编辑叶（顶层段落/标题）。
     /// 代码块与表格单元格尾不跨块/跨格（M2）。
     pub fn delete_forward(&mut self) -> Result<(), EditError> {
-        if !self.selection.is_empty() {
+        let current = self.doc_selection();
+        if !current.is_empty() {
             return self.delete_selection(EditKind::Deleting);
         }
-        let caret = self.selection.caret.clone();
+        let caret = current.caret;
         let text = self
             .doc
             .text_at(&caret)
@@ -92,14 +94,16 @@ impl RichEditor {
 
     /// 回车 / Shift+Enter（结构编辑；表格非 Shift/源码框返回 `Unsupported`）。
     pub fn enter(&mut self, shift: bool) -> Result<(), EditError> {
-        let plan = crate::document::flow::enter(&self.doc, &self.selection, shift)?;
+        let selection = self.doc_selection();
+        let plan = crate::document::flow::enter(&self.doc, &selection, shift)?;
         self.apply(plan);
         Ok(())
     }
 
     /// Tab / Shift+Tab（列表项缩进/反缩进、代码块单行/多行；未命中 `Unsupported`）。
     pub fn tab(&mut self, shift: bool) -> Result<(), EditError> {
-        let plan = crate::document::flow::tab(&self.doc, &self.selection, shift)?;
+        let selection = self.doc_selection();
+        let plan = crate::document::flow::tab(&self.doc, &selection, shift)?;
         self.apply(plan);
         Ok(())
     }
@@ -109,10 +113,11 @@ impl RichEditor {
         let Some((revision, rollback)) = self.smart_rollback.take() else {
             return Ok(false);
         };
-        if revision != self.revision || !self.selection.is_empty() {
+        let current = self.doc_selection();
+        if revision != self.revision || !current.is_empty() {
             return Ok(false);
         }
-        let caret = &self.selection.caret;
+        let caret = &current.caret;
         if caret.block != rollback.block
             || caret.path != rollback.path
             || caret.offset != rollback.caret_after
@@ -150,10 +155,11 @@ impl RichEditor {
 
     /// 空配对（`()` `[]` `""` `''`）上退格一次删整对。
     fn delete_empty_pair(&mut self) -> Result<bool, EditError> {
-        if !self.selection.is_empty() {
+        let current = self.doc_selection();
+        if !current.is_empty() {
             return Ok(false);
         }
-        let caret = self.selection.caret.clone();
+        let caret = current.caret;
         let Some(text) = self.doc.text_at(&caret) else {
             return Ok(false);
         };
@@ -187,10 +193,11 @@ impl RichEditor {
 
     /// Tab：光标被配对包围时跳到闭合符之后（不插入缩进/不占撤销步）。
     pub fn tab_out_pair(&mut self) -> bool {
-        if !self.selection.is_empty() {
+        let current = self.doc_selection();
+        if !current.is_empty() {
             return false;
         }
-        let caret = self.selection.caret.clone();
+        let caret = current.caret;
         if crate::document::edit::leaf_block_ref(&self.doc, &caret)
             .is_some_and(|block| matches!(block.kind, BlockKind::CodeBlock { .. }))
         {
@@ -222,7 +229,8 @@ impl RichEditor {
         if self.delete_empty_pair()? {
             return Ok(());
         }
-        if let Some(plan) = crate::document::flow::backspace(&self.doc, &self.selection)? {
+        let selection = self.doc_selection();
+        if let Some(plan) = crate::document::flow::backspace(&self.doc, &selection)? {
             self.apply(plan);
             return Ok(());
         }
@@ -235,8 +243,9 @@ impl RichEditor {
         target: crate::document::convert::BlockTarget,
         cleanup: Option<DocSelection>,
     ) -> Result<(), EditError> {
+        let selection = self.doc_selection();
         let plan =
-            crate::document::convert::set_block_kind(&self.doc, &self.selection, cleanup, target)?;
+            crate::document::convert::set_block_kind(&self.doc, &selection, cleanup, target)?;
         self.apply(plan);
         Ok(())
     }
@@ -247,8 +256,8 @@ impl RichEditor {
         block: crate::document::convert::InsertBlock,
         cleanup: Option<DocSelection>,
     ) -> Result<(), EditError> {
-        let plan =
-            crate::document::convert::insert_block(&self.doc, &self.selection, cleanup, block)?;
+        let selection = self.doc_selection();
+        let plan = crate::document::convert::insert_block(&self.doc, &selection, cleanup, block)?;
         self.apply(plan);
         Ok(())
     }
@@ -260,7 +269,8 @@ impl RichEditor {
         url: Option<&str>,
         title: Option<&str>,
     ) -> Result<(), EditError> {
-        let plan = edit::apply_link(&self.doc, &self.selection, text, url, title)?;
+        let selection = self.doc_selection();
+        let plan = edit::apply_link(&self.doc, &selection, text, url, title)?;
         self.apply(plan);
         Ok(())
     }
@@ -271,16 +281,18 @@ impl RichEditor {
         block_id: BlockId,
         head: Option<(crate::document::callout::CalloutKind, Option<&str>)>,
     ) -> Result<(), EditError> {
+        let selection = self.doc_selection();
         let plan =
-            crate::document::source::set_callout_head(&self.doc, block_id, head, &self.selection)?;
+            crate::document::source::set_callout_head(&self.doc, block_id, head, &selection)?;
         self.apply(plan);
         Ok(())
     }
 
     /// 表格 Tab/Shift+Tab：上/下一单元格并全选其内容；首/末格不动返回 `false`。
     pub fn table_tab(&mut self, shift: bool) -> bool {
+        let selection = self.doc_selection();
         let Some(next) =
-            crate::document::table::table_step_selection(&self.doc, &self.selection, !shift)
+            crate::document::table::table_step_selection(&self.doc, &selection, !shift)
         else {
             return false;
         };
@@ -291,8 +303,8 @@ impl RichEditor {
     /// 表格 Enter：同列下一行（保持列内偏移）；末行插入新行并落同列（一步撤销）。
     /// 不在表格单元格内返回 `Ok(false)`（调用方走普通拆分）。
     pub fn table_enter(&mut self) -> Result<bool, EditError> {
-        let Some(action) = crate::document::table::table_enter_action(&self.doc, &self.selection)
-        else {
+        let selection = self.doc_selection();
+        let Some(action) = crate::document::table::table_enter_action(&self.doc, &selection) else {
             return Ok(false);
         };
         match action {
@@ -301,10 +313,8 @@ impl RichEditor {
                 Ok(true)
             }
             crate::document::table::TableEnter::InsertRow => {
-                let ctx = crate::document::table::table_context(&self.doc, &self.selection.caret)
-                    .ok_or_else(|| {
-                    EditError::InvalidPosition("table context missing".into())
-                })?;
+                let ctx = crate::document::table::table_context(&self.doc, &selection.caret)
+                    .ok_or_else(|| EditError::InvalidPosition("table context missing".into()))?;
                 self.edit_table(ctx.block, ctx.row, ctx.col, TableEdit::InsertRowBelow)?;
                 Ok(true)
             }
@@ -340,7 +350,8 @@ impl RichEditor {
 
     /// 结构化 Markdown/TSV 粘贴（失败时由调用方回退普通 `paste`）。
     pub fn paste_markdown(&mut self, text: &str) -> Result<(), EditError> {
-        let plan = crate::document::paste::paste_markdown(&self.doc, &self.selection, text)?;
+        let selection = self.doc_selection();
+        let plan = crate::document::paste::paste_markdown(&self.doc, &selection, text)?;
         self.apply(plan);
         Ok(())
     }
@@ -351,12 +362,9 @@ impl RichEditor {
         matched: &crate::document::search::FindMatch,
         replacement: &str,
     ) -> Result<(), EditError> {
-        let plan = crate::document::search::replace_match(
-            &self.doc,
-            &self.selection,
-            matched,
-            replacement,
-        )?;
+        let selection = self.doc_selection();
+        let plan =
+            crate::document::search::replace_match(&self.doc, &selection, matched, replacement)?;
         self.apply(plan);
         Ok(())
     }

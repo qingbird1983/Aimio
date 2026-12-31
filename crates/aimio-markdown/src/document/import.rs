@@ -51,13 +51,21 @@ fn convert_block(
     *next_id += 1;
     let (kind, text, children) = match node.kind() {
         NodeKind::Paragraph => match single_image_child(node) {
-            true => (
-                BlockKind::Image {
-                    source: raw_slice(doc, node),
-                },
-                RichText::default(),
-                Vec::new(),
-            ),
+            true => {
+                if record {
+                    maps.record_source_block(
+                        id,
+                        base.map(node.range().start)..base.map(node.range().end),
+                    );
+                }
+                (
+                    BlockKind::Image {
+                        source: raw_slice(doc, node),
+                    },
+                    RichText::default(),
+                    Vec::new(),
+                )
+            }
             false => (
                 BlockKind::Paragraph,
                 inline_children_mapped(
@@ -139,18 +147,35 @@ fn convert_block(
                 Vec::new(),
             )
         }
-        NodeKind::Math { value } => (
-            BlockKind::MathBlock { tex: value.clone() },
-            RichText::default(),
-            Vec::new(),
-        ),
-        NodeKind::Yaml { .. } => (
-            BlockKind::Frontmatter {
-                raw: raw_slice(doc, node),
-            },
-            RichText::default(),
-            Vec::new(),
-        ),
+        NodeKind::Math { value } => {
+            if record {
+                let raw_start = node.range().start;
+                let base = base.clone();
+                maps.record_embedded(id, None, 0, doc.slice(node), value, &|offset| {
+                    base.map(raw_start + offset)
+                });
+            }
+            (
+                BlockKind::MathBlock { tex: value.clone() },
+                RichText::default(),
+                Vec::new(),
+            )
+        }
+        NodeKind::Yaml { .. } => {
+            if record {
+                maps.record_source_block(
+                    id,
+                    base.map(node.range().start)..base.map(node.range().end),
+                );
+            }
+            (
+                BlockKind::Frontmatter {
+                    raw: raw_slice(doc, node),
+                },
+                RichText::default(),
+                Vec::new(),
+            )
+        }
         NodeKind::ThematicBreak => (BlockKind::ThematicBreak, RichText::default(), Vec::new()),
         NodeKind::Html { .. } => {
             let raw = raw_slice(doc, node);
@@ -172,6 +197,12 @@ fn convert_block(
                 );
                 (BlockKind::Paragraph, text, Vec::new())
             } else {
+                if record {
+                    maps.record_source_block(
+                        id,
+                        base.map(node.range().start)..base.map(node.range().end),
+                    );
+                }
                 (
                     BlockKind::HtmlBlock { raw },
                     RichText::default(),
@@ -192,21 +223,37 @@ fn convert_block(
             RichText::default(),
             convert_children(node, doc, next_id, maps, base.clone(), record)?,
         ),
-        NodeKind::Definition { .. } => (
-            BlockKind::Definition {
-                raw: raw_slice(doc, node),
-            },
-            RichText::default(),
-            Vec::new(),
-        ),
+        NodeKind::Definition { .. } => {
+            if record {
+                maps.record_source_block(
+                    id,
+                    base.map(node.range().start)..base.map(node.range().end),
+                );
+            }
+            (
+                BlockKind::Definition {
+                    raw: raw_slice(doc, node),
+                },
+                RichText::default(),
+                Vec::new(),
+            )
+        }
         // 未建模/未知块兜底保留原文，不丢内容。
-        _ => (
-            BlockKind::Raw {
-                raw: raw_slice(doc, node),
-            },
-            RichText::default(),
-            Vec::new(),
-        ),
+        _ => {
+            if record {
+                maps.record_source_block(
+                    id,
+                    base.map(node.range().start)..base.map(node.range().end),
+                );
+            }
+            (
+                BlockKind::Raw {
+                    raw: raw_slice(doc, node),
+                },
+                RichText::default(),
+                Vec::new(),
+            )
+        }
     };
     let mut block = Block::new(kind, text, children);
     block.id = id;
@@ -366,12 +413,16 @@ fn convert_table(
             .iter()
             .enumerate()
             .map(|(col, cell)| {
-                inline_children_mapped(
+                let text = inline_children_mapped(
                     cell,
                     doc,
                     Marks::default(),
                     record.then_some((&mut *maps, id, Some(col as u32), base.clone())),
-                )
+                );
+                if record && text.text.is_empty() {
+                    maps.record_empty_leaf(id, Some(col as u32), base.map(cell.range().start));
+                }
+                text
             })
             .collect();
         let cols = header.len();
@@ -388,12 +439,16 @@ fn convert_table(
                 .enumerate()
                 .map(|(col, cell)| {
                     let cell_index = ((row_index + 1) * cols + col) as u32;
-                    inline_children_mapped(
+                    let text = inline_children_mapped(
                         cell,
                         doc,
                         Marks::default(),
                         record.then_some((&mut *maps, id, Some(cell_index), base.clone())),
-                    )
+                    );
+                    if record && text.text.is_empty() {
+                        maps.record_empty_leaf(id, Some(cell_index), base.map(cell.range().start));
+                    }
+                    text
                 })
                 .collect();
             while cells.len() < cols {

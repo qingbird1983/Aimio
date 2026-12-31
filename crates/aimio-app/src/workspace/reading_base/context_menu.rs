@@ -19,7 +19,7 @@ use crate::preview::image_actions::{PendingImageSave, image_content_at};
 use crate::preview::lightbox::{Lightbox, open_image_content};
 use crate::ui::menu_system::{Item, MenuBuilder, MenuSystem};
 
-use super::{LinkClick, PreviewAction, ReadingBase, Selection, click_link};
+use super::{LinkClick, PreviewAction, ReadingBase, click_link};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MenuKind {
@@ -119,22 +119,20 @@ fn selection_hit(
     laid: &LaidDoc,
     rich: &RichDoc,
     engine: &CpuiText<'_>,
-    selection: Option<&Selection>,
+    selection: aimio_markdown::document::SourceSelection,
     point: Point,
     viewport: (f32, f32),
 ) -> Option<String> {
-    let selection = selection?;
-    let text = query::selection_text(laid, rich, selection.anchor, selection.caret);
+    if selection.is_empty() {
+        return None;
+    }
+    let anchor = query::source_to_reading_pos(rich, laid, selection.anchor)?;
+    let caret = query::source_to_reading_pos(rich, laid, selection.caret)?;
+    let text = query::selection_text(laid, rich, anchor, caret);
     if text.is_empty() {
         return None;
     }
-    let rects = query::text_selection_rects(
-        laid,
-        engine,
-        selection.anchor,
-        selection.caret,
-        Some(viewport),
-    );
+    let rects = query::text_selection_rects(laid, engine, anchor, caret, Some(viewport));
     rects
         .iter()
         .any(|rect| {
@@ -161,6 +159,7 @@ pub(super) fn handle(
     menu: &mut MenuSystem,
     engine: &CpuiText<'_>,
     viewport: (f32, f32),
+    selection: &mut aimio_markdown::document::SourceSelection,
 ) -> (Option<LinkClick>, Option<PreviewAction>, bool) {
     let mut link_action: Option<LinkClick> = None;
     let mut action: Option<PreviewAction> = None;
@@ -180,7 +179,7 @@ pub(super) fn handle(
             scene,
             rich,
             base,
-            state,
+            *selection,
             engine,
             viewport,
             pointer,
@@ -210,6 +209,7 @@ pub(super) fn handle(
         rich,
         base,
         state,
+        selection,
         lightbox,
         &mut link_action,
         &mut action,
@@ -227,7 +227,7 @@ fn open_context(
     scene: &Scene,
     rich: &RichDoc,
     base: &Path,
-    state: &ReadingBase,
+    selection: aimio_markdown::document::SourceSelection,
     engine: &CpuiText<'_>,
     viewport: (f32, f32),
     pointer: (f32, f32),
@@ -256,14 +256,7 @@ fn open_context(
     {
         return None;
     }
-    if let Some(text) = selection_hit(
-        laid,
-        rich,
-        engine,
-        state.selection.as_ref(),
-        point,
-        viewport,
-    ) {
+    if let Some(text) = selection_hit(laid, rich, engine, selection, point, viewport) {
         return Some(PreviewMenuState {
             kind: MenuKind::Selection,
             image: None,
@@ -389,6 +382,7 @@ fn execute(
     rich: &RichDoc,
     base: &Path,
     state: &mut ReadingBase,
+    selection: &mut aimio_markdown::document::SourceSelection,
     lightbox: &mut Lightbox,
     link_action: &mut Option<LinkClick>,
     action: &mut Option<PreviewAction>,
@@ -400,8 +394,13 @@ fn execute(
             }
         }
         Command::SelectAll => {
-            if let Some((anchor, caret)) = query::document_range_hit(laid, rich) {
-                state.selection = Some(Selection { anchor, caret });
+            if let Some((anchor, caret)) = query::document_range_hit(laid, rich)
+                && let (Some(a), Some(b)) = (
+                    query::reading_pos_to_source(rich, laid, anchor),
+                    query::reading_pos_to_source(rich, laid, caret),
+                )
+            {
+                *selection = aimio_markdown::document::SourceSelection::new(a, b);
                 state.dragging = false;
                 ui.request_repaint();
             }

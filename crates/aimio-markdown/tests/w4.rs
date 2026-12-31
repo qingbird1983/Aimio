@@ -44,7 +44,7 @@ fn table_rows_columns_and_alignment_roundtrip() {
         "| A | B |\n| :--- | ---: |\n|  |  |\n| 1 | 2 |\n\nTail\n"
     );
     assert_eq!(
-        editor.selection.caret,
+        editor.doc_selection().caret,
         DocPos {
             block: table_id,
             path: PlacePath::Cell(3),
@@ -176,7 +176,7 @@ fn source_block_edits_keep_neighbors_and_undo() {
             .starts_with("$$\na+b\n$$\n\n<div>hi</div>\n\nTail\n")
     );
     assert_eq!(
-        editor.selection.caret,
+        editor.doc_selection().caret,
         DocPos {
             block: math_id,
             path: PlacePath::Text,
@@ -257,7 +257,7 @@ fn inline_image_and_math_objects_edit_and_roundtrip() {
         offset: image.range.end,
     };
     editor.set_inline_math(&math_pos, "a+b").unwrap();
-    assert_eq!(editor.selection.caret, math_pos);
+    assert_eq!(editor.doc_selection().caret, math_pos);
     editor
         .set_inline_image(&image_pos, "https://e.test/new.png", "new alt")
         .unwrap();
@@ -395,7 +395,7 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
     assert_eq!(editor.export(), "> ```python\n> fn a() {}\n> ```\n");
     roundtrip(&editor.doc, "nested code language");
     assert_eq!(
-        editor.selection.caret,
+        editor.doc_selection().caret,
         DocPos {
             block: quote_id,
             path: PlacePath::child(0, PlacePath::Text),
@@ -438,11 +438,12 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
             .unwrap();
         assert_eq!(editor.export(), updated, "initial {initial:?}");
         assert_eq!(
-            editor.selection.caret.block, quote_id,
+            editor.doc_selection().caret.block,
+            quote_id,
             "selection uses top-level block id"
         );
         assert_eq!(
-            editor.selection.caret.path,
+            editor.doc_selection().caret.path,
             PlacePath::child(0, PlacePath::Text)
         );
         roundtrip(&editor.doc, "nested source edit");
@@ -461,9 +462,9 @@ fn nested_blocks_accept_own_ids_for_source_table_and_language() {
         editor.export(),
         "> | A | B |\n> | --- | --- |\n> | 1 | 2 |\n> |  |  |\n"
     );
-    assert_eq!(editor.selection.caret.block, quote_id);
+    assert_eq!(editor.doc_selection().caret.block, quote_id);
     assert_eq!(
-        editor.selection.caret.path,
+        editor.doc_selection().caret.path,
         PlacePath::child(0, PlacePath::Cell(4))
     );
     roundtrip(&editor.doc, "nested table row insert");

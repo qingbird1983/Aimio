@@ -201,7 +201,7 @@ fn paste_tsv_builds_table_with_padding_and_replaces_selection() {
         offset: 1,
     });
     editor.enter(false).unwrap();
-    assert_eq!(editor.selection.caret.offset, 0);
+    assert_eq!(editor.doc_selection().caret.offset, 0);
     editor.paste_markdown("A\tB\n1\t2").unwrap();
     assert_eq!(editor.doc.blocks.len(), 2);
     assert!(matches!(editor.doc.blocks[1].kind, BlockKind::Table { .. }));

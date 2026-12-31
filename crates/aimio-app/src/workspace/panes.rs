@@ -179,10 +179,10 @@ fn reading_body(
         page.top,
         page.bottom,
         |ui| {
-            if let Some(rich) = app.rich_editor.editor.as_ref().map(|editor| &editor.doc) {
+            if let Some(editor) = app.rich_editor.editor.as_mut() {
                 let map = crate::workspace::reading_base::render_document(
                     ui,
-                    rich,
+                    &editor.doc,
                     &mut app.base_reading,
                     &colors,
                     &base,
@@ -197,6 +197,7 @@ fn reading_body(
                     &mut gifs,
                     geo.side_space(),
                     &mut menu,
+                    &mut editor.selection,
                 );
                 jump_y = map.jump;
                 jump_offset = map.jump_offset;

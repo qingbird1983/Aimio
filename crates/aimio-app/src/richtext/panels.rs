@@ -50,7 +50,7 @@ pub(crate) fn render(
             .rich_editor
             .editor
             .as_ref()
-            .map(|editor| links::anchor(laid, &engine, &editor.selection, canvas, col_w))
+            .map(|editor| links::anchor(laid, &engine, &editor.doc_selection(), canvas, col_w))
             .unwrap_or_else(|| {
                 let origin = canvas.rect();
                 Rect::new(origin.x, origin.y, col_w.max(1.0), 1.0)

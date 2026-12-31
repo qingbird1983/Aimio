@@ -115,13 +115,25 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
     harness.settle();
     let dbg_click = format!(
         "{:?}",
-        harness.app.rich_editor.editor.as_ref().unwrap().selection
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection()
     );
     harness.key(Key::End);
     harness.settle();
     let dbg_end = format!(
         "{:?}",
-        harness.app.rich_editor.editor.as_ref().unwrap().selection
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_ref()
+            .unwrap()
+            .doc_selection()
     );
     harness.key(Key::Enter);
     harness.settle();
@@ -129,7 +141,7 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
         let ed = harness.app.rich_editor.editor.as_ref().unwrap();
         format!(
             "sel={:?} blocks={:?} editor={:?}",
-            ed.selection,
+            ed.doc_selection(),
             ed.doc
                 .blocks
                 .iter()

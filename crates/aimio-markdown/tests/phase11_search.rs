@@ -153,12 +153,12 @@ fn replace_match_preserves_marks_and_is_independent_undo_step() {
         .expect("replace first match");
     assert_eq!(editor.export(), "**World** hello\n");
     assert_eq!(
-        editor.selection.caret.offset,
+        editor.doc_selection().caret.offset,
         first.range.start + "World".len()
     );
     roundtrip(&editor.doc, "replace match bold");
     // 第二次替换仍作用于原始偏移（另一处）且独立撤销步
-    let plan = replace_match(&editor.doc, &editor.selection, &second, "X").unwrap();
+    let plan = replace_match(&editor.doc, &editor.doc_selection(), &second, "X").unwrap();
     assert_eq!(plan.kind, EditKind::Other);
     editor.apply(plan);
     assert_eq!(editor.export(), "**World** X\n");

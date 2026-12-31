@@ -25,7 +25,7 @@ fn empty_paragraph_keeps_caret_hit_and_editing_anchor() {
     let mut editor = RichEditor::new(doc.clone());
     editor.select_caret(first_end);
     editor.enter(false).expect("split creates empty paragraph");
-    let caret = editor.selection.caret.clone();
+    let caret = editor.doc_selection().caret.clone();
     assert_ne!(caret.block, doc.blocks[0].id);
     assert_eq!(caret.offset, 0);
 
