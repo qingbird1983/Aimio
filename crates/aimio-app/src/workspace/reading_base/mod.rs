@@ -223,6 +223,8 @@ pub(crate) fn render_document(
     menu: &mut crate::ui::menu_system::MenuSystem,
     // Phase-29 唯一规范选区（源字节）：阅读选区高亮/复制/右键读取它，交互写回它。
     selection: &mut SourceSelection,
+    display: &aimio_markdown::typeset::SourceDisplay,
+    transient: &aimio_markdown::typeset::MarkerTransient,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
     let page_top = top;
@@ -337,6 +339,8 @@ pub(crate) fn render_document(
         &fonts,
         width,
         DisplayOptions::default(),
+        display,
+        transient,
         viewport,
         &ui_state,
     );

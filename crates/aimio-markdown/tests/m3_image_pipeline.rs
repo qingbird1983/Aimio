@@ -13,7 +13,8 @@ use aimio_markdown::semantic::{
     BlockFamily, ImageNode, ImagePresentation, LayoutFamily, normalize, normalize_layout,
 };
 use aimio_markdown::typeset::{
-    DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState, image,
+    DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle,
+    SourceDisplay, UiState, image,
 };
 
 mod common;
@@ -99,6 +100,8 @@ fn env<'a>(
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions::default(),
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: Some(media.dir.as_path()),
         scale_factor,
     }

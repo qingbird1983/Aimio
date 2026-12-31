@@ -5,7 +5,8 @@ use aimio_markdown::document::import;
 use aimio_markdown::query;
 use aimio_markdown::scene::{HitPayload, Point};
 use aimio_markdown::typeset::{
-    ActionKind, DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState,
+    ActionKind, DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle,
+    SourceDisplay, UiState,
 };
 
 mod common;
@@ -35,6 +36,8 @@ fn layout(
             editing: true,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };
@@ -221,6 +224,8 @@ fn source_card_is_8px_below_media_without_divider_and_uses_accent_when_active() 
             editing: true,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

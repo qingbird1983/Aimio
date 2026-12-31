@@ -5,7 +5,70 @@
 
 use std::ops::Range;
 
+use super::style::RenderStyle;
 use crate::document::BlockId;
+
+/// 源码标记显隐：显示参数，不是编辑资格（整页所有块始终可编辑）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MarkVisibility {
+    /// 默认：外观=渲染结果（标记不占排版位置）。
+    #[default]
+    Hidden,
+    /// 显式全显：标记以次要色排入（核心测试/特殊场景；编辑设置走 `Smart`）。
+    Shown,
+    /// 智能识别：默认按渲染外观，仅光标落处的元素显示标记（见 `BlockUiState.caret`）。
+    Smart,
+}
+
+/// 模式相关的显示参数（加入排版缓存键）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DisplayOptions {
+    pub mark_visibility: MarkVisibility,
+    /// 编辑覆盖层激活：复杂块沿用现有编辑显示态（源码框+预览等）。
+    pub editing: bool,
+    /// 缩略首屏行数预算（审计 16·8）：代码块/表格行上限；正文为 `None`。
+    pub max_code_lines: Option<usize>,
+    pub max_table_rows: Option<usize>,
+}
+
+/// 排版条件键：任一项变化都需按块/整篇重排。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DisplayKey {
+    pub width: f32,
+    pub dark: bool,
+    pub body_size_bits: u32,
+    pub line_height_bits: u32,
+    /// 段落（块）间距（Phase-27）：影响块间 `before/after` 距离与整篇 tops。
+    pub paragraph_gap_bits: u32,
+    pub still: bool,
+    pub strike: bool,
+    pub options: DisplayOptions,
+    pub display: SourceDisplay,
+    pub transient: MarkerTransient,
+}
+
+impl DisplayKey {
+    pub fn new(
+        width: f32,
+        style: &RenderStyle,
+        options: DisplayOptions,
+        display: SourceDisplay,
+        transient: MarkerTransient,
+    ) -> Self {
+        Self {
+            width,
+            dark: style.colors.is_dark,
+            body_size_bits: style.typo.body.size.to_bits(),
+            line_height_bits: style.typo.body.line_height.to_bits(),
+            paragraph_gap_bits: style.typo.block_gap.to_bits(),
+            still: style.still,
+            strike: style.strike,
+            options,
+            display,
+            transient,
+        }
+    }
+}
 
 /// 同一文档在预览/编辑/分栏之间共享的显示状态。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -17,6 +80,20 @@ pub struct SourceDisplay {
 }
 
 impl SourceDisplay {
+    pub const EMPTY: Self = Self {
+        expanded: None,
+        marker_pins: Vec::new(),
+    };
+
+    /// 便于 `LayoutEnv` 借用默认空状态的静态引用。
+    pub fn empty() -> &'static Self {
+        static EMPTY: SourceDisplay = SourceDisplay {
+            expanded: None,
+            marker_pins: Vec::new(),
+        };
+        &EMPTY
+    }
+
     pub fn is_expanded(&self, block: BlockId) -> bool {
         self.expanded == Some(block)
     }
@@ -86,6 +163,19 @@ impl SourceDisplay {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MarkerTransient {
     pub reveal_ranges: Vec<Range<usize>>,
+}
+
+impl MarkerTransient {
+    pub const EMPTY: Self = Self {
+        reveal_ranges: Vec::new(),
+    };
+
+    pub fn empty() -> &'static Self {
+        static EMPTY: MarkerTransient = MarkerTransient {
+            reveal_ranges: Vec::new(),
+        };
+        &EMPTY
+    }
 }
 
 #[cfg(test)]

@@ -10,30 +10,7 @@ use std::rc::Rc;
 use crate::document::{BlockId, DocPos, PlacePath};
 use crate::scene::{Color, Corners, FontSpec as Font, IconName, Rect};
 
-use super::style::RenderStyle;
-
-/// 源码标记显隐：显示参数，不是编辑资格（整页所有块始终可编辑）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum MarkVisibility {
-    /// 默认：外观=渲染结果（标记不占排版位置）。
-    #[default]
-    Hidden,
-    /// 显式全显：标记以次要色排入（核心测试/特殊场景；编辑设置走 `Smart`）。
-    Shown,
-    /// 智能识别：默认按渲染外观，仅光标落处的元素显示标记（见 `BlockUiState.caret`）。
-    Smart,
-}
-
-/// 模式相关的显示参数（加入排版缓存键）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct DisplayOptions {
-    pub mark_visibility: MarkVisibility,
-    /// 编辑覆盖层激活：复杂块沿用现有编辑显示态（源码框+预览等）。
-    pub editing: bool,
-    /// 缩略首屏行数预算（审计 16·8）：代码块/表格行上限；正文为 `None`。
-    pub max_code_lines: Option<usize>,
-    pub max_table_rows: Option<usize>,
-}
+pub use super::display::{DisplayKey, DisplayOptions, MarkVisibility};
 
 /// 覆盖层交互状态（按顶层块记录；只含影响排版变体的持久态）。
 /// 悬停一律走 [`UiState`] 的瞬时字段，不进入排版缓存键。
@@ -111,35 +88,6 @@ impl UiState {
 
 /// 块级操作命中类型（归属 L4 `scene`；此处重导出保持既有类型路径）。
 pub use crate::scene::ActionKind;
-
-/// 排版条件键：任一项变化都需按块/整篇重排。
-#[derive(Clone, Debug, PartialEq)]
-pub struct DisplayKey {
-    pub width: f32,
-    pub dark: bool,
-    pub body_size_bits: u32,
-    pub line_height_bits: u32,
-    /// 段落（块）间距（Phase-27）：影响块间 `before/after` 距离与整篇 tops。
-    pub paragraph_gap_bits: u32,
-    pub still: bool,
-    pub strike: bool,
-    pub options: DisplayOptions,
-}
-
-impl DisplayKey {
-    pub fn new(width: f32, style: &RenderStyle, options: DisplayOptions) -> Self {
-        Self {
-            width,
-            dark: style.colors.is_dark,
-            body_size_bits: style.typo.body.size.to_bits(),
-            line_height_bits: style.typo.body.line_height.to_bits(),
-            paragraph_gap_bits: style.typo.block_gap.to_bits(),
-            still: style.still,
-            strike: style.strike,
-            options,
-        }
-    }
-}
 
 /// 绘制项（坐标相对所在 `LaidBlock` 左上角）。基座产出、唯一绘制面消费。
 #[derive(Clone)]

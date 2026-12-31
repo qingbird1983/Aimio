@@ -341,7 +341,13 @@ mod tests {
                 a: 1.0,
             },
         );
-        let key = DisplayKey::new(400.0, &style, DisplayOptions::default());
+        let key = DisplayKey::new(
+            400.0,
+            &style,
+            DisplayOptions::default(),
+            aimio_markdown::typeset::SourceDisplay::EMPTY,
+            aimio_markdown::typeset::MarkerTransient::EMPTY,
+        );
         let laid = LaidDoc {
             blocks: vec![Rc::new(LaidBlock {
                 id: ids[1],

@@ -7,7 +7,8 @@ use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, Color, HitPayload, IconName, Point};
 use aimio_markdown::typeset::{
-    DisplayOptions, Item, LayoutCache, LayoutEnv, ModelMap, RenderStyle, UiState,
+    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, ModelMap, RenderStyle,
+    SourceDisplay, UiState,
 };
 
 mod common;
@@ -273,6 +274,8 @@ fn html_text_block_smart_markup_never_turns_rendered_appearance_into_markdown_st
             mark_visibility: aimio_markdown::typeset::MarkVisibility::Smart,
             ..Default::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };
@@ -393,6 +396,8 @@ fn loaded_html_image_puts_source_button_next_to_zoom() {
             editing: true,
             ..Default::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

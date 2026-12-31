@@ -10,13 +10,12 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::rc::Rc;
 
 use crate::document::meta::{DocMeta, doc_meta};
 
-use super::cache_support::cached_block_bytes;
+use super::cache_support::{align_code, cached_block_bytes, env_hash, view_hash};
 use crate::document::{BlockId, RichDoc};
 use crate::media::MediaEnv;
 use crate::ports::TextEngine;
@@ -56,16 +55,10 @@ struct BlockCacheKey {
     still: bool,
     strike: bool,
     options: DisplayOptions,
+    /// 共享显示状态 + 视图瞬态的哈希；变化时块级缓存必须失效。
+    view: u64,
     align: u8,
     ui: BlockUiState,
-}
-
-fn align_code(align: Align) -> u8 {
-    match align {
-        Align::Left => 0,
-        Align::Center => 1,
-        Align::Right => 2,
-    }
 }
 
 /// 估算缓存键：与块身份无关（相同内容/环境/交互/宽度的重复块共享高度估计），
@@ -82,6 +75,7 @@ struct EstimateKey {
     still: bool,
     strike: bool,
     options: DisplayOptions,
+    view: u64,
     align: u8,
     ui: BlockUiState,
 }
@@ -99,21 +93,11 @@ impl BlockCacheKey {
             still: self.still,
             strike: self.strike,
             options: self.options,
+            view: self.view,
             align: self.align,
             ui: self.ui.clone(),
         }
     }
-}
-
-fn env_hash(env: BlockEnv) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    env.quote_depth.hash(&mut hasher);
-    env.list_depth.hash(&mut hasher);
-    env.task_done.hash(&mut hasher);
-    env.first_doc.hash(&mut hasher);
-    env.editing.hash(&mut hasher);
-    align_code(env.align).hash(&mut hasher);
-    hasher.finish()
 }
 
 struct CachedBlock {
@@ -302,7 +286,14 @@ impl LayoutCache {
         ui: &UiState,
     ) -> LaidDoc {
         let width = env.width.max(1.0);
-        let display_key = DisplayKey::new(width, env.style, env.options);
+        let display_key = DisplayKey::new(
+            width,
+            env.style,
+            env.options,
+            env.display.clone(),
+            env.transient.clone(),
+        );
+        let view = view_hash(env.display, env.transient);
         let doc_sig = doc_signature(doc);
         let ui_sig = ui_signature(ui);
         let base_path = env.base_path.map(Path::to_path_buf);
@@ -386,6 +377,7 @@ impl LayoutCache {
                 still: env.style.still,
                 strike: env.style.strike,
                 options: env.options,
+                view,
                 align: align_code(core_align),
                 ui: ui.of(block.id),
             };

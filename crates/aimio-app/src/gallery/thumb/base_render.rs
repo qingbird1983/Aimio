@@ -49,6 +49,8 @@ pub(super) fn render_document(
             &fonts,
             scale.content_w,
             options,
+            aimio_markdown::typeset::SourceDisplay::empty(),
+            aimio_markdown::typeset::MarkerTransient::empty(),
             viewport,
             &ui_state,
         )

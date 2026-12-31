@@ -10,7 +10,8 @@ use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::{Localizer, RasterCodec, TextEngine};
 use aimio_markdown::scene::{Color, FontMetrics, FontSpec, Scene};
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
+    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    UiState,
 };
 
 /// metrics 统一口径（两版 MockText 共用）。
@@ -95,6 +96,8 @@ pub fn lay(doc: &RichDoc, width: f32, editing: bool, ui: &UiState) -> LaidDoc {
             editing,
             ..Default::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

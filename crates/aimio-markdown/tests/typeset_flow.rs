@@ -6,7 +6,8 @@ use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::RasterCodec;
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{
-    DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, Span, UiState,
+    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    Span, UiState,
 };
 
 mod common;
@@ -37,6 +38,8 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, width: f32) -> La
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions::default(),
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     }
@@ -81,6 +84,50 @@ fn inline_flow_wraps_maps_model_and_caches_by_width() {
         1,
         "wide column fits on one line"
     );
+}
+
+#[test]
+fn source_display_and_transient_participate_in_layout_cache_key() {
+    let doc = import("# Title\n\nBody paragraph.\n").expect("import");
+    let style = style();
+    let codec = EmptyCodec;
+    let mut cache = LayoutCache::default();
+    let base = env(&style, &codec, 420.0);
+    let first = cache.layout(&doc, &base, None, &UiState::default());
+    assert_eq!(cache.last_misses, 2);
+    assert_eq!(cache.last_hits, 0);
+    assert_eq!(first.key.display, SourceDisplay::EMPTY);
+    assert_eq!(first.key.transient, MarkerTransient::EMPTY);
+
+    let display = SourceDisplay {
+        expanded: Some(doc.blocks[0].id),
+        ..Default::default()
+    };
+    let mut with_display = env(&style, &codec, 420.0);
+    with_display.display = &display;
+    let second = cache.layout(&doc, &with_display, None, &UiState::default());
+    assert_eq!(
+        cache.last_misses, 2,
+        "display change invalidates block cache"
+    );
+    assert_eq!(second.key.display, display);
+
+    let again = cache.layout(&doc, &with_display, None, &UiState::default());
+    assert_eq!(cache.last_hits, 2, "identical display reuses block cache");
+    assert_eq!(again.key.display, display);
+
+    let reveal = 0..2;
+    let transient = MarkerTransient {
+        reveal_ranges: vec![reveal],
+    };
+    let mut with_transient = env(&style, &codec, 420.0);
+    with_transient.transient = &transient;
+    let third = cache.layout(&doc, &with_transient, None, &UiState::default());
+    assert_eq!(
+        cache.last_misses, 2,
+        "transient reveal change invalidates block cache"
+    );
+    assert_eq!(third.key.transient, transient);
 }
 
 #[test]

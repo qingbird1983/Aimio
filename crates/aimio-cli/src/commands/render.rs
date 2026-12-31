@@ -13,7 +13,8 @@ use aimio_markdown::render::reading::{
 use aimio_markdown::scene::{A11yNode, A11yRole, DrawOp, HitPayload, Scene};
 use aimio_markdown::semantic::image::{ImageFormat, ImageOrigin, MediaRequest};
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutEnv, MarkVisibility, RenderStyle, UiState, layout_doc,
+    DisplayOptions, LaidDoc, LayoutEnv, MarkVisibility, MarkerTransient, RenderStyle,
+    SourceDisplay, UiState, layout_doc,
 };
 use serde_json::{Value, json};
 
@@ -153,6 +154,8 @@ fn with_layout<T>(
         localizer: &localizer,
         width: options.width,
         options: display,
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: base_path_buf.as_deref(),
         scale_factor: 1.0,
     };

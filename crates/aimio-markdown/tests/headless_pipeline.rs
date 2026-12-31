@@ -14,7 +14,10 @@ use aimio_markdown::ports::{Localizer, RasterCodec, TextEngine};
 use aimio_markdown::query;
 use aimio_markdown::scene::{Color, DrawOp, Point, SceneAsset};
 use aimio_markdown::semantic::normalize;
-use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    UiState,
+};
 
 const DATA_PNG: &str = "data:image/png;base64,iVBORw0KGgo=";
 const DATA_GIF: &str =
@@ -123,6 +126,8 @@ fn headless_pipeline_covers_media_blocks_scene_and_query() {
         localizer: &localizer,
         width: 720.0,
         options,
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: Some(dir.as_path()),
         scale_factor: 1.0,
     };
@@ -251,6 +256,8 @@ fn headless_pipeline_editing_shows_source_and_preview() {
             editing: true,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

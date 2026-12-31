@@ -5,7 +5,8 @@
 use aimio_markdown::document::{RichDoc, import};
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
+    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    UiState,
 };
 
 mod common;
@@ -101,6 +102,8 @@ fn lay_with(
             editing,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

@@ -10,23 +10,24 @@
   - [设计稿 00](../docs/design/specs/phase-29/00-unified-source-truth.md)（`TextDoc` 唯一真源、`SourceSelection` 源字节协调、`SourceMap`、`SourceDisplay` 单开+标记显隐、手势总表、行号与源码页一致、删除清单与守卫）
   - [ADR-0026](../docs/design/adr/ADR-0026-source-text-single-truth.md) 已生效；ADR-0023 决策 1/5 标注部分被修订
   - [调研 46](../docs/design/research/46-winc-unified-editor-refactor-evaluation.md) 已登记
-- M1 已落五批（分支 `phase-29-unified-source-truth`）：
+- M1 已落六批（分支 `phase-29-unified-source-truth`）：
   1. `aimio-markdown` 新增 `SourceMap`（解析期 AST 原文分段映射：`to_source`/`from_source`/`block_range`/`block_at_source` + `document::{doc_to_source, source_to_doc, source_range_of_block}`），`RichDoc` 携带映射；`import.rs` 拆分 `import_inline.rs` 守 600 行；`tests/source_map.rs` 10 项通过（含 callout 正文逐行去 `> ` 前缀映射回原文、源码块/空单元格/空段落锚点与编辑后刷新）。新增规范选区类型 `SourceSelection`（`document::selection`，`aimio-editor` 重导出）+ `RichDoc::source_selection`/`doc_selection` 与 `SourceMap::doc_selection_to_source`/`source_selection_to_doc`（方向保留/字符边界吸附）。编辑提交后 `SourceMap` 刷新（当前整篇重解析映射回块 id，M3 改增量；`source_map/remap.rs` 已将 `source_map.rs` 控制在 600 行内）。
   2. 源码视图测量统一（D4 首步）：`aimio-editor` layout 去掉 ASCII 固定格/逐字求和，新增共享 `width_of`（整段 shaping 量测、Tab 四空格一致），`build`/`caret_x`/`hit` 全用整段量测；绘制 `paint.rs` 按同一 `aimio_editor::width_of` 计算每段 x 并与排版同源；新增非加性 shaping（kerning）单测。
   3. 唯一 `SourceSelection` 接入 app：删除 `ReadingBase.selection` 与 `App.source_selection`；`RichEditor.selection` 改为 `SourceSelection`（整篇源字节，编辑/撤销/重做/历史都存源字节；`doc_selection()`/`doc_caret()` 仅在规划与绘制边界换算 `DocSelection`），阅读页/译文/分栏/锁回编辑共用同一选区，阅读页点击/拖选/双击/Ctrl+A 经 `SourceMap` 写入源字节；`query::{reading_pos_to_source, source_to_reading_pos}` 提供换算；`reading_base` 渲染/右键菜单改为接收 `&mut SourceSelection`。边界：`RichEditor` 仍是过渡期模型会话（M3 换 `TextDoc`），`DocSelection` 仍在其规划接口内部瞬时使用；源码页 `EditorState.cursor` 尚未并入会话选区（M2）。
   4. `scroll_sync` 删除整块高度比例估算，源字节 ↔ 右侧视口改为块锚点 + 块内行几何（`block_index_at_source`/`byte_to_anchor`/`anchor_to_byte`，经 `query` 的源字节↔阅读坐标换算，不按整块高度比例；markdown 标记/块间空白处可短暂驻留，分栏滚轮跟随测试改为容错偶发驻留且防隔帧卡顿；单测覆盖块边界与块内锚点）；新增 `typeset::{SourceDisplay, MarkerTransient}` 骨架（`expanded: Option<BlockId>` 单开、`marker_pins` 编辑平移/失效丢弃、`clear`/`retain_blocks`，2 项单测），`App.display` 挂载并在切文档/清文档/离开文档页时清空；新增阅读选区解锁入编辑不丢测试。边界：`SourceDisplay` 尚未接入布局/缓存键（M2 统一源码展开层接线），`ScrollSyncAnchor`/`DocViewport.anchor` 仍保留 `(BlockId, f32)` 视口像素锚形态。
 - 所有者 2026-12-31 定稿的交互口径（唯一）：所见即所得编辑页单击可编辑区落光标、单击不可编辑区（图片等）仅选中无反馈、双击任意块渲染区域在块下方展开本块源码（含代码块/表格/公式 Mermaid/图片/HTML/frontmatter；编辑页单开、双击其它块自动收叠当前块、源码块外单击收叠、展开源码编辑区内双击选词不折叠）、链接仅 Ctrl+单击打开、公式/Mermaid 浮层源码面板统一并入源码块、展开源码行号=源码页同位置真实行号、设置页 `editor_expand_kinds` 多选控制可双击展开的块类（默认全开）。
 - M1 第 5 批：`set_layout` 切换时源选区与源码页 `EditorState.cursor` 双向交接（`sync_editor_selection_to_source_cursor` / `sync_source_cursor_to_editor_selection`，源字节经簇文档/编辑字符串吸附；Preview↔Source、Preview→Split 保持同一选区，Split→Preview 聚焦源页时以源页光标为准）；新增测试 `layout_switch_keeps_selection_between_preview_and_source`。边界：源码页仍以 `EditorState.cursor` 为主输入光标，尚未换成会话选区直接驱动（M2 `TextDoc` 迁移）；分栏右栏点选连续回写左栏源码选区仍属 M4。
+- M1 第 6 批：`SourceDisplay` / `MarkerTransient` 正式接入布局基座：`LayoutEnv { display, transient }`、`DisplayKey` 携带两者、块/估算缓存键含共享显示状态哈希（测试 `source_display_and_transient_participate_in_layout_cache_key`）；阅读页（经 `reading_base::render_document`）、编辑页、翻译页/缩略（传空显示态，不展开）全部走同一布局输入，`App.display` 改变后预览/编辑布局键同步刷新（测试 `shared_source_display_reaches_preview_and_editing_layout_keys`）。边界：当前仅进入布局条件与缓存失效键，尚未有块族读取 `display.expanded` / `marker_pins` 改变几何（下一批迁移 `semantic`/`typeset` 的 `editing` 几何分支时由 `SourceDisplay` 驱动）。
 
 ## 下一轮（按优先级）
 
 1. **Phase-29 M1 续作**（分支 `phase-29-unified-source-truth`）：
    - 已做：`SourceMap`（解析期，含 callout/源码块/空单元格/空段落锚点与编辑后整篇重解析刷新）+ 10 项单测 + `RichDoc` 携带；`SourceSelection` 类型与 `DocSelection ↔ 源字节` 互转；`import` 拆分 `import_inline`；源码视图改整段 shaping 测量（`width_of` 共享 + 绘制同源）；`ReadingBase.selection` 与 `App.source_selection` 已删除，`RichEditor.selection` 改为唯一 `SourceSelection`，阅读/译文/分栏/锁回编辑共用并经 `SourceMap` 换算。
-   - 待做：症状基线复现测试（编辑 vs 预览几何差、源码框 vs 源码页）；源码页 `EditorState.cursor` 并入会话选区（M2 `TextDoc` 迁移；当前已做切换双向交接，尚未去掉源页独立光标持有）；删 `semantic`/`typeset` 的 `editing` 几何分支（保留旧源码编辑覆盖层至 M2）；`SourceDisplay` 接入 `LayoutEnv`/缓存键与 M2 源码展开层；分栏右栏选区连续回写左栏（M4）；`SourceMap` 刷新改为增量/单源重解析（M3，现为整篇重解析 shortcut）。
+   - 待做：症状基线复现测试（编辑 vs 预览几何差、源码框 vs 源码页）；源码页 `EditorState.cursor` 并入会话选区（M2 `TextDoc` 迁移；当前已做切换双向交接，尚未去掉源页独立光标持有）；`SourceDisplay` 已进 `LayoutEnv`/缓存键，下一步让 `semantic`/`typeset` 的 `editing` 几何分支迁到 `SourceDisplay` 驱动（保留旧源码编辑覆盖层至 M2）并删 `editing` 几何分支；M2 源码展开层；分栏右栏选区连续回写左栏（M4）；`SourceMap` 刷新改为增量/单源重解析（M3，现为整篇重解析 shortcut）。
 2. M2（`TextDoc` 内核、源码页迁移、手势总表落地、单开源码块展开层、公式 Mermaid 并入、行号、设置页 `editor_expand_kinds`、标记显隐）；M1+M2 合并验收发布，不带"无法编辑公式"空窗。
 3. 其余待办见 roadmap §3 Backlog；Actions runner 恢复后可重跑受影响 workflow。
 
 ## 自验（本轮）
 
-- **passed**：`cargo fmt --all`；`cargo clippy -p aimio-markdown -p aimio-editor -p aimio-app --all-targets -- -D warnings`；`cargo test --workspace`（含 `tests/source_map.rs` 10 项）；`cargo check --workspace`；`scripts/check-size`；`scripts/check-secrets`。
+- **passed**：`cargo fmt --all`；`cargo check --workspace --all-targets`；`cargo clippy -p aimio-markdown -p aimio-editor -p aimio-app --all-targets -- -D warnings`；`cargo test --workspace`（含 `tests/source_map.rs` 10 项、`typeset_flow` 显示状态缓存键测试）；`scripts/check-size`；`scripts/check-secrets`。
 - **not run**：无。

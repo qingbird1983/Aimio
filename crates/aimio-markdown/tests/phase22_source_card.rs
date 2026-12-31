@@ -4,7 +4,10 @@ use aimio_markdown::document::import;
 use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::scene::Color;
-use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    UiState,
+};
 
 mod common;
 
@@ -40,6 +43,8 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, editing: bool) ->
             editing,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     }

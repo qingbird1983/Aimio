@@ -13,6 +13,8 @@ pub(crate) mod remote;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_display;
+#[cfg(test)]
 mod tests_remote_images;
 pub(crate) mod types;
 
@@ -46,7 +48,13 @@ pub(crate) fn layout_doc(
 }
 
 /// 阅读偏好键（`DisplayKey`）：app `ReadingStyle` → 核心 `RenderStyle`。
-pub(crate) fn display_key(width: f32, style: &ReadingStyle, options: DisplayOptions) -> DisplayKey {
+pub(crate) fn display_key(
+    width: f32,
+    style: &ReadingStyle,
+    options: DisplayOptions,
+    display: &aimio_markdown::typeset::SourceDisplay,
+    transient: &aimio_markdown::typeset::MarkerTransient,
+) -> DisplayKey {
     let style = adapters::render_style(style);
-    DisplayKey::new(width, &style, options)
+    DisplayKey::new(width, &style, options, display.clone(), transient.clone())
 }

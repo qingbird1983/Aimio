@@ -5,7 +5,8 @@ use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath, impor
 use aimio_markdown::query;
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, MarkVisibility, ModelMap, RenderStyle, UiState,
+    DisplayOptions, LaidDoc, LayoutCache, LayoutEnv, MarkVisibility, MarkerTransient, ModelMap,
+    RenderStyle, SourceDisplay, UiState,
 };
 
 mod common;
@@ -38,6 +39,8 @@ fn lay_with(
             },
             ..Default::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };
@@ -69,6 +72,8 @@ fn lay_smart(
             mark_visibility: MarkVisibility::Smart,
             ..Default::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

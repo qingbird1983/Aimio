@@ -7,7 +7,9 @@ use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::query;
 use aimio_markdown::scene::{A11yRole, Color, DrawOp, HitPayload, Point, Scene, SceneAsset};
-use aimio_markdown::typeset::{DisplayOptions, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    DisplayOptions, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay, UiState,
+};
 
 mod common;
 
@@ -61,6 +63,8 @@ fn env<'a>(style: &'a RenderStyle, codec: &'a dyn RasterCodec, width: f32) -> La
         localizer: &KeyLocalizer,
         width,
         options: DisplayOptions::default(),
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     }

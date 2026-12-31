@@ -273,6 +273,55 @@ fn blur_clears_remote_watch() {
 }
 
 #[test]
+fn shared_source_display_reaches_preview_and_editing_layout_keys() {
+    let (mut harness, root) =
+        open_document("phase29-shared-display", "# Title\n\nBody paragraph.\n");
+    harness.settle();
+    let block = harness
+        .app
+        .base_reading
+        .last_layout()
+        .expect("preview layout")
+        .blocks[0]
+        .id;
+    let pin = 0..2;
+    let display = aimio_markdown::typeset::SourceDisplay {
+        expanded: Some(block),
+        marker_pins: vec![pin],
+    };
+    harness.app.display = display.clone();
+    harness.frame();
+    harness.settle();
+    assert_eq!(
+        harness
+            .app
+            .base_reading
+            .last_layout()
+            .expect("preview layout")
+            .key
+            .display,
+        display
+    );
+
+    unlock(&mut harness);
+    harness.frame();
+    harness.settle();
+    assert_eq!(
+        harness
+            .app
+            .rich_editor
+            .laid
+            .as_ref()
+            .expect("editing layout")
+            .key
+            .display,
+        display,
+        "editing page consumes the same shared display state as preview"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn layout_switch_keeps_selection_between_preview_and_source() {
     let (mut harness, root) = open_document(
         "phase29-selection-switch",

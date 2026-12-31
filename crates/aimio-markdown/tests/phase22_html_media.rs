@@ -3,7 +3,9 @@
 use aimio_markdown::document::{BlockKind, DocPos, PlacePath, import};
 use aimio_markdown::query;
 use aimio_markdown::scene::ActionKind;
-use aimio_markdown::typeset::{DisplayOptions, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    DisplayOptions, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay, UiState,
+};
 
 mod common;
 
@@ -33,6 +35,8 @@ fn html_image_blocks_expose_folded_sources_including_table_cell_images() {
             editing: true,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

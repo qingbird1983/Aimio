@@ -7,7 +7,8 @@ use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::{Localizer, RasterCodec};
 use aimio_markdown::scene::Color;
 use aimio_markdown::typeset::{
-    DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, RenderStyle, UiState,
+    DisplayOptions, Item, LaidDoc, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle,
+    SourceDisplay, UiState,
 };
 
 mod common;
@@ -47,6 +48,8 @@ fn layout_with(markdown: &str, editing: bool) -> LaidDoc {
             editing,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

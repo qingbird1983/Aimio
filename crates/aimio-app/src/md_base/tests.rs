@@ -9,7 +9,7 @@ use aimio_markdown::scene::Point;
 use cpui::{Color, FontSystem, Rect, Sizing, Ui};
 use cpui_test::{Harness, Setup};
 
-use super::types::{DisplayOptions, LaidDoc, MarkVisibility};
+use super::types::{DisplayOptions, LaidDoc};
 use super::{CpuiText, UiState, layout_doc, paint_ops};
 
 fn fonts() -> FontSystem {
@@ -51,7 +51,13 @@ fn block_height_change_moves_downstream_blocks_and_keeps_others() {
     let tail_text = before.blocks[2].text.clone();
     assert_eq!(
         before.key,
-        super::display_key(400.0, &style, options()),
+        super::display_key(
+            400.0,
+            &style,
+            options(),
+            aimio_markdown::typeset::SourceDisplay::empty(),
+            aimio_markdown::typeset::MarkerTransient::empty(),
+        ),
         "display key records layout conditions"
     );
 
@@ -148,32 +154,6 @@ fn selection_rects_cover_multiple_lines() {
     let rects = query::selection_rects(&laid, &CpuiText(&fonts), &sel);
     assert!(rects.len() >= 2, "selection spans two laid lines");
     assert!(rects[0].y < rects[1].y);
-}
-
-#[test]
-fn display_options_change_layout_key() {
-    let style = style();
-    let hidden = super::display_key(800.0, &style, DisplayOptions::default());
-    let shown = super::display_key(
-        800.0,
-        &style,
-        DisplayOptions {
-            mark_visibility: MarkVisibility::Shown,
-            editing: false,
-            ..DisplayOptions::default()
-        },
-    );
-    let editing = super::display_key(
-        800.0,
-        &style,
-        DisplayOptions {
-            mark_visibility: MarkVisibility::Hidden,
-            editing: true,
-            ..DisplayOptions::default()
-        },
-    );
-    assert_ne!(hidden, shown);
-    assert_ne!(hidden, editing);
 }
 
 struct PaintProbe {

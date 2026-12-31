@@ -552,6 +552,8 @@ mod tests {
                 800.0,
                 &RenderStyle::new(false, 16, 1.625, Color::hex(0x1f2329)),
                 DisplayOptions::default(),
+                crate::typeset::SourceDisplay::EMPTY,
+                crate::typeset::MarkerTransient::EMPTY,
             ),
         };
         let has_diagram = |viewport: (f32, f32)| {

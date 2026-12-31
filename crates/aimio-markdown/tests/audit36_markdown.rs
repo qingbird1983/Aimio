@@ -10,7 +10,10 @@ use aimio_markdown::media::image::{RasterFormat, RasterImage};
 use aimio_markdown::ports::RasterCodec;
 use aimio_markdown::query;
 use aimio_markdown::scene::{ActionKind, HitPayload, Point};
-use aimio_markdown::typeset::{DisplayOptions, Item, LayoutCache, LayoutEnv, RenderStyle, UiState};
+use aimio_markdown::typeset::{
+    DisplayOptions, Item, LayoutCache, LayoutEnv, MarkerTransient, RenderStyle, SourceDisplay,
+    UiState,
+};
 
 mod common;
 
@@ -50,6 +53,8 @@ fn lay_with(
             editing,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };
@@ -422,6 +427,8 @@ fn source_card_reveal_frames_are_consistent_with_fresh_layout() {
             editing: true,
             ..DisplayOptions::default()
         },
+        display: SourceDisplay::empty(),
+        transient: MarkerTransient::empty(),
         base_path: None,
         scale_factor: 1.0,
     };

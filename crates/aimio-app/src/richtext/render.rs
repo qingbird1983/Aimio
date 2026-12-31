@@ -321,6 +321,8 @@ fn layout_editing_document(
                 },
                 ..Default::default()
             },
+            &app.display,
+            aimio_markdown::typeset::MarkerTransient::empty(),
             viewport,
             ui_state,
         );

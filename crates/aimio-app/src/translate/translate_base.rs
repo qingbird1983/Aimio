@@ -106,7 +106,13 @@ pub(crate) fn render(
     }
     let options = DisplayOptions::default();
     let condition = DocCondition {
-        display: md_base::display_key(style.content_width.max(1.0), &style, options),
+        display: md_base::display_key(
+            style.content_width.max(1.0),
+            &style,
+            options,
+            aimio_markdown::typeset::SourceDisplay::empty(),
+            aimio_markdown::typeset::MarkerTransient::empty(),
+        ),
         scale_bits: ui.scale_factor().to_bits(),
         base: base.to_path_buf(),
     };
@@ -187,6 +193,8 @@ pub(crate) fn render(
                         geo.side_space(),
                         &mut menu,
                         &mut selection,
+                        aimio_markdown::typeset::SourceDisplay::empty(),
+                        aimio_markdown::typeset::MarkerTransient::empty(),
                     );
                     jump_offset = map.jump_offset;
                     jump_rendered = map.jump_rendered;

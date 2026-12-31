@@ -8,7 +8,8 @@ use std::rc::Rc;
 use aimio_markdown::media::image::ImageContent;
 use aimio_markdown::media::math::MathBox;
 use aimio_markdown::typeset::{
-    DisplayOptions, LaidDoc, LayoutCache as CoreLayoutCache, LayoutEnv, UiState,
+    DisplayOptions, LaidDoc, LayoutCache as CoreLayoutCache, LayoutEnv, MarkerTransient,
+    SourceDisplay, UiState,
 };
 
 use crate::preview::document_theme::ReadingStyle;
@@ -174,7 +175,17 @@ impl LayoutCache {
         options: DisplayOptions,
     ) -> LaidDoc {
         let ui = UiState::default();
-        self.run(doc, style, fonts, width, options, None, &ui)
+        self.run(
+            doc,
+            style,
+            fonts,
+            width,
+            options,
+            SourceDisplay::empty(),
+            MarkerTransient::empty(),
+            None,
+            &ui,
+        )
     }
 
     /// 带覆盖层交互状态（悬停/复制/折行/frontmatter 展开）的整篇排版。
@@ -188,7 +199,17 @@ impl LayoutCache {
         options: DisplayOptions,
         ui: &UiState,
     ) -> LaidDoc {
-        self.run(doc, style, fonts, width, options, None, ui)
+        self.run(
+            doc,
+            style,
+            fonts,
+            width,
+            options,
+            SourceDisplay::empty(),
+            MarkerTransient::empty(),
+            None,
+            ui,
+        )
     }
 
     /// 窗口化排版：视口（含上下余量）外的未命中块用估算高度占位，进入视口再实排。
@@ -203,7 +224,17 @@ impl LayoutCache {
         viewport: (f32, f32),
     ) -> LaidDoc {
         let ui = UiState::default();
-        self.run(doc, style, fonts, width, options, Some(viewport), &ui)
+        self.run(
+            doc,
+            style,
+            fonts,
+            width,
+            options,
+            SourceDisplay::empty(),
+            MarkerTransient::empty(),
+            Some(viewport),
+            &ui,
+        )
     }
 
     /// 带交互状态的窗口化排版（阅读页主入口）。
@@ -215,10 +246,22 @@ impl LayoutCache {
         fonts: &cpui::FontSystem,
         width: f32,
         options: DisplayOptions,
+        display: &SourceDisplay,
+        transient: &MarkerTransient,
         viewport: (f32, f32),
         ui: &UiState,
     ) -> LaidDoc {
-        self.run(doc, style, fonts, width, options, Some(viewport), ui)
+        self.run(
+            doc,
+            style,
+            fonts,
+            width,
+            options,
+            display,
+            transient,
+            Some(viewport),
+            ui,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -229,6 +272,8 @@ impl LayoutCache {
         fonts: &cpui::FontSystem,
         width: f32,
         options: DisplayOptions,
+        display: &SourceDisplay,
+        transient: &MarkerTransient,
         viewport: Option<(f32, f32)>,
         ui: &UiState,
     ) -> LaidDoc {
@@ -256,6 +301,8 @@ impl LayoutCache {
             localizer: &Strings,
             width,
             options,
+            display,
+            transient,
             base_path: self.base_path.as_deref(),
             scale_factor: self.scale_factor,
         };

@@ -1,14 +1,19 @@
 //! 块缓存条目的内存量级估计（审计 43·38：条数上限之外的字节高水位兜底）。
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 
+use super::display::{MarkerTransient, SourceDisplay};
+use super::layout::BlockEnv;
 use super::style::RenderStyle;
 use crate::ports::{Localizer, RasterCodec, TextEngine};
+use crate::scene::Align;
 use crate::typeset::types::{
     BlockChrome, DisplayOptions, LaidBlock, LaidLine, LeafBox, MediaSlot, ScrollRegion, Span,
 };
 
-/// 一次排版的输入（样式/端口/宽度/环境）；覆盖层交互状态与视口另行传入。
+/// 一次排版的输入（样式/端口/宽度/环境/共享显示状态）；界面交互瞬态与视口另行传入。
 pub struct LayoutEnv<'a> {
     pub style: &'a RenderStyle,
     pub text: &'a dyn TextEngine,
@@ -17,8 +22,38 @@ pub struct LayoutEnv<'a> {
     pub localizer: &'a dyn Localizer,
     pub width: f32,
     pub options: DisplayOptions,
+    /// 文档会话级共享显示状态（展开源码块、固定标记显隐）。
+    pub display: &'a SourceDisplay,
+    /// 当前视图瞬态（光标接触 reveal）；不写入会话持久状态。
+    pub transient: &'a MarkerTransient,
     pub base_path: Option<&'a Path>,
     pub scale_factor: f32,
+}
+
+pub(super) fn align_code(align: Align) -> u8 {
+    match align {
+        Align::Left => 0,
+        Align::Center => 1,
+        Align::Right => 2,
+    }
+}
+
+pub(super) fn view_hash(display: &SourceDisplay, transient: &MarkerTransient) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    display.hash(&mut hasher);
+    transient.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub(super) fn env_hash(env: BlockEnv) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    env.quote_depth.hash(&mut hasher);
+    env.list_depth.hash(&mut hasher);
+    env.task_done.hash(&mut hasher);
+    env.first_doc.hash(&mut hasher);
+    env.editing.hash(&mut hasher);
+    align_code(env.align).hash(&mut hasher);
+    hasher.finish()
 }
 
 /// 单块缓存条目的近似内存占用（字节）：文本 + 行/span/绘制项/叶框等列表的
