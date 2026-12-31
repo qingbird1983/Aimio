@@ -241,9 +241,11 @@ pub(crate) fn undo(app: &mut App) -> bool {
     if !has_edit_target(app) || !app.text.can_undo() {
         return false;
     }
+    let before = app.text.text().to_owned();
     if app.text.undo().is_none() {
         return false;
     }
+    app.shift_pins_after(&before);
     sync_derived_doc(app);
     true
 }
@@ -252,9 +254,11 @@ pub(crate) fn redo(app: &mut App) -> bool {
     if !has_edit_target(app) || !app.text.can_redo() {
         return false;
     }
+    let before = app.text.text().to_owned();
     if app.text.redo().is_none() {
         return false;
     }
+    app.shift_pins_after(&before);
     sync_derived_doc(app);
     true
 }

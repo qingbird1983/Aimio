@@ -194,6 +194,65 @@ fn marker_pins_show_in_hidden_preview_and_match_smart_reveal_geometry() {
 }
 
 #[test]
+fn sub_and_sup_markers_reveal_by_source_range() {
+    let markdown = "H~2~O and x^2^\n";
+    let doc = import(markdown).unwrap();
+    let source = doc.export().to_owned();
+    let mut cache = LayoutCache::default();
+    let hidden = lay(
+        &mut cache,
+        &doc,
+        MarkVisibility::Hidden,
+        &SourceDisplay::EMPTY,
+        MarkerTransient::empty(),
+    );
+    assert_eq!(hidden.blocks[0].text, "H2O and x2");
+
+    let (base, at) = block_start(&doc, "H2O and x2");
+    let sub_pos = DocPos {
+        offset: base.offset + at + 1,
+        ..base.clone()
+    };
+    let sup_pos = DocPos {
+        offset: base.offset + at + 9,
+        ..base
+    };
+    let sub_pin = SourceDisplay {
+        marker_pins: query::marker_reveal_ranges(&doc, &sub_pos),
+        ..Default::default()
+    };
+    let sub_laid = lay(
+        &mut cache,
+        &doc,
+        MarkVisibility::Hidden,
+        &sub_pin,
+        MarkerTransient::empty(),
+    );
+    assert_eq!(sub_laid.blocks[0].text, "H~2~O and x2");
+    let sup_pin = SourceDisplay {
+        marker_pins: query::marker_reveal_ranges(&doc, &sup_pos),
+        ..Default::default()
+    };
+    let sup_laid = lay(
+        &mut cache,
+        &doc,
+        MarkVisibility::Hidden,
+        &sup_pin,
+        MarkerTransient::empty(),
+    );
+    assert_eq!(sup_laid.blocks[0].text, "H2O and x^2^");
+    let shown = lay(
+        &mut cache,
+        &doc,
+        MarkVisibility::Shown,
+        &SourceDisplay::EMPTY,
+        MarkerTransient::empty(),
+    );
+    assert_eq!(shown.blocks[0].text, "H~2~O and x^2^");
+    assert_eq!(doc.export(), source);
+}
+
+#[test]
 fn marker_pin_outside_element_range_does_not_show_markers() {
     let doc = import("Alpha **bold** omega\n").unwrap();
     let id: BlockId = doc.blocks[0].id;

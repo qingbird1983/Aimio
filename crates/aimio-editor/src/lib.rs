@@ -29,4 +29,4 @@ pub use source_box::{
     backspace_edit, clamp_selection, delete_edit, delete_selection_edit, insert_edit,
     move_horizontal, move_line_edge, normalize_newlines, word_selection,
 };
-pub use text_doc::{TextDoc, TextEdit};
+pub use text_doc::{TextDoc, TextEdit, diff_bounds};

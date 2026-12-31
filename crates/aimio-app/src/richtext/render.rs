@@ -62,6 +62,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         composed,
         underline: preedit_underline,
         display_selection,
+        source_underline,
+        source_caret_pos,
     } = preedit_state(app, ui);
 
     // 标记显隐统一走源区间：光标接触元素的 reveal 只作当前视图瞬态输入。
@@ -124,7 +126,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     let find_highlights = find::highlight_rects(&laid, &engine, &app.rich_editor.find, viewport);
     let mut gifs = std::mem::take(&mut app.gifs);
     let source_caret = source_focus.and_then(|block| {
-        query::source_card_caret_rect(&laid, &engine, block, app.text.selection().caret)
+        let offset = source_caret_pos.unwrap_or(app.text.selection().caret);
+        query::source_card_caret_rect(&laid, &engine, block, offset)
     });
     let caret_base = source_caret.or_else(|| {
         selection.as_ref().and_then(|selection| {
@@ -212,16 +215,43 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
                             if let (Some(block), Some(source_selection)) =
                                 (source_focus, source_selection)
                             {
-                                for rect in query::source_card_selection_rects(
-                                    &laid,
-                                    &engine,
-                                    block,
-                                    source_selection,
-                                ) {
-                                    p.rect(
-                                        cpui::Rect::new(rect.x, rect.y, rect.width, rect.height),
-                                        selection_color,
-                                    );
+                                if let Some(underline) = source_underline.clone() {
+                                    let preedit_selection =
+                                        aimio_markdown::document::SourceSelection::new(
+                                            underline.start,
+                                            underline.end,
+                                        );
+                                    for rect in query::source_card_selection_rects(
+                                        &laid,
+                                        &engine,
+                                        block,
+                                        preedit_selection,
+                                    ) {
+                                        let y = rect.y + rect.height - 1.5;
+                                        p.line(
+                                            (rect.x, y),
+                                            (rect.x + rect.width, y),
+                                            1.0,
+                                            style.colors.caption,
+                                        );
+                                    }
+                                } else {
+                                    for rect in query::source_card_selection_rects(
+                                        &laid,
+                                        &engine,
+                                        block,
+                                        source_selection,
+                                    ) {
+                                        p.rect(
+                                            cpui::Rect::new(
+                                                rect.x,
+                                                rect.y,
+                                                rect.width,
+                                                rect.height,
+                                            ),
+                                            selection_color,
+                                        );
+                                    }
                                 }
                             } else if let Some(selection) = selection.as_ref() {
                                 overlay::paint_selection(
@@ -275,31 +305,48 @@ struct PreeditState {
     composed: Option<aimio_markdown::document::RichEditor>,
     underline: Option<aimio_markdown::document::DocSelection>,
     display_selection: aimio_markdown::document::DocSelection,
+    /// 源码卡预编辑在整篇源文本中的字节区间（临时文档坐标）。
+    source_underline: Option<std::ops::Range<usize>>,
+    /// 源码卡预编辑光标（预编辑文本末尾，临时文档坐标）。
+    source_caret_pos: Option<usize>,
 }
 
 fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
     let mut composed: Option<aimio_markdown::document::RichEditor> = None;
     let mut preedit_underline: Option<aimio_markdown::document::DocSelection> = None;
-    if app.rich_editor.focused
-        && app.rich_editor.source_focus.is_none()
-        && !ui.input().preedit.is_empty()
-    {
+    let mut source_underline: Option<std::ops::Range<usize>> = None;
+    let mut source_caret_pos: Option<usize> = None;
+    if app.rich_editor.focused && !ui.input().preedit.is_empty() {
         let preedit = ui.input().preedit.replace("\r\n", "\n").replace('\r', "\n");
         if !preedit.is_empty() {
             let editor = app.rich_editor.editor.as_ref().expect("rich session");
-            let mut temp = aimio_markdown::document::RichEditor::new(editor.doc.clone());
-            temp.set_selection(editor.doc_selection().clone());
-            temp.pending_marks = editor.pending_marks.clone();
-            if temp
-                .insert_text(&preedit, aimio_markdown::document::EditKind::Ime)
-                .is_ok()
-            {
-                let start = editor.doc.ordered_selection(&editor.doc_selection()).0;
-                preedit_underline = Some(aimio_markdown::document::DocSelection::new(
-                    start,
-                    temp.doc_selection().caret,
-                ));
-                composed = Some(temp);
+            if app.rich_editor.source_focus.is_some() {
+                // 源码卡：组合文本插入临时源文本并重解析派生文档（块 id 保持，展开态不变）。
+                let range = app.text.selection().range();
+                let mut temp_text = app.text.text().to_owned();
+                temp_text.replace_range(range.clone(), &preedit);
+                if let Ok(doc) =
+                    aimio_markdown::document::reparse_preserving_ids(&temp_text, &editor.doc)
+                {
+                    source_underline = Some(range.start..range.start + preedit.len());
+                    source_caret_pos = Some(range.start + preedit.len());
+                    composed = Some(aimio_markdown::document::RichEditor::new(doc));
+                }
+            } else {
+                let mut temp = aimio_markdown::document::RichEditor::new(editor.doc.clone());
+                temp.set_selection(editor.doc_selection().clone());
+                temp.pending_marks = editor.pending_marks.clone();
+                if temp
+                    .insert_text(&preedit, aimio_markdown::document::EditKind::Ime)
+                    .is_ok()
+                {
+                    let start = editor.doc.ordered_selection(&editor.doc_selection()).0;
+                    preedit_underline = Some(aimio_markdown::document::DocSelection::new(
+                        start,
+                        temp.doc_selection().caret,
+                    ));
+                    composed = Some(temp);
+                }
             }
         }
     }
@@ -316,6 +363,8 @@ fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
         composed,
         underline: preedit_underline,
         display_selection,
+        source_underline,
+        source_caret_pos,
     }
 }
 

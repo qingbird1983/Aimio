@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Phase-29 M2 收尾：源码卡 IME 预编辑、撤销重做 pin 平移与上下标标记（2026-12-31）**：
+  - 源码卡焦点下 IME 预编辑文本插入临时源文本并经 `reparse_preserving_ids` 重建临时派生文档（块 id 与展开态保持）交给基座排版占位，覆盖层在源码卡画预编辑下划线；预编辑不写 `TextDoc` 不入撤销，提交后按原路径写入。
+  - `diff_bounds` 自 app 迁入 `aimio-editor::text_doc`（公开为 `aimio_editor::diff_bounds`）；`App::shift_pins_after` 在 `TextDoc::undo/redo` 后用前后最小差异平移 `SourceDisplay.marker_pins`，源码页 `EditorCommand::Undo/Redo` 与源码卡 `input_source::undo/redo` 均接上。
+  - typeset 行内合成标记补齐 `sub`/`sup`（`~`/`^`），由 `marker_reveal_ranges` 源区间 reveal 与 `marker_pins` 同口径驱动（`RevealFlags`/`RunState` 增 `sub`/`sup`）。
+  - 测试：`phase29_markers::sub_and_sup_markers_reveal_by_source_range`；`richtext::tests_phase29`（源码卡双击选词/三击选块、源码卡 IME 预编辑只进排版不改文档、源码卡撤销重做平移 pin）；`editor::commands::tests::undo_and_redo_shift_marker_pins`；`text_doc_tests::diff_bounds_finds_minimal_utf8_replacement`。
 - **Phase-29 M2 过渡源码展开状态清理（2026-12-31）**：
   - 删除编辑页 `RichEditorState.source_open`/`source_fading`/`source_media`、`ReadingBase.source_target`、`UiState`/`BlockUiState.source_reveal`/`source_media` 与 `source_open_block`/`source_open_media` 辅助：统一源码卡展开只认 `SourceDisplay.expanded`，阅读页与编辑页同源，不再保留旧目标槽与渐退/展开量化进度（同帧切换/收起，源码卡按完整高度排版）。
   - 源码卡 `source_active` 焦点环由展开块 + 活动源码焦点直接判定；`media_card::layout_source_card` 去掉 `reveal` 参数与裁剪逻辑。

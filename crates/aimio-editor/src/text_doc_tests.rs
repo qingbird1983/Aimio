@@ -5,6 +5,15 @@ fn sel(anchor: usize, caret: usize) -> SourceSelection {
     SourceSelection::new(anchor, caret)
 }
 
+#[test]
+fn diff_bounds_finds_minimal_utf8_replacement() {
+    assert_eq!(diff_bounds("abc", "abc"), (3, 3, 3));
+    assert_eq!(diff_bounds("abc", "abXc"), (2, 2, 3));
+    assert_eq!(diff_bounds("abXc", "abc"), (2, 3, 2));
+    assert_eq!(diff_bounds("标题", "标题加"), (6, 6, 9));
+    assert_eq!(diff_bounds("标题加", "标题"), (6, 9, 6));
+}
+
 fn edit(
     range: Range<usize>,
     insert: &str,

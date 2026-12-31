@@ -1,5 +1,7 @@
 //! Phase-29 统一块级源码展开层：编辑页双击非可编辑渲染块展开源码卡，并由 expand 清单门控。
 
+use std::time::Duration;
+
 use aimio_markdown::query::SourceExpandKind;
 use cpui::Shortcut;
 use cpui_test::Harness;
@@ -90,6 +92,119 @@ fn mermaid_unified_source_card_edits_text_doc_and_undoes() {
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(harness.app.editor, markdown, "TextDoc undo restores source");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn source_card_undo_and_redo_shift_marker_pins() {
+    let markdown = "```mermaid\ngraph TD\nA-->B\n```\n\nTail\n";
+    let (mut harness, root) = open_document("phase29-undo-pin", markdown);
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    harness.app.display.expand(block_id);
+    harness.settle();
+    let point = card_line_point(&harness, 0, "A-->B");
+    harness.click_at(point);
+    harness.settle();
+    let caret = harness.app.text.selection().caret;
+    let pin = caret + 2..caret + 5;
+    harness.app.display.marker_pins = vec![pin.clone()];
+    harness.type_text("!");
+    harness.settle();
+    let shifted = pin.start + 1..pin.end + 1;
+    assert_eq!(harness.app.display.marker_pins, vec![shifted.clone()]);
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(
+        harness.app.display.marker_pins,
+        vec![pin],
+        "undo shifts fixed markers back"
+    );
+    harness.shortcut(Shortcut::command('z').shift());
+    harness.settle();
+    assert_eq!(
+        harness.app.display.marker_pins,
+        vec![shifted],
+        "redo shifts fixed markers forward"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn source_card_double_and_triple_click_select_word_and_block() {
+    let markdown = "Alpha beta\n\nTail\n";
+    let (mut harness, root) = open_document("phase29-card-select", markdown);
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    harness.app.display.expand(block_id);
+    harness.settle();
+    let point = card_line_point(&harness, 0, "Alpha beta");
+
+    // 双击选词（源码卡内，不折叠卡）。
+    harness.click_at(point);
+    harness.click_at(point);
+    harness.settle();
+    let selected = harness.app.text.selection().range();
+    assert_eq!(
+        &markdown[selected], "Alpha",
+        "double click selects the word under the pointer"
+    );
+    assert_eq!(harness.app.display.expanded, Some(block_id));
+
+    // 三击选块（整块源文本）。
+    harness.advance(Duration::from_millis(600));
+    harness.click_at(point);
+    harness.click_at(point);
+    harness.click_at(point);
+    harness.settle();
+    let selected = harness.app.text.selection().range();
+    assert_eq!(
+        &markdown[selected], "Alpha beta",
+        "triple click selects the whole block source"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn source_card_ime_preedit_renders_without_writing_text_doc() {
+    let markdown = "```mermaid\ngraph TD\nA-->B\n```\n\nTail\n";
+    let (mut harness, root) = open_document("phase29-card-ime", markdown);
+    unlock(&mut harness);
+    let block_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[0].id;
+    harness.app.display.expand(block_id);
+    harness.settle();
+    let point = card_line_point(&harness, 0, "A-->B");
+    harness.click_at(point);
+    harness.settle();
+    let before = harness.snapshot().pixels.clone();
+    harness.compose("zhong");
+    assert_eq!(harness.app.rich_editor.last_preedit, "zhong");
+    assert_eq!(
+        harness.app.text.text(),
+        markdown,
+        "preedit must not enter TextDoc"
+    );
+    assert_ne!(
+        harness.snapshot().pixels.clone(),
+        before,
+        "preedit must be painted inside the source card"
+    );
+    let block = &harness.app.rich_editor.laid.as_ref().unwrap().blocks[0];
+    let map = block
+        .source_card
+        .as_ref()
+        .expect("source card stays open during preedit");
+    assert!(
+        block.text[map.text_range.clone()].contains("zhong"),
+        "preedit text is typeset in the source card: {:?}",
+        &block.text[map.text_range.clone()]
+    );
+
+    harness.type_text("中");
+    harness.settle();
+    assert_eq!(harness.app.rich_editor.last_preedit, "");
+    assert!(harness.app.text.text().contains("中"));
+    assert_eq!(harness.app.display.expanded, Some(block_id));
     let _ = std::fs::remove_dir_all(&root);
 }
 

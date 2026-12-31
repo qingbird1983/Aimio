@@ -17,6 +17,8 @@ pub(super) struct RevealFlags {
     pub(super) italic: bool,
     pub(super) delete: bool,
     pub(super) highlight: bool,
+    pub(super) sub: bool,
+    pub(super) sup: bool,
     pub(super) code: bool,
     pub(super) link: bool,
 }
@@ -28,6 +30,8 @@ impl RevealFlags {
             italic: true,
             delete: true,
             highlight: true,
+            sub: true,
+            sup: true,
             code: true,
             link: true,
         }
@@ -164,6 +168,22 @@ pub(super) fn visible_flags(
         ranges,
         visible,
         &mut flags,
+        |a| a.sub || a.style.sub,
+        |f| f.sub = true,
+    );
+    mark_bool_runs(
+        atoms,
+        ranges,
+        visible,
+        &mut flags,
+        |a| a.sup || a.style.sup,
+        |f| f.sup = true,
+    );
+    mark_bool_runs(
+        atoms,
+        ranges,
+        visible,
+        &mut flags,
         |a| matches!(a.node, FlatNode::InlineCode(_)),
         |f| f.code = true,
     );
@@ -178,6 +198,8 @@ pub(super) struct RunState {
     pub(super) italic: bool,
     pub(super) delete: bool,
     pub(super) highlight: bool,
+    pub(super) sub: bool,
+    pub(super) sup: bool,
     pub(super) code: bool,
     pub(super) link_markup: Option<String>,
 }
@@ -190,11 +212,15 @@ impl RunState {
             FlatNode::InlineCode(_) => true,
             _ => return None,
         };
+        let sup = atom.style.sup || atom.sup;
+        let sub = (atom.style.sub || atom.sub) && !sup;
         Some(Self {
             bold: atom.style.bold,
             italic: atom.style.italic,
             delete: atom.style.delete,
             highlight: atom.style.highlight,
+            sub,
+            sup,
             code,
             link_markup: atom.link_markup.clone(),
         })
@@ -271,6 +297,12 @@ pub(super) fn transition(
     if prev.delete && !cur.delete {
         marker.push_str("~~");
     }
+    if prev.sub && !cur.sub {
+        marker.push('~');
+    }
+    if prev.sup && !cur.sup {
+        marker.push('^');
+    }
     if prev.italic && !cur.italic {
         marker.push('*');
     }
@@ -290,6 +322,12 @@ pub(super) fn transition(
     }
     if !prev.italic && cur.italic {
         marker.push('*');
+    }
+    if !prev.sup && cur.sup {
+        marker.push('^');
+    }
+    if !prev.sub && cur.sub {
+        marker.push('~');
     }
     if !prev.delete && cur.delete {
         marker.push_str("~~");

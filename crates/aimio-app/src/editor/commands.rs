@@ -102,20 +102,28 @@ impl App {
                 self.text.set_selection(SourceSelection::new(0, len));
                 true
             }
-            EditorCommand::Undo => match self.text.undo() {
-                Some(_) => {
-                    self.source_editor.preferred_x = None;
-                    true
+            EditorCommand::Undo => {
+                let before = self.text.text().to_owned();
+                match self.text.undo() {
+                    Some(_) => {
+                        self.shift_pins_after(&before);
+                        self.source_editor.preferred_x = None;
+                        true
+                    }
+                    None => false,
                 }
-                None => false,
-            },
-            EditorCommand::Redo => match self.text.redo() {
-                Some(_) => {
-                    self.source_editor.preferred_x = None;
-                    true
+            }
+            EditorCommand::Redo => {
+                let before = self.text.text().to_owned();
+                match self.text.redo() {
+                    Some(_) => {
+                        self.shift_pins_after(&before);
+                        self.source_editor.preferred_x = None;
+                        true
+                    }
+                    None => false,
                 }
-                None => false,
-            },
+            }
             EditorCommand::Bold => self.wrap_selection("**"),
             EditorCommand::Code => self.wrap_selection("`"),
             EditorCommand::Link => self.link_selection(),
@@ -278,6 +286,22 @@ mod tests {
         assert_eq!(app.text.selection().range(), 18..18);
         assert!(app.dirty);
         assert!(!app.paste_text(""));
+    }
+
+    #[test]
+    fn undo_and_redo_shift_marker_pins() {
+        let mut app = app_with("Body\n");
+        app.display.marker_pins = std::iter::once(2..4).collect();
+        assert!(app.editor_replace(0..0, "XX", crate::editor::model::Join::Typing));
+        assert_eq!(app.display.marker_pins, vec![4..6]);
+        let before = app.text.text().to_owned();
+        assert!(app.text.undo().is_some());
+        app.shift_pins_after(&before);
+        assert_eq!(app.display.marker_pins, vec![2..4]);
+        let before = app.text.text().to_owned();
+        assert!(app.text.redo().is_some());
+        app.shift_pins_after(&before);
+        assert_eq!(app.display.marker_pins, vec![4..6]);
     }
 
     #[test]

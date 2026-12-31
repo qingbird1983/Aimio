@@ -21,6 +21,15 @@ impl App {
         self.dirty = self.text.is_dirty_vs(&self.saved_text);
     }
 
+    /// undo/redo 后按前后文本最小差异平移固定标记区间（`TextDoc` 不暴露撤销内部补丁）。
+    pub(crate) fn shift_pins_after(&mut self, before: &str) {
+        let after = self.text.text();
+        if before != after {
+            let (start, old_end, new_end) = aimio_editor::diff_bounds(before, after);
+            self.display.shift_edits(start..old_end, new_end - start);
+        }
+    }
+
     /// 装载/替换整篇源码文本（外部切换、重载）：清历史、选区回文首。
     pub(crate) fn set_source_text(&mut self, text: impl Into<String>) {
         self.text.reset(text);

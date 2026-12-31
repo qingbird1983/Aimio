@@ -319,6 +319,8 @@ pub(super) fn build_spans(
         next.italic &= flag.italic;
         next.delete &= flag.delete;
         next.highlight &= flag.highlight;
+        next.sub &= flag.sub;
+        next.sup &= flag.sup;
         next.code &= flag.code;
         if !flag.link {
             next.link_markup = None;
