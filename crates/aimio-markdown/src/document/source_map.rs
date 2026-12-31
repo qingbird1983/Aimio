@@ -4,8 +4,8 @@
 //! 分段映射 `显示区间 ↔ 源码区间`（等长逐字节对应，不等长时只保证端点吸附；零长源码区间
 //! 表示生成文字/占位对象对应点）。查询规则见 Phase-29 设计稿 §映射吸附规则。
 //!
-//! shortcut: 目前只在 import 生成，RichDoc 编辑事务回写后不刷新（callout 正文等多段重解析
-//! 块也走块首兜底）；M3 切源码真源/单源重解析时统一重建，M1 不接编辑期查询。
+//! shortcut: 目前只在 import 生成，RichDoc 编辑事务回写后不刷新；M3 切源码真源/单源重解析时
+//! 统一重建，M1 不接编辑期查询。
 
 use std::ops::Range;
 
@@ -88,16 +88,16 @@ impl SourceMapBuilder {
         entry.segments.push(segment);
     }
 
-    /// 记录文本节点：`raw` 为节点原文切片，`value` 为归一文本，`source_start` 为 `raw`
-    /// 在整篇源码中的起始字节，`display_base` 为 `value` 在叶文本中的起始字节。
+    /// 记录文本节点：`raw` 为节点原文切片，`value` 为归一文本，`display_base` 为 `value`
+    /// 在叶文本中的起始字节；`source_of(raw_relative_offset)` 返回整篇源码绝对字节。
     pub(crate) fn record_text(
         &mut self,
         block: BlockId,
         cell: Option<u32>,
         display_base: usize,
-        source_start: usize,
         raw: &str,
         value: &str,
+        source_of: &dyn Fn(usize) -> usize,
     ) {
         let mut ri = 0usize;
         let mut vi = 0usize;
@@ -107,14 +107,17 @@ impl SourceMapBuilder {
             };
             let ch_len = ch.len_utf8();
             if raw[ri..].starts_with(ch) {
-                // 连续直接匹配逐字符合并为等长段。
+                // 连续直接匹配逐字符合并；跨映射断点时按端点范围（不等长）记段。
                 let mut len = ch_len;
                 while vi + len < value.len() {
                     let Some(next) = value[vi + len..].chars().next() else {
                         break;
                     };
                     let next_len = next.len_utf8();
-                    if raw[ri + len..].starts_with(next) {
+                    if raw[ri + len..].starts_with(next)
+                        && source_of(ri + len) + next_len == source_of(ri + len + next_len)
+                        && source_of(ri) + len + next_len == source_of(ri + len + next_len)
+                    {
                         len += next_len;
                     } else {
                         break;
@@ -122,7 +125,7 @@ impl SourceMapBuilder {
                 }
                 if let Some(seg) = Segment::equal(
                     display_base + vi..display_base + vi + len,
-                    source_start + ri..source_start + ri + len,
+                    source_of(ri)..source_of(ri + len),
                 ) {
                     self.push_segment(block, cell, seg);
                 }
@@ -136,7 +139,7 @@ impl SourceMapBuilder {
                 if raw[after..].starts_with(ch) {
                     if let Some(seg) = Segment::equal(
                         display_base + vi..display_base + vi + ch_len,
-                        source_start + ri..source_start + after + ch_len,
+                        source_of(ri)..source_of(after + ch_len),
                     ) {
                         self.push_segment(block, cell, seg);
                     }
@@ -152,7 +155,7 @@ impl SourceMapBuilder {
                 let end = ri + semi + 1;
                 if let Some(seg) = Segment::equal(
                     display_base + vi..display_base + vi + ch_len,
-                    source_start + ri..source_start + end,
+                    source_of(ri)..source_of(end),
                 ) {
                     self.push_segment(block, cell, seg);
                 }
@@ -163,7 +166,7 @@ impl SourceMapBuilder {
             // 对不上：显示字符作为生成文字（源码零长对应点），源码侧跳过不匹配字节。
             if let Some(seg) = Segment::equal(
                 display_base + vi..display_base + vi + ch_len,
-                source_start + ri..source_start + ri,
+                source_of(ri)..source_of(ri),
             ) {
                 self.push_segment(block, cell, seg);
             }
@@ -181,9 +184,9 @@ impl SourceMapBuilder {
         block: BlockId,
         cell: Option<u32>,
         display_base: usize,
-        source_start: usize,
         raw: &str,
         value: &str,
+        source_of: &dyn Fn(usize) -> usize,
     ) {
         if value.is_empty() {
             return;
@@ -191,14 +194,14 @@ impl SourceMapBuilder {
         if let Some(offset) = raw.find(value)
             && let Some(seg) = Segment::equal(
                 display_base..display_base + value.len(),
-                source_start + offset..source_start + offset + value.len(),
+                source_of(offset)..source_of(offset + value.len()),
             )
         {
             self.push_segment(block, cell, seg);
             return;
         }
         // 含缩进/转义差异：按文本节点规则逐字符对齐。
-        self.record_text(block, cell, display_base, source_start, raw, value);
+        self.record_text(block, cell, display_base, raw, value, source_of);
     }
 
     /// 记录原子行内对象（占一个 `OBJECT_CHAR`）：显示区间映射到整段源码范围。

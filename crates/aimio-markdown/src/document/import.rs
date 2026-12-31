@@ -9,7 +9,9 @@ use crate::document::callout::parse_head;
 use crate::document::model::*;
 use crate::document::source_map::SourceMapBuilder;
 
-use super::import_inline::{inline_children, inline_children_mapped, is_br_tag, object};
+use super::import_inline::{
+    LineBase, SourceBase, inline_children, inline_children_mapped, is_br_tag, object,
+};
 /// 解析 Markdown 原文并导入富文档。
 pub fn import(source: &str) -> Result<RichDoc, ParseError> {
     let doc = Document::parse(source)?;
@@ -22,7 +24,14 @@ pub fn import_document(doc: &Document, source: &str) -> Result<RichDoc, ParseErr
     let mut maps = SourceMapBuilder::default();
     let mut blocks = Vec::with_capacity(doc.blocks().len());
     for node in doc.blocks() {
-        blocks.push(convert_block(node, doc, &mut next_id, &mut maps, 0, true)?);
+        blocks.push(convert_block(
+            node,
+            doc,
+            &mut next_id,
+            &mut maps,
+            SourceBase::linear(0),
+            true,
+        )?);
     }
     let mut rich = RichDoc::new(blocks, source.to_owned());
     let map = maps.finish(&rich.blocks);
@@ -35,7 +44,7 @@ fn convert_block(
     doc: &Document,
     next_id: &mut u64,
     maps: &mut SourceMapBuilder,
-    base: usize,
+    base: SourceBase,
     record: bool,
 ) -> Result<Block, ParseError> {
     let id = *next_id;
@@ -55,7 +64,7 @@ fn convert_block(
                     node,
                     doc,
                     Marks::default(),
-                    record.then_some((maps, id, None, base)),
+                    record.then_some((maps, id, None, base.clone())),
                 ),
                 Vec::new(),
             ),
@@ -66,16 +75,28 @@ fn convert_block(
                 node,
                 doc,
                 Marks::default(),
-                record.then_some((maps, id, None, base)),
+                record.then_some((maps, id, None, base.clone())),
             ),
             Vec::new(),
         ),
         NodeKind::Blockquote => match callout_head(doc.slice(node)) {
-            Some((head, body)) => {
+            Some((head, body, mut body_lines)) => {
+                let node_base = base.map(node.range().start);
+                for line in &mut body_lines {
+                    line.orig_start += node_base;
+                }
                 let body_doc = Document::parse(&body)?;
+                let body_base = SourceBase::lines(body_lines);
                 let mut children = Vec::new();
                 for child in body_doc.blocks() {
-                    children.push(convert_block(child, &body_doc, next_id, maps, 0, false)?);
+                    children.push(convert_block(
+                        child,
+                        &body_doc,
+                        next_id,
+                        maps,
+                        body_base.clone(),
+                        record,
+                    )?);
                 }
                 (
                     BlockKind::Blockquote {
@@ -88,7 +109,7 @@ fn convert_block(
             None => (
                 BlockKind::Blockquote { callout: None },
                 RichText::default(),
-                convert_children(node, doc, next_id, maps, base, record)?,
+                convert_children(node, doc, next_id, maps, base.clone(), record)?,
             ),
         },
         NodeKind::List { ordered, start, .. } => (
@@ -97,23 +118,20 @@ fn convert_block(
                 start: *start,
             },
             RichText::default(),
-            convert_children(node, doc, next_id, maps, base, record)?,
+            convert_children(node, doc, next_id, maps, base.clone(), record)?,
         ),
         NodeKind::ListItem { checked, .. } => (
             BlockKind::ListItem { checked: *checked },
             RichText::default(),
-            convert_children(node, doc, next_id, maps, base, record)?,
+            convert_children(node, doc, next_id, maps, base.clone(), record)?,
         ),
         NodeKind::Code { lang, value } => {
             if record {
-                maps.record_embedded(
-                    id,
-                    None,
-                    0,
-                    base + node.range().start,
-                    doc.slice(node),
-                    value,
-                );
+                let raw_start = node.range().start;
+                let base = base.clone();
+                maps.record_embedded(id, None, 0, doc.slice(node), value, &|offset| {
+                    base.map(raw_start + offset)
+                });
             }
             (
                 BlockKind::CodeBlock { lang: lang.clone() },
@@ -143,7 +161,7 @@ fn convert_block(
                         id,
                         None,
                         0,
-                        base + node.range().start..base + node.range().end,
+                        base.map(node.range().start)..base.map(node.range().end),
                     );
                 }
                 let mut text = RichText::default();
@@ -162,7 +180,7 @@ fn convert_block(
             }
         }
         NodeKind::Table { align } => (
-            convert_table(align, node, doc, maps, id, base, record),
+            convert_table(align, node, doc, maps, id, base.clone(), record),
             RichText::default(),
             Vec::new(),
         ),
@@ -172,7 +190,7 @@ fn convert_block(
                 label: label.clone(),
             },
             RichText::default(),
-            convert_children(node, doc, next_id, maps, base, record)?,
+            convert_children(node, doc, next_id, maps, base.clone(), record)?,
         ),
         NodeKind::Definition { .. } => (
             BlockKind::Definition {
@@ -255,12 +273,19 @@ fn convert_children(
     doc: &Document,
     next_id: &mut u64,
     maps: &mut SourceMapBuilder,
-    base: usize,
+    base: SourceBase,
     record: bool,
 ) -> Result<Vec<Block>, ParseError> {
     let mut children = Vec::with_capacity(node.children().len());
     for child in node.children() {
-        children.push(convert_block(child, doc, next_id, maps, base, record)?);
+        children.push(convert_block(
+            child,
+            doc,
+            next_id,
+            maps,
+            base.clone(),
+            record,
+        )?);
     }
     Ok(children)
 }
@@ -329,7 +354,7 @@ fn convert_table(
     doc: &Document,
     maps: &mut SourceMapBuilder,
     id: BlockId,
-    base: usize,
+    base: SourceBase,
     record: bool,
 ) -> BlockKind {
     let mut rows_nodes = node.children().iter();
@@ -345,7 +370,7 @@ fn convert_table(
                     cell,
                     doc,
                     Marks::default(),
-                    record.then_some((&mut *maps, id, Some(col as u32), base)),
+                    record.then_some((&mut *maps, id, Some(col as u32), base.clone())),
                 )
             })
             .collect();
@@ -367,7 +392,7 @@ fn convert_table(
                         cell,
                         doc,
                         Marks::default(),
-                        record.then_some((&mut *maps, id, Some(cell_index), base)),
+                        record.then_some((&mut *maps, id, Some(cell_index), base.clone())),
                     )
                 })
                 .collect();
@@ -408,33 +433,68 @@ fn strip_quote(line: &str) -> &str {
     }
 }
 
-/// 按预览 callout 同一口径识别引用首行与正文（正文保留行间空行，去掉首尾空行）。
-fn callout_head(raw: &str) -> Option<(CalloutHead, String)> {
-    let mut lines = raw.lines().map(strip_quote).peekable();
+/// 按预览 callout 同一口径识别引用首行与正文（正文保留行间空行，去掉首尾空行）；
+/// 同时返回正文行到原文行偏移的映射（`SourceMap` 用）。
+fn callout_head(raw: &str) -> Option<(CalloutHead, String, Vec<LineBase>)> {
+    let lines = raw_lines_with_offsets(raw);
+    let mut index = 0usize;
     let first = loop {
-        match lines.next() {
-            Some(line) if line.trim().is_empty() => continue,
-            Some(line) => break line,
-            None => return None,
+        let (_, line) = *lines.get(index)?;
+        let stripped = strip_quote(line);
+        if !stripped.trim().is_empty() {
+            break stripped;
         }
+        index += 1;
     };
     let trimmed = first.trim_start();
     // 头行类型识别与 document/callout.rs parse_head 同口径（此处只判合法性，标题不用）。
     parse_head(trimmed)?;
-    let body_lines: Vec<&str> = lines.collect();
-    let start = body_lines
+    let body_candidates: Vec<(usize, usize, &str)> = lines[index + 1..]
         .iter()
-        .position(|line| !line.trim().is_empty())
-        .unwrap_or(body_lines.len());
-    let end = body_lines
+        .map(|&(offset, line)| {
+            let stripped = strip_quote(line);
+            (offset, line.len() - stripped.len(), stripped)
+        })
+        .collect();
+    let start = body_candidates
         .iter()
-        .rposition(|line| !line.trim().is_empty())
+        .position(|(_, _, line)| !line.trim().is_empty())
+        .unwrap_or(body_candidates.len());
+    let end = body_candidates
+        .iter()
+        .rposition(|(_, _, line)| !line.trim().is_empty())
         .map_or(start, |last| last + 1);
-    let body = body_lines[start..end].join("\n");
+    let mut body = String::new();
+    let mut bases = Vec::with_capacity(end.saturating_sub(start));
+    for (i, &(offset, prefix, line)) in body_candidates[start..end].iter().enumerate() {
+        if i > 0 {
+            body.push('\n');
+        }
+        bases.push(LineBase {
+            body_start: body.len(),
+            orig_start: offset + prefix,
+            len: line.len(),
+        });
+        body.push_str(line);
+    }
     Some((
         CalloutHead {
             raw: trimmed.to_owned(),
         },
         body,
+        bases,
     ))
+}
+
+/// 原文按行切分并带行起始偏移（与 `str::lines` 同口径，不含行尾换行）。
+fn raw_lines_with_offsets(raw: &str) -> Vec<(usize, &str)> {
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    for part in raw.split_inclusive('\n') {
+        let line = part.strip_suffix('\n').unwrap_or(part);
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        out.push((start, line));
+        start += part.len();
+    }
+    out
 }

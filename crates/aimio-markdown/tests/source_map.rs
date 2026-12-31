@@ -156,6 +156,32 @@ fn block_range_and_block_at_source() {
 }
 
 #[test]
+fn callout_body_lines_map_back_to_original_quote_lines() {
+    let source = "> [!NOTE] 标题\n> 第一行**粗**文本\n> 第二行";
+    let doc = top(source);
+    let top_id = doc.blocks[0].id;
+    let path = PlacePath::child(0, PlacePath::Text);
+    let text = doc
+        .text_at(&DocPos {
+            block: top_id,
+            path: path.clone(),
+            offset: 0,
+        })
+        .expect("callout body paragraph")
+        .text
+        .clone();
+    let map = doc.source_map();
+    let bold = text.find("粗").unwrap();
+    let p = pos(&doc, top_id, path.clone(), bold);
+    assert_eq!(map.to_source(&doc, &p), source.find("粗").unwrap());
+    assert_eq!(map.from_source(&doc, source.find("粗").unwrap()), p);
+    let second = text.find("第二行").unwrap();
+    let p2 = pos(&doc, top_id, path, second);
+    assert_eq!(map.to_source(&doc, &p2), source.find("第二行").unwrap());
+    assert_eq!(map.from_source(&doc, source.find("第二行").unwrap()), p2);
+}
+
+#[test]
 fn from_source_maps_to_nearby_editable_position() {
     let source = "第一段\n\n第二段";
     let doc = top(source);

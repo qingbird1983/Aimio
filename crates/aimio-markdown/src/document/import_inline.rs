@@ -1,22 +1,60 @@
 //! 行内转换与 SourceMap 记录（自 import.rs 拆出守单文件上限）。
 
+use std::rc::Rc;
+
 use crate::parse::{Document, Node, NodeKind};
 
 use crate::document::model::*;
 use crate::document::source_map::SourceMapBuilder;
 
+/// 源码基址换算：顶层/普通块为线性偏移；callout 正文按去引用前缀后的行表映射回原文。
+#[derive(Clone, Debug)]
+pub(super) enum SourceBase {
+    Linear(usize),
+    Lines(Rc<Vec<LineBase>>),
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct LineBase {
+    pub body_start: usize,
+    pub orig_start: usize,
+    pub len: usize,
+}
+
+impl SourceBase {
+    pub(super) fn linear(base: usize) -> Self {
+        Self::Linear(base)
+    }
+
+    pub(super) fn lines(lines: Vec<LineBase>) -> Self {
+        Self::Lines(Rc::new(lines))
+    }
+
+    pub(super) fn map(&self, offset: usize) -> usize {
+        match self {
+            Self::Linear(base) => base.saturating_add(offset),
+            Self::Lines(lines) => {
+                let Some(line) = lines.iter().rev().find(|line| line.body_start <= offset) else {
+                    return lines.first().map_or(0, |line| line.orig_start);
+                };
+                line.orig_start + (offset.saturating_sub(line.body_start)).min(line.len)
+            }
+        }
+    }
+}
+
 struct InlineRec<'a> {
     maps: &'a mut SourceMapBuilder,
     block: BlockId,
     cell: Option<u32>,
-    base: usize,
+    base: SourceBase,
 }
 
 pub(super) fn inline_children(node: &Node, doc: &Document, marks: Marks) -> RichText {
     inline_children_mapped(node, doc, marks, None)
 }
 
-pub(super) type MapCtx<'a> = (&'a mut SourceMapBuilder, BlockId, Option<u32>, usize);
+pub(super) type MapCtx<'a> = (&'a mut SourceMapBuilder, BlockId, Option<u32>, SourceBase);
 
 pub(super) fn inline_children_mapped(
     node: &Node,
@@ -147,7 +185,7 @@ fn record_object(node: &Node, out: &RichText, rec: &mut Option<InlineRec<'_>>) {
             rec.block,
             rec.cell,
             out.text.len(),
-            rec.base + range.start..rec.base + range.end,
+            rec.base.map(range.start)..rec.base.map(range.end),
         );
     }
 }
@@ -162,13 +200,15 @@ fn append_inline(
     match node.kind() {
         NodeKind::Text { value } => {
             if let Some(r) = rec.as_mut() {
+                let raw_start = node.range().start;
+                let base = r.base.clone();
                 r.maps.record_text(
                     r.block,
                     r.cell,
                     out.text.len(),
-                    r.base + node.range().start,
                     doc.slice(node),
                     value,
+                    &|offset| base.map(raw_start + offset),
                 );
             }
             out.push(value, marks.clone());
@@ -205,13 +245,15 @@ fn append_inline(
         }
         NodeKind::InlineCode { value } => {
             if let Some(r) = rec.as_mut() {
+                let raw_start = node.range().start;
+                let base = r.base.clone();
                 r.maps.record_embedded(
                     r.block,
                     r.cell,
                     out.text.len(),
-                    r.base + node.range().start,
                     doc.slice(node),
                     value,
+                    &|offset| base.map(raw_start + offset),
                 );
             }
             let mut next = marks.clone();
