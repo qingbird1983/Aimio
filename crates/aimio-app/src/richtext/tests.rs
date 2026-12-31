@@ -196,24 +196,24 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
     harness.type_text("Z");
     harness.settle();
     assert!(
-        harness.app.editor.contains("omega.Z"),
+        harness.app.text.text().contains("omega.Z"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert!(harness.app.editor.starts_with("# Title\n\n"));
-    assert!(harness.app.editor.ends_with("\n\nTail paragraph.\n"));
+    assert!(harness.app.text.text().starts_with("# Title\n\n"));
+    assert!(harness.app.text.text().ends_with("\n\nTail paragraph.\n"));
     assert!(harness.app.dirty);
     assert_eq!(harness.app.saved_text, markdown);
 
     harness.type_text("Y");
     harness.settle();
-    assert!(harness.app.editor.contains("omega.ZY"));
+    assert!(harness.app.text.text().contains("omega.ZY"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert!(
-        harness.app.editor.contains("omega.") && !harness.app.editor.contains("omega.ZY"),
+        harness.app.text.text().contains("omega.") && !harness.app.text.text().contains("omega.ZY"),
         "undo typing step: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(
         !harness.app.dirty,
@@ -222,7 +222,7 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
 
     harness.shortcut(Shortcut::command('z').shift());
     harness.settle();
-    assert!(harness.app.editor.contains("omega.ZY"));
+    assert!(harness.app.text.text().contains("omega.ZY"));
     assert!(harness.app.dirty);
 
     harness.shortcut(Shortcut::command('s'));
@@ -230,7 +230,7 @@ fn editing_types_undoes_redoes_and_saves_with_untouched_blocks() {
     assert!(!harness.app.dirty);
     assert_eq!(
         std::fs::read_to_string(root.join("doc.md")).unwrap(),
-        harness.app.editor
+        harness.app.text.text()
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -253,26 +253,27 @@ fn ime_commit_is_its_own_step_and_copy_cut_work() {
     harness.type_text("中");
     harness.settle();
     assert!(harness.app.rich_editor.last_preedit.is_empty());
-    assert!(harness.app.editor.contains("Hello world.中"));
+    assert!(harness.app.text.text().contains("Hello world.中"));
     harness.type_text("x");
     harness.settle();
-    assert!(harness.app.editor.contains("Hello world.中x"));
+    assert!(harness.app.text.text().contains("Hello world.中x"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert!(
-        harness.app.editor.contains("Hello world.中") && !harness.app.editor.contains("中x"),
+        harness.app.text.text().contains("Hello world.中")
+            && !harness.app.text.text().contains("中x"),
         "undo removes only the typing step: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert!(harness.app.editor.contains("Hello world."));
-    assert!(!harness.app.editor.contains("中"));
+    assert!(harness.app.text.text().contains("Hello world."));
+    assert!(!harness.app.text.text().contains("中"));
     harness.shortcut(Shortcut::command('z').shift());
     harness.settle();
     harness.shortcut(Shortcut::command('z').shift());
     harness.settle();
-    assert!(harness.app.editor.contains("Hello world.中x"));
+    assert!(harness.app.text.text().contains("Hello world.中x"));
 
     // 选区 → 复制 → 剪切 → 撤销恢复（渲染区双击已改作展开源码卡）。
     harness.key(Key::Home);
@@ -291,14 +292,14 @@ fn ime_commit_is_its_own_step_and_copy_cut_work() {
     assert_eq!(cut.clipboard.as_deref(), Some(word.as_str()));
     harness.settle();
     assert!(
-        !harness.app.editor.contains(&word),
+        !harness.app.text.text().contains(&word),
         "cut removes selection {word:?}: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(harness.app.dirty);
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert!(harness.app.editor.contains("Hello world.中x"));
+    assert!(harness.app.text.text().contains("Hello world.中x"));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -313,14 +314,10 @@ fn external_edits_reimport_and_clear_history() {
     harness.settle();
     harness.type_text("X");
     harness.settle();
-    assert!(harness.app.editor.contains("Body.X"));
+    assert!(harness.app.text.text().contains("Body.X"));
     assert!(
-        harness
-            .app
-            .rich_editor
-            .editor
-            .as_ref()
-            .is_some_and(|editor| editor.history.undo_steps() > 0)
+        harness.app.text.can_undo(),
+        "typing lands in TextDoc history"
     );
 
     harness.shortcut(Shortcut::command('1'));
@@ -344,11 +341,14 @@ fn external_edits_reimport_and_clear_history() {
         .editor
         .as_ref()
         .expect("reimported session");
-    assert_eq!(session.history.undo_steps(), 0);
+    assert!(
+        !harness.app.text.can_undo(),
+        "reimport clears TextDoc history"
+    );
     assert_eq!(session.export(), "# T\n\nChanged externally.\n");
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "# T\n\nChanged externally.\n");
+    assert_eq!(harness.app.text.text(), "# T\n\nChanged externally.\n");
 
     harness.app.clear_document();
     harness.settle();
@@ -361,7 +361,7 @@ fn external_edits_reimport_and_clear_history() {
 fn base_blocks_render_in_editing_page_and_code_blocks_edit() {
     let markdown = "# Title\n\nPara **bold** and `code`.\n\n- item one\n- [x] task\n\n> quote\n\n> [!NOTE]\n> 说明正文\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |\n|---|---|\n| 1 | 2 |\n";
     let (mut harness, root) = open_document("blocks", markdown);
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     unlock(&mut harness);
     let laid = harness
         .app
@@ -419,11 +419,18 @@ fn base_blocks_render_in_editing_page_and_code_blocks_edit() {
     harness.settle();
     harness.type_text("!");
     harness.settle();
-    assert!(harness.app.editor.contains("Para **bold** and `code`.!"));
     assert!(
         harness
             .app
-            .editor
+            .text
+            .text()
+            .contains("Para **bold** and `code`.!")
+    );
+    assert!(
+        harness
+            .app
+            .text
+            .text()
             .contains("\n\n```rust\nfn main() {}\n```\n\n---\n\n| A | B |")
     );
 
@@ -452,16 +459,24 @@ fn base_blocks_render_in_editing_page_and_code_blocks_edit() {
     harness.type_text("@");
     harness.settle();
     assert!(
-        harness.app.editor.contains("```rust\nfn main() {}@\n```"),
+        harness
+            .app
+            .text
+            .text()
+            .contains("```rust\nfn main() {}@\n```"),
         "code block accepts edits: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert!(
-        harness.app.editor.contains("```rust\nfn main() {}\n```"),
+        harness
+            .app
+            .text
+            .text()
+            .contains("```rust\nfn main() {}\n```"),
         "code edit undoes cleanly: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let _ = std::fs::remove_dir_all(&root);
 }

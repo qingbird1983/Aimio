@@ -147,10 +147,10 @@ pub(crate) fn preedit_state(app: &App, ui: &Ui<'_>) -> PreeditState {
                 {
                     source_underline = Some(range.start..range.start + preedit.len());
                     source_caret_pos = Some(range.start + preedit.len());
-                    composed = Some(aimio_markdown::document::RichEditor::new(doc));
+                    composed = Some(aimio_markdown::document::RichEditor::planner(doc));
                 }
             } else {
-                let mut temp = aimio_markdown::document::RichEditor::new(editor.doc.clone());
+                let mut temp = aimio_markdown::document::RichEditor::planner(editor.doc.clone());
                 temp.set_selection(editor.doc_selection().clone());
                 temp.pending_marks = editor.pending_marks.clone();
                 if temp

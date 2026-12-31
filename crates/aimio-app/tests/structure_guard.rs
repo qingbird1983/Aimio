@@ -474,9 +474,11 @@ fn richtext_uses_base_scene_and_has_no_self_layout() {
     assert!(source_box.contains("pub fn insert_edit("));
     assert!(!source_box.contains("SourceContext"));
     assert!(!source_box.contains("source_context("));
+    let bridge = read("richtext/bridge.rs");
     assert!(
-        input_source.contains("aimio_markdown::document::reparse_blocks(")
-            && input_source.contains("aimio_markdown::document::plan_reparse("),
+        input_source.contains("rebuild_derived_doc(")
+            && bridge.contains("aimio_markdown::document::reparse_blocks(")
+            && bridge.contains("aimio_markdown::document::plan_reparse("),
         "unified source card edits rebuild derived RichDoc from TextDoc"
     );
     assert!(
@@ -1029,6 +1031,72 @@ fn action_ids_used_in_menus_and_shortcuts_exist_in_registry() {
             rest = &tail[end..];
         }
     }
+}
+
+/// Phase-29 M3：`TextDoc` 是唯一可变真源；正文编辑只能经规划器产出 `TextEdit` 写入，
+/// 不得复活字符串副本、导出回写或第二份富编辑历史。
+#[test]
+fn unified_source_truth_has_no_second_editor_copy() {
+    let src = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&src, &mut files);
+    for file in files {
+        let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("tests") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        let rel = file
+            .strip_prefix(&src)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&file).expect("source");
+        let code: String = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for needle in [
+            "sync_rich_to_app",
+            "ensure_rich_session",
+            "pub(crate) editor: String",
+        ] {
+            assert!(
+                !code.contains(needle),
+                "app src/{rel} contains retired second-copy symbol `{needle}` (Phase-29 M3)"
+            );
+        }
+        if rel.starts_with("richtext/") {
+            for needle in [
+                "RichEditor::from_source(",
+                "RichEditor::new(",
+                ".history.",
+                "editor.export(",
+                "editor.undo(",
+                "editor.redo(",
+            ] {
+                assert!(
+                    !code.contains(needle),
+                    "app src/{rel} bypasses TextDoc through `{needle}` (Phase-29 M3)"
+                );
+            }
+            assert!(
+                !code.contains("App.editor") && !code.contains("app.editor"),
+                "app src/{rel} reads retired `App.editor` string copy"
+            );
+        }
+    }
+    let bridge = read("richtext/bridge.rs");
+    assert!(
+        bridge.contains("self.text.apply(edit)"),
+        "正文规划器产出的 TextEdit 必须落到唯一文本真源 TextDoc"
+    );
+    let command = read("richtext/command.rs");
+    assert!(
+        command.contains("commit_editor_edits("),
+        "正文命令提交统一走 TextDoc 提交入口"
+    );
 }
 
 fn matching_paren(s: &str) -> Option<usize> {

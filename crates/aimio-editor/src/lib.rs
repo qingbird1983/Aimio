@@ -13,7 +13,7 @@ mod source_box;
 mod text_doc;
 mod word_nav;
 
-pub use aimio_markdown::document::SourceSelection;
+pub use aimio_markdown::document::{SourceSelection, TextEdit, diff_bounds};
 pub use commands::{SelectionPayload, SelectionReceiver, link_plan, wrap_plan};
 pub use find::{FindState, replacement_edits, step, sync_matches};
 pub use find_edit::{FindEdit, next_match_after};
@@ -29,4 +29,4 @@ pub use source_box::{
     backspace_edit, clamp_selection, delete_edit, delete_selection_edit, insert_edit,
     move_horizontal, move_line_edge, normalize_newlines, word_selection,
 };
-pub use text_doc::{TextDoc, TextEdit, diff_bounds};
+pub use text_doc::TextDoc;

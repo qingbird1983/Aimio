@@ -1,5 +1,5 @@
 use super::*;
-use aimio_markdown::document::EditKind;
+use aimio_markdown::document::{EditKind, diff_bounds};
 
 fn sel(anchor: usize, caret: usize) -> SourceSelection {
     SourceSelection::new(anchor, caret)
@@ -53,6 +53,45 @@ fn typing_merges_into_one_step_and_restores_selection() {
 
     assert_eq!(doc.redo(), Some(sel(3, 3)));
     assert_eq!(doc.text(), "ab\n");
+}
+
+#[test]
+fn typing_after_undo_or_redo_starts_new_step() {
+    let mut doc = TextDoc::new("");
+    doc.apply(edit(0..0, "a", sel(1, 1), EditKind::Typing));
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    doc.apply(edit(0..0, "b", sel(1, 1), EditKind::Typing));
+    assert_eq!(
+        doc.undo(),
+        Some(sel(0, 0)),
+        "typing after undo is its own step"
+    );
+    assert_eq!(doc.text(), "");
+
+    doc.apply(edit(0..0, "c", sel(1, 1), EditKind::Typing));
+    assert_eq!(doc.redo(), None, "new edit leaves no stale redo entry");
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    assert_eq!(doc.redo(), Some(sel(1, 1)));
+    doc.apply(edit(1..1, "d", sel(2, 2), EditKind::Typing));
+    assert_eq!(
+        doc.undo(),
+        Some(sel(1, 1)),
+        "typing after redo is its own step"
+    );
+    assert_eq!(doc.text(), "c");
+}
+
+#[test]
+fn typing_merges_non_append_rules_into_one_step() {
+    let mut doc = TextDoc::new("");
+    // 自动配对：插入 "()" 光标置中，再在中点插 "x"，两次提交合成一步。
+    doc.apply(edit(0..0, "()", sel(1, 1), EditKind::Typing));
+    doc.apply(edit(1..1, "x", sel(2, 2), EditKind::Typing));
+    assert_eq!(doc.text(), "(x)");
+    assert_eq!(doc.undo(), Some(sel(0, 0)));
+    assert_eq!(doc.text(), "");
+    assert_eq!(doc.redo(), Some(sel(2, 2)));
+    assert_eq!(doc.text(), "(x)");
 }
 
 #[test]

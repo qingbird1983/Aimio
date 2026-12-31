@@ -180,6 +180,7 @@ pub struct TextEdit {
     pub kind: EditKind,           // 复用现有 EditKind（Typing/Deleting/Structure/...，供撤销分组）
 }
 ```
+实现位置（M3-2 已落）：`TextEdit` 与 `diff_bounds` 定义在 `aimio-markdown::document`（`document/text_edit.rs`），`aimio-editor` 重导出，避免 markdown 反向依赖 editor。
 
 编辑规划（按现有能力逐块迁移，输出 `TextEdit`，签名统一形如）：
 - 行内输入辅助/格式/选区包裹/链接/转换/块移动/块转换/删除块/复制块 Markdown/表格单元格导航与输入/列出缩进/粘贴剪贴板解析；

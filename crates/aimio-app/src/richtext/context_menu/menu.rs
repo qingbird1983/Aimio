@@ -67,8 +67,8 @@ pub(super) fn collect_menu_state(app: &App) -> MenuState {
     let can_paste = clipboard.as_deref().is_some_and(|text| !text.is_empty());
     let (can_undo, can_redo, has_selection, has_editor) = match app.rich_editor.editor.as_ref() {
         Some(editor) => (
-            editor.history.can_undo(),
-            editor.history.can_redo(),
+            app.text.can_undo(),
+            app.text.can_redo(),
             !editor.doc_selection().is_empty(),
             true,
         ),
@@ -404,8 +404,8 @@ pub(super) fn apply_command(
 ) -> bool {
     let mut changed = false;
     match command {
-        RichCommand::Undo => changed = with_editor(app, |editor| editor.undo()),
-        RichCommand::Redo => changed = with_editor(app, |editor| editor.redo()),
+        RichCommand::Undo => changed = app.history_step(false),
+        RichCommand::Redo => changed = app.history_step(true),
         RichCommand::Cut => changed = clipboard::copy_selection(app, ui, true),
         RichCommand::Copy => {
             let _ = clipboard::copy_selection(app, ui, false);

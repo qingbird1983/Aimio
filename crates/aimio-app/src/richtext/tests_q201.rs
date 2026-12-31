@@ -93,7 +93,8 @@ fn link_panel_floats_without_moving_the_page_and_dismisses_cleanly() {
         "dismissing returns focus to the editor"
     );
     assert_eq!(
-        harness.app.editor, markdown,
+        harness.app.text.text(),
+        markdown,
         "outside press must not edit the document"
     );
     assert_eq!(
@@ -118,7 +119,7 @@ fn link_panel_floats_without_moving_the_page_and_dismisses_cleanly() {
     harness.settle();
     assert!(harness.app.rich_editor.link_edit.is_none());
     assert!(harness.app.rich_editor.focused);
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -182,7 +183,7 @@ fn callout_and_language_panels_float_without_moving_the_document() {
     harness.settle();
     assert!(harness.app.rich_editor.lang_edit.is_none());
     assert!(harness.app.rich_editor.focused);
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }
 

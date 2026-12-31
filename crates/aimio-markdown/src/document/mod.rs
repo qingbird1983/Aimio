@@ -39,6 +39,7 @@ mod source_map;
 mod sync;
 mod table;
 mod text;
+mod text_edit;
 
 pub use activity::{SelectionActivity, selection_activity};
 pub use block_ops::{
@@ -83,6 +84,7 @@ pub use source::{
     set_inline_image_ref, set_inline_math, set_source_block,
 };
 pub use source_map::SourceMap;
+pub use text_edit::{TextEdit, diff_bounds};
 
 /// 显示位置（`DocPos`）→ 整篇源码字节（Phase-29 M1；经 `RichDoc::source_map`）。
 pub fn doc_to_source(doc: &RichDoc, pos: &DocPos) -> usize {

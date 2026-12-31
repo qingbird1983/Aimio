@@ -14,7 +14,7 @@ use super::{
 
 /// 解锁编辑页渲染入口：基座排版/场景/媒体绘制 + 编辑覆盖层。
 pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
-    if let Err(error) = app.ensure_rich_session() {
+    if let Err(error) = app.ensure_derived_doc() {
         app.page_locked = true;
         app.message = Some(aimio_i18n::t!("richtext-parse-failed", error = error).to_string());
         return;

@@ -143,10 +143,10 @@ fn selecting_link_text_allows_remove_link_from_context_menu() {
     harness.get(Role::MenuItem, tr("richtext-link-remove-action"));
     harness.click(Role::MenuItem, tr("richtext-link-remove-action"));
     harness.settle();
-    assert_eq!(harness.app.editor, "link\n");
+    assert_eq!(harness.app.text.text(), "link\n");
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "[link](https://e.test)\n");
+    assert_eq!(harness.app.text.text(), "[link](https://e.test)\n");
     let _ = std::fs::remove_dir_all(&root);
 }
 

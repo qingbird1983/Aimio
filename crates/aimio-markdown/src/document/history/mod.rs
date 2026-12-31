@@ -33,6 +33,10 @@ pub struct RichEditor {
     revision: u64,
     /// 最近一次智能输入转换的回退记录（转换后紧接 Backspace 还原字面原文）。
     smart_rollback: Option<(u64, crate::document::inline_rules::SmartRollback)>,
+    /// 规划器产出的待提交源编辑（按产生顺序）；app 统一按序提交 `TextDoc::apply`。
+    pending_edits: Vec<crate::document::TextEdit>,
+    /// 是否记录模型级历史：独立 `RichEditor`（CLI/测试）为 true；app 派生规划器为 false（历史归 `TextDoc`）。
+    history_enabled: bool,
 }
 
 impl RichEditor {
@@ -47,11 +51,30 @@ impl RichEditor {
             doc_hash,
             revision: 0,
             smart_rollback: None,
+            pending_edits: Vec::new(),
+            history_enabled: true,
         }
+    }
+
+    /// App 派生规划器实例：不记模型级历史（撤销/重做统一由 `TextDoc` 承担）。
+    pub fn planner(doc: RichDoc) -> Self {
+        let mut editor = Self::new(doc);
+        editor.history_enabled = false;
+        editor
+    }
+
+    /// App 派生规划器：从源文本导入。
+    pub fn planner_from_source(source: &str) -> Result<Self, ParseError> {
+        Ok(Self::planner(import(source)?))
     }
 
     pub fn from_source(source: &str) -> Result<Self, ParseError> {
         Ok(Self::new(import(source)?))
+    }
+
+    /// 取出规划器产出的待提交源编辑（按产生顺序）。
+    pub fn take_pending_edits(&mut self) -> Vec<crate::document::TextEdit> {
+        std::mem::take(&mut self.pending_edits)
     }
 
     /// 外部改写/切换文档后重导入：清空历史，选区回到文首。
@@ -61,6 +84,7 @@ impl RichEditor {
         self.doc_hash = doc.semantic_hash();
         self.doc = doc;
         self.history.clear();
+        self.pending_edits.clear();
         self.pending_marks = None;
         self.smart_rollback = None;
         self.revision = self.revision.wrapping_add(1);
@@ -79,10 +103,12 @@ impl RichEditor {
         self.selection = selection.snapped(&doc.source);
         self.doc = doc;
         self.smart_rollback = None;
+        self.pending_edits.clear();
         self.revision = self.revision.wrapping_add(1);
     }
 
-    /// 统一 apply：记录历史并切换到规划结果。
+    /// 统一 apply：把规划结果转为源文本 `TextEdit`（进 `pending_edits` 供上层提交 `TextDoc`），
+    /// 并从新源重解析派生 `RichDoc`（块内编辑走增量重解析，不信任规划器直接改后的模型）。
     pub fn apply(&mut self, plan: EditPlan) {
         self.smart_rollback = None;
         self.revision = self.revision.wrapping_add(1);
@@ -90,14 +116,23 @@ impl RichEditor {
         // （审计 27·11：此前每次按键全文档深比较）。
         let changed = plan.doc_hash != self.doc_hash || plan.doc_after != self.doc;
         let selection_after = if changed {
-            let mut doc_after = plan.doc_after;
+            // 规划器已精确保留块身份/选区；直接采用其派生模型（文本真源仍由 `TextEdit` 写入）。
+            let mut doc_after = plan.doc_after.clone();
             crate::document::source_map::refresh(&mut doc_after);
-            let source = doc_after.source_selection(&plan.selection_after);
-            self.history
-                .record(&self.doc, &self.selection, &source, plan.kind);
+            let (start, old_end, new_end) =
+                crate::document::diff_bounds(&self.doc.source, &doc_after.source);
+            let range = start..old_end;
+            let insert = doc_after.source[start..new_end].to_owned();
+            let selection_after = doc_after.source_selection(&plan.selection_after);
+            let edit = crate::document::TextEdit::new(range, insert, selection_after, plan.kind);
+            if self.history_enabled {
+                self.history
+                    .record(&self.doc, &self.selection, &selection_after, plan.kind);
+            }
+            self.pending_edits.push(edit);
+            self.doc_hash = doc_after.semantic_hash();
             self.doc = doc_after;
-            self.doc_hash = plan.doc_hash;
-            source
+            selection_after
         } else {
             self.doc.source_selection(&plan.selection_after)
         };

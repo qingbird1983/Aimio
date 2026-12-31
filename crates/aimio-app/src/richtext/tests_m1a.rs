@@ -53,9 +53,9 @@ fn find_shortcuts_gate_between_editing_page_and_source_editor() {
     harness.type_text("X");
     harness.settle();
     assert!(
-        harness.app.editor.contains('X'),
+        harness.app.text.text().contains('X'),
         "editor regains focus after closing find: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     // 源码布局快捷键只作用于源码查找状态，不污染编辑页查找。
     harness.shortcut(Shortcut::command('1'));
@@ -125,7 +125,7 @@ fn show_markup_click_inside_bold_does_not_select_after_marker_shift() {
     );
     harness.type_text("!");
     harness.settle();
-    assert!(harness.app.editor.contains('!'));
+    assert!(harness.app.text.text().contains('!'));
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -289,7 +289,7 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "中文 foo\n\nfoo\n");
+    assert_eq!(harness.app.text.text(), "中文 foo\n\nfoo\n");
     let find = &harness.app.rich_editor.find;
     assert_eq!(find.results.matches.len(), 2);
     assert_eq!(find.replacement, "中文");
@@ -298,7 +298,8 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert_eq!(
-        harness.app.editor, "foo foo\n\nfoo\n",
+        harness.app.text.text(),
+        "foo foo\n\nfoo\n",
         "replace current undo"
     );
 
@@ -318,12 +319,16 @@ fn find_highlight_jump_scroll_and_replace_current_all_undo() {
     harness.settle();
     harness.click(Role::Button, tr("editor-replace-all"));
     harness.settle();
-    assert_eq!(harness.app.editor, "中文 中文\n\n中文\n");
+    assert_eq!(harness.app.text.text(), "中文 中文\n\n中文\n");
     assert_eq!(harness.app.rich_editor.find.results.matches.len(), 0);
     click_canvas(&mut harness);
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "foo foo\n\nfoo\n", "replace all undo");
+    assert_eq!(
+        harness.app.text.text(),
+        "foo foo\n\nfoo\n",
+        "replace all undo"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -370,7 +375,7 @@ fn show_markup_config_controls_editing_layout_markers() {
     harness.settle();
     harness.type_text("!");
     harness.settle();
-    assert!(harness.app.editor.contains("Alpha **bold** omega.!"));
+    assert!(harness.app.text.text().contains("Alpha **bold** omega.!"));
 
     harness.app.config.show_markup = false;
     harness.settle();

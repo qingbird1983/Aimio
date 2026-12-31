@@ -124,17 +124,17 @@ fn html_table_with_images_expands_editable_raw_and_writes_back() {
     );
     harness.type_text("!");
     harness.settle();
-    assert_ne!(harness.app.editor, markdown);
-    assert!(harness.app.editor.starts_with("<table>"));
-    assert!(harness.app.editor.ends_with("\n\nTail\n"));
+    assert_ne!(harness.app.text.text(), markdown);
+    assert!(harness.app.text.text().starts_with("<table>"));
+    assert!(harness.app.text.text().ends_with("\n\nTail\n"));
     assert!(
-        harness.app.editor.contains("Kestray"),
+        harness.app.text.text().contains("Kestray"),
         "edited raw keeps table content: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -224,13 +224,13 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     }
     harness.type_text("新");
     harness.settle();
-    assert_eq!(harness.app.editor.matches('新').count(), 1);
-    assert!(harness.app.editor.starts_with("<table>"));
-    assert!(harness.app.editor.ends_with("\n\nTail\n"));
-    assert!(harness.app.editor.contains("新"));
+    assert_eq!(harness.app.text.text().matches('新').count(), 1);
+    assert!(harness.app.text.text().starts_with("<table>"));
+    assert!(harness.app.text.text().ends_with("\n\nTail\n"));
+    assert!(harness.app.text.text().contains("新"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // 1b) 链接之后（`<br>` 分隔、跨行折行）的文字同样可原地编辑。
     let press_point = {
@@ -273,11 +273,11 @@ fn kestray_table_text_edits_in_place_and_images_and_outside_buttons_work() {
     }
     harness.type_text("试");
     harness.settle();
-    assert!(harness.app.editor.contains("试"));
-    assert!(harness.app.editor.starts_with("<table>"));
+    assert!(harness.app.text.text().contains("试"));
+    assert!(harness.app.text.text().starts_with("<table>"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // 2) 表外复制图标：移出内容列到按钮上仍能悬停并复制 TSV。
     let copy_center = {

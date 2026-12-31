@@ -21,7 +21,7 @@ fn slash_confirm(harness: &mut Harness<App>, query: &str) {
     assert!(
         harness.app.rich_editor.slash.is_some(),
         "slash menu should open: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.type_text(query);
     harness.settle();
@@ -68,9 +68,9 @@ fn slash_menu_inserts_blocks_inside_list_and_quote() {
             .any(|kind| kind.contains("CodeBlock")),
         "code block inserted inside list item: {:?} export={:?}",
         child_kinds(&harness, 0),
-        harness.app.editor
+        harness.app.text.text()
     );
-    let saved = harness.app.editor.clone();
+    let saved = harness.app.text.text().to_owned();
     assert!(
         saved.contains("```") && saved.contains("item") && !saved.contains("/code"),
         "list item content stays without slash query: {saved:?}"
@@ -78,7 +78,7 @@ fn slash_menu_inserts_blocks_inside_list_and_quote() {
     // 查询清理 + 插入同一步撤销：回到确认前（`/code` 与插入块一起撤回）。
     harness.shortcut(cpui::Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "- /codeitem\n");
+    assert_eq!(harness.app.text.text(), "- /codeitem\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 引用内 `/table`：表格插入到引用正文（仍在引用内）。

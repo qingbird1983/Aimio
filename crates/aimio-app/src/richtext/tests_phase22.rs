@@ -121,7 +121,7 @@ fn block_formula_click_only_selects_and_double_click_edits_unified_source_card()
     harness.settle();
     harness.type_text("a^2+b^2");
     harness.settle();
-    assert_eq!(harness.app.editor, "$$\na^2+b^2\n$$\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "$$\na^2+b^2\n$$\n\nTail\n");
     let laid = harness.app.rich_editor.laid.as_ref().unwrap();
     assert!(
         laid.blocks[0]
@@ -132,7 +132,7 @@ fn block_formula_click_only_selects_and_double_click_edits_unified_source_card()
     assert_eq!(harness.app.display.expanded, Some(block_id));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -434,9 +434,9 @@ fn image_block_source_card_is_editable() {
     harness.type_text("!");
     harness.settle();
     assert!(
-        harness.app.editor.starts_with("![Alt](pic.png)!"),
+        harness.app.text.text().starts_with("![Alt](pic.png)!"),
         "image source edits markdown: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let _ = std::fs::remove_dir_all(&root);
 }

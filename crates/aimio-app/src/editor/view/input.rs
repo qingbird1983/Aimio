@@ -1,5 +1,5 @@
 //! 源码编辑器输入处理：IME/文本提交、编辑与移动键、剪贴板、鼠标选区、Tab 缩进（4 空格）、
-//! 只读短路与光标滚动跟随。文字真源仍 `App.editor`，改动经 `editor::model`（可撤销）。
+//! 只读短路与光标滚动跟随。文字真源仍 `app.text.text()`，改动经 `editor::model`（可撤销）。
 
 use aimio_editor::normalize_newlines;
 use aimio_markdown::document::SourceSelection;

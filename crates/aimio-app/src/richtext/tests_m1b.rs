@@ -129,13 +129,13 @@ fn link_panel_new_edit_remove_ref_and_validation() {
     harness.key(Key::Enter);
     harness.settle();
     assert_eq!(
-        harness.app.editor,
+        harness.app.text.text(),
         "[Hello world](https://e.test \"Title\")\n"
     );
     assert!(harness.app.rich_editor.link_edit.is_none());
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "Hello world\n");
+    assert_eq!(harness.app.text.text(), "Hello world\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 光标在已有链接内：回显、改 URL/文字、移除链接。
@@ -157,7 +157,10 @@ fn link_panel_new_edit_remove_ref_and_validation() {
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "[link](https://new.test \"Old\")\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "[link](https://new.test \"Old\")\n"
+    );
     harness.shortcut(Shortcut::command('k'));
     harness.settle();
     harness.click(Role::TextInput, tr("richtext-link-text-label"));
@@ -168,12 +171,15 @@ fn link_panel_new_edit_remove_ref_and_validation() {
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "[renamed](https://new.test \"Old\")\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "[renamed](https://new.test \"Old\")\n"
+    );
     harness.shortcut(Shortcut::command('k'));
     harness.settle();
     harness.click(Role::Button, tr("richtext-link-remove-action"));
     harness.settle();
-    assert_eq!(harness.app.editor, "renamed\n");
+    assert_eq!(harness.app.text.text(), "renamed\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 空选区新建链接：校验失败保持面板并 toast；补齐后写入。
@@ -196,14 +202,14 @@ fn link_panel_new_edit_remove_ref_and_validation() {
     harness.settle();
     harness.get(Role::Status, tr("richtext-link-text-required"));
     assert_eq!(harness.all(Role::TextInput).len(), 3, "panel stays open");
-    assert_eq!(harness.app.editor, "ab\n");
+    assert_eq!(harness.app.text.text(), "ab\n");
     harness.click(Role::TextInput, tr("richtext-link-text-label"));
     harness.settle();
     harness.type_text("NEW");
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "a[NEW](https://n.test)b\n");
+    assert_eq!(harness.app.text.text(), "a[NEW](https://n.test)b\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 引用链接回显 ref_target，填写 URL 后转 Inline。
@@ -223,7 +229,13 @@ fn link_panel_new_edit_remove_ref_and_validation() {
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert!(harness.app.editor.starts_with("[ref](https://new.test)"));
+    assert!(
+        harness
+            .app
+            .text
+            .text()
+            .starts_with("[ref](https://new.test)")
+    );
     let _ = std::fs::remove_dir_all(&root);
 
     // 跨块选区拒绝并 toast，不打开面板。
@@ -297,11 +309,11 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
     );
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "Use $a+b$ here\n");
+    assert_eq!(harness.app.text.text(), "Use $a+b$ here\n");
     assert!(harness.app.rich_editor.math_edit.is_none());
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // Esc 取消不改文档。
     select_math(&mut harness);
@@ -314,7 +326,7 @@ fn inline_math_popup_edits_cancels_and_opens_on_object_selection() {
         harness.app.rich_editor.math_edit.is_none(),
         "Esc closes math popup"
     );
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -338,7 +350,7 @@ fn inline_image_click_no_longer_opens_bare_edit_bar() {
             "no bare image edit bar on click"
         );
         assert_eq!(
-            harness.app.editor,
+            harness.app.text.text(),
             "Use $x^2$ and ![alt](pic.png) and ![r][ref].\n\n[ref]: https://e.test/pic.png\n"
         );
     }
@@ -403,6 +415,6 @@ fn long_math_tex_wraps_and_popup_fits_rendered_formula() {
     harness.key(Key::Enter);
     harness.settle();
     assert!(harness.app.rich_editor.math_edit.is_none(), "Enter submits");
-    assert!(harness.app.editor.contains(&long));
+    assert!(harness.app.text.text().contains(&long));
     let _ = std::fs::remove_dir_all(&root);
 }

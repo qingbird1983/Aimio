@@ -147,7 +147,7 @@ mod tests {
         harness.click(Role::CheckBox, &label);
         harness.settle();
         assert_eq!(harness.app.source, markdown);
-        assert_eq!(harness.app.editor, markdown);
+        assert_eq!(harness.app.text.text(), markdown);
         assert_eq!(harness.app.saved_text, markdown);
         assert!(!harness.app.dirty);
         let _ = std::fs::remove_dir_all(&root);

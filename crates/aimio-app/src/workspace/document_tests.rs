@@ -44,7 +44,7 @@ fn long_document_loads_async_and_shows_prefix_before_full_parse() {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(matches!(app.document, Document::Loaded { .. }));
-    assert_eq!(app.editor.len(), text.len());
+    assert_eq!(app.text.text().len(), text.len());
 
     // 首屏前缀先回填，整篇解析随后完成并替换（规范 12 / Q-211）。
     let mut prefix_blocks = None;

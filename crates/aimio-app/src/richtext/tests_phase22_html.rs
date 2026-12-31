@@ -310,16 +310,17 @@ fn arcmd_text_block_hover_source_button_expands_editable_raw_and_escape_folds() 
     assert!(
         harness
             .app
-            .editor
+            .text
+            .text()
             .starts_with("<p align=\"center\"><strong>Arc 风格的本地 Markdown 编辑器"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert_ne!(harness.app.editor, markdown);
-    assert!(harness.app.editor.ends_with("\n\nTail\n"));
+    assert_ne!(harness.app.text.text(), markdown);
+    assert!(harness.app.text.text().ends_with("\n\nTail\n"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // Esc 收起源码卡：光标回下一块，渲染文本恢复折叠。
     let (sx, sy) = paragraph_screen_point(&harness, "<p align");
@@ -422,7 +423,7 @@ fn html_image_block_expands_unified_source_card_and_edits_text_doc() {
     }
     harness.type_text("!");
     harness.settle();
-    assert_eq!(harness.app.editor, format!("!{LOGO_RAW}\n\nTail\n"));
+    assert_eq!(harness.app.text.text(), format!("!{LOGO_RAW}\n\nTail\n"));
     assert_eq!(
         harness.app.rich_editor.source_focus,
         Some(block_id),
@@ -430,6 +431,6 @@ fn html_image_block_expands_unified_source_card_and_edits_text_doc() {
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }

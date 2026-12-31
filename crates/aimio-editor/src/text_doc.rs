@@ -5,37 +5,12 @@
 
 use std::ops::Range;
 
-use aimio_markdown::document::EditKind;
+use aimio_markdown::document::{EditKind, TextEdit};
 
 use crate::SourceSelection;
 use crate::model::{LineIndex, clamp_pos};
 
 const HISTORY_LIMIT: usize = 100;
-
-/// 一次原子文本提交：替换 `range` 为 `insert`，并指定提交后的规范选区。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TextEdit {
-    pub range: Range<usize>,
-    pub insert: String,
-    pub selection_after: SourceSelection,
-    pub kind: EditKind,
-}
-
-impl TextEdit {
-    pub fn new(
-        range: Range<usize>,
-        insert: impl Into<String>,
-        selection_after: SourceSelection,
-        kind: EditKind,
-    ) -> Self {
-        Self {
-            range,
-            insert: insert.into(),
-            selection_after,
-            kind,
-        }
-    }
-}
 
 #[derive(Clone)]
 struct Patch {
@@ -44,9 +19,10 @@ struct Patch {
     inserted: String,
 }
 
+/// 一次撤销步：按提交顺序保存的补丁层（每层基于前一层之后的文本、层内非重叠）。
 #[derive(Clone)]
 struct Step {
-    edits: Vec<Patch>,
+    layers: Vec<Vec<Patch>>,
     selection_before: SourceSelection,
     selection_after: SourceSelection,
     kind: EditKind,
@@ -54,8 +30,9 @@ struct Step {
 
 impl Step {
     fn bytes(&self) -> usize {
-        self.edits
+        self.layers
             .iter()
+            .flatten()
             .map(|edit| edit.removed.len() + edit.inserted.len())
             .sum()
     }
@@ -66,6 +43,8 @@ struct History {
     undo: Vec<Step>,
     redo: Vec<Step>,
     undo_bytes: usize,
+    /// undo/redo 后禁止并入下一步，避免新输入并进被恢复的步骤。
+    merge_blocked: bool,
 }
 
 impl History {
@@ -73,14 +52,14 @@ impl History {
         self.undo.clear();
         self.redo.clear();
         self.undo_bytes = 0;
+        self.merge_blocked = false;
     }
 
     fn push(&mut self, step: Step) {
         self.redo.clear();
-        if self.try_merge(&step) {
-            return;
+        if std::mem::take(&mut self.merge_blocked) || !self.try_merge(&step) {
+            self.push_undo_raw(step);
         }
-        self.push_undo_raw(step);
     }
 
     fn push_undo_raw(&mut self, step: Step) {
@@ -94,6 +73,7 @@ impl History {
         }
     }
 
+    /// 同 kind 且选区首尾相接的连续提交并入同一撤销步（分组语义与旧富编辑历史一致）。
     fn try_merge(&mut self, fresh: &Step) -> bool {
         let Some(last) = self.undo.last_mut() else {
             return false;
@@ -101,54 +81,13 @@ impl History {
         if !fresh.kind.mergeable()
             || last.kind != fresh.kind
             || last.selection_after != fresh.selection_before
-            || last.edits.len() != 1
-            || fresh.edits.len() != 1
         {
             return false;
         }
-        let (Some(old), Some(new)) = (last.edits.first_mut(), fresh.edits.first()) else {
-            return false;
-        };
-        match fresh.kind {
-            EditKind::Typing => {
-                if !old.removed.is_empty()
-                    || !new.removed.is_empty()
-                    || new.start != old.start + old.inserted.len()
-                {
-                    return false;
-                }
-                let added = new.inserted.len();
-                old.inserted.push_str(&new.inserted);
-                last.selection_after = fresh.selection_after;
-                self.undo_bytes += added;
-                true
-            }
-            EditKind::Deleting => {
-                if !old.inserted.is_empty()
-                    || !new.inserted.is_empty()
-                    || old.removed.is_empty()
-                    || new.removed.is_empty()
-                {
-                    return false;
-                }
-                if new.start + new.removed.len() == old.start {
-                    // 连续 Backspace：新删除段位于旧段之前。
-                    let mut removed = new.removed.clone();
-                    removed.push_str(&old.removed);
-                    old.removed = removed;
-                    old.start = new.start;
-                } else if new.start == old.start {
-                    // 连续 Delete：新删除段接在旧段之后。
-                    old.removed.push_str(&new.removed);
-                } else {
-                    return false;
-                }
-                last.selection_after = fresh.selection_after;
-                self.undo_bytes += new.removed.len();
-                true
-            }
-            _ => false,
-        }
+        last.layers.extend(fresh.layers.iter().cloned());
+        last.selection_after = fresh.selection_after;
+        self.undo_bytes += fresh.bytes();
+        true
     }
 }
 
@@ -239,7 +178,7 @@ impl TextDoc {
         self.line_index = LineIndex::new(&self.text);
         self.revision = self.revision.wrapping_add(1);
         self.history.push(Step {
-            edits: sane,
+            layers: vec![sane],
             selection_before: before_selection,
             selection_after,
             kind,
@@ -259,10 +198,12 @@ impl TextDoc {
     pub fn undo(&mut self) -> Option<SourceSelection> {
         let step = self.history.undo.pop()?;
         self.history.undo_bytes = self.history.undo_bytes.saturating_sub(step.bytes());
-        for patch in &step.edits {
-            let end = patch.start + patch.inserted.len();
-            if self.text.get(patch.start..end) == Some(patch.inserted.as_str()) {
-                self.text.replace_range(patch.start..end, &patch.removed);
+        for layer in step.layers.iter().rev() {
+            for patch in layer {
+                let end = patch.start + patch.inserted.len();
+                if self.text.get(patch.start..end) == Some(patch.inserted.as_str()) {
+                    self.text.replace_range(patch.start..end, &patch.removed);
+                }
             }
         }
         self.line_index = LineIndex::new(&self.text);
@@ -270,15 +211,18 @@ impl TextDoc {
         self.selection = step.selection_before.snapped(&self.text);
         let restored = self.selection;
         self.history.redo.push(step);
+        self.history.merge_blocked = true;
         Some(restored)
     }
 
     pub fn redo(&mut self) -> Option<SourceSelection> {
         let step = self.history.redo.pop()?;
-        for patch in step.edits.iter().rev() {
-            let end = patch.start + patch.removed.len();
-            if self.text.get(patch.start..end) == Some(patch.removed.as_str()) {
-                self.text.replace_range(patch.start..end, &patch.inserted);
+        for layer in &step.layers {
+            for patch in layer.iter().rev() {
+                let end = patch.start + patch.removed.len();
+                if self.text.get(patch.start..end) == Some(patch.removed.as_str()) {
+                    self.text.replace_range(patch.start..end, &patch.inserted);
+                }
             }
         }
         self.line_index = LineIndex::new(&self.text);
@@ -286,6 +230,7 @@ impl TextDoc {
         self.selection = step.selection_after.snapped(&self.text);
         let restored = self.selection;
         self.history.push_undo_raw(step);
+        self.history.merge_blocked = true;
         Some(restored)
     }
 
@@ -330,34 +275,6 @@ impl TextDoc {
         self.selection = self.selection.snapped(&self.text);
         self.history.clear();
     }
-}
-
-/// 求新旧源文本的最小替换区间：公共 UTF-8 边界前缀/后缀，返回 `(start, old_end, new_end)`。
-pub fn diff_bounds(old: &str, new: &str) -> (usize, usize, usize) {
-    let old_bytes = old.as_bytes();
-    let new_bytes = new.as_bytes();
-    let mut prefix = 0usize;
-    let max_prefix = old_bytes.len().min(new_bytes.len());
-    while prefix < max_prefix && old_bytes[prefix] == new_bytes[prefix] {
-        prefix += 1;
-    }
-    while prefix > 0 && (!old.is_char_boundary(prefix) || !new.is_char_boundary(prefix)) {
-        prefix -= 1;
-    }
-    let mut suffix = 0usize;
-    let max_suffix = (old_bytes.len() - prefix).min(new_bytes.len() - prefix);
-    while suffix < max_suffix
-        && old_bytes[old_bytes.len() - 1 - suffix] == new_bytes[new_bytes.len() - 1 - suffix]
-    {
-        suffix += 1;
-    }
-    while suffix > 0
-        && (!old.is_char_boundary(old_bytes.len() - suffix)
-            || !new.is_char_boundary(new_bytes.len() - suffix))
-    {
-        suffix -= 1;
-    }
-    (prefix, old_bytes.len() - suffix, new_bytes.len() - suffix)
 }
 
 fn clamp_range(text: &str, range: Range<usize>) -> Range<usize> {

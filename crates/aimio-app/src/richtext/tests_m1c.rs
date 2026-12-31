@@ -142,7 +142,7 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
     let bold_center = bold.center();
     harness.click_at(bold_center);
     harness.settle();
-    assert_eq!(harness.app.editor, "**Alpha beta**\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "**Alpha beta**\n\nTail\n");
     assert!(harness.app.rich_editor.focused, "click keeps editor focus");
     assert!(
         harness
@@ -160,11 +160,11 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
     harness.get(Role::MenuItem, tr("richtext-target-blockquote"));
     harness.click(Role::MenuItem, tr("richtext-target-bullet-list"));
     harness.settle();
-    assert_eq!(harness.app.editor, "- **Alpha beta**\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "- **Alpha beta**\n\nTail\n");
     assert!(harness.app.rich_editor.focused);
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "**Alpha beta**\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "**Alpha beta**\n\nTail\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 非首段选区：上方有空间时工具栏放在选区上方。
@@ -194,7 +194,7 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
     assert_ne!(active_px, inactive_px, "active bold button lit");
     harness.click(Role::Button, tr("settings-editor-selection-bold"));
     harness.settle();
-    assert_eq!(harness.app.editor, "bold\n");
+    assert_eq!(harness.app.text.text(), "bold\n");
     let away = (editor_rect(&harness).x + 3.0, editor_rect(&harness).y + 3.0);
     harness.move_to(away);
     harness.settle();
@@ -205,7 +205,7 @@ fn floating_toolbar_position_flip_active_escape_and_convert() {
     assert_eq!(toggled_px, plain_px, "bold no longer active");
     harness.click(Role::Button, tr("settings-editor-selection-bold"));
     harness.settle();
-    assert_eq!(harness.app.editor, "**bold**\n");
+    assert_eq!(harness.app.text.text(), "**bold**\n");
     harness.key(Key::Escape);
     harness.settle();
     assert!(
@@ -254,7 +254,7 @@ fn slash_menu_trigger_filter_cleanup_and_scroll() {
     let menu = harness.app.rich_editor.slash.as_ref().unwrap();
     assert_eq!(menu.query, "");
     assert_eq!(menu.trigger_offset, 0);
-    assert_eq!(harness.app.editor, "/hello\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "/hello\n\nTail\n");
     harness.get(Role::MenuItem, tr("richtext-target-paragraph"));
     harness.type_text("hea");
     harness.settle();
@@ -283,12 +283,12 @@ fn slash_menu_trigger_filter_cleanup_and_scroll() {
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "## hello\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "## hello\n\nTail\n");
     assert!(harness.app.rich_editor.slash.is_none());
     assert!(harness.app.rich_editor.focused);
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "/heahello\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "/heahello\n\nTail\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 点击候选项确认（quote）：转引用并清理查询文本。
@@ -299,14 +299,14 @@ fn slash_menu_trigger_filter_cleanup_and_scroll() {
     harness.click(Role::MenuItem, tr("richtext-target-blockquote"));
     harness.settle();
     assert!(
-        harness.app.editor.starts_with("> alpha\n"),
+        harness.app.text.text().starts_with("> alpha\n"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(harness.app.rich_editor.focused);
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "/quotealpha\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "/quotealpha\n\nTail\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 空白关闭保留文本；Esc 关闭保留文本且不失焦；非空白前 `/` 不触发。
@@ -316,7 +316,7 @@ fn slash_menu_trigger_filter_cleanup_and_scroll() {
     harness.type_text(" ");
     harness.settle();
     assert!(harness.app.rich_editor.slash.is_none());
-    assert_eq!(harness.app.editor, "/ alpha\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "/ alpha\n\nTail\n");
     assert!(harness.app.rich_editor.focused);
     harness.key(Key::Backspace);
     harness.settle();
@@ -328,7 +328,7 @@ fn slash_menu_trigger_filter_cleanup_and_scroll() {
     harness.key(Key::Escape);
     harness.settle();
     assert!(harness.app.rich_editor.slash.is_none());
-    assert_eq!(harness.app.editor, "/alpha\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "/alpha\n\nTail\n");
     assert!(harness.app.rich_editor.focused);
     harness.type_text("a/");
     harness.settle();
@@ -415,10 +415,10 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
     }
     harness.click(Role::MenuItem, tr("richtext-target-heading-2"));
     harness.settle();
-    assert_eq!(harness.app.editor, "## Hello\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "## Hello\n\nTail\n");
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "Hello\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "Hello\n\nTail\n");
 
     // 插入分组展开并插入表格；一步撤销。
     let (x, y) = paragraph_screen_point(&harness, "Hello");
@@ -441,15 +441,16 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
     assert!(
         harness
             .app
-            .editor
+            .text
+            .text()
             .contains("|  |  |  |\n| --- | --- | --- |\n|  |  |  |"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert!(harness.app.editor.contains("Tail"));
+    assert!(harness.app.text.text().contains("Tail"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "Hello\n\nTail\n");
+    assert_eq!(harness.app.text.text(), "Hello\n\nTail\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 光标在链接内：右键菜单出现编辑链接/移除链接，移除后恢复纯文本。
@@ -462,7 +463,7 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
     harness.get(Role::MenuItem, tr("richtext-link-remove-action"));
     harness.click(Role::MenuItem, tr("richtext-link-remove-action"));
     harness.settle();
-    assert_eq!(harness.app.editor, "link\n");
+    assert_eq!(harness.app.text.text(), "link\n");
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     let (x, y) = paragraph_screen_point(&harness, "link");
@@ -509,14 +510,14 @@ fn context_menu_commands_code_language_and_inline_object_edit() {
     harness.key(Key::Enter);
     harness.settle();
     assert!(
-        harness.app.editor.starts_with("```toml\n"),
+        harness.app.text.text().starts_with("```toml\n"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(harness.app.rich_editor.lang_edit.is_none());
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert!(harness.app.editor.starts_with("```rs\n"));
+    assert!(harness.app.text.text().starts_with("```rs\n"));
     let _ = std::fs::remove_dir_all(&root);
 
     // 行内公式右键：编辑公式项打开 M1b 浮层。
@@ -568,7 +569,8 @@ fn selection_toolbar_enter_and_exit_use_panel_motion() {
     let fading = harness.get(Role::Button, tr("settings-editor-selection-bold"));
     harness.click_at(fading.center());
     assert_eq!(
-        harness.app.editor, "Alpha beta\n",
+        harness.app.text.text(),
+        "Alpha beta\n",
         "fading toolbar ignores clicks"
     );
     harness.settle();

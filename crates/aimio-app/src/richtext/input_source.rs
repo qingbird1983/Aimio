@@ -127,42 +127,10 @@ fn commit(app: &mut App, edit: TextEdit) -> bool {
 }
 
 pub(crate) fn sync_derived_doc(app: &mut App) {
-    let text = app.text.text().to_owned();
-    let selection = app.text.selection();
-    let Some(previous) = app
-        .rich_editor
-        .editor
-        .as_ref()
-        .map(|editor| editor.doc.clone())
-    else {
-        return;
-    };
-    let (start, old_end, new_end) = aimio_editor::diff_bounds(&previous.source, &text);
-    let plan =
-        aimio_markdown::document::plan_reparse(&previous, start..old_end, &text[start..new_end]);
-    let Ok(doc) = aimio_markdown::document::reparse_blocks(&previous, &text, &plan) else {
-        return;
-    };
-    if let Some(editor) = app.rich_editor.editor.as_mut() {
-        editor.adopt_doc(doc, selection);
-    }
-    app.rich_editor.synced_text = text;
+    app.rebuild_derived_doc();
     app.rich_editor.live_prefix = false;
-    app.rich_editor.rebuild_aria_value();
-    app.sync_editor_snapshot();
-    app.editor_mutated = true;
     app.rich_editor.follow = true;
     app.rich_editor.preferred_x = None;
-    let valid = app.display.expanded.is_some_and(|id| {
-        app.rich_editor
-            .editor
-            .as_ref()
-            .is_some_and(|editor| editor.doc.find_block(id).is_some())
-    });
-    if app.display.expanded.is_some() && !valid {
-        app.display.collapse();
-        app.rich_editor.source_focus = None;
-    }
 }
 
 fn edit_in_focus(

@@ -65,18 +65,18 @@ fn wait_until(harness: &mut Harness<App>, what: &str, mut cond: impl FnMut(&App)
 
 fn wait_source_synced(harness: &mut Harness<App>, expected: &str) {
     wait_until(harness, "source/parse/live document sync", |app| {
-        app.source == app.editor
+        app.source == app.text.text()
             && app.units_ready
             && app
                 .rich_editor
                 .editor
                 .as_ref()
-                .is_some_and(|editor| editor.doc.source == app.editor)
+                .is_some_and(|editor| editor.doc.source == app.text.text())
     });
     assert!(
-        harness.app.editor.contains(expected),
+        harness.app.text.text().contains(expected),
         "expected {expected:?} in editor: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.settle();
 }
@@ -128,17 +128,17 @@ fn page_has(harness: &Harness<App>, needle: &str) -> bool {
 fn split_source_edit_shows_in_right_preview_and_delete_clears_it() {
     let (mut harness, root, path) =
         open_split("edit-sync", "# 标题\n\n第一段正文。\n\n第二段正文。\n");
-    let original = harness.app.editor.clone();
+    let original = harness.app.text.text().to_owned();
     focus_source_editor(&mut harness);
-    let caret = harness.app.editor.find("第一段正文。").unwrap() + "第一段正文。".len();
+    let caret = harness.app.text.text().find("第一段正文。").unwrap() + "第一段正文。".len();
     place_caret(&mut harness, caret);
 
     harness.type_text("NEWTEXT");
     harness.settle();
     assert!(
-        harness.app.editor.contains("第一段正文。NEWTEXT"),
+        harness.app.text.text().contains("第一段正文。NEWTEXT"),
         "typed text lands in source: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     wait_source_synced(&mut harness, "NEWTEXT");
     assert!(
@@ -158,9 +158,9 @@ fn split_source_edit_shows_in_right_preview_and_delete_clears_it() {
     }
     harness.settle();
     assert!(
-        !harness.app.editor.contains("NEWTEXT"),
+        !harness.app.text.text().contains("NEWTEXT"),
         "backspace deletes typed text: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     wait_source_synced(&mut harness, "第一段正文。");
     assert!(
@@ -178,7 +178,7 @@ fn split_source_edit_shows_in_right_preview_and_delete_clears_it() {
 fn split_source_multiple_edits_land_on_latest_text() {
     let (mut harness, root, _path) = open_split("latest", "# 标题\n\n第一段正文。\n");
     focus_source_editor(&mut harness);
-    let caret = harness.app.editor.find("第一段正文。").unwrap() + "第一段正文。".len();
+    let caret = harness.app.text.text().find("第一段正文。").unwrap() + "第一段正文。".len();
     place_caret(&mut harness, caret);
 
     harness.type_text("AAAA");
@@ -187,9 +187,9 @@ fn split_source_multiple_edits_land_on_latest_text() {
     harness.type_text("BBBB");
     harness.settle();
     assert!(
-        harness.app.editor.contains("第一段正文。AAAABBBB"),
+        harness.app.text.text().contains("第一段正文。AAAABBBB"),
         "both bursts landed: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     wait_source_synced(&mut harness, "AAAABBBB");
     assert!(
@@ -206,7 +206,8 @@ fn split_source_multiple_edits_land_on_latest_text() {
         .source
         .clone();
     assert_eq!(
-        live, harness.app.editor,
+        live,
+        harness.app.text.text(),
         "live document tracks latest source"
     );
     let _ = std::fs::remove_dir_all(&root);
@@ -218,7 +219,7 @@ fn source_layout_edit_then_preview_shows_new_text() {
         open_with_page("source-layout", "editor", "# 标题\n\n第一段正文。\n");
     assert_eq!(harness.app.layout, Layout::Source);
     focus_source_editor(&mut harness);
-    let caret = harness.app.editor.find("第一段正文。").unwrap() + "第一段正文。".len();
+    let caret = harness.app.text.text().find("第一段正文。").unwrap() + "第一段正文。".len();
     place_caret(&mut harness, caret);
     harness.type_text("SOURCETEXT");
     harness.settle();
@@ -250,8 +251,13 @@ fn split_long_document_source_edit_syncs_after_progressive_parse() {
     );
     let (mut harness, root, _path) = open_split("long", &markdown);
     focus_source_editor(&mut harness);
-    let caret =
-        harness.app.editor.find("LONGSTART 第一段正文。").unwrap() + "LONGSTART 第一段正文。".len();
+    let caret = harness
+        .app
+        .text
+        .text()
+        .find("LONGSTART 第一段正文。")
+        .unwrap()
+        + "LONGSTART 第一段正文。".len();
     place_caret(&mut harness, caret);
     harness.type_text("LONGTEXT");
     harness.settle();

@@ -107,7 +107,7 @@ fn drag_reorders_with_indicator_threshold_and_single_undo() {
     );
     harness.release_at((ox, oy));
     harness.settle();
-    assert_eq!(harness.app.editor, "One\n\nTwo\n\nThree\n");
+    assert_eq!(harness.app.text.text(), "One\n\nTwo\n\nThree\n");
     assert!(
         !harness
             .app
@@ -130,7 +130,7 @@ fn drag_reorders_with_indicator_threshold_and_single_undo() {
     harness.release_at(target);
     harness.settle();
     assert!(harness.app.rich_editor.block_handle.drag.is_none());
-    assert_eq!(harness.app.editor, "Two\n\nThree\n\nOne\n");
+    assert_eq!(harness.app.text.text(), "Two\n\nThree\n\nOne\n");
     assert!(
         harness
             .find(Role::MenuItem, tr("richtext-block-move-up"))
@@ -139,7 +139,7 @@ fn drag_reorders_with_indicator_threshold_and_single_undo() {
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "One\n\nTwo\n\nThree\n");
+    assert_eq!(harness.app.text.text(), "One\n\nTwo\n\nThree\n");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -183,7 +183,7 @@ fn sub_threshold_press_is_click_and_escape_or_secondary_cancels_drag() {
     harness.key(Key::Escape);
     harness.settle();
     assert!(harness.app.rich_editor.block_handle.drag.is_none());
-    assert_eq!(harness.app.editor, "Alpha\n\nBeta\n");
+    assert_eq!(harness.app.text.text(), "Alpha\n\nBeta\n");
     assert!(
         !harness
             .app
@@ -216,7 +216,7 @@ fn sub_threshold_press_is_click_and_escape_or_secondary_cancels_drag() {
     harness.secondary_click_at(target);
     harness.settle();
     assert!(harness.app.rich_editor.block_handle.drag.is_none());
-    assert_eq!(harness.app.editor, "Alpha\n\nBeta\n");
+    assert_eq!(harness.app.text.text(), "Alpha\n\nBeta\n");
     assert!(
         harness.app.rich_editor.menu_clipboard.is_none(),
         "secondary cancel suppresses the context menu"
@@ -224,7 +224,7 @@ fn sub_threshold_press_is_click_and_escape_or_secondary_cancels_drag() {
     assert!(harness.find(Role::MenuItem, tr("menu-undo")).is_none());
     harness.release_at(target);
     harness.settle();
-    assert_eq!(harness.app.editor, "Alpha\n\nBeta\n");
+    assert_eq!(harness.app.text.text(), "Alpha\n\nBeta\n");
     let _ = std::fs::remove_dir_all(&root);
 }
 

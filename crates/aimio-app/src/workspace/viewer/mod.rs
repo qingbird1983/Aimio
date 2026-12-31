@@ -30,7 +30,7 @@ pub(crate) enum ViewerKind {
 /// 查看器会话状态（`App.viewer`）。
 pub(crate) enum ViewerState {
     Loading,
-    /// 文本已装入共享的只读源码编辑器状态（`app.editor` / `app.source_editor`）。
+    /// 文本已装入共享的只读源码编辑器状态（`app.text.text()` / `app.source_editor`）。
     Text,
     Image {
         content: Rc<aimio_markdown::media::image::ImageContent>,

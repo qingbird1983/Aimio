@@ -14,7 +14,7 @@ use super::{
 #[derive(Default)]
 pub(crate) struct RichEditorState {
     pub(crate) editor: Option<aimio_markdown::document::RichEditor>,
-    /// 最近一次与 `App.editor` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
+    /// 最近一次与 `app.text.text()` 同步时的投影文本（不一致 = 外部修改，重新导入清历史）。
     pub(crate) synced_text: String,
     /// 活文档目前来自首屏前缀解析，等待整篇解析升级为完整 `RichDoc`。
     pub(crate) live_prefix: bool,

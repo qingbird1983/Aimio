@@ -79,7 +79,7 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
         click_block_start(&mut harness, "Alpha");
         harness.type_text(typed);
         harness.settle();
-        assert_eq!(harness.app.editor, expected, "typed {typed:?}");
+        assert_eq!(harness.app.text.text(), expected, "typed {typed:?}");
         // 转换本身一步撤销回普通段落，再撤销输入回到原文。
         harness.shortcut(Shortcut::command('z'));
         harness.settle();
@@ -87,11 +87,11 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
             top_kinds(&harness)[0].contains("Paragraph"),
             "one-step undo restores paragraph for {typed:?}: {:?} editor={:?}",
             top_kinds(&harness),
-            harness.app.editor
+            harness.app.text.text()
         );
         harness.shortcut(Shortcut::command('z'));
         harness.settle();
-        assert_eq!(harness.app.editor, "Alpha\n", "second undo {typed:?}");
+        assert_eq!(harness.app.text.text(), "Alpha\n", "second undo {typed:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -105,9 +105,9 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
     harness.key(Key::Enter);
     harness.settle();
     assert!(
-        harness.app.editor.starts_with("```rust\n"),
+        harness.app.text.text().starts_with("```rust\n"),
         "fence enter creates code block: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(
         top_kinds(&harness)
@@ -125,7 +125,7 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "Alpha\n");
+    assert_eq!(harness.app.text.text(), "Alpha\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // `---` + Enter（非首块）：在首段后回车新起一段，输入整段 `---` 后回车 → 分隔线。
@@ -181,9 +181,9 @@ fn block_input_rules_convert_with_marker_cleanup_and_one_step_undo() {
             .any(|kind| kind.contains("ThematicBreak")),
         "thematic break kind: {:?} editor={:?} click={dbg_click} end={dbg_end} enter={dbg_enter}",
         top_kinds(&harness),
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert!(harness.app.editor.starts_with("First\n\n---\n"));
+    assert!(harness.app.text.text().starts_with("First\n\n---\n"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     assert!(
@@ -207,14 +207,14 @@ fn cross_leaf_format_pending_and_markdown_clipboard() {
     harness.shortcut(Shortcut::command('b'));
     harness.settle();
     assert!(
-        harness.app.editor.contains("**Alpha one.**")
-            && harness.app.editor.contains("**Beta two.**"),
+        harness.app.text.text().contains("**Alpha one.**")
+            && harness.app.text.text().contains("**Beta two.**"),
         "cross-leaf bold both blocks: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // 空选区 pending：加粗后输入文字应被包裹。
     click_block_start(&mut harness, "Alpha");
@@ -223,16 +223,16 @@ fn cross_leaf_format_pending_and_markdown_clipboard() {
     harness.type_text("hi");
     harness.settle();
     assert!(
-        harness.app.editor.contains("**hi**"),
+        harness.app.text.text().contains("**hi**"),
         "pending bold wraps input: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     // 再撤销干净回到原文。
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 
     // 复制带格式选区输出 Markdown（跨块全选）。
@@ -261,17 +261,17 @@ fn structured_plain_and_source_box_paste() {
     assert!(
         kinds.iter().any(|kind| kind.contains("Heading")),
         "structured paste heading: {kinds:?} editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(
         kinds.iter().any(|kind| kind.contains("List")),
         "structured paste list: {kinds:?} editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert!(harness.app.editor.contains("- item one"));
+    assert!(harness.app.text.text().contains("- item one"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "Body\n");
+    assert_eq!(harness.app.text.text(), "Body\n");
     let _ = std::fs::remove_dir_all(&root);
 
     // 纯文本粘贴保留在段落内（不拆块）。
@@ -280,10 +280,10 @@ fn structured_plain_and_source_box_paste() {
     click_block_start(&mut harness, "Body");
     paste(&mut harness, "plain words");
     assert!(
-        harness.app.editor.contains("plain wordsBody")
-            || harness.app.editor.contains("plain words"),
+        harness.app.text.text().contains("plain wordsBody")
+            || harness.app.text.text().contains("plain words"),
         "plain paste inserts text: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert!(
         !top_kinds(&harness)
@@ -313,12 +313,13 @@ fn structured_plain_and_source_box_paste() {
     paste(&mut harness, "E = mc^2 + y");
     harness.settle();
     assert_eq!(
-        harness.app.editor, "$$\nE = mc^2 + y\n$$\n\nTail\n",
+        harness.app.text.text(),
+        "$$\nE = mc^2 + y\n$$\n\nTail\n",
         "source card paste edits formula tex"
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 
     // HTML 源码卡内粘贴同样走源事务（先展开默认折叠的源码卡）。
@@ -333,13 +334,14 @@ fn structured_plain_and_source_box_paste() {
     harness.settle();
     paste(&mut harness, "<b>x</b>");
     assert!(
-        harness.app.editor.starts_with("<p>Hello</p>") && harness.app.editor.contains("<b>x</b>"),
+        harness.app.text.text().starts_with("<p>Hello</p>")
+            && harness.app.text.text().contains("<b>x</b>"),
         "html source paste edits raw: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert!(harness.app.editor.ends_with("\n\nTail\n"));
+    assert!(harness.app.text.text().ends_with("\n\nTail\n"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, html);
+    assert_eq!(harness.app.text.text(), html);
     let _ = std::fs::remove_dir_all(&root);
 }

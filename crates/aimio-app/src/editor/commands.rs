@@ -282,7 +282,7 @@ mod tests {
         let mut app = app_with("hello world");
         app.text.set_selection(SourceSelection::new(6, 11));
         assert!(app.paste_text("there\r\nfriend"));
-        assert_eq!(app.editor, "hello there\nfriend");
+        assert_eq!(app.text.text(), "hello there\nfriend");
         assert_eq!(app.text.selection().range(), 18..18);
         assert!(app.dirty);
         assert!(!app.paste_text(""));
@@ -309,13 +309,13 @@ mod tests {
         let mut app = app_with("ab cd");
         app.text.set_selection(SourceSelection::new(3, 5));
         assert!(app.wrap_selection("**"));
-        assert_eq!(app.editor, "ab **cd**");
+        assert_eq!(app.text.text(), "ab **cd**");
         assert_eq!(app.text.selection().range(), 5..7);
         assert!(app.wrap_selection("**"));
-        assert_eq!(app.editor, "ab cd");
+        assert_eq!(app.text.text(), "ab cd");
         app.text.set_selection(SourceSelection::new(0, 2));
         assert!(app.link_selection());
-        assert_eq!(app.editor, "[ab]() cd");
+        assert_eq!(app.text.text(), "[ab]() cd");
         assert_eq!(app.text.selection().range(), 5..5);
     }
 }

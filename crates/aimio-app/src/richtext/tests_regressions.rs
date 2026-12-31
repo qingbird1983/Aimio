@@ -30,9 +30,9 @@ fn ime_preedit_is_typeset_and_shifts_following_text() {
     harness.compose("zhong");
     assert_eq!(harness.app.rich_editor.last_preedit, "zhong");
     assert!(
-        !harness.app.editor.contains("zhong"),
+        !harness.app.text.text().contains("zhong"),
         "preedit must not enter the document: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let laid = harness.app.rich_editor.laid.as_ref().expect("base layout");
     let block = laid
@@ -54,9 +54,9 @@ fn ime_preedit_is_typeset_and_shifts_following_text() {
     harness.type_text("中");
     harness.settle();
     assert!(
-        harness.app.editor.contains("A中lpha omega."),
+        harness.app.text.text().contains("A中lpha omega."),
         "committed text replaces the preedit: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let laid = harness.app.rich_editor.laid.as_ref().expect("base layout");
     assert!(
@@ -237,7 +237,7 @@ fn editing_lock_keeps_single_live_document_and_disk_boundary() {
     harness.settle();
     harness.type_text("新增文字");
     harness.settle();
-    assert!(harness.app.editor.contains("第一段正文。新增文字"));
+    assert!(harness.app.text.text().contains("第一段正文。新增文字"));
 
     // 锁回阅读页：同一活文档模型保留块 id 与编辑结果；磁盘仍只有保存前的原文。
     harness.app.toggle_lock();
@@ -266,7 +266,7 @@ fn editing_lock_keeps_single_live_document_and_disk_boundary() {
         markdown,
         "editing never writes the source file before save"
     );
-    assert_eq!(harness.app.source, harness.app.editor);
+    assert_eq!(harness.app.source, harness.app.text.text());
     let _ = std::fs::remove_dir_all(&root);
 }
 

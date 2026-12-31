@@ -1,8 +1,6 @@
 //! 编辑页键鼠 / IME / 键盘事件处理（`handle_input` 的子步骤；拆自 `input.rs` 控体量）。
 
-use aimio_markdown::document::{
-    DocPos, DocSelection, EditError, EditKind, RichEditor, RuleTrigger,
-};
+use aimio_markdown::document::{DocPos, DocSelection, EditError, EditKind, RuleTrigger};
 use aimio_markdown::query;
 use aimio_markdown::scene::{Point, Scene};
 use cpui::{Key, Response, Ui};
@@ -392,7 +390,7 @@ pub(super) fn handle_key(
             let ok = if source_editing {
                 input_source::undo(app)
             } else {
-                with_editor(app, RichEditor::undo)
+                app.history_step(false)
             };
             if ok {
                 app.rich_editor.follow = true;
@@ -404,7 +402,7 @@ pub(super) fn handle_key(
             let ok = if source_editing {
                 input_source::redo(app)
             } else {
-                with_editor(app, RichEditor::redo)
+                app.history_step(true)
             };
             if ok {
                 app.rich_editor.follow = true;

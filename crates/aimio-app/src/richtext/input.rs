@@ -190,8 +190,12 @@ pub(crate) fn handle_input(
         }
     }
     if changed {
-        app.sync_rich_to_app();
+        app.commit_editor_edits();
         redraw = true;
+    }
+    // 模型选区变化（点击/拖选/移动键）同步回唯一真源，连续键入分组据此断开。
+    if app.rich_editor.source_focus.is_none() {
+        super::input_source::sync_selection_from_editor(app);
     }
     if redraw {
         ui.request_repaint();

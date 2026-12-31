@@ -9,7 +9,7 @@ use aimio_markdown::document::{RichDoc, RichEditor};
 /// 超过此字节数的文档解锁编辑页时，后台导入 `RichEditor`（短文档仍同步，保持即时可编辑）。
 const ASYNC_SESSION_MIN_BYTES: usize = 32 * 1024;
 
-/// 每帧收割后台编辑会话导入结果（只接受与当前 `App.editor` 仍一致的文本）。
+/// 每帧收割后台编辑会话导入结果（只接受与当前 `app.text.text()` 仍一致的文本）。
 pub(crate) fn poll_session(app: &mut App) {
     let Some(result) = app
         .rich_editor
@@ -91,7 +91,7 @@ impl App {
 
     fn install_live_rich(&mut self, rich: RichDoc, prefix: bool) {
         self.rich_editor.synced_text = rich.source.clone();
-        self.rich_editor.editor = Some(RichEditor::new(rich));
+        self.rich_editor.editor = Some(RichEditor::planner(rich));
         self.rich_editor.live_prefix = prefix;
         self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
@@ -278,7 +278,7 @@ impl App {
     /// 阅读模型，阅读页/分栏看到的是当前编辑结果，不等 200ms 防抖或后台解析；
     /// 后台解析随后补齐大纲/脚注/译文单元（完成后唤醒下一帧收割）。
     pub(crate) fn flush_rich_to_reading(&mut self) {
-        self.sync_rich_to_app();
+        self.commit_editor_edits();
         if self.rich_editor.editor.is_none() {
             return;
         }
@@ -318,7 +318,7 @@ impl App {
                 self.page_locked = false;
                 // 编辑页从阅读位置进入，不跳回文首；按视口顶内容锚点恢复。
                 self.viewport.keep_anchor();
-                if let Err(error) = self.ensure_rich_session() {
+                if let Err(error) = self.ensure_derived_doc() {
                     self.page_locked = true;
                     self.message = Some(t!("richtext-parse-failed", error = error).to_string());
                 }
@@ -340,7 +340,7 @@ impl App {
         self.scroll_jump = None;
         self.jump_row = None;
         self.viewport.reset();
-        if let Err(error) = self.ensure_rich_session() {
+        if let Err(error) = self.ensure_derived_doc() {
             self.page_locked = true;
             self.message = Some(t!("richtext-parse-failed", error = error).to_string());
         } else {
@@ -348,9 +348,9 @@ impl App {
         }
     }
 
-    /// 确保富编辑会话与唯一文本真源 `TextDoc` 一致：首次解锁导入；外部改写过则重导入并清历史。
+    /// 确保派生编辑文档与唯一文本真源 `TextDoc` 一致：首次解锁导入；外部改写过则重导入。
     /// 长文档改在后台线程导入（`pending` 有值期间 UI 画骨架，`poll_session` 收割）。
-    pub(crate) fn ensure_rich_session(&mut self) -> Result<(), String> {
+    pub(crate) fn ensure_derived_doc(&mut self) -> Result<(), String> {
         let source = self.text.text();
         let synced = self.rich_editor.editor.is_some() && self.rich_editor.synced_text == source;
         if synced {
@@ -365,8 +365,8 @@ impl App {
             let (tx, rx) = std::sync::mpsc::channel();
             self.rich_editor.pending = Some((text.clone(), rx));
             std::thread::spawn(move || {
-                let result = aimio_markdown::document::RichEditor::from_source(&text)
-                    .map_err(|error| error.to_string());
+                let result =
+                    RichEditor::planner_from_source(&text).map_err(|error| error.to_string());
                 let _ = tx.send(result);
                 if let Some(waker) = waker {
                     waker.wake();
@@ -374,8 +374,8 @@ impl App {
             });
             return Ok(());
         }
-        let editor = aimio_markdown::document::RichEditor::from_source(self.text.text())
-            .map_err(|error| error.to_string())?;
+        let editor =
+            RichEditor::planner_from_source(self.text.text()).map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
         self.rich_editor.synced_text = self.text.text().to_owned();
         self.rich_editor.live_prefix = false;
@@ -384,31 +384,87 @@ impl App {
         Ok(())
     }
 
-    /// 编辑事务落位后以最小差异补丁写回唯一文本真源 `TextDoc`，刷新快照与 dirty。
-    pub(crate) fn sync_rich_to_app(&mut self) {
-        let Some((exported, selection)) = self.rich_editor.editor.as_ref().map(|editor| {
-            let exported = editor.export().to_owned();
-            let selection = editor.selection.snapped(&exported);
-            (exported, selection)
-        }) else {
-            return;
-        };
-        if self.text.text() != exported {
-            let (start, old_end, new_end) = aimio_editor::diff_bounds(self.text.text(), &exported);
-            let edit = aimio_editor::TextEdit::new(
-                start..old_end,
-                &exported[start..new_end],
-                selection,
-                aimio_markdown::document::EditKind::Other,
-            );
-            self.text.apply(edit);
-            self.display.shift_edits(start..old_end, new_end - start);
-            self.rich_editor.synced_text = exported;
+    /// 把正文规划器产出的 `TextEdit` 队列落到唯一文本真源 `TextDoc`（一次规划一步撤销），
+    /// 并把选区与派生模型对齐全量状态（`RichEditor` 已用同一编辑重解析派生 `RichDoc`）。
+    pub(crate) fn commit_editor_edits(&mut self) {
+        let edits = self
+            .rich_editor
+            .editor
+            .as_mut()
+            .map(RichEditor::take_pending_edits)
+            .unwrap_or_default();
+        let mut changed = false;
+        for edit in edits {
+            let range = edit.range.clone();
+            let inserted = edit.insert.len();
+            if self.text.apply(edit) {
+                self.display.shift_edits(range, inserted);
+                changed = true;
+            }
+        }
+        if changed {
+            self.rich_editor.synced_text = self.text.text().to_owned();
             self.rich_editor.rebuild_aria_value();
             self.sync_editor_snapshot();
             // 防抖代次信号(审计 27·14):投影变了,翻译防抖需要重新比对。
             self.editor_mutated = true;
         }
+        if let Some(selection) = self
+            .rich_editor
+            .editor
+            .as_ref()
+            .map(|editor| editor.selection)
+        {
+            self.text.set_selection(selection);
+        }
+        self.retain_expanded_block();
+    }
+
+    /// 正文撤销/重做：唯一历史在 `TextDoc`；撤销后平移固定标记并从新源重建派生文档。
+    pub(crate) fn history_step(&mut self, redo: bool) -> bool {
+        let before = self.text.text().to_owned();
+        let done = if redo {
+            self.text.redo()
+        } else {
+            self.text.undo()
+        };
+        if done.is_none() {
+            return false;
+        }
+        self.shift_pins_after(&before);
+        self.rebuild_derived_doc();
+        true
+    }
+
+    /// 以当前 `TextDoc` 为唯一真源重建派生 `RichDoc`（撤销/重做、源码卡/源码页编辑共用）。
+    pub(crate) fn rebuild_derived_doc(&mut self) {
+        let text = self.text.text().to_owned();
+        let selection = self.text.selection();
+        let Some(previous) = self
+            .rich_editor
+            .editor
+            .as_ref()
+            .map(|editor| editor.doc.clone())
+        else {
+            return;
+        };
+        let (start, old_end, new_end) = aimio_editor::diff_bounds(&previous.source, &text);
+        let plan = aimio_markdown::document::plan_reparse(
+            &previous,
+            start..old_end,
+            &text[start..new_end],
+        );
+        let Ok(doc) = aimio_markdown::document::reparse_blocks(&previous, &text, &plan) else {
+            return;
+        };
+        if let Some(editor) = self.rich_editor.editor.as_mut() {
+            editor.adopt_doc(doc, selection);
+            editor.clear_pending();
+        }
+        self.rich_editor.synced_text = text;
+        self.rich_editor.rebuild_aria_value();
+        self.sync_editor_snapshot();
+        self.editor_mutated = true;
         self.retain_expanded_block();
     }
 }

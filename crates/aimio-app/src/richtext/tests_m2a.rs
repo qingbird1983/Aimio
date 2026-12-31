@@ -89,16 +89,23 @@ fn code_block_edit_structure_actions_and_feedback() {
     harness.settle();
     harness.type_text("@");
     harness.settle();
-    assert_eq!(harness.app.editor, "```rust\nfn main() {}@\n```\n\nTail\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "```rust\nfn main() {}@\n```\n\nTail\n"
+    );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "```rust\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "```rust\nfn main() {}\n```\n\nTail\n"
+    );
     harness.key(Key::Home);
     harness.settle();
     harness.key(Key::Backspace);
     harness.settle();
     assert_eq!(
-        harness.app.editor, "```rust\nfn main() {}\n```\n\nTail\n",
+        harness.app.text.text(),
+        "```rust\nfn main() {}\n```\n\nTail\n",
         "backspace at code start must not merge previous block"
     );
 
@@ -117,10 +124,16 @@ fn code_block_edit_structure_actions_and_feedback() {
     harness.settle();
     harness.key(Key::Enter);
     harness.settle();
-    assert_eq!(harness.app.editor, "```python\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "```python\nfn main() {}\n```\n\nTail\n"
+    );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "```rust\nfn main() {}\n```\n\nTail\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "```rust\nfn main() {}\n```\n\nTail\n"
+    );
 
     // 悬停复制按钮：写剪贴板并出现「已复制」反馈，超时恢复。
     let (x, y) = paragraph_screen_point(&harness, "fn main");
@@ -187,7 +200,7 @@ fn code_block_edit_structure_actions_and_feedback() {
     harness.type_text("y");
     harness.settle();
     assert_eq!(
-        harness.app.editor,
+        harness.app.text.text(),
         "```rust\n    let x = 1;\n    y\n```\n\nTail\n"
     );
     let _ = std::fs::remove_dir_all(&root);
@@ -203,14 +216,17 @@ fn code_block_edit_structure_actions_and_feedback() {
     harness.key(Key::Tab);
     harness.settle();
     assert_eq!(
-        harness.app.editor,
+        harness.app.text.text(),
         "```rust\n    let a = 1;\n    let b = 2;\n```\n"
     );
     harness.ctx.input.shift = true;
     harness.key(Key::Tab);
     harness.ctx.input.shift = false;
     harness.settle();
-    assert_eq!(harness.app.editor, "```rust\nlet a = 1;\nlet b = 2;\n```\n");
+    assert_eq!(
+        harness.app.text.text(),
+        "```rust\nlet a = 1;\nlet b = 2;\n```\n"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -279,12 +295,12 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     harness.type_text("!");
     harness.settle();
     assert_eq!(
-        harness.app.editor,
+        harness.app.text.text(),
         "| H1 | H2 |\n| :--- | ---: |\n| alpha! |  |\n\nTail\n"
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // 空单元格点击（基座 Anchor 占位）→ 输入。
     let (x, y) = model_point(&harness, PlacePath::Cell(3), 0);
@@ -293,12 +309,12 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     harness.type_text("x");
     harness.settle();
     assert_eq!(
-        harness.app.editor,
+        harness.app.text.text(),
         "| H1 | H2 |\n| :--- | ---: |\n| alpha | x |\n\nTail\n"
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // Tab/Shift+Tab：选住目标格内容。
     let (x, y) = paragraph_screen_point(&harness, "H1");
@@ -382,7 +398,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
         .caret
         .clone();
     assert_eq!(caret.path, PlacePath::Cell(2));
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let (x, y) = paragraph_screen_point(&harness, "alpha");
     harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
@@ -390,7 +406,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     harness.key(Key::Enter);
     harness.settle();
     assert_eq!(
-        harness.app.editor,
+        harness.app.text.text(),
         "| H1 | H2 |\n| :--- | ---: |\n| alpha |  |\n|  |  |\n\nTail\n"
     );
     let caret = harness
@@ -405,7 +421,7 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     assert_eq!(caret.path, PlacePath::Cell(4));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // Shift+Enter 单元格内硬换行（导出 <br>）并可撤销；首格退格不跨格。
     let (x, y) = paragraph_screen_point(&harness, "alpha");
@@ -421,15 +437,15 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     harness.type_text("line2");
     harness.settle();
     assert!(
-        harness.app.editor.contains("| alpha<br>line2 |  |"),
+        harness.app.text.text().contains("| alpha<br>line2 |  |"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let (x, y) = paragraph_screen_point(&harness, "alpha");
     harness.advance(Duration::from_millis(600));
     harness.click_at((x, y));
@@ -439,7 +455,8 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     harness.key(Key::Backspace);
     harness.settle();
     assert_eq!(
-        harness.app.editor, markdown,
+        harness.app.text.text(),
+        markdown,
         "backspace at cell start must not delete previous cell"
     );
 
@@ -467,15 +484,16 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     assert!(
         harness
             .app
-            .editor
+            .text
+            .text()
             .starts_with("| H1 | H2 |  |\n| :--- | ---: | --- |"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
-    assert!(harness.app.editor.ends_with("\n\nTail\n"));
+    assert!(harness.app.text.text().ends_with("\n\nTail\n"));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     let (x, y) = paragraph_screen_point(&harness, "alpha");
     harness.secondary_click_at((x, y));
@@ -485,14 +503,15 @@ fn table_cells_navigation_hard_break_and_context_menu() {
     assert!(
         harness
             .app
-            .editor
+            .text
+            .text()
             .starts_with("| H1 | H2 |\n| :---: | ---: |"),
         "editor={:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
 
     // 悬停表格复制胶囊：写 TSV 剪贴板并反馈。
     let (x, y) = paragraph_screen_point(&harness, "alpha");
@@ -562,9 +581,9 @@ fn wide_table_scrolls_and_keeps_cell_editing() {
     harness.type_text("!");
     harness.settle();
     assert!(
-        harness.app.editor.contains(&format!("c{index}!")),
+        harness.app.text.text().contains(&format!("c{index}!")),
         "scrolled cell {index} accepts edits: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -172,7 +172,8 @@ fn rich_find_bar_floats_top_right_and_stays_pinned_while_body_scrolls() {
         "dismissing returns focus to the rich editor"
     );
     assert_eq!(
-        harness.app.editor, markdown,
+        harness.app.text.text(),
+        markdown,
         "outside press must not edit the document"
     );
     assert_eq!(
@@ -283,7 +284,8 @@ fn rich_find_replace_row_stays_in_overlay_and_escape_restores_editing() {
         "Escape returns focus to the rich editor"
     );
     assert_eq!(
-        harness.app.editor, markdown,
+        harness.app.text.text(),
+        markdown,
         "Escape must not edit the document"
     );
     assert_eq!(
@@ -305,9 +307,9 @@ fn rich_find_replace_row_stays_in_overlay_and_escape_restores_editing() {
     harness.type_text("Z");
     harness.settle();
     assert!(
-        harness.app.editor.contains('Z'),
+        harness.app.text.text().contains('Z'),
         "the rich editor regains focus after closing: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -371,7 +373,7 @@ fn source_find_bar_floats_top_right_and_close_keeps_source_scroll() {
     harness.type_text("Source line 70");
     harness.settle();
     assert!(
-        harness.app.editor.contains("Source line 70"),
+        harness.app.text.text().contains("Source line 70"),
         "typing goes into the focused query field, not the source text"
     );
     assert_eq!(
@@ -398,7 +400,8 @@ fn source_find_bar_floats_top_right_and_close_keeps_source_scroll() {
         "Escape returns focus to the source editor in cpui"
     );
     assert_eq!(
-        harness.app.editor, markdown,
+        harness.app.text.text(),
+        markdown,
         "Escape must not edit the source text"
     );
     assert!(
@@ -414,14 +417,14 @@ fn source_find_bar_floats_top_right_and_close_keeps_source_scroll() {
     harness.type_text("Q");
     harness.settle();
     assert!(
-        harness.app.editor.contains('Q'),
+        harness.app.text.text().contains('Q'),
         "the source editor regains focus after closing: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
 
     // 外点（源码区内、浮层外）：只关闭并回焦，不改滚动与正文。
     let kept = harness.app.source_scroll_offset;
-    let text_before = harness.app.editor.clone();
+    let text_before = harness.app.text.text().to_owned();
     harness.shortcut(Shortcut::command('f'));
     harness.settle();
     assert!(harness.app.find.open);
@@ -437,7 +440,8 @@ fn source_find_bar_floats_top_right_and_close_keeps_source_scroll() {
         "outside press returns focus to the source editor"
     );
     assert_eq!(
-        harness.app.editor, text_before,
+        harness.app.text.text(),
+        text_before,
         "outside press must not edit the source text"
     );
     assert!(

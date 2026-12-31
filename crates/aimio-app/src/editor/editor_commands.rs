@@ -115,7 +115,7 @@ mod tests {
         tx.send((5, "Hello".to_owned(), Ok("你好".to_owned())))
             .expect("send");
         app.poll_selection();
-        assert_eq!(app.editor, "Hello\n\n你好");
+        assert_eq!(app.text.text(), "Hello\n\n你好");
         assert!(app.dirty);
         assert!(app.selection_rx.is_none());
     }
@@ -140,7 +140,8 @@ mod tests {
             .expect("send");
         app.poll_selection();
         assert_eq!(
-            app.editor, "Hello, brave new world",
+            app.text.text(),
+            "Hello, brave new world",
             "stale result must not land"
         );
         assert!(
@@ -226,7 +227,7 @@ mod tests {
         app.source_editor.focused = false;
         app.toggle_selection_wrap("**");
         app.insert_selection_link();
-        assert_eq!(app.editor, "Hello");
+        assert_eq!(app.text.text(), "Hello");
 
         // 翻译只读冻结期：即使有焦点也不能改文档。
         app.source_editor.focused = true;
@@ -234,13 +235,13 @@ mod tests {
         app.source_editor.readonly = true;
         app.toggle_selection_wrap("**");
         app.insert_selection_link();
-        assert_eq!(app.editor, "Hello");
+        assert_eq!(app.text.text(), "Hello");
         assert!(!app.dirty);
 
         app.running = false;
         app.source_editor.readonly = false;
         app.toggle_selection_wrap("**");
-        assert_eq!(app.editor, "**Hello**");
+        assert_eq!(app.text.text(), "**Hello**");
     }
 
     #[test]
@@ -263,7 +264,8 @@ mod tests {
             .expect("send");
         app.poll_selection();
         assert_eq!(
-            app.editor, "Hello",
+            app.text.text(),
+            "Hello",
             "readonly freeze must drop in-flight insert"
         );
         assert!(!app.dirty);
@@ -299,7 +301,11 @@ mod tests {
         tx.send((5, "01234".to_owned(), Ok("!!".to_owned())))
             .expect("send");
         app.poll_selection();
-        assert_eq!(app.editor, "Hello", "equal-length edits must still drop");
+        assert_eq!(
+            app.text.text(),
+            "Hello",
+            "equal-length edits must still drop"
+        );
         assert!(!app.dirty);
         assert!(app.selection_rx.is_none());
     }

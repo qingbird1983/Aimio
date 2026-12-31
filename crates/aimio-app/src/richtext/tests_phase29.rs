@@ -76,13 +76,13 @@ fn mermaid_unified_source_card_edits_text_doc_and_undoes() {
     assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
     harness.type_text("!");
     harness.settle();
-    assert_ne!(harness.app.editor, markdown);
+    assert_ne!(harness.app.text.text(), markdown);
     assert!(
-        harness.app.editor.contains('!')
-            && harness.app.editor.contains("-->B")
-            && harness.app.editor.ends_with("\n\nTail\n"),
+        harness.app.text.text().contains('!')
+            && harness.app.text.text().contains("-->B")
+            && harness.app.text.text().ends_with("\n\nTail\n"),
         "typing in the Mermaid unified card updates the source: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     assert_eq!(harness.app.display.expanded, Some(block_id));
     assert_eq!(
@@ -92,7 +92,11 @@ fn mermaid_unified_source_card_edits_text_doc_and_undoes() {
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown, "TextDoc undo restores source");
+    assert_eq!(
+        harness.app.text.text(),
+        markdown,
+        "TextDoc undo restores source"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -300,12 +304,12 @@ fn math_unified_source_card_edits_text_doc() {
     assert_eq!(harness.app.rich_editor.source_focus, Some(block_id));
     harness.type_text("!");
     harness.settle();
-    assert_ne!(harness.app.editor, markdown);
-    assert!(harness.app.editor.contains('!'));
+    assert_ne!(harness.app.text.text(), markdown);
+    assert!(harness.app.text.text().contains('!'));
     assert_eq!(harness.app.display.expanded, Some(block_id));
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, markdown);
+    assert_eq!(harness.app.text.text(), markdown);
     let _ = std::fs::remove_dir_all(&root);
 }
 

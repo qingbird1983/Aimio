@@ -115,8 +115,6 @@ pub(crate) struct App {
     pub(crate) document_path: Option<PathBuf>,
     /// 统一文本真源：源码文本、选区、撤销历史与行索引（Phase-29 M2）。
     pub(crate) text: aimio_editor::TextDoc,
-    /// 旧 `App.editor` 兼容快照（由 `text` 同步，M3 删除）。
-    pub(crate) editor: String,
     /// 磁盘基线:dirty = 编辑器值 ≠ saved_text(内容比对,原版口径)。
     pub(crate) saved_text: String,
     /// 载入时的磁盘 mtime:保存前比对,外部编辑器的改动不再被无警告覆盖(审计 18·3)。

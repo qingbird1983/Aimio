@@ -119,7 +119,6 @@ fn replace_current(app: &mut App) {
         toast_unsupported(app);
         return;
     }
-    app.sync_rich_to_app();
     sync_state(&mut app.rich_editor);
     app.rich_editor.follow = false;
     let next = {
@@ -155,7 +154,6 @@ fn replace_all(app: &mut App) {
         toast_unsupported(app);
         return;
     }
-    app.sync_rich_to_app();
     sync_state(&mut app.rich_editor);
     app.rich_editor.follow = false;
     let find = &mut app.rich_editor.find;

@@ -80,14 +80,14 @@ fn block_handle_menu_moves_copies_deletes_and_undoes() {
     }
     let up = tr("richtext-block-move-up");
     click_menu_item(&mut harness, up);
-    assert_eq!(harness.app.editor, "Second\n\nFirst\n\nThird\n");
+    assert_eq!(harness.app.text.text(), "Second\n\nFirst\n\nThird\n");
     assert!(
         harness.find(Role::MenuItem, up).is_none(),
         "menu closes after choosing"
     );
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "First\n\nSecond\n\nThird\n");
+    assert_eq!(harness.app.text.text(), "First\n\nSecond\n\nThird\n");
 
     // 复制 Markdown：写剪贴板、不改文档。
     click_text(&mut harness, "Second");
@@ -95,23 +95,23 @@ fn block_handle_menu_moves_copies_deletes_and_undoes() {
     let copy = tr("richtext-block-copy-markdown");
     let output = click_menu_item(&mut harness, copy);
     assert_eq!(output.clipboard.as_deref(), Some("Second"));
-    assert_eq!(harness.app.editor, "First\n\nSecond\n\nThird\n");
+    assert_eq!(harness.app.text.text(), "First\n\nSecond\n\nThird\n");
 
     // 删除块：一步撤销回到原文。
     click_text(&mut harness, "Second");
     click_handle(&mut harness);
     let delete = tr("richtext-block-delete");
     click_menu_item(&mut harness, delete);
-    assert_eq!(harness.app.editor, "First\n\nThird\n");
+    assert_eq!(harness.app.text.text(), "First\n\nThird\n");
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "First\n\nSecond\n\nThird\n");
+    assert_eq!(harness.app.text.text(), "First\n\nSecond\n\nThird\n");
 
     // 首块上移禁用：点击无效果且菜单保持打开；Esc 关闭并回焦画布。
     click_text(&mut harness, "First");
     click_handle(&mut harness);
     click_menu_item(&mut harness, up);
-    assert_eq!(harness.app.editor, "First\n\nSecond\n\nThird\n");
+    assert_eq!(harness.app.text.text(), "First\n\nSecond\n\nThird\n");
     assert!(
         harness.find(Role::MenuItem, up).is_some(),
         "disabled item keeps menu open"
@@ -185,7 +185,7 @@ fn alt_arrows_move_current_block_and_stop_at_edges() {
 
     harness.shortcut(alt_up);
     harness.settle();
-    assert_eq!(harness.app.editor, "Two\n\nOne\n\nThree\n");
+    assert_eq!(harness.app.text.text(), "Two\n\nOne\n\nThree\n");
     assert_eq!(
         harness
             .app
@@ -203,11 +203,11 @@ fn alt_arrows_move_current_block_and_stop_at_edges() {
     // 已到首块：再按上移无变化（不触发光标移动）。
     harness.shortcut(alt_up);
     harness.settle();
-    assert_eq!(harness.app.editor, "Two\n\nOne\n\nThree\n");
+    assert_eq!(harness.app.text.text(), "Two\n\nOne\n\nThree\n");
 
     harness.shortcut(alt_down);
     harness.settle();
-    assert_eq!(harness.app.editor, "One\n\nTwo\n\nThree\n");
+    assert_eq!(harness.app.text.text(), "One\n\nTwo\n\nThree\n");
     assert_eq!(
         harness
             .app
@@ -224,7 +224,7 @@ fn alt_arrows_move_current_block_and_stop_at_edges() {
     // 一步撤销撤销最近一次移动。
     harness.shortcut(Shortcut::command('z'));
     harness.settle();
-    assert_eq!(harness.app.editor, "Two\n\nOne\n\nThree\n");
+    assert_eq!(harness.app.text.text(), "Two\n\nOne\n\nThree\n");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -244,9 +244,13 @@ fn handle_targets_whole_top_level_blocks_including_lists() {
     harness.shortcut(Shortcut::parse("alt-up").expect("alt-up"));
     harness.settle();
     assert!(
-        harness.app.editor.starts_with("- item one\n- item two\n"),
+        harness
+            .app
+            .text
+            .text()
+            .starts_with("- item one\n- item two\n"),
         "whole list block moved above Top: {:?}",
-        harness.app.editor
+        harness.app.text.text()
     );
     let _ = std::fs::remove_dir_all(&root);
 }

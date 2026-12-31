@@ -69,7 +69,11 @@ fn new_document_opens_in_editing_mode_and_types_immediately() {
     // 自动聚焦的编辑画布可直接键入，不先点锁按钮/画布。
     harness.type_text("新");
     harness.settle();
-    assert_eq!(harness.app.editor, "新", "typing works right after new");
+    assert_eq!(
+        harness.app.text.text(),
+        "新",
+        "typing works right after new"
+    );
     assert!(harness.app.dirty);
     assert!(!path.exists(), "typing keeps draft in memory");
     // 显式保存才真正创建文件。
@@ -95,7 +99,7 @@ fn edit_syncs_to_reading_immediately_and_save_writes_disk() {
     }
     harness.settle();
     let path = harness.app.document_path.clone().expect("document path");
-    assert_eq!(harness.app.editor, "Alpha改\n", "editor projection");
+    assert_eq!(harness.app.text.text(), "Alpha改\n", "editor projection");
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "Alpha\n",

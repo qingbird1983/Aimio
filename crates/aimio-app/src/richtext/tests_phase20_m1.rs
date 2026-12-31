@@ -256,7 +256,8 @@ fn input_assist_skips_code_blocks_and_source_boxes() {
     harness.settle();
     type_chars(&mut harness, "--");
     assert_eq!(
-        harness.app.editor, "$$\nE = mc^2--\n$$\n",
+        harness.app.text.text(),
+        "$$\nE = mc^2--\n$$\n",
         "formula source card keeps literal dashes"
     );
     let _ = std::fs::remove_dir_all(&root);

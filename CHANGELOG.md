@@ -7,7 +7,13 @@
 
 ### Added
 
-- **Phase-29 M3 增量重解析（2026-12-31）**：
+- **Phase-29 M3-2 正文编辑接 `TextDoc`、删第二副本（2027-01-01）**：
+  - `TextEdit`/`diff_bounds` 归 `aimio-markdown::document`（`document/text_edit.rs`，`aimio-editor` 重导出）；`RichEditor` 改作派生规划器（`RichEditor::planner`/`planner_from_source` + `take_pending_edits()`）：每次 `apply` 产出最小 `TextEdit` 入队，正文编辑统一经 app `commit_editor_edits` 写入唯一真源 `TextDoc`。
+  - 删除 `App.editor` 字符串副本与 `sync_rich_to_app` 导出回写路径（全量读取改 `app.text.text()`）；`ensure_rich_session` 更名 `ensure_derived_doc`（仅从 `TextDoc` 导入派生文档）；正文撤销/重做（快捷键与右键菜单）统一走 `TextDoc::undo/redo` + `history_step`（平移固定标记 + 增量重解析重建派生文档）；`RichEditor` 规划器实例关闭自身历史记录。
+  - `TextDoc` 撤销步改为顺序补丁层：一次撤销步可含多次提交，保持连续键入合并、行内辅助/配对同组、块规则独立步，undo/redo 后断组；`adopt_doc` 清空待提交 `TextEdit` 队列。
+  - 光标移动/点击/拖选后同步 `TextDoc` 选区以断开连续键入分组。
+  - 测试：`text_doc_tests::{typing_after_undo_or_redo_starts_new_step, typing_merges_non_append_rules_into_one_step}`；app 结构守卫 `structure_guard::unified_source_truth_has_no_second_editor_copy`；全量 workspace 测试、fmt、clippy `-D warnings`、check-size、check-secrets 通过。
+- **Phase-29 M3-1 增量重解析（2026-12-31）**：
   - 新增 `document::{ReparsePlan, plan_reparse, reparse_blocks}`：段落/标题/代码块内纯文本编辑只重解析受影响顶层块（局部 `import` 单块 + `reparse_blocks` 校验单块覆盖全文且同块类/同语言/标题级别），随后平移到编辑点之后块的 `source` 与 `SourceMap`；段落/标题增删换行、跨块、不可局部块类或校验失败自动回退整篇。
   - `source_map/splice.rs`：`splice_incremental`（移除旧块叶 + 后续块叶偏移平移 + 局部新叶按 id 映射并入）、`remap_ids`（整篇路径按 fresh→final 块 id 重映射）、`complete_empty_leaves`（空段落锚点补叶）。
   - 整篇路径 `reparse_preserving_ids` 改为单次 `import` + `reassign`（旧块继承 id、新增块分配新 id、记录 fresh→final id 映射）直接用 fresh 的 `SourceMap` 重映射，删除二次整篇解析（原 `refresh` 双解析）；`RichDoc::new(next_id)` 语义不变。

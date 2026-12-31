@@ -14,12 +14,24 @@ pub(crate) fn with_editor(app: &mut App, action: impl FnOnce(&mut RichEditor) ->
     let Some(editor) = app.rich_editor.editor.as_mut() else {
         return false;
     };
-    action(editor)
+    let ok = action(editor);
+    if ok {
+        app.commit_editor_edits();
+    } else if let Some(selection) = app
+        .rich_editor
+        .editor
+        .as_ref()
+        .map(|editor| editor.selection)
+    {
+        // 仅选区/待定样式变化（无文本编辑）也同步到唯一规范选区。
+        app.text.set_selection(selection);
+    }
+    ok
 }
 
 pub(crate) fn after_edit(app: &mut App, changed: bool) {
     if changed {
-        app.sync_rich_to_app();
+        app.commit_editor_edits();
         app.rich_editor.follow = true;
         app.rich_editor.preferred_x = None;
     }

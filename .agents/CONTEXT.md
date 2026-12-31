@@ -1,6 +1,6 @@
 # 本轮工作交接（薄入口）
 
-- 日期：2026-12-31 · 会话主题：**Phase-29 M2 完成（统一源码卡 / 手势 / 标记显隐 / 选中态与固定标记）** · 分支 `phase-29-unified-source-truth`
+- 日期：2027-01-01 · 会话主题：**Phase-29 M3 正文编辑接 TextDoc 与删第二副本（M3-1 增量重解析 + M3-2 统一提交）** · 分支 `phase-29-unified-source-truth`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
@@ -51,15 +51,23 @@
      - app：`input_source::sync_derived_doc` 与 `overlay::preedit_state` 改 `diff_bounds` → `plan_reparse` → `reparse_blocks`；`structure_guard` 断言同步改 `plan_reparse`/`reparse_blocks`。
      - 测试：`crates/aimio-markdown/tests/phase29_reparse.rs` 4 条（段落局部+后续块 source/SourceMap、结构敏感回退、代码块插行、300 步随机编辑与全量对拍 export/semantic_hash/块 kind+source/`to_source`/`from_source`）。
 
+  13. M3-2 正文编辑接 `TextDoc`、删第二副本（2027-01-01，待收尾提交）：
+      - `TextEdit`/`diff_bounds` 迁至 `aimio-markdown::document::text_edit`（`aimio-editor` 重导出）；`TextDoc` 撤销步改顺序补丁层（`layers: Vec<Vec<Patch>>`，同 kind + 选区首尾相接合并为一步，undo 逆层序复原、redo 正层序重放，undo/redo 后 `merge_blocked` 断组）。
+      - `RichEditor` 成为派生规划器：`planner`/`planner_from_source` 关闭自身历史；`apply` 产出最小 `TextEdit` 入 `pending_edits` 并采用规划器 `doc_after`（保留块身份）；`take_pending_edits`；`adopt_doc` 清空待提交队列。
+      - App 统一提交：`with_editor` 成功后 `commit_editor_edits`（待提交队列逐条 `TextDoc::apply` + `display.shift_edits` + dirty/aria/选区同步）；`after_edit`、`insert_text`、`find::replace_current/replace_all`、`flush_rich_to_reading`、`input_source::sync_derived_doc` 均接统一路径；`rebuild_derived_doc` 为撤销/重做/源码编辑后的派生重建（diff_bounds → plan_reparse → reparse_blocks → adopt_doc）；`history_step` 走 `TextDoc::undo/redo` + pin 平移 + 重建，快捷键/右键菜单/`can_undo`/`can_redo` 统一改读 `TextDoc`。
+      - 删 `App.editor` 字段与全部读写（改 `app.text.text()`）；删 `sync_rich_to_app`；`ensure_rich_session` 更名 `ensure_derived_doc`（只从 `TextDoc` 导入派生文档，长文档后台线程用 `planner_from_source`）；`handle_input` 末尾在非源码卡焦点时 `sync_selection_from_editor`，断开连续键入分组。
+      - 守卫：`structure_guard::unified_source_truth_has_no_second_editor_copy` 禁止 `sync_rich_to_app`/`ensure_rich_session`/`App.editor` 与 richtext 内 `RichEditor::from_source/new`、`.history.`、`editor.export/undo/redo` 回潮。
+      - 测试：`text_doc_tests::{typing_after_undo_or_redo_starts_new_step, typing_merges_non_append_rules_into_one_step}`；app lib 446 全过、全量 workspace 测试通过。
+
 ## 边界与未完成（下一步）
 
-- 下一步（M3 余项）：规划器迁移输出 `TextEdit`（`document::{edit,mutation,convert,block_ops,inline_rules,paste,table,...}` 改纯规划）→ `TextDoc::apply` → `reparse_blocks`；删除 `RichEditor` 文档/历史/`from_source`/`export` 回写、`edit_source_block`、`sync_rich_to_app`/`ensure_rich_session` 与 `App.editor` 第二字符串副本；`RichEditor` 仅留过渡规划器直至替换。随后 M4（分栏右栏选区同步 + 守卫/性能/全量回归）。
+- 下一步（M3 余项）：把 `RichEditor` 的文档/历史/`from_source`/`export`/`edit_source_block` 彻底迁出（剩余消费者主要是 `aimio-markdown` 自身测试与 `aimio-markdown::document::history`，CLI 已直接用 `EditPlan`）；后续把规划函数改为纯输出 `TextEdit` 并让派生文档统一由 `reparse_blocks` 重建（当前正文 `RichEditor::apply` 采用规划器 `doc_after` 以保留块身份，仅源码卡/撤销/重做走 reparse）。随后 M4（分栏右栏选区同步 + 守卫/性能/全量回归）。
 - 增量重解析当前局部覆盖仅段落/标题/代码块；表格/列表/引用/公式/HTML/frontmatter/图片块内编辑仍回退整篇（结果正确，后续按对拍扩展）。未变块按值 clone 未做结构共享（`shortcut:`）。
-- `RichEditor` 仍是过渡编辑规划器（自身保留 doc/history/`edit_source_block` 供 CLI 与行内公式浮层等旧入口）；`App.editor` 快照与 `EditorState` 旧字段保留到 M3 余项；`RichEditor.history` 与 `TextDoc` 历史在源码卡/正文交替编辑时未完全合栈。
+- `RichEditor` 规划器实例仍持派生 `RichDoc` 与模型选区（`RichEditorState.editor`），但自身 history 为空、导出回写不再被 app 使用；`document/history` 旧历史实现仅服务 markdown 旧测试，待 M3 收口删除。撤销/重做后的派生重建走 `reparse` 的 id 映射（交换块按位置匹配可能对调 id，选区经源字节恢复不受影响）。
 - 标记显隐当前覆盖：行内 bold/italic/delete/highlight/sub/sup/code/link（含表格单元格内）、标题 `# `、引用 `>`、列表 marker/任务框、代码围栏语言 pill；公式/Mermaid/HTML/frontmatter 仍以统一源码卡展开呈现，无独立行内标记层。
 - 选中态口径：块级整块环（不细分块内子对象）；`query::block_at` 命中哪块就选哪块，块间空白清空选中。固定标记入口仅在编辑页渲染区可编辑文字处右键；源码卡内、预览/阅读页尚未提供固定入口。取消固定按“与候选区间相交”移除 pin（可能连带移除重叠的相邻固定）；undo/redo 与编辑区间相交时 pin 丢弃（不保留 pin 历史）。
 
 ## 验证（本轮）
 
-- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 446 passed；markdown 新增 `phase29_reparse` 4 条含 300 步随机对拍）、`scripts/check-size`、`scripts/check-secrets`。
-- **安装版**：M2 验收态 `dist/aimio-0.1.4-setup.exe` 8,837,506 B（2026-12-31 23:48:59，`sha256:94b32099…d1d4b7`），M3 增量重解析未进安装版（内部行为，无可见 UI 变化，随后续 M3 批次重建）。
+- **passed**：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`（全部通过；app lib 446 passed；markdown `phase29_reparse` 4 条含 300 步随机对拍）、`scripts/check-size`、`scripts/check-secrets`。
+- **安装版**：M2 验收态 `dist/aimio-0.1.4-setup.exe` 8,837,506 B（2026-12-31 23:48:59，`sha256:94b32099…d1d4b7`），M3 批次未进安装版（内部行为，无可见 UI 变化，待所有者验收后重建）。

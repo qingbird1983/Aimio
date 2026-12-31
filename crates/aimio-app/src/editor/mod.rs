@@ -15,9 +15,8 @@ use crate::app::App;
 use model::Join;
 
 impl App {
-    /// 从统一文本真源刷新旧快照与 dirty（M3 删除快照）。
+    /// 从统一文本真源刷新 dirty（旧 `app.text.text()` 快照已删除）。
     pub(crate) fn sync_editor_snapshot(&mut self) {
-        self.editor = self.text.text().to_owned();
         self.dirty = self.text.is_dirty_vs(&self.saved_text);
     }
 

@@ -359,19 +359,23 @@ mod tests {
         app.sync_editor_snapshot();
         app.find.query = "foo".to_owned();
         app.find.replacement = "bar".to_owned();
-        sync_matches(&mut app.find, &app.editor);
+        sync_matches(&mut app.find, app.text.text());
         app.running = true;
         app.source_editor.readonly = true;
         app.replace_current();
         app.replace_all();
-        assert_eq!(app.editor, "foo foo", "readonly freeze blocks replacements");
+        assert_eq!(
+            app.text.text(),
+            "foo foo",
+            "readonly freeze blocks replacements"
+        );
         assert!(!app.dirty);
 
         app.running = false;
         app.source_editor.readonly = false;
-        sync_matches(&mut app.find, &app.editor);
+        sync_matches(&mut app.find, app.text.text());
         app.replace_all();
-        assert_eq!(app.editor, "bar bar");
+        assert_eq!(app.text.text(), "bar bar");
     }
 
     #[test]
