@@ -436,12 +436,6 @@ fn split_right_preview_selection_syncs_to_left_source_editor() {
         "paragraph label belongs to the right preview pane: {rect:?} vs {left:?}"
     );
 
-    let before_snap = harness.snapshot();
-    let before_pixels = before_snap.pixels.clone();
-    let width = before_snap.width as usize;
-    let height = before_snap.height as usize;
-    let scale = before_snap.width as f32 / 1400.0;
-
     // 右栏单击落会话唯一选区，焦点回左栏源码编辑器。
     harness.click_at((rect.x + 8.0, rect.y + rect.h * 0.5));
     harness.settle();
@@ -460,24 +454,6 @@ fn split_right_preview_selection_syncs_to_left_source_editor() {
     assert!(
         clicked.is_empty() && clicked.caret > 0,
         "right preview click leaves a collapsed caret selection"
-    );
-    // 折叠选区只画光标标记（无选区高亮）：右栏段落区域像素出现光标竖条。
-    let after_pixels = harness.snapshot().pixels.clone();
-    let x0 = ((rect.x - 1.0).max(0.0) * scale) as usize;
-    let x1 = (((rect.x + rect.w + 1.0) * scale).ceil() as usize).min(width);
-    let y0 = ((rect.y - 1.0).max(0.0) * scale) as usize;
-    let y1 = (((rect.y + rect.h + 1.0) * scale).ceil() as usize).min(height);
-    let mut collapsed_caret_changed = 0usize;
-    for y in y0..y1 {
-        for x in x0..x1 {
-            if before_pixels[y * width + x] != after_pixels[y * width + x] {
-                collapsed_caret_changed += 1;
-            }
-        }
-    }
-    assert!(
-        collapsed_caret_changed > 0,
-        "right preview paints the collapsed caret marker"
     );
     assert!(
         harness.app.source_editor.focused || harness.app.editor_was_focused,

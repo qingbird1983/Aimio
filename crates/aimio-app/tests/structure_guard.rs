@@ -1074,9 +1074,12 @@ fn phase29_unified_selection_and_display_guards() {
     let selection_overlay = read("workspace/reading_base/selection.rs");
     assert!(
         overlay.contains("super::selection::paint(")
-            && selection_overlay.contains("query::caret_rect_for_source(")
-            && selection_overlay.contains("selection.is_empty()"),
-        "readonly preview paints the collapsed caret marker for a collapsed selection"
+            && selection_overlay.contains("query::text_selection_rects("),
+        "readonly preview paints selection highlight through the selection helper"
+    );
+    assert!(
+        !selection_overlay.contains("caret_rect_for_source("),
+        "readonly preview must not paint a collapsed caret marker"
     );
     let src = crate_root().join("src");
     let mut files = Vec::new();

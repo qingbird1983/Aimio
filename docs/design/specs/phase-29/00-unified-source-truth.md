@@ -271,7 +271,7 @@ pub fn selection_rects_for_source(doc: &RichDoc, laid: &LaidDoc, engine: &dyn Te
 pub fn selection_text_source(doc: &RichDoc, laid: &LaidDoc, sel: SourceSelection) -> String;
 ```
 - 删除各页面自持的选区字段：`ReadingBase.selection`、`RichEditor.selection`（`RichEditor` 随 M3 删除）、源码框上下文、各页 `pending_anchor` 的像素/块偏移交接；`SourceSelection` 是唯一真值。
-  - M4 进展（2027-01-01）：`ReadingBase` 不再持选区；`panes::reading_body` 以 `TextDoc.selection` 作为阅读选区输入，帧末变化写回 `TextDoc` 并同步 `EditPlanner.selection`；分栏右栏选区变化触发左栏源码编辑器 `refocus` + `follow`（焦点归左栏、光标行 reveal）；左栏移动光标/选区右栏高亮每帧读取同一 `TextDoc.selection` 跟随。只读预览折叠选区（anchor==caret）按 `query::caret_rect_for_source` 画 2px 正文色折叠光标竖条（P3 定稿）。
+  - M4 进展（2027-01-01）：`ReadingBase` 不再持选区；`panes::reading_body` 以 `TextDoc.selection` 作为阅读选区输入，帧末变化写回 `TextDoc` 并同步 `EditPlanner.selection`；分栏右栏选区变化触发左栏源码编辑器 `refocus` + `follow`（焦点归左栏、光标行 reveal）；左栏移动光标/选区右栏高亮每帧读取同一 `TextDoc.selection` 跟随。只读预览只画选区高亮，不画折叠光标标记（P3 定稿：所有者验收后明确取消折叠光标）。
 - 滚动锚点：`DocViewport.anchor` 改为 `source_byte: usize` + 视口内比例（或由 `SourceMap`/`LaidDoc` 即时换算），分栏/切页传同一源字节；删除 `scroll_sync::{byte_to_anchor, anchor_to_byte}` 的比例估算。
 - 块源码展开层（M2）：`SourceDisplay.expanded` 中的块在块下方追加源码行（范围由 `SourceMap::block_range` 提供，内容取 `TextDoc`）；展开/收起的源码行是统一布局流程的一部分，同一 `SourceDisplay` 下预览/编辑/分栏几何一致；块内输入/选区/撤销绑定同一 `TextDoc` 的该源区间。UI 是否响应某块类的双击展开由设置项 `editor_expand_kinds` 决定（见下），核心不按块类写几何特例。
 - 源码行号（M2，`aimio-editor` 行索引统一提供）：
@@ -348,7 +348,7 @@ pub fn double_click_expand_target(doc: &RichDoc, laid: &LaidDoc, engine: &dyn Te
 ## 待决问题
 
 - ~~P1 源码框形态 / P2 公式 Mermaid 源码同显~~ **已按所有者方向确定（2026-12-31）**：所见即所得任意块可在下方展开本块源码，语法标记可自由选择显示/隐藏——即 D6 的统一源码展开层；哪些块类开发展开入口最终由配置/清单选择，核心先具备任意块/任意源区间的能力。
-- ~~**P3 分栏右栏光标显示**~~ **已定（2027-01-01，所有者验收通过并要求补齐）**：只读预览（锁定阅读页/分栏右栏）画选区高亮；折叠选区（anchor==caret）另画 2px 正文色折叠光标竖条（与源码编辑器同口径，不闪烁、不接收输入），非空选区只画高亮。
+- ~~**P3 分栏右栏光标显示**~~ **已定（2027-01-01，所有者验收后明确取消折叠光标）**：只读预览（锁定阅读页/分栏右栏）只画选区高亮，不画折叠光标标记（`selection.is_empty()` 时无任何覆盖绘制）。
 - ~~P4 ADR-0026~~ **已定（2026-12-31）**：ADR-0026 已生效——源码文本单一真源、统一坐标/编辑内核、共享显示状态决定几何；ADR-0023 决策 1/5 标注部分被修订。
 - ~~P5 块源码展开入口~~ **已定（2026-12-31）**：所见即所得编辑页统一双击块渲染区域展开/收起本块源码（含代码块）；开放块类由设置页 `editor_expand_kinds` 选择（默认全开，可逐类关闭）；关闭的块类双击无附加动作；核心通过统一路由支持全部块类。
 - ~~P6 双击选词让位~~ **已定（2026-12-31，手势总表）**：所见即所得编辑页渲染区双击一律为展开源码（或无附加动作），不再选词；选词保留在展开后的源码编辑区与源码页；单击编辑区仍落光标、不可编辑区仅选中无反馈、链接改 Ctrl+单击。
