@@ -21,6 +21,7 @@
 - M1 第 7 批（当前工作树，未提交）：`semantic`/`typeset` 的 `editing` 几何分支迁到共享 `SourceDisplay.expanded`：
   - `semantic` 去掉 `editing` 参数（段落尾随空格统一保留，空 HTML 不再插占位语义块）；`typeset` 的 `BlockEnv.editing` 删除、`env_hash` 不再含编辑标记；`layout_editing_block` 分叉删除，公式/图片媒体槽与预览统一登记（源码/链接/放大元数据两态一致）。
   - 源码卡/frontmatter/Mermaid/HTML/媒体源码展开只由 `SourceDisplay.expanded` 驱动且单开、展开即全高（去掉 reveal 渐显几何）；预览与编辑共用；预览 frontmatter 展开改为同一可编辑源码卡（去掉旧只读 YAML 卡片）；预览媒体源码按钮接入（`ReadingBase.source_target` 记录块级/媒体槽目标）；预览 Mermaid/图片现在同样暴露源码入口。
+  - 结构守卫 `editing_flag_stays_out_of_semantic_and_geometry_layout` 锁定 `semantic` 与其余 `typeset` 文件不读 `editing`。
   - 边界：`DisplayOptions.editing` 暂留仅作非几何交互覆盖层门控（`CalloutEdit`、`CodeLanguage`、空段落/空单元格零高光标锚点），不参与高度/源码卡几何；旧公式/Mermaid 浮层源码编辑保留至 M2；阅读页媒体槽目标记录仅在阅读页本地，切编辑时同块媒体槽目标未共享（M2 统一展开层收口）。
 
 ## 下一轮（按优先级）

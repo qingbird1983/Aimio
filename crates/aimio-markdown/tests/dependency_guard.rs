@@ -225,6 +225,37 @@ fn code_strings(text: &str) -> String {
 }
 
 #[test]
+fn editing_flag_stays_out_of_semantic_and_geometry_layout() {
+    let root = crate_root().join("src");
+    let mut files = Vec::new();
+    collect_rs(&root.join("semantic"), &mut files);
+    collect_rs(&root.join("typeset"), &mut files);
+    // 仍允许的非几何交互覆盖层：CalloutEdit/CodeLanguage 命中与零高空锚点。
+    let allowed = [
+        "typeset/display.rs",
+        "typeset/blocks.rs",
+        "typeset/code_card.rs",
+        "typeset/table_layout.rs",
+    ];
+    for file in files {
+        let rel = file
+            .strip_prefix(&root)
+            .expect("relative")
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        if allowed.contains(&rel.as_str()) {
+            continue;
+        }
+        let code = code_strings(&fs::read_to_string(&file).expect("source"));
+        assert!(
+            !code.contains("editing"),
+            "{rel} reads editing view flag; geometry/source cards must use shared SourceDisplay"
+        );
+    }
+}
+
+#[test]
 fn parse_and_document_respect_layer_direction() {
     let mut parse_files = Vec::new();
     collect_rs(&crate_root().join("src/parse"), &mut parse_files);
