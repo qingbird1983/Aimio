@@ -1,6 +1,8 @@
 # ADR-0023 单一活文档模型与预览页唯一几何基准
 
-- 状态：生效
+> **决策 1、5 已被 ADR-0026 修订（2026-12-31）**：唯一可变真源改为 Markdown 源码文本（`RichDoc` 降为派生解析视图）；`editing` 不再决定几何，共享 `SourceDisplay` 决定显示状态。
+
+- 状态：生效（决策 1、5 部分被 ADR-0026 修订）
 - 日期：2026-12-26
 - 关联：[ADR-0013](ADR-0013-rich-document-model-wysiwyg.md) · [ADR-0015](ADR-0015-independent-markdown-core.md) · [ADR-0016](ADR-0016-ui-only-app-backend-core.md) · [ADR-0017](ADR-0017-editor-display-uses-base.md) · [Phase-23 方案](../plans/phase-23-page-boundary-and-preview-baseline.md) · [设计稿](../specs/phase-23/00-unified-preview-baseline.md)
 

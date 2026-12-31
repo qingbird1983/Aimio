@@ -1,21 +1,27 @@
 # 工作上下文交接卡
 
-- 更新：2026-12-31 · 会话主题：**Q-251 文件夹卡盖板透明渐变修复验收通过 + 安装版重建** · 当前分支 `main`
+- 更新：2026-12-31 · 会话主题：**Phase-29 方案/设计稿/ADR-0026 定稿与开工准备（M1 待启）** · 当前分支 `phase-29-unified-source-truth`
 
 ## 当前状态（以 roadmap / CHANGELOG 为准）
 
-- 治理：T2（标准），模板版本 v2.1；版本 **0.1.4（已发布，版本号未升）**；仓库 `qingbird1983/Aimio`（public）。
-- Q-251 验收通过（2026-12-31 所有者实机确认透明渐变生效）：文件夹卡绘制拆两层（底层灰盖+纸堆 → 缩略内容 → 上层口袋+高光+文字）、前纸缩略区延伸至口袋之下、暗色玻璃基色取原版 `#2C2C2E`；已回填 roadmap 已完成表。
-- 本地安装版已重建：`dist\aimio-0.1.4-setup.exe` 8,794,292 B（FileVersion/ProductVersion 0.1.4），SHA-256 `B1805DE1B9DF62B311F97AC05071A0ADBA5C38346D0B270CE10AFE4F2F4FFD50`。
+- 治理：T2（标准），模板版本 v2.1；版本 **0.1.4（已发布，版本号未升）**；仓库 `qingbird1983/Aimio`（public，base `main`）。
+- Phase-29「源码单一真源与统一编辑坐标」已立项并开工准备完成：
+  - [方案](../docs/design/plans/phase-29-unified-source-truth.md)（M1~M4 范围合同与验收 A1~A11）
+  - [设计稿 00](../docs/design/specs/phase-29/00-unified-source-truth.md)（`TextDoc` 唯一真源、`SourceSelection` 源字节协调、`SourceMap`、`SourceDisplay` 单开+标记显隐、手势总表、行号与源码页一致、删除清单与守卫）
+  - [ADR-0026](../docs/design/adr/ADR-0026-source-text-single-truth.md) 已生效；ADR-0023 决策 1/5 标注部分被修订
+  - [调研 46](../docs/design/research/46-winc-unified-editor-refactor-evaluation.md) 已登记
+- M1 第一批已落分支 `phase-29-unified-source-truth`：`aimio-markdown` 新增 `SourceMap`（解析期 AST 原文分段映射：`to_source`/`from_source`/`block_range`/`block_at_source` + `document::{doc_to_source, source_to_doc, source_range_of_block}`），`RichDoc` 携带映射；`import.rs` 拆分 `import_inline.rs` 守 600 行；`tests/source_map.rs` 7 项通过。**已知边界**：`SourceMap` 仅在 import 生成，编辑事务回写未刷新；callout 正文重解析块走块首兜底——均待 M1 后续/M3 单源重解析补齐。
+- 所有者 2026-12-31 定稿的交互口径（唯一）：所见即所得编辑页单击可编辑区落光标、单击不可编辑区（图片等）仅选中无反馈、双击任意块渲染区域在块下方展开本块源码（含代码块/表格/公式 Mermaid/图片/HTML/frontmatter；编辑页单开、双击其它块自动收叠当前块、源码块外单击收叠、展开源码编辑区内双击选词不折叠）、链接仅 Ctrl+单击打开、公式/Mermaid 浮层源码面板统一并入源码块、展开源码行号=源码页同位置真实行号、设置页 `editor_expand_kinds` 多选控制可双击展开的块类（默认全开）。
 
 ## 下一轮（按优先级）
 
-1. 其余待办见 roadmap §3 Backlog；Q-246 图片批注待立项、Q-241 遗留待裁决。
-2. Actions runner 恢复后可重跑受影响 workflow。
+1. **Phase-29 M1 续作**（分支 `phase-29-unified-source-truth`）：
+   - 已做：`SourceMap`（解析期）+ 单测 + `RichDoc` 携带；`import` 拆分 `import_inline`。
+   - 待做：症状基线复现测试（源码光标压字、编辑 vs 预览几何差、源码框 vs 源码页、切换/分栏选区跳位）；补齐 `SourceMap` 覆盖（callout/口径与编辑后刷新）；会话唯一 `SourceSelection`（源字节）接入切换/分栏/滚动/阅读选区；源码视图改 `TextEngine` 真实测量；删 `semantic`/`typeset` 的 `editing` 几何分支（保留旧源码编辑覆盖层至 M2）；删 `scroll_sync` 比例估算；`SourceDisplay` 骨架（`expanded: Option<BlockId>`）。
+2. M2（`TextDoc` 内核、源码页迁移、手势总表落地、单开源码块展开层、公式 Mermaid 并入、行号、设置页 `editor_expand_kinds`、标记显隐）；M1+M2 合并验收发布，不带"无法编辑公式"空窗。
+3. 其余待办见 roadmap §3 Backlog；Actions runner 恢复后可重跑受影响 workflow。
 
 ## 自验（本轮）
 
-- **passed**：`cargo fmt --all -- --check`；`cargo clippy --workspace --all-targets -- -D warnings`；全量 `cargo test --workspace --no-fail-fast` 全绿。
-- **passed**：`shot` 离屏自查亮/暗两套；`scripts/check-size` / `check-secrets`。
-- **passed（实机验收）**：所有者 2026-12-31 确认透明效果恢复。
-- **passed（本地安装版）**：release 构建 → ISCC → `dist\aimio-0.1.4-setup.exe` 8,794,292 B。
+- **passed**：`cargo fmt --all`；`cargo clippy -p aimio-markdown --all-targets -- -D warnings`；`cargo test -p aimio-markdown`（含新增 `tests/source_map.rs` 7 项）；`cargo check --workspace`；`scripts/check-size`（1 项活文档软上限提醒，167>150）；`scripts/check-secrets`。
+- **not run**：全工作区 `cargo test --workspace`（本轮只动 `aimio-markdown` 内部，工作区 check 通过）。

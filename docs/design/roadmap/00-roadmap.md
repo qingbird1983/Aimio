@@ -29,7 +29,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| （无进行中任务；下一项从 §3 Backlog 取） | — |
+| Phase-29 源码单一真源与统一编辑坐标 | 进行中：方案/设计稿/ADR-0026 定稿（2026-12-31），分支 `phase-29-unified-source-truth`，M1 实施中（`SourceMap` 解析期首片已落） | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
 
@@ -206,6 +206,7 @@
 
 | 日期 | 决策 | 理由 |
 |---|---|---|
+| 2026-12-31 | **Phase-29 源码单一真源与统一编辑坐标立项**：`TextDoc` 源码唯一真源 / 源字节统一坐标 / 唯一文本编辑内核 / `SourceDisplay` 共享显示状态（单开源码块 + 标记显隐）；所见即所得手势总表（单击可编辑区落光标、不可编辑区仅选中、双击任意块下方展开单开源码块、源码块外单击收叠、Ctrl+单击链接、公式/Mermaid 浮层统一并入、行号同源码页、设置页 `editor_expand_kinds` 块类开关） | 所有者多轮定稿并要求开分支实施；[ADR-0026](../adr/ADR-0026-source-text-single-truth.md) / [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [调研 46](../research/46-winc-unified-editor-refactor-evaluation.md) |
 | 2026-12-30 | **Q-241 D2 定义行两态零高隐藏**（GitHub 口径；几何以块表同构保留 ADR-0023，`edit_source_block` 事务模型级保留）；**遗留**：所见即所得页内定义维护入口待所有者表态（备选 Frontmatter 式折叠摘要行） | 所有者验收反馈要求不显示定义行，与 Phase-20 M2 冲突时以新口径为准 |
 | 2026-12-29 | **图标体系改造分两步**：Q-235 修执行（三态色板 / 悬停变色 / 尺寸收敛 / 自绘收编）；第二步（§3.1）MingCute 双变体 + 智能填充 ⏳ 顺延 | 先治执行漂移再上观感升级；图标入口留变体位 |
 | 2026-12-29 | **plinth 参考边界降级为与 Winc 同级（GPL-3.0 只读禁抄）**；MingCute Icons 资产（Apache-2.0）可取用 | 上游许可证变更（v0.0.8 后换证）；见 `THIRD-PARTY-NOTICES.md` |
