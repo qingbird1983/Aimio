@@ -10,7 +10,7 @@
 - **Phase-29 取消不可编辑对象单击选中环（2027-01-01，所有者要求）**：
   - 删除编辑页不可编辑块/对象单击选中态：移除 `RichEditorState.selected_block`、`richtext/overlay.rs::paint_selected_ring` 及 `render.rs` 绘制，单击不可编辑区域不再画整块 1px `accent` 圆角焦点环（媒体/代码已有自身悬停蓝色焦点环，避免错位重叠两层不同口径的环）；单击不可编辑对象无附加动作/视觉变化，双击展开统一源码卡不受影响。
   - 守卫：app `structure_guard::phase29_unified_selection_and_display_guards` 禁词新增 `selected_block`/`paint_selected_ring`；测试 `richtext::tests_phase29::clicking_non_editable_block_draws_no_ring_and_double_click_expands` 断言单击不可编辑对象像素不变、双击仍展开。
-  - 安装版（2027-01-01）：重建 `dist/aimio-0.1.4-setup.exe` 8,842,034 B（2027-01-01 02:30:36，sha256 `a071ac4cc8db9d61371e9f1515d7a1d65c999f036928920cbb1e7b8c64328e26`）与 `target/release/aimio.exe` 24,313,856 B（02:30:31），版本 0.1.4 不升。
+  - 安装版（2027-01-01）：重建 `dist/aimio-0.1.4-setup.exe` 8,842,034 B（2027-01-01 02:30:36，sha256 `a071ac4cc8db9d61371e9f1515d7a1d65c999f036928920cbb1e7b8c64328e26`）与 `target/release/aimio.exe` 24,313,856 B（02:30:31），版本 0.1.4 不升；**所有者 2027-01-01 验收通过**。
 - **Phase-29 M4 验收后修复：双击展开只向下展开不跳 + 展开/收叠动效（2027-01-01，所有者要求）**：
   - 视口稳定：双击展开/收叠、源码按钮切换与 Esc 收起源码卡时锁定当前视口锚点并清 `follow`（`richtext/blocks.rs::keep_source_viewport`），不再把画面滚到源码卡起点；源码卡只在块下方增高/收叠，展开块及其上方内容静止、下方内容按新高度下移/上收。
   - 展开/收叠动效：统一走 `ui::motion::fold`（≈0.2s，`reduce_motion` 直达终态）；每块动画进度经 `BlockUiState.source_fold: Option<u16>`（0..=1000）进入排版缓存键，`source_box`/`media_card::layout_source_card` 按进度裁卡高与可见文本（动画帧不产 `SourceCardMap`/文本行/命中，头部按钮仅在卡高足够时出现）；`SourceDisplay.expanded` 仍是唯一展开态；编辑页与阅读页各自由每块键驱动收叠动画（旧块留在活跃集播完收起，进度归零移除；首见目标键先 `motion::snap(…, 0.0)` 播放入场）。
