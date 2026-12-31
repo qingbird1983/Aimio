@@ -26,7 +26,7 @@ impl App {
         }
         // 防抖期间编辑器与解析源偏移不一致：等同步落地后再点，避免改错位置。
         // 解析在途时预览仍显示旧 AST，旧偏移同样不能用于当前 source。
-        if self.editor != self.source || !self.units_ready {
+        if self.text.text() != self.source || !self.units_ready {
             return;
         }
         let Some(current) = self.source.as_bytes().get(start..start + 3) else {
@@ -42,8 +42,7 @@ impl App {
         let Ok(text) = String::from_utf8(bytes) else {
             return;
         };
-        self.editor = text.clone();
-        self.editor_external_change();
+        self.replace_source_external(text.clone());
         self.source_dirty_at = None;
         self.apply_source(text);
     }
@@ -112,7 +111,7 @@ mod tests {
             None,
         );
         app.source = "[ ] item".to_owned();
-        app.editor = app.source.clone();
+        app.set_source_text(app.source.clone());
         app.saved_text = app.source.clone();
         app.units_ready = false;
         app.handle_link_click(LinkClick::Task { start: 0 });

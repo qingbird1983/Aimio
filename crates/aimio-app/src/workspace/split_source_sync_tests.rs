@@ -12,7 +12,6 @@ use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role, Setup};
 
 use crate::app::{App, Layout};
-use crate::editor::model::Cursor;
 
 fn write_doc(tag: &str, markdown: &str) -> (PathBuf, PathBuf) {
     let root = std::env::temp_dir().join(format!("aimio-split-sync-{tag}-{}", std::process::id()));
@@ -97,7 +96,10 @@ fn focus_source_editor(harness: &mut Harness<App>) {
 }
 
 fn place_caret(harness: &mut Harness<App>, at: usize) {
-    harness.app.source_editor.cursor = Cursor::at(at);
+    harness
+        .app
+        .text
+        .set_selection(aimio_markdown::document::SourceSelection::caret(at));
     harness.app.source_editor.preferred_x = None;
     harness.settle();
 }

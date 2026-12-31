@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use aimio_markdown::document::SourceSelection;
 use cpui::{Color, Font, Painter, Rect};
 
 use crate::editor::find_replace::FindState;
@@ -46,6 +47,7 @@ pub(crate) fn paint_editor(
     p: &mut Painter<'_>,
     text: &str,
     state: &EditorState,
+    source_selection: SourceSelection,
     find: &FindState,
     view: &ViewMetrics,
     is_dark: bool,
@@ -60,11 +62,11 @@ pub(crate) fn paint_editor(
     }
     let colors = document_theme::colors(is_dark);
     let theme = *p.theme();
-    let current_logical = layout.lines[layout.row_of(state.cursor.caret)].logical;
+    let current_logical = layout.lines[layout.row_of(source_selection.caret)].logical;
     let current_line_bg = colors.text.alpha(0.045);
     let match_bg = FIND_HIGHLIGHT_CURRENT.alpha(0.22);
-    let selection = state.cursor.selection();
-    let has_selection = state.cursor.has_selection();
+    let selection = source_selection.range();
+    let has_selection = !source_selection.is_empty();
     let visible = layout.visible(view.offset, view.view_h);
     for row in visible {
         let line = &layout.lines[row];
@@ -122,7 +124,7 @@ pub(crate) fn paint_editor(
         p,
         text,
         layout,
-        state,
+        source_selection.caret,
         view,
         colors.text,
         colors.caption,
@@ -209,7 +211,7 @@ fn paint_caret(
     p: &mut Painter<'_>,
     text: &str,
     layout: &Layout,
-    state: &EditorState,
+    caret_byte: usize,
     view: &ViewMetrics,
     caret_color: Color,
     preedit_color: Color,
@@ -221,7 +223,7 @@ fn paint_caret(
         return;
     };
     let measure = |s: &str| p.measure(view.face, s);
-    let (cx, cy) = caret_target(layout, text, state.cursor.caret, view, &measure);
+    let (cx, cy) = caret_target(layout, text, caret_byte, view, &measure);
     let (mut caret_x, mut caret_y) = smooth.unwrap_or((cx, cy));
     let preedit = ime.preedit();
     let mut ime_x = cx;

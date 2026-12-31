@@ -60,6 +60,7 @@ impl App {
             engine_fingerprint: None,
             document: Document::None,
             document_path: None,
+            text: aimio_editor::TextDoc::default(),
             editor: String::new(),
             saved_text: String::new(),
             dirty,

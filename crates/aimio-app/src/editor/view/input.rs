@@ -2,13 +2,14 @@
 //! 只读短路与光标滚动跟随。文字真源仍 `App.editor`，改动经 `editor::model`（可撤销）。
 
 use aimio_editor::normalize_newlines;
+use aimio_markdown::document::SourceSelection;
 use std::ops::Range;
 
 use cpui::{CursorIcon, Key, Rect, Response, Ui};
 
 use crate::app::App;
 use crate::editor::layout::PAD_TOP;
-use crate::editor::model::{self, Cursor, Join};
+use crate::editor::model::{self, Join};
 use crate::editor::view::ViewMetrics;
 
 /// 命中坐标 → 全文字节偏移（`at`/`rect` 均为窗口逻辑坐标；canvas rect 已含滚动平移）。
@@ -20,7 +21,7 @@ fn hit(app: &App, ui: &Ui<'_>, view: &ViewMetrics, at: (f32, f32), rect: Rect) -
     let y = at.1 - rect.y;
     let face = view.face;
     let measure = |s: &str| ui.font_system().measure(face, s);
-    layout.hit(&app.editor, x, y, view.cell, &measure)
+    layout.hit(app.text.text(), x, y, view.cell, &measure)
 }
 
 fn inside(pt: (f32, f32), rect: Rect) -> bool {
@@ -68,12 +69,19 @@ fn word_range_at(text: &str, pos: usize) -> Range<usize> {
 }
 
 fn move_caret(app: &mut App, pos: usize, shift: bool) {
-    let pos = model::clamp_pos(&app.editor, pos);
+    let pos = model::clamp_pos(app.text.text(), pos);
     if shift {
-        app.source_editor.cursor.caret = pos;
+        let mut selection = app.text.selection();
+        selection.caret = pos;
+        app.text.set_selection(selection);
     } else {
-        app.source_editor.cursor = Cursor::at(pos);
+        app.text.set_selection(SourceSelection::caret(pos));
     }
+    app.source_editor.preferred_x = None;
+}
+
+fn set_selection(app: &mut App, anchor: usize, caret: usize) {
+    app.text.set_selection(SourceSelection::new(anchor, caret));
     app.source_editor.preferred_x = None;
 }
 
@@ -95,8 +103,8 @@ fn move_vertical(
         let face = view.face;
         let measure = |s: &str| ui.font_system().measure(face, s);
         let (caret_x, row) = layout.caret_x(
-            &app.editor,
-            app.source_editor.cursor.caret,
+            app.text.text(),
+            app.text.selection().caret,
             view.cell,
             &measure,
         );
@@ -109,11 +117,11 @@ fn move_vertical(
         };
         // 超出首/末视觉行：移到文首/文末。
         let pos = if down && row == last {
-            app.editor.len()
+            app.text.text().len()
         } else if !down && row == 0 {
             0
         } else {
-            layout.pos_at_row(&app.editor, x, target_row, view.cell, &measure)
+            layout.pos_at_row(app.text.text(), x, target_row, view.cell, &measure)
         };
         (pos, x)
     };
@@ -122,27 +130,17 @@ fn move_vertical(
 }
 
 fn insert_text(app: &mut App, with: &str, join: Join) -> bool {
-    let state = &mut app.source_editor;
-    let text = &mut app.editor;
-    state.cursor.clamp(text);
-    let range = if state.cursor.has_selection() {
-        state.cursor.selection()
-    } else {
-        let caret = state.cursor.caret;
-        caret..caret
-    };
-    state.replace(text, range, with, join)
+    let range = app.text.selection().range();
+    app.editor_replace(range, with, join)
 }
 
 fn delete_key(app: &mut App, backspace: bool) -> bool {
-    let state = &mut app.source_editor;
-    let text = &mut app.editor;
-    state.cursor.clamp(text);
-    if state.cursor.has_selection() {
-        let selection = state.cursor.selection();
-        return state.replace(text, selection, "", Join::Never);
+    let selection = app.text.selection();
+    if !selection.is_empty() {
+        return app.editor_replace(selection.range(), "", Join::Never);
     }
-    let caret = state.cursor.caret;
+    let caret = selection.caret;
+    let text = app.text.text();
     // CRLF 的 `\r`/`\n` 是一个换行整体：退格/删除都整体删掉，不留下半截换行
     // （审计 45·6；光标异常落在 `\r|\n` 之间时同样整体删除）。
     if caret > 0
@@ -150,7 +148,7 @@ fn delete_key(app: &mut App, backspace: bool) -> bool {
         && text.as_bytes()[caret - 1] == b'\r'
         && text.as_bytes()[caret] == b'\n'
     {
-        return state.replace(text, caret - 1..caret + 1, "", Join::Deleting);
+        return app.editor_replace(caret - 1..caret + 1, "", Join::Deleting);
     }
     let range = if backspace {
         model::prev_boundary(text, caret)..caret
@@ -160,7 +158,7 @@ fn delete_key(app: &mut App, backspace: bool) -> bool {
     if range.is_empty() {
         return false;
     }
-    state.replace(text, range, "", Join::Deleting)
+    app.editor_replace(range, "", Join::Deleting)
 }
 
 /// 每帧输入处理：鼠标选区 → 文本/IME → 按键 → 剪贴板 → 聚焦/失焦与光标跟随。
@@ -173,7 +171,7 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
     let down = ui.input().down;
     let shift = ui.input().shift;
     let readonly = app.source_editor.readonly;
-    let before = (app.source_editor.rev, app.source_editor.cursor);
+    let before = (app.text.revision(), app.text.selection());
 
     // 鼠标：按下聚焦并定位 / 开始拖拽；按住移动扩选；松开结束。
     if let Some(pt) = pointer {
@@ -182,7 +180,7 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
             ui.focus(canvas);
             app.source_editor.focused = true;
             let pos = hit(app, ui, view, pt, rect);
-            app.source_editor.cursor = Cursor::at(pos);
+            app.text.set_selection(SourceSelection::caret(pos));
             app.source_editor.dragging = true;
             app.source_editor.drag_anchor = Some(pos);
             app.source_editor.preferred_x = None;
@@ -191,8 +189,7 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
             && let Some(anchor) = app.source_editor.drag_anchor
         {
             let pos = hit(app, ui, view, pt, rect);
-            app.source_editor.cursor = Cursor { anchor, caret: pos };
-            app.source_editor.preferred_x = None;
+            set_selection(app, anchor, pos);
         }
         if !down && app.source_editor.dragging {
             app.source_editor.dragging = false;
@@ -206,11 +203,11 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
     if canvas.clicked() {
         let pos = hit(app, ui, view, pointer.unwrap_or((rect.x, rect.y)), rect);
         if canvas.clicks() >= 3 {
-            let line = app.source_editor.logical_line(&app.editor, pos);
-            app.source_editor.select(line);
+            let line = app.text.logical_line(pos);
+            set_selection(app, line.start, line.end);
         } else if canvas.double_clicked() {
-            let word = word_range_at(&app.editor, pos);
-            app.source_editor.select(word);
+            let word = word_range_at(app.text.text(), pos);
+            set_selection(app, word.start, word.end);
         }
     }
     // 右键：落在选区外时定位光标并聚焦（菜单里的选区命令依赖聚焦态）。
@@ -218,9 +215,10 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
         && let Some(pt) = pointer
     {
         let pos = hit(app, ui, view, pt, rect);
-        let selection = app.source_editor.cursor.selection();
+        let selection = app.text.selection().range();
         if selection.is_empty() || !selection.contains(&pos) {
-            app.source_editor.cursor = Cursor::at(pos);
+            app.text.set_selection(SourceSelection::caret(pos));
+            app.source_editor.preferred_x = None;
         }
         ui.focus(canvas);
         app.source_editor.focused = true;
@@ -250,13 +248,7 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
             match key {
                 Key::Tab => {
                     if !readonly {
-                        let state = &mut app.source_editor;
-                        let text = &mut app.editor;
-                        if shift {
-                            state.outdent(text);
-                        } else {
-                            state.indent(text);
-                        }
+                        app.indent_source(shift);
                         // 已消费：不 take 会被 cpui 焦点导航带走。
                         ui.take_key(Key::Tab);
                     }
@@ -268,7 +260,7 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
                     delete_key(app, false);
                 }
                 Key::Enter if !readonly => {
-                    let newline = aimio_editor::preferred_newline(&app.editor);
+                    let newline = aimio_editor::preferred_newline(app.text.text());
                     insert_text(app, newline, Join::Typing);
                 }
                 Key::Undo => {
@@ -288,44 +280,33 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
                 }
                 Key::Left | Key::Right => {
                     let right = key == Key::Right;
-                    let state = &mut app.source_editor;
-                    if state.cursor.has_selection() && !shift {
-                        let selection = state.cursor.selection();
-                        state.cursor = Cursor::at(if right {
-                            selection.end
-                        } else {
-                            selection.start
-                        });
-                        state.preferred_x = None;
+                    let selection = app.text.selection();
+                    if !selection.is_empty() && !shift {
+                        let range = selection.range();
+                        move_caret(app, if right { range.end } else { range.start }, false);
                     } else {
-                        let from = model::clamp_pos(&app.editor, state.cursor.caret);
+                        let from = model::clamp_pos(app.text.text(), selection.caret);
                         let to = if right {
-                            model::next_boundary(&app.editor, from)
+                            model::next_boundary(app.text.text(), from)
                         } else {
-                            model::prev_boundary(&app.editor, from)
+                            model::prev_boundary(app.text.text(), from)
                         };
-                        state.preferred_x = None;
-                        if shift {
-                            state.cursor.caret = to;
-                        } else {
-                            state.cursor = Cursor::at(to);
-                        }
+                        move_caret(app, to, shift);
                     }
                 }
                 Key::WordLeft | Key::WordRight => {
                     let right = key == Key::WordRight;
-                    let state = &mut app.source_editor;
-                    let from = model::clamp_pos(&app.editor, state.cursor.caret);
+                    let from = model::clamp_pos(app.text.text(), app.text.selection().caret);
                     let to = if right {
-                        model::word_right(&app.editor, from)
+                        model::word_right(app.text.text(), from)
                     } else {
-                        model::word_left(&app.editor, from)
+                        model::word_left(app.text.text(), from)
                     };
                     move_caret(app, to, shift);
                 }
                 Key::Home | Key::End => {
-                    let caret = app.source_editor.cursor.caret;
-                    let line = app.source_editor.logical_line(&app.editor, caret);
+                    let caret = app.text.selection().caret;
+                    let line = app.text.logical_line(caret);
                     move_caret(
                         app,
                         if key == Key::Home {
@@ -351,11 +332,11 @@ pub(crate) fn handle_input(app: &mut App, ui: &mut Ui<'_>, canvas: &Response, vi
             ui.clear_focus();
         }
     }
-    if (app.source_editor.rev, app.source_editor.cursor) != before {
+    if (app.text.revision(), app.text.selection()) != before {
         app.source_editor.follow = true;
     }
-    if app.source_editor.rev != before.0 {
-        app.dirty = app.editor != app.saved_text;
+    if app.text.revision() != before.0 {
+        app.sync_editor_snapshot();
     }
 }
 
@@ -376,7 +357,7 @@ pub(crate) fn scroll_caret_into_view(
         return;
     };
     app.source_editor.follow = false;
-    let row = layout.row_of(app.source_editor.cursor.caret);
+    let row = layout.row_of(app.text.selection().caret);
     let top = PAD_TOP + row as f32 * view.line_h;
     let bottom = top + view.line_h;
     let offset = ui.scroll_offset(scroll);

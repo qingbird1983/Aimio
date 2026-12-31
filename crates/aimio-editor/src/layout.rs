@@ -4,6 +4,7 @@
 //! 文本列的 x 由视图加上行号栏偏移（见 `text_left`），本模块的 `x` 均相对文本列起点。
 
 use crate::model::{LineIndex, clamp_pos};
+use crate::text_doc::TextDoc;
 
 pub const PAD_X: f32 = 24.0;
 pub const PAD_TOP: f32 = 5.0;
@@ -236,22 +237,27 @@ impl Layout {
 /// 视图调用：按当前文本/宽度/行高确保排版缓存有效（`rev`/宽度/行高不变则复用）。
 pub fn ensure_layout(
     state: &mut crate::model::EditorState,
-    text: &str,
+    doc: &TextDoc,
     cell: f32,
     width: f32,
     line_h: f32,
     measure: &dyn Fn(&str) -> f32,
 ) {
-    let rev = state.rev;
+    let rev = doc.revision();
     let stale = state.layout.as_ref().is_none_or(|layout| {
         layout.rev != rev
             || (layout.width - width).abs() > 0.01
             || (layout.line_h - line_h).abs() > 0.01
     });
     if stale {
-        let index = LineIndex::new(text);
         state.layout = Some(Layout::build(
-            text, &index, cell, width, line_h, rev, measure,
+            doc.text(),
+            doc.line_index(),
+            cell,
+            width,
+            line_h,
+            rev,
+            measure,
         ));
     }
 }

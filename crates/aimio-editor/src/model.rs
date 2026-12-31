@@ -270,15 +270,15 @@ impl EditorState {
         }
     }
 
-    pub fn sync(&mut self, text: &str) {
-        self.ensure_index(text);
-        let rev = self.rev;
+    /// 视图侧高亮同步：文本、行索引与 revision 均来自唯一 `TextDoc`。
+    pub fn sync_text(&mut self, doc: &crate::text_doc::TextDoc) {
         let language = if self.highlight_language.is_empty() {
             "markdown"
         } else {
             self.highlight_language.as_str()
         };
-        self.highlights.sync_for(text, &self.index, rev, language);
+        self.highlights
+            .sync_for(doc.text(), doc.line_index(), doc.revision(), language);
     }
 
     /// 设置词法语言（如 `"rs"` / `"text"` / `"markdown"`）；变化时清掉旧高亮缓存。

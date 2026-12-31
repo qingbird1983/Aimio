@@ -60,7 +60,7 @@ pub(crate) fn render_unsaved(app: &mut App, ui: &mut cpui::Ui<'_>) {
         Some(UnsavedProceed::CloseWindow) => {
             // 放行关窗:先清脏标记(基线对齐编辑器值),`close_requested` 直接放行。
             app.dirty = false;
-            app.saved_text = app.editor.clone();
+            app.saved_text = app.text.text().to_owned();
             ui.request_close();
         }
         None => {}

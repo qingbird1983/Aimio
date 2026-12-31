@@ -180,8 +180,8 @@ impl App {
         self.cache = aimio_translate::TranslationCache::new();
         self.cache_file = None;
         self.source.clear();
-        self.editor.clear();
         self.saved_text.clear();
+        self.set_source_text("");
         self.source_counts = (0, 0);
         self.dirty = false;
         self.source_editor.reset("");
@@ -391,9 +391,9 @@ impl App {
                 // 状态栏字数/行数随内容变更点更新(状态栏每帧只读缓存)。
                 self.source_counts = crate::workspace::status_bar::counts(&text);
                 self.source = text.clone();
-                self.editor = text.clone();
-                self.saved_text = text;
-                self.source_editor.reset(&self.editor);
+                self.saved_text = text.clone();
+                self.set_source_text(text);
+                self.source_editor.reset("");
                 self.source_editor.scroll_top = true;
                 self.dirty = false;
                 // 首屏渐进解析：前缀先回填首屏，整篇解析随后在后台替换（规范 12）。
@@ -450,8 +450,8 @@ impl App {
         self.document_path = None;
         self.source.clear();
         self.source_counts = (0, 0);
-        self.editor.clear();
         self.saved_text.clear();
+        self.set_source_text("");
         self.dirty = false;
         self.source_editor.reset("");
         self.source_editor.set_highlight_language("markdown");

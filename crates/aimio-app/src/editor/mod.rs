@@ -9,28 +9,151 @@ pub(crate) mod layout;
 pub(crate) mod model;
 pub(crate) mod view;
 
+use aimio_markdown::document::{EditKind, SourceSelection};
+
 use crate::app::App;
 use model::Join;
 
 impl App {
+    /// 从统一文本真源刷新旧快照与 dirty（M3 删除快照）。
+    pub(crate) fn sync_editor_snapshot(&mut self) {
+        self.editor = self.text.text().to_owned();
+        self.dirty = self.text.is_dirty_vs(&self.saved_text);
+    }
+
+    /// 装载/替换整篇源码文本（外部切换、重载）：清历史、选区回文首。
+    pub(crate) fn set_source_text(&mut self, text: impl Into<String>) {
+        self.text.reset(text);
+        self.sync_editor_snapshot();
+    }
+
+    fn join_kind(join: Join) -> EditKind {
+        match join {
+            Join::Typing => EditKind::Typing,
+            Join::Deleting => EditKind::Deleting,
+            Join::Never => EditKind::Paste,
+        }
+    }
+
     /// 源码编辑器统一替换入口：成功则按内容比对刷新 dirty（原文仅保存写回）。
     pub(crate) fn editor_replace(&mut self, range: Range<usize>, with: &str, join: Join) -> bool {
-        let changed = self
-            .source_editor
-            .replace(&mut self.editor, range, with, join);
+        let start = aimio_editor::clamp_pos(self.text.text(), range.start);
+        let selection_after = SourceSelection::caret(start + with.len());
+        let edit = aimio_editor::TextEdit::new(range, with, selection_after, Self::join_kind(join));
+        let changed = self.text.apply(edit);
         if changed {
-            self.dirty = self.editor != self.saved_text;
+            self.sync_editor_snapshot();
         }
         changed
     }
 
-    /// 外部直接改写 `app.editor` 后同步编辑器状态（清历史、光标夹紧、刷新 dirty）。
-    /// 富编辑会话由 `synced_text` 比对自动重导入；这里同步清掉旧会话避免残留选区/历史。
-    pub(crate) fn editor_external_change(&mut self) {
-        self.source_editor.invalidate(&self.editor);
+    /// 一组互不重叠替换作为单步撤销提交。
+    pub(crate) fn editor_replace_batch(
+        &mut self,
+        edits: Vec<(Range<usize>, String)>,
+        selection_after: SourceSelection,
+        kind: EditKind,
+    ) -> bool {
+        let changed = self.text.apply_batch(edits, selection_after, kind);
+        if changed {
+            self.sync_editor_snapshot();
+        }
+        changed
+    }
+
+    /// 外部整篇替换为 `text` 并同步会话（任务勾选/链接改写等非编辑页路径）。
+    pub(crate) fn replace_source_external(&mut self, text: impl Into<String>) {
+        self.text.invalidate(text);
         self.rich_editor.clear();
-        self.dirty = self.editor != self.saved_text;
-        // 防抖代次信号（审计 27·14）。
+        self.sync_editor_snapshot();
         self.editor_mutated = true;
     }
+
+    /// 源码页 Tab/Shift+Tab：按当前选区缩进/反缩进，单步撤销。
+    pub(crate) fn indent_source(&mut self, outdent: bool) -> bool {
+        let selection = self.text.selection();
+        let range = selection.range();
+        let line_index = self.text.line_index().clone();
+        let text = self.text.text();
+        let first = line_index.line_of(range.start);
+        let mut last = line_index.line_of(range.end);
+        if !range.is_empty() && last > first && range.end == line_index.start_of(last) {
+            last -= 1;
+        }
+        let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+        if outdent {
+            for line in first..=last {
+                let line_range = line_index.line_range(line);
+                let line_text = &text[line_range.clone()];
+                let remove = if line_text.starts_with('\t') {
+                    1
+                } else {
+                    line_text.bytes().take_while(|&b| b == b' ').count().min(4)
+                };
+                if remove > 0 {
+                    edits.push((line_range.start..line_range.start + remove, String::new()));
+                }
+            }
+            if edits.is_empty() {
+                return false;
+            }
+            let shift = |pos: usize| -> usize {
+                let mut removed = 0usize;
+                for (range, _) in &edits {
+                    if pos >= range.end {
+                        removed += range.end - range.start;
+                    } else if pos > range.start {
+                        removed += pos - range.start;
+                        break;
+                    } else {
+                        break;
+                    }
+                }
+                pos.saturating_sub(removed)
+            };
+            let selection_after = if range.is_empty() {
+                let at = shift(selection.caret);
+                SourceSelection::caret(at)
+            } else {
+                map_selection(selection, shift)
+            };
+            self.editor_replace_batch(edits, selection_after, EditKind::Other)
+        } else {
+            if range.is_empty() {
+                let caret = selection.caret;
+                let selection_after = SourceSelection::caret(caret + aimio_editor::INDENT.len());
+                return self.editor_replace_batch(
+                    vec![(caret..caret, aimio_editor::INDENT.to_owned())],
+                    selection_after,
+                    EditKind::Other,
+                );
+            }
+            for line in first..=last {
+                let line_range = line_index.line_range(line);
+                if !line_range.is_empty() {
+                    edits.push((
+                        line_range.start..line_range.start,
+                        aimio_editor::INDENT.to_owned(),
+                    ));
+                }
+            }
+            if edits.is_empty() {
+                return false;
+            }
+            let shift = |pos: usize| -> usize {
+                let added: usize = edits
+                    .iter()
+                    .filter(|(range, _)| range.start < pos)
+                    .map(|(_, insert)| insert.len())
+                    .sum();
+                pos + added
+            };
+            let selection_after = map_selection(selection, shift);
+            self.editor_replace_batch(edits, selection_after, EditKind::Other)
+        }
+    }
+}
+
+fn map_selection(selection: SourceSelection, shift: impl Fn(usize) -> usize) -> SourceSelection {
+    SourceSelection::new(shift(selection.anchor), shift(selection.caret))
 }

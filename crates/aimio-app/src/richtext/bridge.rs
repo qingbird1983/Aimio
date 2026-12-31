@@ -24,7 +24,7 @@ pub(crate) fn poll_session(app: &mut App) {
             let Some((started_text, _)) = app.rich_editor.pending.take() else {
                 return;
             };
-            if started_text != app.editor {
+            if started_text != app.text.text() {
                 return;
             }
             match result {
@@ -121,18 +121,13 @@ impl App {
         else {
             return;
         };
-        let snapped = selection.snapped(&self.editor);
-        self.source_editor.cursor = crate::editor::model::Cursor {
-            anchor: snapped.anchor,
-            caret: snapped.caret,
-        };
+        let snapped = selection.snapped(self.text.text());
+        self.text.set_selection(snapped);
         self.source_editor.preferred_x = None;
     }
 
     pub(crate) fn sync_source_cursor_to_editor_selection(&mut self) {
-        let cursor = self.source_editor.cursor;
-        let source = aimio_markdown::document::SourceSelection::new(cursor.anchor, cursor.caret);
-        let source = source.snapped(&self.editor);
+        let source = self.text.selection().snapped(self.text.text());
         if let Some(editor) = self.rich_editor.editor.as_mut() {
             editor.selection = source.snapped(&editor.doc.source);
         }
@@ -182,7 +177,8 @@ impl App {
             Layout::Source => {
                 // 从预览/分栏切入源码：预置编辑器滚动字节，定位到右栏当前视口顶。
                 if let Some(byte) = source_byte {
-                    self.source_scroll_byte = Some((byte.max(0.0) as usize).min(self.editor.len()));
+                    self.source_scroll_byte =
+                        Some((byte.max(0.0) as usize).min(self.text.text().len()));
                     self.source_editor.pin_scroll();
                 }
             }
@@ -263,7 +259,7 @@ impl App {
         });
         if let Some(byte) = byte {
             self.scroll_sync_anchor = crate::workspace::scroll_sync::ScrollSyncAnchor::at(byte);
-            self.source_scroll_byte = Some((byte.max(0.0) as usize).min(self.editor.len()));
+            self.source_scroll_byte = Some((byte.max(0.0) as usize).min(self.text.text().len()));
         }
     }
 
@@ -275,8 +271,8 @@ impl App {
         if self.rich_editor.editor.is_none() {
             return;
         }
-        if self.editor != self.source {
-            self.source = self.editor.clone();
+        if self.text.text() != self.source {
+            self.source = self.text.text().to_owned();
             self.source_counts = crate::workspace::status_bar::counts(&self.source);
             self.message = None;
             self.reparse_units();
@@ -341,19 +337,19 @@ impl App {
         }
     }
 
-    /// 确保富编辑会话与 `App.editor` 一致：首次解锁导入；外部改写过投影则重导入并清历史。
+    /// 确保富编辑会话与唯一文本真源 `TextDoc` 一致：首次解锁导入；外部改写过则重导入并清历史。
     /// 长文档改在后台线程导入（`pending` 有值期间 UI 画骨架，`poll_session` 收割）。
     pub(crate) fn ensure_rich_session(&mut self) -> Result<(), String> {
-        let synced =
-            self.rich_editor.editor.is_some() && self.rich_editor.synced_text == self.editor;
+        let source = self.text.text();
+        let synced = self.rich_editor.editor.is_some() && self.rich_editor.synced_text == source;
         if synced {
             return Ok(());
         }
         if self.rich_editor.pending.is_some() {
             return Ok(());
         }
-        if self.editor.len() >= ASYNC_SESSION_MIN_BYTES {
-            let text = self.editor.clone();
+        if source.len() >= ASYNC_SESSION_MIN_BYTES {
+            let text = source.to_owned();
             let waker = self.ui_waker.clone();
             let (tx, rx) = std::sync::mpsc::channel();
             self.rich_editor.pending = Some((text.clone(), rx));
@@ -367,17 +363,17 @@ impl App {
             });
             return Ok(());
         }
-        let editor = aimio_markdown::document::RichEditor::from_source(&self.editor)
+        let editor = aimio_markdown::document::RichEditor::from_source(self.text.text())
             .map_err(|error| error.to_string())?;
         self.rich_editor.editor = Some(editor);
-        self.rich_editor.synced_text = self.editor.clone();
+        self.rich_editor.synced_text = self.text.text().to_owned();
         self.rich_editor.live_prefix = false;
         self.rich_editor.rebuild_aria_value();
         self.rich_editor.focus_reset();
         Ok(())
     }
 
-    /// 编辑事务落位后写回 `App.editor` 投影并刷新 dirty；同步 `synced_text` 防误判外部修改。
+    /// 编辑事务落位后写回唯一文本真源 `TextDoc`，刷新快照与 dirty；同步 `synced_text` 防误判外部修改。
     pub(crate) fn sync_rich_to_app(&mut self) {
         let Some(exported) = self
             .rich_editor
@@ -387,11 +383,12 @@ impl App {
         else {
             return;
         };
-        if self.editor != exported {
-            self.editor = exported;
-            self.rich_editor.synced_text = self.editor.clone();
+        if self.text.text() != exported {
+            // 富编辑撤销栈仍归 RichEditor；写回时保持源码选区并清空旧补丁历史。
+            self.text.invalidate(exported);
+            self.rich_editor.synced_text = self.text.text().to_owned();
             self.rich_editor.rebuild_aria_value();
-            self.dirty = self.editor != self.saved_text;
+            self.sync_editor_snapshot();
             // 防抖代次信号(审计 27·14):投影变了,翻译防抖需要重新比对。
             self.editor_mutated = true;
         }

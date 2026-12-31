@@ -53,7 +53,7 @@ pub(crate) fn gutter_width(digits: usize, cell: f32) -> f32 {
 
 /// 编辑器列：自研源码编辑器占满剩余高度；查找条（打开时）是贴编辑区右上角的浮层（Q-201-B）。
 pub(crate) fn render_editor_pane(app: &mut App, ui: &mut Ui<'_>) {
-    crate::editor::find_replace::sync_matches(&mut app.find, &app.editor);
+    crate::editor::find_replace::sync_matches(&mut app.find, app.text.text());
     let progress = crate::ui::anchor_overlay::prime(
         ui,
         crate::ui::anchor_overlay::AnchorOverlayKind::Find,
@@ -98,8 +98,8 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         .unwrap_or(0.0);
     let view_w = ui.available_width();
 
-    app.source_editor.sync(&app.editor);
-    let line_count = app.source_editor.line_count(&app.editor);
+    app.source_editor.sync_text(&app.text);
+    let line_count = app.text.line_count();
     let gutter_w = gutter_width(decimal_digits(line_count), cell);
     let text_left = PAD_X + gutter_w;
     let wrap_width = (view_w - text_left - PAD_X).max(cell * 4.0);
@@ -107,7 +107,7 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         let measure = |s: &str| ui.font_system().measure(face, s);
         layout::ensure_layout(
             &mut app.source_editor,
-            &app.editor,
+            &app.text,
             cell,
             wrap_width,
             line_h,
@@ -122,7 +122,7 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         if layout.lines.is_empty() {
             return 0.0;
         }
-        let pos = byte.min(app.editor.len());
+        let pos = byte.min(app.text.text().len());
         PAD_TOP + layout.row_of(pos) as f32 * layout.line_h
     });
     let restore_scroll = app.source_editor.refocus_scroll.take();
@@ -151,18 +151,12 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         caret_visible: true,
     };
     // 光标目标位移/重新聚焦时光标保持可见半周期再开始闪烁（避免游走时时有时无）。
+    let source_caret = app.text.selection().caret;
     let caret_point = app.source_editor.layout.as_ref().map(|layout| {
         let measure = |s: &str| ui.font_system().measure(face, s);
-        paint::caret_target(
-            layout,
-            &app.editor,
-            app.source_editor.cursor.caret,
-            &view,
-            &measure,
-        )
+        paint::caret_target(layout, app.text.text(), source_caret, &view, &measure)
     });
-    let target_key =
-        caret_point.map(|(x, y)| (app.source_editor.cursor.caret, x.to_bits(), y.to_bits()));
+    let target_key = caret_point.map(|(x, y)| (source_caret, x.to_bits(), y.to_bits()));
     let blink_start: u128 = ui.local_mut(
         "source-caret-blink",
         || (target_key, elapsed),
@@ -183,7 +177,8 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
         app.source_editor.scroll_top = false;
     }
     let (canvas, scroll_resp) = ui.scroll().w_fill().h_fill().children_with_response(|ui| {
-        let editor = &app.editor;
+        let editor = app.text.text();
+        let selection = app.text.selection();
         let state = &app.source_editor;
         let find = &app.find;
         // 光标平滑（Q-204-I）：平滑值在 `Ui` 上推进，绘制闭包只消费结果；
@@ -209,7 +204,9 @@ fn render_source_editor(app: &mut App, ui: &mut Ui<'_>) {
             .aria_role(cpui::accesskit::Role::MultilineTextInput)
             .aria_label(t!("editor-source-label"))
             .aria_value(editor)
-            .paint(|p| paint::paint_editor(p, editor, state, find, &view, is_dark, caret))
+            .paint(|p| {
+                paint::paint_editor(p, editor, state, selection, find, &view, is_dark, caret)
+            })
     });
     if let Some(target) = restore_scroll.or(scroll_target) {
         ui.set_scroll_offset(&scroll_resp, target);

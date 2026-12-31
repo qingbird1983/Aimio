@@ -66,16 +66,16 @@ impl App {
             Ok(translation) => {
                 // 等待期间文档编辑过(含等长编辑)、全文翻译进入只读冻结，或已进入解锁编辑页
                 // （编辑态禁止后台绕过富模型事务直接改投影）则丢弃(静默;原文未被触碰)。
-                if self.editor != content_snapshot
+                if self.text.text() != content_snapshot
                     || self.running
                     || (self.layout == crate::app::Layout::Preview && !self.page_locked)
                 {
                     return;
                 }
-                let at = if self.editor.is_char_boundary(tail) {
+                let at = if self.text.text().is_char_boundary(tail) {
                     tail
                 } else {
-                    self.editor.len()
+                    self.text.text().len()
                 };
                 self.editor_replace(at..at, &format!("\n\n{translation}"), Join::Never);
                 self.message = Some(t!("settings-translate-selection-done").to_string());
@@ -108,7 +108,7 @@ mod tests {
             None,
             None,
         );
-        app.editor = "Hello".to_owned();
+        app.set_source_text("Hello");
         app.saved_text = String::new();
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
@@ -131,8 +131,9 @@ mod tests {
             None,
         );
         // 发起时快照是 "Hello";落地时文档已编辑变长:旧偏移不可信,整体丢弃。
-        app.editor = "Hello, brave new world".to_owned();
+        app.set_source_text("Hello, brave new world");
         app.saved_text = "Hello".to_owned();
+        app.dirty = false;
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
         tx.send((5, "Hello".to_owned(), Ok("你好".to_owned())))
@@ -216,9 +217,11 @@ mod tests {
             None,
             None,
         );
-        app.editor = "Hello".to_owned();
+        app.set_source_text("Hello");
         app.saved_text = "Hello".to_owned();
-        app.source_editor.select(0..5);
+        app.sync_editor_snapshot();
+        app.text
+            .set_selection(aimio_markdown::document::SourceSelection::new(0, 5));
         // 没有可见焦点（如切到预览/主页残留焦点）：写命令不生效。
         app.source_editor.focused = false;
         app.toggle_selection_wrap("**");
@@ -250,8 +253,9 @@ mod tests {
             None,
             None,
         );
-        app.editor = "Hello".to_owned();
+        app.set_source_text("Hello");
         app.saved_text = "Hello".to_owned();
+        app.sync_editor_snapshot();
         app.running = true;
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
@@ -286,8 +290,9 @@ mod tests {
             None,
             None,
         );
-        app.editor = "Hello".to_owned();
+        app.set_source_text("Hello");
         app.saved_text = "Hello".to_owned();
+        app.sync_editor_snapshot();
         let (tx, rx) = std::sync::mpsc::channel();
         app.selection_rx = Some(rx);
         // 快照与现 editor 字节数相同(5 == 5),内容不同:旧守卫放行、新守卫丢弃。

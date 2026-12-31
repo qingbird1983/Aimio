@@ -5,6 +5,7 @@
 //! 全局快捷键的包装（`editor_commands.rs`）仍先检查编辑器聚焦再委托到本层；菜单路径不依赖
 //! 编辑器是否失焦（菜单行聚焦导致编辑器失焦时命令仍可执行）。
 
+use aimio_markdown::document::SourceSelection;
 use cpui::Ui;
 
 use crate::app::App;
@@ -29,21 +30,22 @@ impl EditorCommand {
     /// 命令当前是否可用（菜单禁用态 + 键盘执行门控共用）。
     pub(crate) fn available(self, app: &App) -> bool {
         let editable = !app.running && !app.source_editor.readonly;
-        let selection = app.source_editor.cursor.selection();
+        let selection = app.text.selection().range();
         let has_selection = !selection.is_empty();
         match self {
             Self::Cut => editable && has_selection,
             Self::Copy => has_selection,
             Self::Paste => editable,
             Self::SelectAll => true,
-            Self::Undo => editable && app.source_editor.can_undo(),
-            Self::Redo => editable && app.source_editor.can_redo(),
+            Self::Undo => editable && app.text.can_undo(),
+            Self::Redo => editable && app.text.can_redo(),
             Self::Bold | Self::Code | Self::Link => editable,
             Self::Translate => {
                 editable
                     && has_selection
                     && app
-                        .editor
+                        .text
+                        .text()
                         .get(selection)
                         .is_some_and(|text| !text.trim().is_empty())
                     && app.selection_rx.is_none()
@@ -64,10 +66,10 @@ impl App {
         if !command.available(self) {
             return false;
         }
-        let selection = self.source_editor.cursor.selection();
+        let selection = self.text.selection().range();
         let handled = match command {
             EditorCommand::Cut => {
-                let Some(text) = self.editor.get(selection.clone()).map(str::to_owned) else {
+                let Some(text) = self.text.text().get(selection.clone()).map(str::to_owned) else {
                     return false;
                 };
                 if self.editor_replace(selection, "", Join::Never) {
@@ -78,7 +80,7 @@ impl App {
                 }
             }
             EditorCommand::Copy => {
-                let Some(text) = self.editor.get(selection).map(str::to_owned) else {
+                let Some(text) = self.text.text().get(selection).map(str::to_owned) else {
                     return false;
                 };
                 if text.is_empty() {
@@ -96,11 +98,24 @@ impl App {
                 self.paste_text(&raw)
             }
             EditorCommand::SelectAll => {
-                self.source_editor.select(0..self.editor.len());
+                let len = self.text.text().len();
+                self.text.set_selection(SourceSelection::new(0, len));
                 true
             }
-            EditorCommand::Undo => self.source_editor.undo(&mut self.editor),
-            EditorCommand::Redo => self.source_editor.redo(&mut self.editor),
+            EditorCommand::Undo => match self.text.undo() {
+                Some(_) => {
+                    self.source_editor.preferred_x = None;
+                    true
+                }
+                None => false,
+            },
+            EditorCommand::Redo => match self.text.redo() {
+                Some(_) => {
+                    self.source_editor.preferred_x = None;
+                    true
+                }
+                None => false,
+            },
             EditorCommand::Bold => self.wrap_selection("**"),
             EditorCommand::Code => self.wrap_selection("`"),
             EditorCommand::Link => self.link_selection(),
@@ -110,7 +125,7 @@ impl App {
             }
         };
         if handled {
-            self.dirty = self.editor != self.saved_text;
+            self.sync_editor_snapshot();
         }
         handled
     }
@@ -121,7 +136,7 @@ impl App {
             return false;
         }
         let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
-        let newline = aimio_editor::preferred_newline(&self.editor);
+        let newline = aimio_editor::preferred_newline(self.text.text());
         let text = if newline == "\n" {
             normalized
         } else {
@@ -132,31 +147,27 @@ impl App {
 
     /// 用 `with` 替换光标处选区（或插入到光标）。
     fn editor_cursor_replace(&mut self, with: &str, join: Join) -> bool {
-        self.source_editor.cursor.clamp(&self.editor);
-        let range = if self.source_editor.cursor.has_selection() {
-            self.source_editor.cursor.selection()
-        } else {
-            let caret = self.source_editor.cursor.caret;
-            caret..caret
-        };
+        let range = self.text.selection().range();
         self.editor_replace(range, with, join)
     }
 
     /// 选区包裹/解包（加粗 `**`、行内代码 `` ` ``），恢复选区。
     pub(crate) fn wrap_selection(&mut self, marker: &'static str) -> bool {
-        let selection = self.source_editor.cursor.selection();
-        let (range, text, restored) = wrap_plan(&self.editor, selection, marker);
+        let selection = self.text.selection().range();
+        let (range, text, restored) = wrap_plan(self.text.text(), selection, marker);
         let changed = self.editor_replace(range, &text, Join::Never);
-        self.source_editor.select(restored);
+        self.text
+            .set_selection(SourceSelection::new(restored.start, restored.end));
         changed
     }
 
     /// 选区转 `[文本]()` 并停在 URL 位置。
     pub(crate) fn link_selection(&mut self) -> bool {
-        let selection = self.source_editor.cursor.selection();
-        let (range, text, restored) = link_plan(&self.editor, selection);
+        let selection = self.text.selection().range();
+        let (range, text, restored) = link_plan(self.text.text(), selection);
         let changed = self.editor_replace(range, &text, Join::Never);
-        self.source_editor.select(restored);
+        self.text
+            .set_selection(SourceSelection::new(restored.start, restored.end));
         changed
     }
 
@@ -165,9 +176,10 @@ impl App {
         if self.running || self.selection_rx.is_some() {
             return;
         }
-        let selection = self.source_editor.cursor.selection();
+        let selection = self.text.selection().range();
         let text = self
-            .editor
+            .text
+            .text()
             .get(selection.clone())
             .unwrap_or_default()
             .to_owned();
@@ -181,7 +193,7 @@ impl App {
         };
         let tail = selection.end;
         // 翻译期间内容快照：回流时只有原文未变才插入，避免长编辑后按旧偏移错位。
-        let content_snapshot = self.editor.clone();
+        let content_snapshot = self.text.text().to_owned();
         let (tx, rx) = std::sync::mpsc::channel();
         self.selection_rx = Some(rx);
         // 取消句柄挂 App（审计 43·28）：在途任务有可追踪的状态句柄，不再只等超时。
@@ -204,7 +216,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::EditorCommand::*;
-    use crate::editor::model::Cursor;
+    use aimio_markdown::document::SourceSelection;
 
     fn app_with(text: &str) -> crate::app::App {
         let mut app = crate::app::App::new(
@@ -215,15 +227,16 @@ mod tests {
             None,
             None,
         );
-        app.editor = text.to_owned();
+        app.set_source_text(text);
         app.saved_text = text.to_owned();
+        app.sync_editor_snapshot();
         app
     }
 
     #[test]
     fn availability_tracks_selection_history_and_readonly() {
         let mut app = app_with("hello");
-        app.source_editor.select(0..5);
+        app.text.set_selection(SourceSelection::new(0, 5));
         assert!(Copy.available(&app));
         assert!(Cut.available(&app));
         assert!(Paste.available(&app));
@@ -236,14 +249,14 @@ mod tests {
         );
 
         // No selection: copy/cut/translate are disabled; wrap commands remain available.
-        app.source_editor.cursor = Cursor::at(2);
+        app.text.set_selection(SourceSelection::caret(2));
         assert!(!Copy.available(&app));
         assert!(!Cut.available(&app));
         assert!(!Translate.available(&app));
         assert!(Bold.available(&app));
 
         // Readonly/running: only Copy (and SelectAll) remain available.
-        app.source_editor.select(0..5);
+        app.text.set_selection(SourceSelection::new(0, 5));
         app.running = true;
         app.source_editor.readonly = true;
         assert!(Copy.available(&app));
@@ -259,10 +272,10 @@ mod tests {
     #[test]
     fn paste_text_replaces_selection_and_normalizes_newlines() {
         let mut app = app_with("hello world");
-        app.source_editor.select(6..11);
+        app.text.set_selection(SourceSelection::new(6, 11));
         assert!(app.paste_text("there\r\nfriend"));
         assert_eq!(app.editor, "hello there\nfriend");
-        assert_eq!(app.source_editor.cursor.selection(), 18..18);
+        assert_eq!(app.text.selection().range(), 18..18);
         assert!(app.dirty);
         assert!(!app.paste_text(""));
     }
@@ -270,15 +283,15 @@ mod tests {
     #[test]
     fn wrap_and_link_commands_edit_and_keep_selection() {
         let mut app = app_with("ab cd");
-        app.source_editor.select(3..5);
+        app.text.set_selection(SourceSelection::new(3, 5));
         assert!(app.wrap_selection("**"));
         assert_eq!(app.editor, "ab **cd**");
-        assert_eq!(app.source_editor.cursor.selection(), 5..7);
+        assert_eq!(app.text.selection().range(), 5..7);
         assert!(app.wrap_selection("**"));
         assert_eq!(app.editor, "ab cd");
-        app.source_editor.select(0..2);
+        app.text.set_selection(SourceSelection::new(0, 2));
         assert!(app.link_selection());
         assert_eq!(app.editor, "[ab]() cd");
-        assert_eq!(app.source_editor.cursor.selection(), 5..5);
+        assert_eq!(app.text.selection().range(), 5..5);
     }
 }

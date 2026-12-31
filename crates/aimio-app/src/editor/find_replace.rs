@@ -61,17 +61,20 @@ impl App {
         }
         let replacement = self.find.replacement.clone();
         let edits: Vec<TextPatch> =
-            replacement_edits(&self.editor, &self.find.matches, &replacement);
+            replacement_edits(self.text.text(), &self.find.matches, &replacement);
         if edits.is_empty() {
             return;
         }
-        let cursor = self.source_editor.cursor;
-        let changed = self
-            .source_editor
-            .replace_group(&mut self.editor, edits, cursor);
-        if changed {
-            self.dirty = self.editor != self.saved_text;
-        }
+        let selection_after = self.text.selection();
+        let edits = edits
+            .into_iter()
+            .map(|edit| (edit.start..edit.start + edit.before.len(), edit.after))
+            .collect();
+        self.editor_replace_batch(
+            edits,
+            selection_after,
+            aimio_markdown::document::EditKind::ReplaceAll,
+        );
     }
 }
 
@@ -351,8 +354,9 @@ mod tests {
             None,
             None,
         );
-        app.editor = "foo foo".to_owned();
+        app.set_source_text("foo foo");
         app.saved_text = "foo foo".to_owned();
+        app.sync_editor_snapshot();
         app.find.query = "foo".to_owned();
         app.find.replacement = "bar".to_owned();
         sync_matches(&mut app.find, &app.editor);

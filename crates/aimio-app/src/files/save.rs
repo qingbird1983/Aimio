@@ -63,7 +63,7 @@ impl App {
             return false;
         }
         // 编辑器值即当前值(cpui textarea 直接绑定;M2 落位防抖镜像时保持同一口径)。
-        let text = self.editor.clone();
+        let text = self.text.text().to_owned();
         match write_document(&path, &text) {
             Ok(()) => {
                 self.saved_text = text;
@@ -105,7 +105,7 @@ impl App {
                 return;
             }
         };
-        let text = self.editor.clone();
+        let text = self.text.text().to_owned();
         match write_document(&path, &text) {
             Ok(()) => {
                 self.draft_new = false;
@@ -188,7 +188,7 @@ mod tests {
             None,
             None,
         );
-        app.editor = "new content".to_owned();
+        app.set_source_text("new content");
         let source = dir.join("orig.md");
         app.document_path = Some(source.clone());
         app.document = Document::Loaded {
@@ -227,7 +227,7 @@ mod tests {
         app.document = Document::Loaded {
             name: "doc.md".to_owned(),
         };
-        app.editor = "unsaved changes".to_owned();
+        app.set_source_text("unsaved changes");
         app.saved_text = String::new();
         app.dirty = true;
 
@@ -261,7 +261,7 @@ mod tests {
         app.document = Document::Loaded {
             name: file.display().to_string(),
         };
-        app.editor = "mine".to_owned();
+        app.set_source_text("mine");
         app.saved_text = String::new();
         app.dirty = true;
         // 过期基线（UNIX_EPOCH 必然早于任何真实 mtime）
@@ -297,7 +297,7 @@ mod tests {
         app.document = Document::Loaded {
             name: file.display().to_string(),
         };
-        app.editor = "v1".to_owned();
+        app.set_source_text("v1");
         app.saved_text = String::new();
         app.dirty = true;
         app.loaded_mtime = None; // 新文档无基线，不拦截首次保存
@@ -336,7 +336,7 @@ mod tests {
         app.document = Document::Loaded {
             name: file.display().to_string(),
         };
-        app.editor = "my draft".to_owned();
+        app.set_source_text("my draft");
         app.saved_text = String::new();
         app.dirty = true;
         app.draft_new = true;

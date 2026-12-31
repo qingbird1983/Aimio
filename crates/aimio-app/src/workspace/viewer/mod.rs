@@ -202,33 +202,41 @@ impl App {
         {
             return;
         }
-        let Some(viewer) = self.viewer.as_mut() else {
+        if self.viewer.is_none() {
             return;
-        };
+        }
         match loaded.outcome {
             Ok(ViewerLoadOk::Text(text)) => {
                 self.saved_text = text.clone();
                 self.source = text.clone();
                 self.source_counts = crate::workspace::status_bar::counts(&text);
-                self.editor = text.clone();
-                self.source_editor.reset(&text);
+                self.set_source_text(text);
+                self.source_editor.reset("");
                 self.source_editor.scroll_top = true;
                 self.source_editor
                     .set_highlight_language(&text_view_language(&loaded.path));
                 self.find.reset_matches();
-                viewer.state = ViewerState::Text;
+                if let Some(viewer) = self.viewer.as_mut() {
+                    viewer.state = ViewerState::Text;
+                }
             }
             Ok(ViewerLoadOk::Image(decoded)) => {
-                viewer.state = ViewerState::Image {
-                    content: Rc::new(decoded.into_content()),
-                    scale: 0.0,
-                    fit: 0.0,
-                    pan: (0.0, 0.0),
-                    drag: None,
-                    last_click: None,
-                };
+                if let Some(viewer) = self.viewer.as_mut() {
+                    viewer.state = ViewerState::Image {
+                        content: Rc::new(decoded.into_content()),
+                        scale: 0.0,
+                        fit: 0.0,
+                        pan: (0.0, 0.0),
+                        drag: None,
+                        last_click: None,
+                    };
+                }
             }
-            Err(error) => viewer.state = ViewerState::Failed(error),
+            Err(error) => {
+                if let Some(viewer) = self.viewer.as_mut() {
+                    viewer.state = ViewerState::Failed(error);
+                }
+            }
         }
     }
 }

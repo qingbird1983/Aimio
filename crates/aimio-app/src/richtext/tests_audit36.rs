@@ -256,7 +256,7 @@ fn failed_document_cannot_unlock_into_empty_editor() {
     app.document = Document::Loaded {
         name: "ok.md".into(),
     };
-    app.editor = "body\n".into();
+    app.set_source_text("body\n");
     app.offscreen_unlock = true;
     crate::richtext::poll_offscreen_unlock(&mut app);
     assert!(!app.page_locked, "loaded document still unlocks");
@@ -343,15 +343,15 @@ fn layout_switch_keeps_selection_between_preview_and_source() {
     harness.app.set_layout(Layout::Source);
     harness.frame();
     harness.settle();
-    assert_eq!(harness.app.source_editor.cursor.anchor, a);
-    assert_eq!(harness.app.source_editor.cursor.caret, b);
+    assert_eq!(harness.app.text.selection().anchor, a);
+    assert_eq!(harness.app.text.selection().caret, b);
 
     let c = source.find("bold").unwrap();
     let d = c + "bo".len();
-    harness.app.source_editor.cursor = crate::editor::model::Cursor {
-        anchor: c,
-        caret: d,
-    };
+    harness
+        .app
+        .text
+        .set_selection(aimio_markdown::document::SourceSelection::new(c, d));
     harness.app.set_layout(Layout::Preview);
     harness.frame();
     harness.settle();

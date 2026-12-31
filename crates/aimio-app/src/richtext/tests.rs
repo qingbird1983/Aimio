@@ -325,8 +325,9 @@ fn external_edits_reimport_and_clear_history() {
 
     harness.shortcut(Shortcut::command('1'));
     harness.settle();
-    harness.app.editor = "# T\n\nChanged externally.\n".to_owned();
-    harness.app.editor_external_change();
+    harness
+        .app
+        .replace_source_external("# T\n\nChanged externally.\n");
     assert!(harness.app.dirty);
     assert!(harness.app.rich_editor.editor.is_none());
     harness.shortcut(Shortcut::command('3'));
