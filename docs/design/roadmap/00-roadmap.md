@@ -29,12 +29,13 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Q-251 文件夹卡片盖板透明渐变修复（口袋层序 + 暗色玻璃基色）；待所有者实机验收 | 交付：`gallery/card` 绘制分层 + 单测回归；自验：gallery 100 单测 + 离屏 shot 亮/暗自查 |
+| （无进行中任务；下一项从 §3 Backlog 取） | — |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
 
 | 日期 | 范围 / 一句话结论 | 文档 |
 |---|---|---|
+| 2026-12-31 | Q-251 文件夹卡片盖板（玻璃前片）透明渐变修复；所有者实机验收通过 | [gallery-cards](../ui/gallery-cards.md) |
 | 2026-12-31 | Q-247 ~ Q-250 修复审计 45 全部 44 条发现（6 Must / 12 Should / 2 Nice + 附录 24）；所有者验收通过 | [调研 45](../research/45-ponytail-audit-2026-12-30.md) |
 | 2026-12-31 | **v0.1.4 发布**（0.1.3→0.1.4；手动发布，GitHub Actions runner 队列阻塞） | [GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.4) / [发布日志](../../../.github/release-notes/v0.1.4.md) |
 | 2026-12-30 | Q-240 / Q-241 Markdown 语法覆盖修复批与验收反馈二批；验收通过（遗留：`![[...]]`/`<details>`、笔记方言 B2~B8、D2 维护入口待裁决） | [调研 44](../research/44-syntax-coverage-inventory.md) |
