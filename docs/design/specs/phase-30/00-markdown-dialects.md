@@ -25,7 +25,7 @@
 
 | 能力 | 归属 | 入口/落点 |
 |---|---|---|
-| 语法识别与语义归一 | `aimio-markdown` | `parse/node.rs` 新 `NodeKind`、`parse/dialect.rs`（或拆 `parse/note_dialect.rs`）、`semantic` 新/扩节点、`document` 模型与源范围 |
+| 语法识别与语义归一 | `aimio-markdown` | `semantic/inline_dialect.rs`（行内方言切分）、`semantic/block.rs`（`[TOC]` 块识别）、`semantic/{inline_atoms,inline_build,source,mod}.rs`；document 模型不改（文本即源原文，往返天然保真） |
 | 源映射与标记显隐 | `aimio-markdown` | `document/source_map`、`query::marker_reveal_ranges` |
 | 排版/场景/命中/导出 | `aimio-markdown` | `render`（调色板 token）、`typeset`、`scene`（`HitRegion`）、`document/export*.rs` |
 | WikiLink/嵌入目标解析、缺失判定、TOC 大纲 | `aimio-workspace` / `aimio-markdown::parse::outline` | `aimio-workspace::links` 新纯函数；大纲条目纯函数 |
@@ -39,8 +39,7 @@
 
 - **写法**：`[[target]]`、`[[target|alias]]`、`[[target#anchor]]`、`[[target#anchor|alias]]`、`[[#anchor]]`。
 - **边界**：同一行内、双中括号内非空、不嵌套、不跨行；`|` 与 `#` 取各自第一个（`#` 在 `|` 之前）；反斜杠转义 `\[[` 不识别；GFM 表格单元格内用 `\|` 转义（解析层还原为 `|` 后交给 WikiLink 识别）。
-- **parse**：`NodeKind::WikiLink { target, alias, anchor }`，range 覆盖整个 `[[…]]`，`Document::slice` 可回原文。
-- **L1**：新增 `InlineNode::WikiLink { target: String, alias: Option<String>, anchor: Option<String> }`（不改 `Link` 现有结构）。
+- **L1 归一（M1 落地）**：`semantic/inline_dialect.rs` 从普通 `Text` 原子切出 `InlineNode::WikiLink { target, alias, anchor }`（不改 parse `NodeKind`、不改 `Link` 与 document 模型）；显示文字由 `wiki_link_label` 派生，`InlineSource::Text` 映射回模型偏移（alias/target/anchor 在 `rich.text` 中的位置）。
 - **显示文本**：`alias` 非空时显示别名；否则 `[[#锚点]]` 显示锚点文本；否则显示 `target`（原文，不自动加 `.md`）。
 - **样式**：内部链接样式（链接色/悬停下划线沿用链接规则）；缺失态用弱化/警示前景 token（具体色值按视觉基准选，实施时在 `render` 调色板定义语义名，不写死颜色）。
 - **解析（M2，`aimio-workspace::links` 新纯函数）**：`resolve_wiki_link(target, anchor, current_document, workspace_root, files) -> WikiTarget { Anchor(String) | Document { path, anchor } | Missing }`
@@ -56,7 +55,7 @@
 
 - **写法**：`![[file.png]]`、`![[file.png|300]]`（`|` 后纯数字 = 宽度 px；其它如 `|300x200` 本轮不识别、保留字面）；表格内 `\|` 同 2.1。
 - **仅图片**：目标扩展名属图片格式表（png/jpg/jpeg/gif/webp/svg/bmp/ico，与 `ImageFormat` 一致）才识别为嵌入；其余（如 `![[README]]`）保留字面文本，不做文档嵌入。
-- **parse**：`NodeKind::WikiEmbed { target, width: Option<u32> }`；L1 归一到既有 `InlineNode::Image(ImageNode)`：`source` 为相对当前文档目录的 target，`sizing = Px(w)` 或 `Natural`，`alt` 为文件名；L3/L4 走唯一图片策略（行内/块流、宽度上限、占位、裂图、缩放）。
+- **L1 归一（M1 落地）**：`semantic/inline_dialect.rs` 识别 `![[…]]`，归一到既有 `InlineNode::Image(ImageNode)`：`source` 为相对当前文档目录的 target，`sizing = Px(w)` 或 `Natural`，`alt` 为 target；非图片扩展名或非法宽度参数整段保留字面（内部 `[[…]]` 不再识别为 WikiLink）；L3/L4 走唯一图片策略（行内/块流、宽度上限、占位、裂图、缩放）。
 - **目标解析**：相对当前文档目录（含工作区按名解析与 2.1 共用同一解析入口/结果表，M2）；解析到工作区外/不存在 → 既有 `MediaState::Missing` 占位（不新增占位组件）。
 - **交互**：沿用图片既有交互（放大查看器等），无新手势。
 
@@ -64,13 +63,13 @@
 
 - **触发**：`#` 位于行首或前一字符为空白/常见开启分隔（`(` `[` `{` `（` 等）；`#` 后至少 1 个允许字符（字母/数字/CJK/下划线/`-`/`/`），遇其它字符或空白结束；前一字符是字母数字、`]`、`)`、`#`、`/` 等时不触发（防 `foo#bar`、URL 片段、`##` 标题）。
 - **排除**：ATX 标题 `# `（块解析已消费）、代码块/行内代码/公式/HTML（仅在普通 `Text` 节点内识别）、转义 `\#`、链接 URL 片段（不在 `Text` 节点内）。
-- **parse**：`NodeKind::InlineTag { value }`；L1 新增 `InlineNode::Tag { text }`；L2 标签样式 token（前景色/可选底色，语义名进调色板）；**仅样式，无命中区、不交互**。
+- **L1 归一（M1 落地）**：`semantic/inline_dialect.rs` 切出标签片段 → `InlineNode::Text` + `TextStyle.tag = true`（不新增节点）；L2 标签样式 token（前景色/可选底色，语义名进调色板）在 M3 接入；**仅样式，无命中区、不交互**。
 - **导出**：Markdown 往返保留 `#tag` 原文；HTML 片段 `<span class="tag">#tag</span>`；可读文本保留 `#tag`。
 
 ### 2.4 B2 `[TOC]`
 
 - **识别**：独占段落的 `[TOC]`（trim 后等于 `[TOC]`，大小写不敏感），任意位置；代码块/HTML/公式/frontmatter 内不识别。源码原样保留。
-- **parse/document**：`NodeKind::Toc`（块级）→ `BlockKind::TableOfContents { raw }`（保留原文以保未编辑块原字节与往返）；L1 `BlockFamily::TableOfContents`；SourceMap 按块记录范围与叶文本。
+- **L1 归一块族（M1 落地）**：`semantic/block.rs::is_toc_paragraph` 识别独占纯文本 `[TOC]` 段落（大小写不敏感、任意位置、无样式/无对象）→ `LayoutFamily::TableOfContents` / `BlockFamily::TableOfContents`；document 模型保持段落（源原文与往返不变）；M1 暂按段落排版（显示原文），M3 改为大纲列表块并保留原文以保往返。
 - **排版（M3）**：依据整篇文档大纲（标题列表、层级、锚点 id/slug）生成条目列表：每条目文本 = 标题可读文本，缩进按层级（`level - 1`），复用列表/链接样式；无标题 → 不生成条目（空块，不报错）。块高只依赖标题数量/文本，不依赖后续布局；缓存键含大纲版本。编辑页/阅读页同源（同一 `LaidDoc`）。
 - **交互（M4）**：每个条目一个命中区（`HitRegion::Link` 锚点或内部导航载荷），点击沿用现有链接规则（编辑页 Ctrl+单击、阅读页按现有链接规则），复用现有 anchor 跳转/`jump_geometry`。
 - **导出**：Markdown 往返输出原 `[TOC]`；可读文本展开为条目文本；HTML 片段输出 `<nav class="toc">` 链接列表（指向标题 slug）。
@@ -84,8 +83,8 @@
 
 ## 3. 源映射、标记显隐与编辑同源
 
-- **SourceMap**：新行内节点经 `SourcedInline` 带源 range，复用现有叶子映射构建；`[TOC]` 新块登记 owner 索引；增量重解析（`plan_reparse`/`reparse_blocks`）覆盖 `[TOC]` 段落与新行内节点，形状不一致走整篇兜底。
-- **标记显隐（`query::marker_reveal_ranges`）**：WikiLink 的 `[[`、`|别名`、`#锚点`，嵌入的 `![[`、`|300]]`，标签的 `#` 在预览 Hidden 隐藏语法标记、编辑 Smart/光标 reveal 与现有链接/图片标记同口径。
+- **SourceMap**：document 文本即源原文（M1 不改模型），既有叶子映射自动覆盖方言文本；WikiLink 显示文字到模型偏移由 `InlineSource::Text` 给出（`tests/phase30_dialect.rs` 锁定）；`[TOC]` 仍是普通段落块，增量重解析自然覆盖。
+- **标记显隐（`query::marker_reveal_ranges`）**：WikiLink 的 `[[`、`|别名`、`#锚点`，嵌入的 `![[`、`|300]]`，标签的 `#` 在预览 Hidden 隐藏语法标记、编辑 Smart/光标 reveal 与现有链接/图片标记同口径。**M1 已落地**：光标接触方言整段时返回其源区间（`semantic::inline_dialect::marker_ranges`）；编辑态 Smart 显式绘制原语法标记文字在 M3 接入。
 - **双击展开源码块**：`[TOC]` 属不可编辑块，沿用双击展开本块源码卡（显示 `[TOC]` 原文与全文行号）；行内 WikiLink/标签所在段落可编辑，跟随 Phase-29 手势。
 - **往返/导出**：源文本即真源，未编辑块原字节保留；编辑块序列化（`document/export.rs`、内联序列化）输出原方言语法；`export_text.rs` 可读文本按各节口径；HTML 片段出口按各节口径。CLI `export --to html` 简化出口的既有缺口（C3）不在本轮。
 
@@ -93,7 +92,7 @@
 
 | 里程碑 | 交付内容 | 主要落点 |
 |---|---|---|
-| M1 | 矩阵台账行；parse/L1 节点（WikiLink/WikiEmbed/InlineTag/Toc）、document 模型与导出往返、SourceMap/marker 范围；等价归一/几何单测 | `aimio-markdown` parse/document/semantic/render/query；`specs/phase-12/02-syntax-coverage-matrix.md` |
+| M1（已落地 2027-01-01） | 矩阵台账行；L1 行内方言归一（WikiLink/图片嵌入/行内标签）、`[TOC]` 块语义识别、方言 marker reveal 区间；`tests/phase30_dialect.rs` 8 条 | `aimio-markdown` semantic/query/typeset；`specs/phase-12/02-syntax-coverage-matrix.md` |
 | M2 | `resolve_wiki_link`/嵌入图片解析/批量解析与缓存键、缺失判定、TOC 大纲条目纯函数；安全拒绝与同名确定性单测 | `aimio-workspace::links`、`aimio-markdown::parse::outline` |
 | M3 | L2 token（内部链接/缺失态/标签/大纲块）、L3 排版（嵌入图宽、TOC 大纲块）、L4 场景/命中、HTML 导出 | `aimio-markdown` render/typeset/scene/document |
 | M4 | App：解析结果表注入、Ctrl+单击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源与手势守卫、i18n、Harness 测试 | `aimio-app`、`aimio-i18n` |
@@ -116,6 +115,8 @@
 |---|---|---|
 | WikiLink 缺失即新建（Obsidian 行为） | 否决 | 扩大写盘边界；本轮只提示不新建 |
 | WikiLink 复用 `InlineNode::Link` | 否决 | `Link` 已有 url/title/HTML 语义；独立 `WikiLink` 节点携带 target/alias/anchor 更清晰且零侵入 |
+| 方言识别放 L1（不改 parse `NodeKind`/document 模型） | 采用 | document 文本即源原文、往返天然保真；语义归一仍是唯一入口，改面集中在 `semantic` |
+| 行内标签用 `TextStyle.tag` 样式位而非新节点 | 采用 | 标签是纯样式、无交互；文本仍是 `#tag` 原文，源映射/选区/往返零改动 |
 | `![[文档]]` 文档嵌入 | 否决（本轮） | 复杂度高，留 backlog 顺延 |
 | 标签可点击筛选/索引 | 否决 | 仅样式，无后端索引需求，保持最小 |
 | `[TOC]` 仅文档开头生效 | 否决 | 独占段落任意位置与 Pandoc `[TOC]` 一致，且实现同一条路径 |

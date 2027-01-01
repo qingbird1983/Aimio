@@ -73,6 +73,15 @@ pub fn normalize_group(
     }
 }
 
+/// `[TOC]` 独占段落（纯文本、无样式、大小写不敏感；任意位置）。
+fn is_toc_paragraph(text: &RichText) -> bool {
+    let trimmed = text.text.trim();
+    trimmed.eq_ignore_ascii_case("[toc]")
+        && !trimmed.is_empty()
+        && !text.runs.is_empty()
+        && text.runs.iter().all(|run| run.marks.is_plain())
+}
+
 fn inline_ctx<'a>(meta: &'a DocMeta, presentation: ImagePresentation) -> InlineCtx<'a> {
     InlineCtx {
         definitions: &meta.definitions,
@@ -119,6 +128,13 @@ fn normalize_block_layout(
     match &block.kind {
         BlockKind::Paragraph => {
             let inlines = normalize_inlines_sourced(&block.text, &ctx);
+            if is_toc_paragraph(&block.text) {
+                let mut laid =
+                    LayoutBlock::empty(text_path, LayoutFamily::TableOfContents, inherited, source);
+                laid.inlines = inlines;
+                out.push(laid);
+                return;
+            }
             out.extend(paragraph_blocks(inlines, inherited, text_path, source));
         }
         BlockKind::Heading { level } => {

@@ -48,6 +48,10 @@ fn estimate_block(block: &LayoutBlock, index: usize, typo: &Typography, width: f
             let text = block.plain_text();
             text_lines(&text, width, body.size) * body.line_height
         }
+        LayoutFamily::TableOfContents => {
+            let text = block.plain_text();
+            text_lines(&text, width, body.size) * body.line_height
+        }
         LayoutFamily::EmptyParagraph => body.line_height,
         LayoutFamily::Heading { level } => {
             let spec = typo.heading_at(*level, index == 0);

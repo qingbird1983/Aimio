@@ -15,6 +15,7 @@ mod html_bridge;
 mod inline;
 mod inline_atoms;
 mod inline_build;
+pub(crate) mod inline_dialect;
 
 use crate::document::RichDoc;
 use crate::document::callout::CalloutFold;
@@ -77,6 +78,8 @@ impl SemanticBlock {
 #[derive(Clone, Debug, PartialEq)]
 pub enum BlockFamily {
     Paragraph,
+    /// `[TOC]` 独占段落（笔记方言，Phase-30；M1 语义占位，M3 渲染为大纲列表块）。
+    TableOfContents,
     Heading {
         level: u8,
     },
@@ -166,6 +169,13 @@ pub enum InlineNode {
         /// 行内 RawHtml `<a href>` 包裹 Markdown 文本（仅布局编辑定位用，语义归一剥离）。
         raw_html: bool,
     },
+    /// 笔记方言 WikiLink（Phase-30）：`[[target]]` / `[[target|alias]]` / `[[target#anchor]]`。
+    /// 目标解析归 `aimio-workspace`（L1 只记录语法三要素）；显示文字由 [`wiki_link_label`] 派生。
+    WikiLink {
+        target: String,
+        alias: Option<String>,
+        anchor: Option<String>,
+    },
     Image(ImageNode),
     InlineCode {
         text: String,
@@ -212,8 +222,21 @@ pub struct TextStyle {
     pub sup: bool,
     /// 下划线样式位（HTML `<u>/<ins>` 产出；Markdown 无原生对应）。
     pub underline: bool,
+    /// 行内标签样式位（笔记方言 `#tag`，Phase-30；仅样式，不交互）。
+    pub tag: bool,
     /// 字面色覆盖（无 = 跟随正文色）；Markdown 侧不产出，仅 HTML style 入口。
     pub color: Option<u32>,
+}
+
+/// WikiLink 显示文字：别名优先；`[[#锚点]]` 显示锚点；否则显示目标原文。
+pub fn wiki_link_label(target: &str, alias: Option<&str>, anchor: Option<&str>) -> String {
+    if let Some(alias) = alias {
+        return alias.to_owned();
+    }
+    if target.is_empty() {
+        return anchor.unwrap_or_default().to_owned();
+    }
+    target.to_owned()
 }
 
 /// 链接目标：引用在 L1 解析；定义缺失保留未解析标识。

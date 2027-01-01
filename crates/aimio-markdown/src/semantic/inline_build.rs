@@ -253,6 +253,7 @@ fn combine_styles(left: TextStyle, right: TextStyle) -> TextStyle {
         sub: left.sub || right.sub,
         sup: left.sup || right.sup,
         underline: left.underline || right.underline,
+        tag: left.tag || right.tag,
         // 嵌套颜色内层覆盖（右为帧自身样式）。
         color: right.color.or(left.color),
     }

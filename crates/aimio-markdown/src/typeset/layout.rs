@@ -438,6 +438,10 @@ pub(super) fn layout_block_into(
         LayoutFamily::Paragraph => {
             layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
         }
+        LayoutFamily::TableOfContents => {
+            // Phase-30 M1 语义占位：暂按段落渲染（原文随 inlines 保留）；M3 改为文档大纲列表块。
+            layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
+        }
         LayoutFamily::EmptyParagraph => {
             layout_empty_paragraph(ctx, out, block, origin_x, origin_y, width, env)
         }

@@ -113,6 +113,8 @@ impl SourcedInline {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayoutFamily {
     Paragraph,
+    /// `[TOC]` 独占段落（Phase-30）。
+    TableOfContents,
     Heading {
         level: u8,
     },
@@ -240,6 +242,7 @@ impl LayoutBlock {
     pub fn to_semantic(&self) -> super::SemanticBlock {
         let family = match &self.family {
             LayoutFamily::Paragraph => BlockFamily::Paragraph,
+            LayoutFamily::TableOfContents => BlockFamily::TableOfContents,
             LayoutFamily::Heading { level } => BlockFamily::Heading { level: *level },
             LayoutFamily::List { ordered, start } => BlockFamily::List {
                 ordered: *ordered,
@@ -360,6 +363,15 @@ pub fn collect_plain_inline(node: &InlineNode, out: &mut String) {
                 collect_plain_inline(child, out);
             }
         }
+        InlineNode::WikiLink {
+            target,
+            alias,
+            anchor,
+        } => out.push_str(&super::wiki_link_label(
+            target,
+            alias.as_deref(),
+            anchor.as_deref(),
+        )),
         InlineNode::Image(image) => out.push_str(&image.alt),
         InlineNode::Break { .. } => out.push(' '),
         InlineNode::Math { .. }

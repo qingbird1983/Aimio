@@ -179,6 +179,7 @@ fn sourced_piece_node(piece: &Piece) -> SourcedInline {
             sub: false,
             sup: false,
             underline: piece.underline,
+            tag: false,
             color: piece.color,
         },
     };

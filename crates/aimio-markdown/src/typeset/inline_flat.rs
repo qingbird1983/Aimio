@@ -7,7 +7,7 @@ use crate::render::SyntaxColors;
 use crate::render::highlight::{Language, TokenKind, highlight_source};
 use crate::scene::Color;
 use crate::semantic::source::{InlineSource, SourcedInline};
-use crate::semantic::{ImageNode, InlineNode, LinkTarget, TextStyle};
+use crate::semantic::{ImageNode, InlineNode, LinkTarget, TextStyle, wiki_link_label};
 
 #[derive(Clone, Debug)]
 pub(crate) enum FlatNode {
@@ -87,6 +87,7 @@ fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
         sub: left.sub || right.sub,
         sup: left.sup || right.sup,
         underline: left.underline || right.underline,
+        tag: left.tag || right.tag,
         // 容器样式为左、节点自身为右：颜色内层覆盖。
         color: right.color.or(left.color),
     }
@@ -177,6 +178,26 @@ fn flatten_node(
             ctx.style,
             out,
         ),
+        InlineNode::WikiLink {
+            target,
+            alias,
+            anchor,
+        } => {
+            // Phase-30 M1：显示文字由三要素派生，源映射随 `InlineSource::Text` 的显示片段；
+            // 内部链接样式、命中与缺失态在 M3/M4 接入。
+            let label = wiki_link_label(target, alias.as_deref(), anchor.as_deref());
+            out.push(FlatInline {
+                node: FlatNode::Text(label),
+                style: ctx.style,
+                kbd: ctx.kbd,
+                sub: ctx.sub || ctx.style.sub,
+                sup: ctx.sup || ctx.style.sup,
+                link: ctx.link.clone(),
+                link_markup: ctx.link_markup.clone(),
+                color: None,
+                source,
+            });
+        }
         InlineNode::Link {
             target,
             children,

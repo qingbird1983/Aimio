@@ -9,9 +9,10 @@ use crate::document::meta::normalize_label;
 use crate::document::{InlineObject, LinkTarget as DocLinkTarget, Marks, RichText};
 
 use super::html::{self, Token};
-use super::image::{ImageNode, ImageSizing};
+use super::image::{ImageNode, ImagePresentation, ImageSizing};
 use super::inline::InlineCtx;
-use super::source::InlineSource;
+use super::inline_dialect::{DialectPiece, split_note_dialect};
+use super::source::{InlineSource, SourcePiece};
 use super::{InlineNode, LinkTarget, TextStyle};
 
 pub(super) enum Atom {
@@ -61,12 +62,15 @@ pub(super) enum Atom {
 pub(super) fn atomize(rich: &RichText, ctx: &InlineCtx<'_>) -> Vec<Atom> {
     let mut atoms = Vec::new();
     if rich.runs.is_empty() && !rich.text.is_empty() {
-        atoms.push(Atom::Text {
-            text: rich.text.clone(),
-            style: TextStyle::default(),
-            link: None,
-            offset: Some(0),
-        });
+        push_text_atoms(
+            rich,
+            &rich.text,
+            0,
+            TextStyle::default(),
+            None,
+            ctx.image_presentation,
+            &mut atoms,
+        );
     }
     for run in &rich.runs {
         let Some(slice) = rich.text.get(run.range.clone()) else {
@@ -131,15 +135,84 @@ pub(super) fn atomize(rich: &RichText, ctx: &InlineCtx<'_>) -> Vec<Atom> {
                 offset: Some(anchor),
             });
         } else {
-            atoms.push(Atom::Text {
-                text: slice.to_owned(),
-                style: style_from_marks(&run.marks),
+            push_text_atoms(
+                rich,
+                slice,
+                anchor,
+                style_from_marks(&run.marks),
                 link,
-                offset: Some(anchor),
-            });
+                ctx.image_presentation,
+                &mut atoms,
+            );
         }
     }
     atoms
+}
+
+/// 普通文本片段 → 原子：先切出笔记方言（WikiLink / 图片嵌入 / 行内标签），
+/// 其余按原 `Text` 原子输出（源偏移保持指向 `rich.text`）。
+fn push_text_atoms(
+    rich: &RichText,
+    text: &str,
+    base: usize,
+    style: TextStyle,
+    link: Option<LinkTarget>,
+    presentation: ImagePresentation,
+    atoms: &mut Vec<Atom>,
+) {
+    let prev_char = if base == 0 {
+        None
+    } else {
+        rich.text.get(..base).and_then(|s| s.chars().next_back())
+    };
+    for piece in split_note_dialect(text, prev_char) {
+        match piece {
+            DialectPiece::Plain { start, end } => atoms.push(Atom::Text {
+                text: text[start..end].to_owned(),
+                style,
+                link: link.clone(),
+                offset: Some(base + start),
+            }),
+            DialectPiece::Tag { start, end } => atoms.push(Atom::Text {
+                text: text[start..end].to_owned(),
+                style: TextStyle { tag: true, ..style },
+                link: link.clone(),
+                offset: Some(base + start),
+            }),
+            DialectPiece::WikiLink {
+                target,
+                alias,
+                anchor,
+                label_start,
+                label_len,
+                ..
+            } => atoms.push(Atom::Node {
+                node: InlineNode::WikiLink {
+                    target,
+                    alias,
+                    anchor,
+                },
+                link: link.clone(),
+                source: InlineSource::Text(vec![SourcePiece::even(
+                    label_len,
+                    Some(base + label_start),
+                )]),
+            }),
+            DialectPiece::Embed {
+                start,
+                target,
+                width,
+                ..
+            } => {
+                let sizing = width.map_or(ImageSizing::Natural, |w| ImageSizing::Px(w as f32));
+                atoms.push(Atom::Image {
+                    image: ImageNode::pending(&target, &target, None, presentation, sizing, None),
+                    link: link.clone(),
+                    source: InlineSource::Anchor(base + start),
+                });
+            }
+        }
+    }
 }
 
 fn push_html_atoms(raw: &str, link: Option<LinkTarget>, anchor: usize, atoms: &mut Vec<Atom>) {
@@ -210,6 +283,7 @@ fn style_from_marks(marks: &Marks) -> TextStyle {
         sub: marks.sub,
         sup: marks.sup,
         underline: false,
+        tag: false,
         color: None,
     }
 }

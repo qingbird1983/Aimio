@@ -34,7 +34,7 @@
 `Text`（带样式令牌：粗/斜/删/高亮/下划线?/代码/上下标/颜色角色）、`Link{target,title,children}`、
 `Image{spec}`（含 `link` 属性，见 §4）、`InlineCode`、`Math{tex}`、`FootnoteRef{id,label}`、
 `Kbd{children}`、`Sub{children}`、`Sup{children}`、`Break{hard:bool}`、`InlineUnknown{raw,fallback_text}`、
-`WikiLink{target,alias,anchor}`、`Tag{text}`（均 Phase-30：WikiLink 独立节点；Tag 仅样式、不交互）。
+`WikiLink{target,alias,anchor}`（Phase-30 独立节点）、`Text`+`TextStyle.tag`（Phase-30 行内标签仅样式位、不交互）。
 - **硬规则**：`RawHtml`、`OBJECT_CHAR`、`HtmlBlock.raw`、Markdown 定界符等源形态不得越过 L1 出现在
   L2/L3/L4 或 UI；L1 必须输出语义节点/属性。`HtmlBlock` 在 L1 拆成内部语义子块/行内节点（含 align
   传播、`<img>`→`Image`、`<a href>`→`Link`、`<br>`→`Break`、`<kbd>/<sub>/<sup>`→对应节点/样式）。
@@ -64,7 +64,7 @@
 | 列表/任务/引用/callout | Markdown 列表/任务/引用/callout 语法、HTML 对应标签嵌套、嵌套容器 | `List`/`ListItem{checked}`/`Blockquote`/`Callout{kind}` 递归结构 | 缩进/标记/任务框只由 L3 容器规则算 |
 | 代码/表格/分隔线 | 围栏/缩进/语言标签；GFM 表格、HTML `<table>`；`---`/`<hr>` | `CodeBlock`、`Table`（含表头/对齐/单元格图文/单元格 `<br>`）、`ThematicBreak` | HTML 表格与 GFM 表格共用 L3 列宽/行高策略 |
 | 数学/图表 | `$…$`/`\\(…\\)`/HTML?；`$$…$$`；mermaid 围栏 | `Math{inline/block}`、`Diagram` | 排版层只消费布局盒/失败源码回退 |
-| 笔记方言（Phase-30） | `[[doc]]`/`[[doc|alias]]`/`[[doc#锚]]`、`![[img.png|300]]`、`#tag`、`[TOC]` 独占段落；`~x~`/`^x^`（与 HTML `<sub>/<sup>` 同义，Q-241 已实现） | `WikiLink` 独立节点 / `Image`（sizing=Px）/ `Tag` / `TableOfContents` 块 / `Sub`/`Sup` | 嵌入仅图片；标签仅样式；`[TOC]` 条目读文档大纲；**待实现（Phase-30 M1）** |
+| 笔记方言（Phase-30） | `[[doc]]`/`[[doc|alias]]`/`[[doc#锚]]`、`![[img.png|300]]`、`#tag`、`[TOC]` 独占段落；`~x~`/`^x^`（与 HTML `<sub>/<sup>` 同义，Q-241 已实现） | `WikiLink` 独立节点 / `Image`（sizing=Px）/ `Tag` / `TableOfContents` 块 / `Sub`/`Sup` | 嵌入仅图片；标签仅样式；`[TOC]` 条目读文档大纲；**M1 已落地（2027-01-01）**：行内三件（`semantic/inline_dialect.rs` + `tests/phase30_dialect.rs`）；`[TOC]` 块 L1 语义已识别（暂按段落排版，大纲块 M3）；渲染样式/交互 M3/M4 |
 | 未知/失败 | 未知 HTML 标签、引用未定义/坏图/坏 SVG/远程失败/Mermaid 不支持类型 | `RawFallback`/`InlineUnknown`/`MediaState::{Failed,Unresolved}`/`Diagram::Fallback` | 统一占位与源码保底；不静默丢内容 |
 
 > 归一测试落点：`aimio-markdown::semantic` 模块单测（纯逻辑，构造/解析同源夹具）；额外加一条
@@ -108,7 +108,7 @@
 | HTML `<picture>/<source>` | HTML `<picture>` 选源（亮暗/媒体） | L1 选有效 `<source srcset>`/`<img>` 归为 `Image`（格式/链接/尺寸同表） | 与同源图片同 | 与同源图片同流/块策略 | 同 `ImageOp` | 基线已过（W2/W4 `picture` 支持测试）；M1 无亮暗环境取 `<img>` 源、与裸 `<img>` 等价已测（`block_image_spellings_normalize_to_same_semantic`）；**M3 ✅** 亮暗选源几何（`markdown_and_html_image_spellings_share_layout_geometry`） |
 | HTML 表格单元格图 | presentation=TableCell；位于 `<td>/<th>` 图片 | 单元格 `images` 与文本同节点；宽度 px/% 属性保留 | 无题注；圆角同图角色 | 表格列宽/行高由表格布局统一：单元格图片在文字前竖直排，宽按列宽/百分比计算，撑高该行 | `ImageOp` 在表格裁剪/滚动区内；lightbox 可选 | 基线已过（`html_table` 单测 / W5 表格图）；**M3 ✅** `LayoutTable{from_html}` 统一（`table_cell_images_use_declared_sizing_and_unified_table` + `readme_badges`） |
 | 未知/失败/缺图占位 | 任意 origin/format + `Failed`/`Missing`/`Unresolved` | L1/L3 产出统一 `MediaState` 与原因码（坏 SVG/解码失败/无文件/未定义引用/远程错误） | 统一占位组件族：`BadgeChain/Inline` 紧凑占位 vs `Block` 卡片占位；文案键+alt(url)+原因 | 占位仍作为流/块内一个原子槽位，参与换行/居中/撑高，不产生空行或散落 alt 文本 | `DrawOp` 占位 + `HitRegion::MediaRetry?` + `A11yNode`；不因失败另起排版 | 基线部分（`remote_image_cache` 占位、坏 SVG 文案）；M1 状态模型已备（`MediaState::{Pending,Ready,Failed,Missing,UnresolvedRef}`，`empty_image_source_is_missing_slot`）；**M3 ✅** 统一 compact/block 占位与 `image_a11y_name`（`block_placeholder_and_empty_alt_a11y_names_are_unified`） |
-| Obsidian 图片嵌入（Phase-30） | `![[img.png]]` / `![[img.png\|300]]`（表格内 `\|` 转义），目标扩展名属图片格式表 | 归 `Image`：origin=Local、presentation=Inline/Block（按段落上下文）、sizing=Px(w)/Natural、alt=文件名；非图片目标保留字面 | 同图圆角令牌 | 同 `InlineFlow`/块图策略；宽 300px 按 `ImageSizing` 上限 | 同 `ImageOp`/`ImageLightbox` | 待实现（Phase-30 M1/M3） |
+| Obsidian 图片嵌入（Phase-30） | `![[img.png]]` / `![[img.png\|300]]`（表格内 `\|` 转义），目标扩展名属图片格式表 | 归 `Image`：origin=Local、presentation=Inline/Block（按段落上下文）、sizing=Px(w)/Natural、alt=文件名；非图片目标保留字面 | 同图圆角令牌 | 同 `InlineFlow`/块图策略；宽 300px 按 `ImageSizing` 上限 | 同 `ImageOp`/`ImageLightbox` | **M1 已归一** `Image`+`Px`（`tests/phase30_dialect.rs`）；渲染/占位沿既有图片管线，M3 验证 |
 | 未知/非图片语法中的图 | 不在本表组合内（如未知 HTML 内嵌图） | 归 `RawFallback`/`InlineUnknown`，保留可读文本/源码；能识别为 `img` 的按对应 origin/presentation 归一 | 显式 fallback 样式 | 源码框/占位按显示参数（编辑态） | 源码保留/无障碍文本 | 待迁 M1/M3：先归一再评估是否新增轴，不直接写分支 |
 
 ### 4.3 图片域统一实现要求
@@ -137,7 +137,7 @@
 | **脚注/定义** | 脚注引用上标、脚注定义块（编号+回链）、引用/图片定义隐藏、跳转/回链 | `FootnoteRef`/`FootnoteDef{id}`/`Definition`（不显示）；编号/回链/定义表 L1 归一 | 上标样式/回链图标/分隔令牌 | 上标宽度/基线、定义块编号缩进、跳转目标/锚点几何；回链命中 | `HitRegion::Footnote` + 锚点；覆盖层跳转/高亮 | 基线已过（W2 脚注跳转/双路径、W3 翻译/缩略）；M1 编号/索引迁核心；**M2b** 脚注定义块排版/回链链接几何与 `superscript`/前缀常量迁 `typeset`；**M2c** 大纲 tops/跳转几何经核心 `query::{outline_tops, jump_geometry}`，脚注/锚点链接仍经 `HitRegion::Link` 转发 |
 | **编辑显示态** | 编辑页显示与预览一比一（图片/网络图/徽标/代码/表格/callout/列表/引用/HTML/frontmatter/脚注全部基座预览渲染）；仅公式/Mermaid 保留源码+渲染同显（后期细化）；第一轮基础文本类编辑 + 公式/Mermaid 源码框可编辑，属性块只读后期重设计（[ADR-0017](../../adr/ADR-0017-editor-display-uses-base.md)） | `RichDoc` 模型投影；`query::caret` 可编辑判定；公式/Mermaid `edit_source` 源映射 | 沿用预览样式令牌；源码框取 Code 样式令牌 | 唯一 L3 排版（`editing=true` 仅 MathBlock/Mermaid 走 `source_box.rs`）；公式/Mermaid 源码框连续模型映射 | 编辑页共用 `Scene`/`DrawOp`/`HitRegion`；编辑覆盖层只画选区/光标/IME | **M4d ✅ 2026-12-21**：删除编辑专用 `edit/` 与 app 自造排版/绘制/几何/场景；图片/HTML/frontmatter 改走阅读渲染（不再源码框）；核心 `query/caret.rs`；`tests/m4_edit_display.rs` 4 条 + app `richtext::tests` 6 条；显示 Markdown 标记开关随 `edit/markup.rs` 暂移除（待基座实现后恢复）；详见 [M4d 报告](m4d-report.md) |
 | **无障碍与交互区** | 所有叶/块/控件的 Role、名称、矩形；链接/脚注/任务/图片放大/代码 pill/表格复制/横滚/frontmatter/媒体重试；悬停/聚焦/复制状态 | L4 从语义节点、类型化 `HitRegion` 与查询几何统一生成；角色枚举来自核心 | 控件外观/状态色/图标令牌（L2/L3） | 命中矩形/裁剪/滚动偏移/按钮几何随 L3 输出 | `A11yNode`/`HitRegion` 适配到 cpui/accesskit；覆盖层转发事件并画悬停/焦点（用核心几何） | 基线已过（W2/W3 无障碍/交互回归）；**M2c** `scene::build` 统一输出 `HitRegion`（`Link`/`Task`/`Action`/`ImageLightbox`/`ScrollRegion`，交互项经 `a11y` 索引关联 `A11yNode`）与 `A11yNode`（叶/标签/公式/图表/图片/控件，本地化经 `Localizer`）；阅读/缩略覆盖层改消费 `Scene`/`query`，app 结构守卫初版固化；W4 编辑页仍待 M4 接入 |
-| **笔记方言（Phase-30）** | WikiLink `[[…]]`（别名/锚点）、Obsidian 图片嵌入 `![[…]]`、行内标签 `#tag`、`[TOC]` 目录块、CJK 定界符 A3 补齐 | `InlineNode::{WikiLink,Tag}`、`Image`（sizing=Px）、`BlockFamily::TableOfContents`；`parse::dialect` | 内部链接/缺失态/标签/大纲块令牌 | 复用 `InlineFlow`/块流，新块仅 `[TOC]` 大纲条目高度；缺失态由布局输入解析表注入 | `HitRegion::WikiLink`/TOC 条目锚点、`A11yNode`；导出 Markdown/文本/HTML | 待实现（Phase-30 M1~M5）；台账行先于实现登记 |
+| **笔记方言（Phase-30）** | WikiLink `[[…]]`（别名/锚点）、Obsidian 图片嵌入 `![[…]]`、行内标签 `#tag`、`[TOC]` 目录块、CJK 定界符 A3 补齐 | `InlineNode::{WikiLink,Tag}`、`Image`（sizing=Px）、`BlockFamily::TableOfContents`；`parse::dialect` | 内部链接/缺失态/标签/大纲块令牌 | 复用 `InlineFlow`/块流，新块仅 `[TOC]` 大纲条目高度；缺失态由布局输入解析表注入 | `HitRegion::WikiLink`/TOC 条目锚点、`A11yNode`；导出 Markdown/文本/HTML | **进行中（M1 已落地 2027-01-01）**：行内语义归一 + `[TOC]` 块语义识别 + marker reveal 区间；M2~M5 待做 |
 | **未知/兜底/错误** | 未支持语法、未知 HTML、坏 SVG/图、远程失败、坏 Mermaid/公式、坏代码语言、空/坏文档 | `RawFallback`/`UnknownFallback`/`Fallback`/`MediaState` 统一原因码；保留原文/可读文本与源范围 | 统一错误/占位/源码样式令牌 | 统一占位槽/源码框/回退段落几何；不丢块高与可访问名 | 统一 `DrawOp` 占位/源码 + `A11y` + 可选重试/复制 | 基线部分（各块各自 fallback）；M1 块族 `RawFallback`/`EmptyParagraph`/`InlineUnknown` 与 `MediaState` 已入语义模型；M2~M4 收口为显式 fallback 类别并补测试 |
 
 ## 6. 新增/修复覆盖的标准流程（防「改一个漏三个」）

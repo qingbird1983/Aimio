@@ -15,6 +15,15 @@ fn node_chars(node: &InlineNode, out: &mut usize, count_images: bool) {
                 *out += image.alt.chars().count();
             }
         }
+        InlineNode::WikiLink {
+            target,
+            alias,
+            anchor,
+        } => {
+            *out += crate::semantic::wiki_link_label(target, alias.as_deref(), anchor.as_deref())
+                .chars()
+                .count();
+        }
         InlineNode::Link { children, .. }
         | InlineNode::Kbd { children }
         | InlineNode::Sub { children }
