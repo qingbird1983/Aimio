@@ -52,21 +52,6 @@ pub(crate) fn is_media_source_block(
         .is_some_and(|block| is_media_source_kind(&block.kind))
 }
 
-/// 每帧清理指向已不存在块的展开状态（共享 `SourceDisplay.expanded` 是唯一真源）。
-pub(crate) fn retain_expanded_block(
-    state: &RichEditorState,
-    display: &mut aimio_markdown::typeset::SourceDisplay,
-) {
-    if let Some(id) = display.expanded
-        && !state
-            .editor
-            .as_ref()
-            .is_some_and(|editor| editor.doc.find_block(id).is_some())
-    {
-        display.collapse();
-    }
-}
-
 fn collapse_if_expanded(display: &mut aimio_markdown::typeset::SourceDisplay, block: BlockId) {
     if display.expanded == Some(block) {
         display.collapse();

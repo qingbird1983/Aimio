@@ -22,8 +22,8 @@ pub use layout::{
     Layout, PAD_BOTTOM, PAD_TOP, PAD_X, TAB_WIDTH, VisualLine, ensure_layout, width_of,
 };
 pub use model::{
-    Cursor, EditGroup, EditorState, INDENT, Join, LineIndex, TextPatch, apply, clamp_pos,
-    next_boundary, preferred_newline, prev_boundary, word_left, word_right,
+    EditorState, INDENT, Join, LineIndex, TextPatch, clamp_pos, next_boundary, preferred_newline,
+    prev_boundary, word_left, word_right,
 };
 pub use source_box::{
     backspace_edit, clamp_selection, delete_edit, delete_selection_edit, insert_edit,

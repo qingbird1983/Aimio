@@ -305,6 +305,35 @@ mod tests {
     }
 
     #[test]
+    fn batch_replace_and_multiline_indent_shift_pins_with_cumulative_offsets() {
+        use aimio_markdown::document::EditKind;
+        let mut app = app_with("0123456789X0123456789Y");
+        app.display.marker_pins = vec![0..2, 15..17, 21..22];
+        assert!(app.editor_replace_batch(
+            vec![(10..11, String::new()), (21..22, String::new())],
+            SourceSelection::caret(0),
+            EditKind::ReplaceAll,
+        ));
+        assert_eq!(app.text.text(), "01234567890123456789");
+        assert_eq!(
+            app.display.marker_pins,
+            vec![0..2, 14..16],
+            "pin inside the second deleted match is dropped after the first delta"
+        );
+
+        let mut app = app_with("a\nb\nc\n");
+        app.text.set_selection(SourceSelection::new(0, 6));
+        app.display.marker_pins = vec![0..1, 4..5];
+        assert!(app.indent_source(false));
+        assert_eq!(app.text.text(), "    a\n    b\n    c\n");
+        assert_eq!(
+            app.display.marker_pins,
+            vec![4..5, 16..17],
+            "pins follow their text through every inserted indent"
+        );
+    }
+
+    #[test]
     fn wrap_and_link_commands_edit_and_keep_selection() {
         let mut app = app_with("ab cd");
         app.text.set_selection(SourceSelection::new(3, 5));

@@ -171,6 +171,25 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // 审计 47·5/·9：SourceMap 导入规模与编辑页每键规划耗时基准（2000/4000 块）。
+    let blocks = |count: usize| -> String {
+        (0..count)
+            .map(|i| format!("Paragraph {i} with **bold** text and `code`.\n\n"))
+            .collect()
+    };
+    let many_2000 = blocks(2000);
+    let many_4000 = blocks(4000);
+    let many_4000_doc = aimio_markdown::document::import(&many_4000).ok();
+    let map_query = many_4000_doc.as_ref().map(|doc| {
+        let pos = aimio_markdown::document::DocPos {
+            block: doc.blocks[0].id,
+            path: aimio_markdown::document::PlacePath::Text,
+            offset: doc.blocks[0].text.text.len() / 2,
+        };
+        (doc, pos)
+    });
+    let typing_per_key = typing_per_key(&many_2000, 20);
+
     let rows = [
         Row::new(
             "to_mdast（解析库原始）",
@@ -207,6 +226,32 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
             }),
             None,
         ),
+        Row::new(
+            "richdoc import（2000 块）",
+            measure(|| aimio_markdown::document::import(&many_2000).is_ok()),
+            None,
+        ),
+        Row::new(
+            "richdoc import（4000 块）",
+            measure(|| aimio_markdown::document::import(&many_4000).is_ok()),
+            None,
+        ),
+        Row::new(
+            "source_map to_source ×1000",
+            measure(|| {
+                map_query.as_ref().map_or(0, |(doc, pos)| {
+                    (0..1000)
+                        .map(|_| doc.source_map().to_source(doc, pos))
+                        .sum()
+                })
+            }),
+            None,
+        ),
+        Row::new(
+            "EditPlanner 键入（2000 块，每键）",
+            (typing_per_key, typing_per_key),
+            None,
+        ),
     ];
 
     println!("xtask bench — 纯逻辑预算判定");
@@ -232,6 +277,25 @@ fn bench() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("\n纯逻辑预算：全部通过");
     Ok(())
+}
+
+/// 编辑页连续键入的平均每键规划耗时（EditPlanner 规划 + 局部重解析 + 源映射增量）。
+fn typing_per_key(source: &str, keys: usize) -> Duration {
+    use aimio_markdown::document::{DocPos, EditPlanner, PlacePath};
+    let Ok(mut editor) = EditPlanner::from_markdown(source) else {
+        return Duration::ZERO;
+    };
+    let block = editor.doc.blocks[0].id;
+    editor.select_caret(DocPos {
+        block,
+        path: PlacePath::Text,
+        offset: 0,
+    });
+    let start = Instant::now();
+    for _ in 0..keys {
+        let _ = editor.type_text("x");
+    }
+    start.elapsed() / keys as u32
 }
 
 /// 宫格缩略图前缀候选：卡片 0.28 字号约显示 40 行，2–4KB 字符即填满可视区；

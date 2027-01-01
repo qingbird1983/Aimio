@@ -184,7 +184,7 @@ impl App {
         self.set_source_text("");
         self.source_counts = (0, 0);
         self.dirty = false;
-        self.source_editor.reset("");
+        self.source_editor.reset();
         self.source_editor.set_highlight_language("markdown");
         self.source_editor.scroll_top = true;
         // 查找命中是上一份文档的字节范围，不能带到新文档。
@@ -393,7 +393,7 @@ impl App {
                 self.source = text.clone();
                 self.saved_text = text.clone();
                 self.set_source_text(text);
-                self.source_editor.reset("");
+                self.source_editor.reset();
                 self.source_editor.scroll_top = true;
                 self.dirty = false;
                 // 首屏渐进解析：前缀先回填首屏，整篇解析随后在后台替换（规范 12）。
@@ -453,7 +453,7 @@ impl App {
         self.saved_text.clear();
         self.set_source_text("");
         self.dirty = false;
-        self.source_editor.reset("");
+        self.source_editor.reset();
         self.source_editor.set_highlight_language("markdown");
         self.find.reset_matches();
         self.running = false;

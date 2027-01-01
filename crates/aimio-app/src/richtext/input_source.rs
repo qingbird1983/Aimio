@@ -51,24 +51,52 @@ fn is_model_source_block(kind: &BlockKind) -> bool {
     )
 }
 
+/// 模型里没有可编辑叶、只承载源码字符串的块（跨块选区经过它们时模型事务覆盖不到）。
+fn is_source_only_block(kind: &BlockKind) -> bool {
+    is_model_source_block(kind) || matches!(kind, BlockKind::MathBlock { .. })
+}
+
 /// 当前直接写 `TextDoc` 的目标（块、块源范围、钳制后的选区）：
 /// 源码卡焦点优先；否则模型光标落在源码型块 `PlacePath::Text` 时按模型规范选区换算。
+/// 跨块选区经过源码型块时整篇按源字节选区替换（审计 47·4）。
 pub(crate) fn active_target(app: &App) -> Option<(BlockId, Range<usize>, SourceSelection)> {
     if let Some(target) = selection(app) {
         return Some(target);
     }
     let editor = app.rich_editor.editor.as_ref()?;
-    let pos = editor.doc_selection().caret;
-    if pos.path != PlacePath::Text {
+    let doc_selection = editor.doc_selection();
+    let selection = editor.selection.snapped(&editor.doc.source);
+    let pos = &doc_selection.caret;
+    // 1) 单块内：选区完全落在光标所在源码型块的源区间内时原地编辑该块源字节。
+    if pos.path == PlacePath::Text
+        && let Some(block) = editor.doc.find_block(pos.block)
+        && is_model_source_block(&block.kind)
+    {
+        let range = block.source.clone();
+        let picked = selection.range();
+        if picked.start >= range.start && picked.end <= range.end {
+            let clamped = aimio_editor::clamp_selection(app.text.text(), range.clone(), selection);
+            return Some((block.id, range, clamped));
+        }
+    }
+    // 2) 跨块选区：只有经过源码型块时才由源字节接管；普通文本块跨块选区交回模型事务。
+    if selection.is_empty() {
         return None;
     }
-    let block = editor.doc.find_block(pos.block)?;
-    if !is_model_source_block(&block.kind) {
+    let (start, end) = editor.doc.ordered_selection(&doc_selection);
+    let si = editor.doc.top_index(start.block)?;
+    let ei = editor.doc.top_index(end.block)?;
+    if si > ei {
         return None;
     }
-    let range = block.source.clone();
-    let selection = aimio_editor::clamp_selection(app.text.text(), range.clone(), editor.selection);
-    Some((block.id, range, selection))
+    if !editor.doc.blocks[si..=ei]
+        .iter()
+        .any(|block| is_source_only_block(&block.kind))
+    {
+        return None;
+    }
+    let whole = 0..app.text.text().len();
+    Some((start.block, whole, selection))
 }
 
 /// 进入源码卡焦点：点击/拖选起点直接写整篇源字节选区（不落模型光标）。

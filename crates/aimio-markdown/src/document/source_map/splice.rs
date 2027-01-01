@@ -45,7 +45,7 @@ pub(crate) fn remap_ids(map: &SourceMap, ids: &HashMap<BlockId, BlockId>) -> Sou
         copy.block = block;
         leaves.push(copy);
     }
-    SourceMap { leaves }
+    SourceMap::from_leaves(leaves)
 }
 
 /// 增量拼接：去掉被重解析顶层块 `replaced_top` 的旧叶；`shifted_tops` 的叶按 `delta` 平移；
@@ -86,7 +86,7 @@ pub(crate) fn splice_incremental(
             .unwrap_or(leaves.len())
     });
     leaves.splice(at..at, local_leaves);
-    SourceMap { leaves }
+    SourceMap::from_leaves(leaves)
 }
 
 fn local_leaves(local: &SourceMap, ids: &HashMap<BlockId, BlockId>, offset: usize) -> Vec<LeafMap> {

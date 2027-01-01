@@ -70,9 +70,20 @@ impl App {
             .collect();
         let changed = self.text.apply_batch(edits, selection_after, kind);
         if changed {
+            // 按原始范围升序用累计 delta 换算到「前几次编辑后」的坐标再平移 pin（审计 47·11）。
             shifts.sort_by_key(|(range, _)| range.start);
+            let mut delta: isize = 0;
             for (range, inserted) in shifts {
-                self.display.shift_edits(range, inserted);
+                let shift = |value: usize| -> usize {
+                    if delta >= 0 {
+                        value.saturating_add(delta as usize)
+                    } else {
+                        value.saturating_sub(delta.unsigned_abs())
+                    }
+                };
+                let mapped = shift(range.start)..shift(range.end);
+                self.display.shift_edits(mapped, inserted);
+                delta += inserted as isize - range.len() as isize;
             }
             self.sync_editor_snapshot();
         }

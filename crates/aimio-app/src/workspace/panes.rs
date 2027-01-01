@@ -178,6 +178,8 @@ fn reading_body(
     // 阅读页（含分栏右栏）读写会话唯一选区（源字节），不再传规划器内部选区副本。
     let selection_before = app.text.selection();
     let mut selection = selection_before;
+    // 分栏左栏源码编辑器持焦点时键盘全选/复制归左栏，右栏覆盖层不重复处理（审计 47·1）。
+    let accept_keys = app.layout != Layout::Split || !app.source_editor.focused;
     let scroll = crate::workspace::reading_base::reading_scroll_shell(
         ui,
         geo.column,
@@ -205,6 +207,7 @@ fn reading_body(
                     &mut selection,
                     &mut display,
                     &transient,
+                    accept_keys,
                 );
                 jump_y = map.jump;
                 jump_offset = map.jump_offset;

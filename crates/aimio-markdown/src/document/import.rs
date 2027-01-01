@@ -137,7 +137,10 @@ fn convert_block(
             if record {
                 let raw_start = node.range().start;
                 let base = base.clone();
-                maps.record_embedded(id, None, 0, doc.slice(node), value, &|offset| {
+                let raw = doc.slice(node);
+                // 跳过首行围栏（语言名可能与内容相同；从内容区起找 value）。
+                let search_from = raw.find('\n').map_or(0, |end| end + 1);
+                maps.record_embedded(id, None, 0, search_from, raw, value, &|offset| {
                     base.map(raw_start + offset)
                 });
             }
@@ -151,7 +154,7 @@ fn convert_block(
             if record {
                 let raw_start = node.range().start;
                 let base = base.clone();
-                maps.record_embedded(id, None, 0, doc.slice(node), value, &|offset| {
+                maps.record_embedded(id, None, 0, 0, doc.slice(node), value, &|offset| {
                     base.map(raw_start + offset)
                 });
             }

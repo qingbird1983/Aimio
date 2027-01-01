@@ -56,6 +56,54 @@ fn escaped_char_maps_on_char_boundaries() {
 }
 
 #[test]
+fn escaped_backslash_maps_across_both_source_bytes() {
+    let source = r"a\\b";
+    let doc = top(source);
+    let id = doc.blocks[0].id;
+    assert_eq!(doc.blocks[0].text.text, "a\\b");
+    let map = doc.source_map();
+    let p = |offset| pos(&doc, id, PlacePath::Text, offset);
+    // 显示 `a\b`（3 字节）对应源码 `a\\b`（4 字节）；`b` 前在源码 3。
+    assert_eq!(map.to_source(&doc, &p(0)), 0);
+    assert_eq!(map.to_source(&doc, &p(1)), 1);
+    assert_eq!(map.to_source(&doc, &p(2)), 3);
+    assert_eq!(map.to_source(&doc, &p(3)), source.len());
+    assert_eq!(map.from_source(&doc, 3), p(2));
+    assert_eq!(map.from_source(&doc, 4), p(3));
+    assert_eq!(map.from_source(&doc, 1), p(1));
+}
+
+#[test]
+fn code_block_content_matching_language_maps_to_content() {
+    for (source, language, content) in [
+        ("```rust\nrust\n```\n", "rust", "rust"),
+        ("```md\nmd\n```\n", "md", "md"),
+    ] {
+        let doc = top(source);
+        let code_id = doc.blocks[0].id;
+        assert_eq!(doc.blocks[0].text.text, content);
+        let map = doc.source_map();
+        let start = source.find(&format!("\n{content}")).unwrap() + 1;
+        assert!(
+            start > language.len(),
+            "content offset follows the fence line"
+        );
+        assert_eq!(
+            map.to_source(&doc, &pos(&doc, code_id, PlacePath::Text, 0)),
+            start
+        );
+        assert_eq!(
+            map.to_source(&doc, &pos(&doc, code_id, PlacePath::Text, content.len())),
+            start + content.len()
+        );
+        assert_eq!(
+            map.from_source(&doc, start),
+            pos(&doc, code_id, PlacePath::Text, 0)
+        );
+    }
+}
+
+#[test]
 fn inline_objects_map_to_source_range() {
     let source = "看![图](a.png)完";
     let doc = top(source);

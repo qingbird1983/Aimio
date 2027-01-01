@@ -107,9 +107,10 @@ fn source_display_and_transient_participate_in_layout_cache_key() {
     with_display.display = &display;
     let second = cache.layout(&doc, &with_display, None, &UiState::default());
     assert_eq!(
-        cache.last_misses, 2,
-        "display change invalidates block cache"
+        cache.last_misses, 1,
+        "expanded display only invalidates the expanded block"
     );
+    assert_eq!(cache.last_hits, 1, "other blocks keep their cache entry");
     assert_eq!(second.key.display, display);
 
     let again = cache.layout(&doc, &with_display, None, &UiState::default());

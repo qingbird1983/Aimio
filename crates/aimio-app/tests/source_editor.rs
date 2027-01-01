@@ -72,6 +72,32 @@ fn typing_select_all_undo_redo_and_save() {
 }
 
 #[test]
+fn split_copy_and_select_all_from_focused_source_editor_stay_in_source() {
+    let (fixture, doc) = common::with_doc("split-copy", "# Title\n\nbody\n");
+    let mut harness = common::open(
+        "document",
+        Some(doc),
+        Some(fixture.root.clone()),
+        false,
+        (1300, 820),
+    );
+    focus_editor(&mut harness);
+    harness.shortcut(Shortcut::command('a'));
+    let frame = harness.shortcut(Shortcut::command('c'));
+    assert_eq!(
+        frame.clipboard.as_deref(),
+        Some("# Title\n\nbody\n"),
+        "split copy must keep raw Markdown from the focused source editor"
+    );
+    harness.type_text("hello");
+    assert_eq!(
+        editor_value(&harness),
+        "hello",
+        "typing replaces the full source selection, not a preview-clamped range"
+    );
+}
+
+#[test]
 fn tab_indents_and_outdents_multi_line_selection_keeping_focus() {
     let (fixture, doc) = common::with_doc("source-tab", "a\nb\nc\n");
     let mut harness = common::open(

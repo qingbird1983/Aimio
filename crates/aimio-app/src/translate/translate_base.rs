@@ -196,6 +196,7 @@ pub(crate) fn render(
                         &mut selection,
                         &mut translation_display,
                         aimio_markdown::typeset::MarkerTransient::empty(),
+                        true,
                     );
                     jump_offset = map.jump_offset;
                     jump_rendered = map.jump_rendered;

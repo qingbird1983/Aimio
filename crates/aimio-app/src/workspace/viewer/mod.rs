@@ -211,7 +211,7 @@ impl App {
                 self.source = text.clone();
                 self.source_counts = crate::workspace::status_bar::counts(&text);
                 self.set_source_text(text);
-                self.source_editor.reset("");
+                self.source_editor.reset();
                 self.source_editor.scroll_top = true;
                 self.source_editor
                     .set_highlight_language(&text_view_language(&loaded.path));

@@ -46,14 +46,35 @@ fn prune_nested(children: &mut Vec<Block>, path: &PlacePath) -> bool {
     }
 }
 
-fn caret_after_removal(work: &RichDoc, leaf_ordinal: Option<usize>) -> DocPos {
+/// 删除后的规范光标：优先原序号处的剩余叶，其次最后一个叶末端。
+/// 剩余文档只有不可编辑块（分隔线/HTML/图片等）时补一个空段落作编辑锚点，
+/// 否则返回 `DocPos::start()`（block 0）会让后续键入/校验失败（审计 47·2）。
+fn caret_after_removal(
+    work: &mut RichDoc,
+    leaf_ordinal: Option<usize>,
+    insert_at: usize,
+) -> DocPos {
     let leaves = work.editable_leaves();
-    match leaf_ordinal {
-        Some(ordinal) if ordinal < leaves.len() => leaves[ordinal].0.clone(),
-        _ => leaves
-            .last()
-            .map(|(_, end)| end.clone())
-            .unwrap_or_else(DocPos::start),
+    if let Some(ordinal) = leaf_ordinal
+        && ordinal < leaves.len()
+    {
+        return leaves[ordinal].0.clone();
+    }
+    if let Some((_, end)) = leaves.last() {
+        return end.clone();
+    }
+    if work.blocks.is_empty() {
+        return DocPos::start();
+    }
+    let id = work.alloc_id();
+    let mut block = Block::new(BlockKind::Paragraph, RichText::default(), Vec::new());
+    block.id = id;
+    let at = insert_at.min(work.blocks.len());
+    work.blocks.insert(at, block);
+    DocPos {
+        block: id,
+        path: PlacePath::Text,
+        offset: 0,
     }
 }
 
@@ -304,7 +325,7 @@ fn delete_cross_leaf(
             ..start.clone()
         });
     }
-    Ok(caret_after_removal(work, leaf_ordinal))
+    Ok(caret_after_removal(work, leaf_ordinal, start_top))
 }
 
 pub(crate) fn delete_selection_in_work(
@@ -325,6 +346,7 @@ pub(crate) fn delete_selection_in_work(
         .position(|(leaf_start, _)| leaf_matches(leaf_start, &start));
     let same_leaf = start.block == end.block && start.path == end.path;
     if same_leaf {
+        let top_index = work.top_index(start.block).unwrap_or(0);
         let text = work
             .text_at_mut(&start)
             .ok_or_else(|| EditError::InvalidPosition("selection leaf missing".into()))?;
@@ -332,7 +354,7 @@ pub(crate) fn delete_selection_in_work(
         let removed = prune_empty_paragraph(work, &start);
         if removed {
             fix_empty_task_items(&mut work.blocks);
-            return Ok(caret_after_removal(work, leaf_ordinal));
+            return Ok(caret_after_removal(work, leaf_ordinal, top_index));
         }
         return Ok(DocPos {
             offset: start.offset,

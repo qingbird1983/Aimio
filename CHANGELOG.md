@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Q-252 修复审计 47 全部 14 条发现（5 Must / 6 Should / 3 Nice，2027-01-01，待所有者验收）**：
+  - Must：分栏左栏源码编辑器持焦时右栏阅读覆盖层不再处理 Ctrl+A/Ctrl+C（`render_document` 传 `accept_keys`，复制保留原始 Markdown）；删除/替换最后一个可编辑段落只剩不可编辑块时补空段落编辑锚点（不再落 block id 0 导致键入失败）；代码块首/末围栏行被触碰时增量重解析回退整篇（删除闭合围栏与全量一致）；跨块选区经过 HTML/图片/公式等源码型块时按整篇源字节选区替换；`EditPlanner::apply` 用事务源补丁收缩最小 `TextEdit` + 局部增量更新 `SourceMap`（不再整篇 `refresh` 与 `diff_bounds`；2000 块文档每键约 108ms → release 4.3ms）。
+  - Should：`typeset_flow` 展开缓存断言改为按块失效（miss 1 / hit 1）；`SourceMap` 反斜杠转义优先匹配（`a\\b` 逐字节往返正确）、代码块内容与语言名同名时从内容区起映射；`SourceMap` 索引化（构建 `(block,cell)` 与按顶层块索引，导入 O(N²)→近线性：2000/4000 块 release 38.6/92.1ms），`xtask bench` 增 import/查询/键入基准；后台整篇解析落地经 `adopt_fresh` 保留旧块 id（展开目标不再跳块）；批量源码替换/多行缩进按累计 delta 平移固定标记。
+  - Nice：删除死文件 `planner/{session,store}.rs`（804 行）；删除 `aimio-editor::model` 旧 `EditorState` 历史/选区/替换接口（`Cursor`/`EditGroup`/`apply`/`undo`/`redo`/`indent`/`outdent` 等，`EditorState` 只留视图状态/高亮/布局缓存）；`retain_expanded_block` 去重收口到 `App::retain_expanded_block`；`source_map.rs` 查询拆到 `source_map/query.rs` 守体量。
+  - 测试：新增/更新 source_map 转义与代码围栏映射往返、reparse 围栏对拍与 `adopt_fresh`、长文档键入耗时、分栏复制/源码编辑展开块身份保持、跨块选区到 HTML 替换与退格、批量 pin 平移、`typeset_flow` 断言；全量 workspace 测试、fmt、clippy `-D warnings`、check-size、check-secrets 通过。
 - **Phase-29 取消不可编辑对象单击选中环（2027-01-01，所有者要求）**：
   - 删除编辑页不可编辑块/对象单击选中态：移除 `RichEditorState.selected_block`、`richtext/overlay.rs::paint_selected_ring` 及 `render.rs` 绘制，单击不可编辑区域不再画整块 1px `accent` 圆角焦点环（媒体/代码已有自身悬停蓝色焦点环，避免错位重叠两层不同口径的环）；单击不可编辑对象无附加动作/视觉变化，双击展开统一源码卡不受影响。
   - 守卫：app `structure_guard::phase29_unified_selection_and_display_guards` 禁词新增 `selected_block`/`paint_selected_ring`；测试 `richtext::tests_phase29::clicking_non_editable_block_draws_no_ring_and_double_click_expands` 断言单击不可编辑对象像素不变、双击仍展开。

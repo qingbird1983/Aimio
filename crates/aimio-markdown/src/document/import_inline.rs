@@ -251,6 +251,7 @@ fn append_inline(
                     r.block,
                     r.cell,
                     out.text.len(),
+                    0,
                     doc.slice(node),
                     value,
                     &|offset| base.map(raw_start + offset),

@@ -45,7 +45,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
     if blocks::refresh_hover(&mut app.rich_editor, ui.pointer()) {
         ui.request_repaint();
     }
-    blocks::retain_expanded_block(&app.rich_editor, &mut app.display);
+    app.retain_expanded_block();
     let code_folds = blocks::code_fold_progress(ui, &app.rich_editor);
     let source_folds = blocks::source_fold_progress(
         ui,

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use aimio_i18n::tr;
 use aimio_markdown::query::SourceExpandKind;
-use cpui::Shortcut;
+use cpui::{Key, Shortcut};
 use cpui_test::{Harness, Role};
 
 use crate::app::App;
@@ -422,6 +422,122 @@ fn double_click_expand_near_viewport_bottom_keeps_upper_content_still() {
         "expanding with the card below the viewport must not scroll: {offset_before} -> {}",
         harness.app.viewport.offset()
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn split_source_edit_keeps_expanded_block_identity() {
+    use crate::app::Layout;
+    let markdown = "A\n\nB\n";
+    let (mut harness, root) = open_document("phase29-split-id", markdown);
+    harness.app.set_layout(Layout::Split);
+    harness.settle();
+    let b_id = harness.app.rich_editor.editor.as_ref().unwrap().doc.blocks[1].id;
+    harness.app.display.expand(b_id);
+    harness.settle();
+
+    // 分栏左栏在文档顶部插入 New；防抖后后台整篇解析落地替换活文档。
+    let rect = harness.only(Role::MultilineTextInput).rect();
+    harness.click_at((rect.x + 10.0, rect.y + 12.0));
+    harness.settle();
+    harness.type_text("New\n\n");
+    harness.settle();
+    let expected = "New\n\nA\n\nB\n";
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !harness
+        .app
+        .rich_editor
+        .editor
+        .as_ref()
+        .is_some_and(|editor| editor.doc.source == expected)
+    {
+        assert!(std::time::Instant::now() < deadline, "parse result landed");
+        harness.advance(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    harness.settle();
+    let editor = harness.app.rich_editor.editor.as_ref().unwrap();
+    assert_eq!(editor.doc.source, expected);
+    assert_eq!(
+        harness.app.display.expanded,
+        Some(b_id),
+        "expanded block id survives the source edit parse"
+    );
+    let block = editor.doc.find_block(b_id).expect("block id still exists");
+    assert_eq!(
+        block.text.text, "B",
+        "block id still points at B, not the inserted block"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn cross_block_selection_into_html_block_replaces_whole_selection() {
+    use aimio_markdown::document::{BlockKind, DocPos, DocSelection, PlacePath};
+    let markdown = "Intro paragraph\n\n<table>\n  <tr><td>Alpha cell</td></tr>\n</table>\n\nTail\n";
+    let (mut harness, root) = open_document("phase29-cross-html", markdown);
+    unlock(&mut harness);
+    let selection = {
+        let editor = harness.app.rich_editor.editor.as_ref().unwrap();
+        let intro = editor.doc.blocks[0].id;
+        let html = editor
+            .doc
+            .blocks
+            .iter()
+            .find(|block| matches!(block.kind, BlockKind::HtmlBlock { .. }))
+            .expect("html block");
+        let BlockKind::HtmlBlock { raw } = &html.kind else {
+            unreachable!()
+        };
+        let end = DocPos {
+            block: html.id,
+            path: PlacePath::Text,
+            offset: raw.find("Alpha").unwrap() + "Alpha".len(),
+        };
+        let start = DocPos {
+            block: intro,
+            path: PlacePath::Text,
+            offset: 0,
+        };
+        editor.doc.source_selection(&DocSelection::new(start, end))
+    };
+    let set_selection = |harness: &mut Harness<App>| {
+        harness
+            .app
+            .rich_editor
+            .editor
+            .as_mut()
+            .unwrap()
+            .set_source_selection(selection);
+        harness.app.text.set_selection(selection);
+        harness.app.rich_editor.refocus = true;
+        harness.app.rich_editor.source_focus = None;
+        harness.settle();
+    };
+    set_selection(&mut harness);
+    harness.type_text("X");
+    harness.settle();
+    let text = harness.app.text.text().to_owned();
+    assert!(
+        text.starts_with("X cell</td></tr>"),
+        "selection spanning into an HTML block must be replaced as a whole: {text:?}"
+    );
+    assert!(!text.contains("Intro paragraph"));
+    assert!(text.ends_with("Tail\n"));
+
+    // 撤销后同选区按 Backspace 同样整段删除，不残留前段。
+    harness.shortcut(Shortcut::command('z'));
+    harness.settle();
+    assert_eq!(harness.app.text.text(), markdown);
+    set_selection(&mut harness);
+    harness.key(Key::Backspace);
+    harness.settle();
+    let text = harness.app.text.text().to_owned();
+    assert!(
+        text.starts_with(" cell</td></tr>"),
+        "backspace over the same selection deletes it as a whole: {text:?}"
+    );
+    assert!(!text.contains("Intro paragraph"));
     let _ = std::fs::remove_dir_all(&root);
 }
 

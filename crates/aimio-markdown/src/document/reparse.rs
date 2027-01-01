@@ -62,6 +62,20 @@ pub fn plan_reparse(doc: &RichDoc, old_range: Range<usize>, insert: &str) -> Rep
     {
         return fallback;
     }
+    // 代码块首/末围栏行（含分隔换行）被触碰时回退整篇：删掉闭合围栏会让后续块被吞进代码块，
+    // 局部 `import` 无法看出这种跨块结构变化（审计 47·3）。
+    if matches!(block.kind, BlockKind::CodeBlock { .. }) {
+        let text = &doc.source[block.source.clone()];
+        let first_line_end = text
+            .find('\n')
+            .map_or(block.source.end, |at| block.source.start + at + 1);
+        let last_line_start = text
+            .rfind('\n')
+            .map_or(block.source.start, |at| block.source.start + at);
+        if old_range.start < first_line_end || old_range.end > last_line_start {
+            return fallback;
+        }
+    }
     ReparsePlan {
         changed,
         full: false,
@@ -91,7 +105,18 @@ pub fn reparse_preserving_ids(source: &str, previous: &RichDoc) -> Result<RichDo
 
 fn reparse_document(previous: &RichDoc, source: &str) -> Result<RichDoc, ParseError> {
     let fresh = import(source)?;
-    let mapping = map_blocks(&fresh.blocks, source, &previous.blocks, &previous.source);
+    Ok(adopt_fresh(fresh, previous))
+}
+
+/// 用已解析的新文档 `fresh` 替换旧文档，并保留未变块的身份（块 id 按内容/位置匹配）；
+/// 后台整篇解析落地时直接复用解析结果，避免二次 import（审计 47·10）。
+pub fn adopt_fresh(fresh: RichDoc, previous: &RichDoc) -> RichDoc {
+    let mapping = map_blocks(
+        &fresh.blocks,
+        &fresh.source,
+        &previous.blocks,
+        &previous.source,
+    );
     let mut next_id = max_id(&previous.blocks) + 1;
     let mut ids: HashMap<BlockId, BlockId> = HashMap::new();
     let blocks: Vec<Block> = fresh
@@ -104,7 +129,7 @@ fn reparse_document(previous: &RichDoc, source: &str) -> Result<RichDoc, ParseEr
         })
         .collect();
     let map = source_map::remap_ids(fresh.source_map(), &ids);
-    finish(blocks, source, map)
+    finish(blocks, &fresh.source, map)
 }
 
 /// shortcut: 未变块按值克隆（O(块数) 拷贝，免重解析/SourceMap 重建）；若长文档拷贝成瓶颈再引入结构共享。
@@ -150,18 +175,14 @@ fn try_reparse_block(old: &RichDoc, source: &str, plan: &ReparsePlan) -> Option<
         &ids,
         start,
     );
-    finish(blocks, source, map).ok()
+    Some(finish(blocks, source, map))
 }
 
-fn finish(
-    blocks: Vec<Block>,
-    source: &str,
-    mut map: source_map::SourceMap,
-) -> Result<RichDoc, ParseError> {
+fn finish(blocks: Vec<Block>, source: &str, mut map: source_map::SourceMap) -> RichDoc {
     let mut doc = RichDoc::new(blocks, source.to_owned());
     source_map::complete_empty_leaves(&mut map, &doc.blocks);
     doc.set_source_map(map);
-    Ok(doc)
+    doc
 }
 
 fn same_local_kind(old: &BlockKind, new: &BlockKind) -> bool {

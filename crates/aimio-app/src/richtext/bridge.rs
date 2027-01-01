@@ -90,6 +90,13 @@ impl App {
     }
 
     fn install_live_rich(&mut self, rich: RichDoc, prefix: bool) {
+        // 替换活文档时按内容/位置保留旧块 id，避免展开态等块 id 键控状态指向别的块（审计 47·10）。
+        let rich = match self.rich_editor.editor.as_ref() {
+            Some(previous) if previous.doc.source != rich.source => {
+                aimio_markdown::document::adopt_fresh(rich, &previous.doc)
+            }
+            _ => rich,
+        };
         self.rich_editor.synced_text = rich.source.clone();
         self.rich_editor.editor = Some(EditPlanner::new(rich));
         self.rich_editor.live_prefix = prefix;
@@ -99,7 +106,7 @@ impl App {
     }
 
     /// 展开目标块被删除/合并后收起共享源码展开状态。
-    fn retain_expanded_block(&mut self) {
+    pub(crate) fn retain_expanded_block(&mut self) {
         self.display.retain_blocks(|id| {
             self.rich_editor
                 .editor

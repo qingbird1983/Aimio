@@ -134,6 +134,80 @@ fn code_block_line_edit_stays_local_and_matches_full() {
 }
 
 #[test]
+fn adopt_fresh_preserves_unchanged_block_ids() {
+    let old = import("A\n\nB\n").unwrap();
+    let fresh = import("New\n\nA\n\nB\n").unwrap();
+    let adopted = aimio_markdown::document::adopt_fresh(fresh, &old);
+    assert_eq!(adopted.blocks.len(), 3);
+    assert_eq!(adopted.blocks[1].id, old.blocks[0].id);
+    assert_eq!(adopted.blocks[2].id, old.blocks[1].id);
+    assert_ne!(adopted.blocks[0].id, old.blocks[0].id);
+    assert_eq!(adopted.blocks[2].text.text, "B");
+    assert_same_structure(&adopted, &import("New\n\nA\n\nB\n").unwrap());
+}
+
+#[test]
+fn removing_or_touching_code_fence_falls_back_to_full_reparse() {
+    let markdown = "```rust\nfn a() {}\n```\n\nAfter paragraph\n";
+    let doc = import(markdown).unwrap();
+    let fence = markdown.rfind("```").unwrap();
+    let old_range = fence..fence + 3;
+    let plan = plan_reparse(&doc, old_range.clone(), "");
+    assert!(
+        plan.full,
+        "removing the closing fence must fall back to full reparse"
+    );
+    let source = reassemble(markdown, old_range, "");
+    let incremental = reparse_blocks(&doc, &source, &plan).unwrap();
+    let full = reparse_preserving_ids(&source, &doc).unwrap();
+    assert_same_structure(&incremental, &full);
+    assert_same_source_map(&incremental, &full);
+    assert_eq!(
+        incremental.blocks.len(),
+        1,
+        "an unclosed fence swallows the following paragraph"
+    );
+    // 首行围栏与围栏前换行（删掉换行会让闭合围栏失效）同样回退整篇。
+    assert!(plan_reparse(&doc, 0..3, "").full);
+    let last_break = markdown[..fence].rfind('\n').unwrap();
+    assert!(plan_reparse(&doc, last_break..last_break + 1, "").full);
+}
+
+#[test]
+fn long_document_typing_stays_fast_with_incremental_reparse() {
+    use aimio_markdown::document::{EditPlanner, PlacePath};
+    use std::time::{Duration, Instant};
+    let source: String = (0..2000)
+        .map(|index| format!("Paragraph {index} with **bold** text.\n\n"))
+        .collect();
+    let mut editor = EditPlanner::from_markdown(&source).unwrap();
+    let block = editor.doc.blocks[0].id;
+    editor.select_caret(DocPos {
+        block,
+        path: PlacePath::Text,
+        offset: 0,
+    });
+    let start = Instant::now();
+    for _ in 0..30 {
+        editor.type_text("x").unwrap();
+    }
+    let per_key = start.elapsed() / 30;
+    assert!(
+        per_key < Duration::from_millis(25),
+        "typing at {per_key:?} per key on 2000 blocks (full reparse regression; was ~108ms)"
+    );
+    assert!(
+        editor
+            .source()
+            .starts_with(&format!("{}Paragraph 0", "x".repeat(30))),
+        "source prefix: {:?}",
+        &editor.source()[..editor.source().len().min(80)]
+    );
+    // 映射仍与源同步：首块选区的源字节换算正确。
+    assert_eq!(editor.selection.caret, 30);
+}
+
+#[test]
 fn randomized_edits_match_full_reparse() {
     let base = "# Title\n\nAlpha **bold** omega and `code`.\n\n```rust\nfn a() {}\n```\n\n- item one\n- item two\n\n> quote\n\nTail paragraph.\n";
     let mut doc = import(base).unwrap();

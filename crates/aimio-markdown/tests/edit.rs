@@ -213,6 +213,43 @@ fn deleting_all_text_prunes_paragraphs_and_can_revive() {
 }
 
 #[test]
+fn replacing_or_deleting_last_editable_paragraph_keeps_edit_anchor() {
+    for tail in ["---", "<div>raw</div>", "![alt](pic.png)"] {
+        let source = format!("Hello\n\n{tail}\n");
+        let mut editor = EditPlanner::from_markdown(&source).unwrap();
+        editor.select(text_pos(&editor.doc, 0, 0), text_pos(&editor.doc, 0, 5));
+        editor.type_text("X").unwrap();
+        assert_eq!(
+            editor.source(),
+            format!("X\n\n{tail}\n"),
+            "replace with {tail}"
+        );
+        roundtrip(&editor.doc, tail);
+
+        // 先删选区（只剩不可编辑块）再键入：不能落到 block id 0 哨兵。
+        let mut editor = EditPlanner::from_markdown(&source).unwrap();
+        editor.select(text_pos(&editor.doc, 0, 0), text_pos(&editor.doc, 0, 5));
+        editor.delete_selection(EditKind::Deleting).unwrap();
+        assert_eq!(editor.source(), format!("{tail}\n"), "delete with {tail}");
+        assert_ne!(editor.doc_selection().caret.block, 0);
+        editor.type_text("X").unwrap();
+        assert_eq!(
+            editor.source(),
+            format!("X\n\n{tail}\n"),
+            "type after delete with {tail}"
+        );
+        roundtrip(&editor.doc, tail);
+    }
+
+    // 全选多段（结尾是不可编辑块）后键入。
+    let mut editor = EditPlanner::from_markdown("A\n\nB\n\n---\n").unwrap();
+    editor.select_all();
+    editor.type_text("X").unwrap();
+    assert_eq!(editor.source(), "X\n\n---\n");
+    roundtrip(&editor.doc, "select all with trailing rule");
+}
+
+#[test]
 fn format_toggle_marks_roundtrip_and_mixed_selection_normalizes() {
     let mut editor = EditPlanner::from_markdown("hello world").unwrap();
     editor.select(

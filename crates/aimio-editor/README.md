@@ -7,7 +7,7 @@
 
 | 模块 | 职责 |
 |---|---|
-| `model` | 源码编辑器文本模型：`EditorState`（含只读查看器用 `highlight_language`/`set_highlight_language`）、光标/选区、`LineIndex`、`TextEdit`/`Join`、撤销栈与分组、缩进/outdent、按词/边界移动（操作 `&mut String`） |
+| `model` | 源码编辑器视图侧模型：`EditorState` 只读查看器状态（`highlight_language`/`set_highlight_language`/高亮与排版缓存/焦点拖选标志）、`LineIndex`、`Join`/`TextPatch`（查找替换补丁）、按词/边界移动；文本真源与撤销历史归 `TextDoc` |
 | `layout` | 可视行布局（软折行、可见范围、命中、光标/行几何；字体量测经回调注入）与 `ensure_layout` |
 | `highlight` | 源码语法着色缓存：复用核心 `render::highlight` 词法，按逻辑行增量重算；`sync` 按 markdown，`sync_for(..., language)` 按语言（扩展名/语言名；变化时丢弃旧缓存整份重算，供文本/代码只读查看器高亮） |
 | `find` | 源码查找状态 `FindState`、命中重算、循环跳转、全部替换编辑计划 |

@@ -69,6 +69,7 @@ pub(super) fn layers(
     base: &Path,
     selection: &mut SourceSelection,
     display: &mut aimio_markdown::typeset::SourceDisplay,
+    accept_keys: bool,
 ) -> LayersOutput {
     let engine = CpuiText(fonts);
 
@@ -163,6 +164,7 @@ pub(super) fn layers(
             canvas_response,
             scroll_view,
             selection,
+            accept_keys,
         );
     }
 
@@ -453,6 +455,7 @@ fn handle_selection_and_clipboard(
     canvas_response: &cpui::Response,
     scroll_view: (f32, f32),
     selection: &mut SourceSelection,
+    accept_keys: bool,
 ) {
     let (pressed, down, released, copy_key, select_all) = {
         let input = ui.input();
@@ -460,8 +463,8 @@ fn handle_selection_and_clipboard(
             input.pressed,
             input.down,
             input.released,
-            input.keys.contains(&Key::Copy),
-            input.keys.contains(&Key::SelectAll),
+            accept_keys && input.keys.contains(&Key::Copy),
+            accept_keys && input.keys.contains(&Key::SelectAll),
         )
     };
     let pointer = ui.pointer();

@@ -30,6 +30,71 @@ pub struct EditPlanner {
     pending_edits: Vec<crate::document::TextEdit>,
 }
 
+/// 把块级源补丁收缩为最小字节编辑（公共前后缀裁到 UTF-8 字符边界）。
+fn shrink_patch(
+    old_text: &str,
+    span: &std::ops::Range<usize>,
+    replacement: &str,
+) -> (std::ops::Range<usize>, String) {
+    let old_bytes = old_text.as_bytes();
+    let new_bytes = replacement.as_bytes();
+    let max_prefix = old_bytes.len().min(new_bytes.len());
+    let mut prefix = 0;
+    while prefix < max_prefix && old_bytes[prefix] == new_bytes[prefix] {
+        prefix += 1;
+    }
+    while prefix > 0
+        && (!old_text.is_char_boundary(prefix) || !replacement.is_char_boundary(prefix))
+    {
+        prefix -= 1;
+    }
+    let old_rest = &old_text[prefix..];
+    let new_rest = &replacement[prefix..];
+    let max_suffix = old_rest.len().min(new_rest.len());
+    let mut suffix = 0;
+    while suffix < max_suffix
+        && old_rest.as_bytes()[old_rest.len() - 1 - suffix]
+            == new_rest.as_bytes()[new_rest.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    while suffix > 0
+        && (!old_rest.is_char_boundary(old_rest.len() - suffix)
+            || !new_rest.is_char_boundary(new_rest.len() - suffix))
+    {
+        suffix -= 1;
+    }
+    (
+        span.start + prefix..span.end - suffix,
+        new_rest[..new_rest.len() - suffix].to_owned(),
+    )
+}
+
+/// 按最小源编辑增量更新 `doc_after` 的源映射：局部计划时用 `reparse_blocks` 的局部拼结果
+/// （块 id/源区间与规划结果一致时采用），否则返回 `None` 由调用方整篇重建（审计 47·5）。
+fn incremental_source_map(
+    old: &RichDoc,
+    doc_after: &RichDoc,
+    range: std::ops::Range<usize>,
+    insert: &str,
+) -> Option<crate::document::source_map::SourceMap> {
+    let plan = crate::document::plan_reparse(old, range, insert);
+    if plan.full {
+        return None;
+    }
+    let reparsed = crate::document::reparse_blocks(old, &doc_after.source, &plan).ok()?;
+    fn same_shape(x: &[Block], y: &[Block]) -> bool {
+        x.len() == y.len()
+            && x.iter().zip(y).all(|(a, b)| {
+                a.id == b.id
+                    && a.source == b.source
+                    && std::mem::discriminant(&a.kind) == std::mem::discriminant(&b.kind)
+                    && same_shape(&a.children, &b.children)
+            })
+    }
+    same_shape(&doc_after.blocks, &reparsed.blocks).then(|| reparsed.source_map().clone())
+}
+
 impl EditPlanner {
     pub fn new(doc: RichDoc) -> Self {
         let selection = doc.source_selection(&DocSelection::caret(doc.start_pos()));
@@ -80,15 +145,37 @@ impl EditPlanner {
         let changed = plan.doc_hash != self.doc_hash || plan.doc_after != self.doc;
         let selection_after = if changed {
             // 规划器已精确保留块身份/选区；直接采用其派生模型（文本真源仍由 `TextEdit` 写入）。
-            let mut doc_after = plan.doc_after.clone();
-            crate::document::source_map::refresh(&mut doc_after);
-            let (start, old_end, new_end) =
-                crate::document::diff_bounds(&self.doc.source, &doc_after.source);
-            let range = start..old_end;
-            let insert = doc_after.source[start..new_end].to_owned();
+            let mut doc_after = plan.doc_after;
+            // 最小源编辑：在规划事务给出的源区间补丁内收缩公共前后缀，
+            // 不再对前后全文做 diff（审计 47·5）。
+            let (range, insert) = match plan.patches.as_slice() {
+                [patch] => shrink_patch(
+                    &self.doc.source[patch.range.clone()],
+                    &patch.range,
+                    &patch.replacement,
+                ),
+                [] => {
+                    crate::document::source_map::refresh(&mut doc_after);
+                    (0..0, String::new())
+                }
+                _ => {
+                    let (start, old_end, new_end) =
+                        crate::document::diff_bounds(&self.doc.source, &doc_after.source);
+                    (start..old_end, doc_after.source[start..new_end].to_owned())
+                }
+            };
+            if !(range.is_empty() && insert.is_empty() && plan.patches.is_empty()) {
+                match incremental_source_map(&self.doc, &doc_after, range.clone(), &insert) {
+                    Some(map) => doc_after.set_source_map(map),
+                    None => crate::document::source_map::refresh(&mut doc_after),
+                }
+            }
             let selection_after = doc_after.source_selection(&plan.selection_after);
-            let edit = crate::document::TextEdit::new(range, insert, selection_after, plan.kind);
-            self.pending_edits.push(edit);
+            if !(range.is_empty() && insert.is_empty() && plan.patches.is_empty()) {
+                let edit =
+                    crate::document::TextEdit::new(range, insert, selection_after, plan.kind);
+                self.pending_edits.push(edit);
+            }
             self.doc_hash = doc_after.semantic_hash();
             self.doc = doc_after;
             selection_after

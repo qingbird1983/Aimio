@@ -275,6 +275,8 @@ pub(crate) fn render_document(
     selection: &mut SourceSelection,
     display: &mut aimio_markdown::typeset::SourceDisplay,
     transient: &aimio_markdown::typeset::MarkerTransient,
+    // 本栏是否接受键盘 Ctrl+A / Ctrl+C（分栏左栏源码编辑器持焦点时为 false，审计 47·1）。
+    accept_keys: bool,
 ) -> OutlineMap {
     let width = style.content_width.max(1.0);
     let page_top = top;
@@ -479,6 +481,7 @@ pub(crate) fn render_document(
         base,
         selection,
         display,
+        accept_keys,
     );
     let mut link_action = output.link;
     let mut preview_action = output.action;
