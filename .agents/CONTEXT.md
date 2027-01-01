@@ -1,6 +1,6 @@
 # 工作上下文交接卡
 
-- 更新：2027-01-01（会话主题：Phase-30 Markdown 笔记方言 M5 实现）
+- 更新：2027-01-01（会话主题：Phase-30 M6 阶段报告与自动门禁，待所有者实机走查）
 
 ## 当前状态（对照 roadmap 看板）
 
@@ -34,11 +34,15 @@
    - 新增 `aimio-markdown::parse::cjk_emphasis`（`parse/mod.rs` 挂载，`dialect.rs::split_dialect` 在方言配对完成后调用 `resplit_cjk_emphasis`）：对标准产出的同型 `Strong`/`Emphasis` 按源码定界符重切。标准嵌套（`**（括号边界）**与**[方括号边界]**` 标准为外层 `Strong` 包内层 `Strong(与)`）交替重配为并列组（两个独立 Strong + 中间普通文本「与」）；标准未闭合外层的悬空链（如 `...**[方括号边界]**后文` 留下兄弟文本 `**`）按「前文本悬空定界符 + 同型强调节点 + 后文本闭合定界符」同规则重配。支持 3 组及以上、组内含 Emphasis 等行内节点、单星斜体。
    - 切分条件沿用 A2 `is_cjk_punct`：闭合定界符紧贴 CJK 标点、后跟非空白字符；内容段非空、单行、首尾非空白、不含未配对星号；英文/空格分隔/标准嵌套（`**a **b** c**`）/混合 `*`/`**`/`****` 未配对写法保持标准结果；不改 parse `NodeKind`/document 模型，节点范围均 `Document::slice` 回原文。
    - 测试：新增 `tests/cjk_dialect.rs` 4 条（相邻两组/三组与尾随/前导/斜体与组内格式/标准及 `****` 保持 + 全节点切片/子节点范围一致）；全量工作区测试 **1612 passed / 0 failed / 1 ignored**（M4 1608 + 4，无既有用例回归）；fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 全绿。
+8. **Phase-30 M6 阶段报告与自动门禁（本轮）**：
+   - 新增阶段报告 `docs/design/specs/phase-30/report.md`（A1~A9 自动通过、A10 未执行：所有者实机走查/安装版重建待做；含架构接缝、体量、规范复查、已知问题、文档清单）；设计稿 M6 行、roadmap 状态同步。
+   - 走查样例准备于 `tmp/phase30-walkthrough/`（`doc.md`、`target.md`、`demo.png`；AI 管理临时目录，不入库），覆盖 WikiLink/缺失/锚点、嵌入图宽、标签、`[TOC]`、CJK A2/A3。
+   - 自动门禁复跑：fmt、clippy `-D warnings`、全量工作区测试 **1612 passed / 0 failed / 1 ignored**、check-size（活文档 170 篇，1 项软上限提醒）、check-secrets、govern verify 全绿；报告提交后续待所有者走查通过再构建安装版（0.1.5 不升）。
 
 ## 下一步（按优先级）
 
 1. （低优先）修 `aimio-platform` 命名管道测试在 CI runner 上偶发超时：加长/重试 `recv_timeout(2s)` 或先等监听就绪（已登记 backlog）。
-2. **Phase-30 M6 总验收**（分支 `phase-30-markdown-dialects`）：全量门禁、阶段报告 `specs/phase-30/report.md`、所有者实机走查、安装版重建（0.1.5 不升）。
+2. **Phase-30 M6 所有者实机走查**：使用 `tmp/phase30-walkthrough/` 按报告 A1~A8 逐项目测（阅读/编辑 WikiLink、缺失 toast、嵌入图宽、标签、`[TOC]` 点击滚动、CJK A3）；走查通过后构建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.5-setup.exe`，版本 0.1.5 不升），回填报告 A10 与 roadmap/CHANGELOG/CONTEXT，并可封存 Phase-30 看板（不推送/不合并，等待所有者指示）。
 3. 每个里程碑后小步提交；验收走所有者实机走查。
 
 ## 未决问题

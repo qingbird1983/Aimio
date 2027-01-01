@@ -29,7 +29,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-30 Markdown 笔记方言与 CJK 定界符 | 进行中（2027-01-01 grilling 共识定稿）：WikiLink（工作区内解析、Ctrl+单击打开/锚点、缺失态提示不新建）、Obsidian 图片嵌入（仅图片，含宽度）、行内标签（仅样式）、`[TOC]` 大纲块（独占段落任意位置、点击滚动）、CJK 定界符 A3 补齐（A2 已由 Q-241 实现）；完整闭环（阅读/编辑/导出/交互）；M0 已完成（v0.1.5 已发布）；M1/M2/M3 已落地（L1 行内语义归一、`[TOC]` 块语义、方言 marker reveal；`resolve_wiki_link`/`resolve_wiki_image` 目标解析与 `toc_entries` 大纲条目；L2 token 与缺失态注入契约、`[TOC]` 大纲列表块、嵌入图宽几何、Wikilink reveal 合成、文本/HTML 导出）；M4 交互、M5 CJK A3 已落地（`parse/cjk_emphasis.rs` 跨组/悬空链重切，1612/0/1 无既有回归）；M6 总验收待做 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) |
+| Phase-30 Markdown 笔记方言与 CJK 定界符 | 进行中（2027-01-01 grilling 共识定稿）：WikiLink（工作区内解析、Ctrl+单击打开/锚点、缺失态提示不新建）、Obsidian 图片嵌入（仅图片，含宽度）、行内标签（仅样式）、`[TOC]` 大纲块（独占段落任意位置、点击滚动）、CJK 定界符 A3 补齐（A2 已由 Q-241 实现）；完整闭环（阅读/编辑/导出/交互）；M0 已完成（v0.1.5 已发布）；M1/M2/M3 已落地（L1 行内语义归一、`[TOC]` 块语义、方言 marker reveal；`resolve_wiki_link`/`resolve_wiki_image` 目标解析与 `toc_entries` 大纲条目；L2 token 与缺失态注入契约、`[TOC]` 大纲列表块、嵌入图宽几何、Wikilink reveal 合成、文本/HTML 导出）；M4 交互、M5 CJK A3 已落地（`parse/cjk_emphasis.rs` 跨组/悬空链重切，1612/0/1 无既有回归）；M6 阶段报告与自动门禁已完成（`specs/phase-30/report.md`，A1~A9 自动通过），所有者实机走查与安装版重建待做 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
 
