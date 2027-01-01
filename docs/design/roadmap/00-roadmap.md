@@ -29,12 +29,13 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-29 源码单一真源与统一编辑坐标 | 进行中：方案/设计稿/ADR-0026 定稿（2026-12-31），分支 `phase-29-unified-source-truth`，M1 基本完成（`SourceMap`、统一 `SourceSelection`、`SourceDisplay` 已进布局缓存，`editing` 几何分支已迁移）；M2 已接入 `TextDoc`（App/源码页/富编辑写回）、统一块级源码展开层（全部块类一张源码卡+全文行号）、编辑页双击展开路由/`editor_expand_kinds` 门控与设置页目标类型复选；源码卡编辑已收拢为直写 `TextDoc` 并按块身份重建派生 `RichDoc`（`reparse_preserving_ids`），旧媒体/HTML/Mermaid 专用源码卡与 `SourceContext` 路径已停用；渲染区手势冲突已清理（双击统一展开源码卡不选词、单击公式不弹浮层、块公式浮层删除、键盘进入媒体不自动展开）；语法标记显隐已区间化（`query::marker_reveal_ranges` 光标 reveal + `SourceDisplay.marker_pins` 固定区间，行内/标题/引用/列表/代码围栏同一渲染路径，预览 Hidden 与编辑 Smart 同口径，`BlockUiState.caret` 删除）；编辑页/阅读页过渡源码展开状态已清理（统一由 `SourceDisplay.expanded` 单源驱动，不保留展开/收起渐变）；源码卡 IME 预编辑占位、上下标合成标记、撤销重做固定标记平移已补齐；不可编辑对象单击无选中态/无整块焦点环（2027-01-01 取消：媒体/代码自身悬停环保留，不再叠加整块环）与右键菜单「固定/取消固定标记」已实现；M2 验收通过。M3 进行中：增量重解析已落地（`plan_reparse`/`reparse_blocks` 局部块重解析 + `SourceMap` 局部拼接，随机对拍全量；整篇路径改单次 import）；正文编辑已改规划器产出 `TextEdit` 落 `TextDoc`（待提交队列 → app `commit_editor_edits`，正文撤销/重做统一走 `TextDoc` 顺序补丁层），`App.editor` 字符串副本与 `sync_rich_to_app` 导出回写已删、`ensure_rich_session` 更名 `ensure_derived_doc`；旧 `RichEditor` 会话/历史接口已删（`document/history` 改为 `document/planner`，纯规划器 `EditPlanner` + `TextEdit` 队列，删除 `History`/`from_source`/`export`/`undo`/`redo`/`edit_source_block`），markdown 旧测试已迁规划器口径，新增 markdown/app 守卫防回潮；M4 已接通阅读页/分栏右栏选区写 `TextDoc.selection` + 左栏源码焦点/reveal（只读预览只画选区高亮，P3 定稿：不画折叠光标）+ 统一选区/单一展开状态守卫；所有者 2027-01-01 验收通过，安装版随即重建（版本 0.1.4 不升）；验收后修复：双击展开/收叠源码卡只向下展开且保持视口锚点不跳，展开/收叠走统一 `motion::fold` 动效（`BlockUiState.source_fold` 0..=1000 裁卡高），块级缓存按块 `expanded` 只失效该块；取消不可编辑对象单击整块选中环（媒体自身悬停环保留）；所有者 2027-01-01 验收通过 | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
+| Phase-30 Markdown 笔记方言与 CJK 定界符 | 进行中（2027-01-01 grilling 共识定稿）：WikiLink（工作区内解析、Ctrl+单击打开/锚点、缺失态提示不新建）、Obsidian 图片嵌入（仅图片，含宽度）、行内标签（仅样式）、`[TOC]` 大纲块（独占段落任意位置、点击滚动）、CJK 定界符 A3 补齐（A2 已由 Q-241 实现）；完整闭环（阅读/编辑/导出/交互）；M0 发布收尾先行（合并 phase-29 → main、0.1.4→0.1.5 发布 v0.1.5） | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
 
 | 日期 | 范围 / 一句话结论 | 文档 |
 |---|---|---|
+| 2027-01-01 | Phase-29 源码单一真源与统一编辑坐标（M1~M4 + 验收后修复：双击展开不跳与 fold 动效、取消不可编辑对象单击环）；所有者验收通过 | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
 | 2027-01-01 | Q-252 修复审计 47 全部 14 条发现（5 Must / 6 Should / 3 Nice）；所有者验收通过，安装版已重建 | [调研 47](../research/47-ponytail-audit-2027-01-01.md) |
 | 2026-12-31 | Q-251 文件夹卡片盖板（玻璃前片）透明渐变修复；所有者实机验收通过 | [gallery-cards](../ui/gallery-cards.md) |
 | 2026-12-31 | Q-247 ~ Q-250 修复审计 45 全部 44 条发现（6 Must / 12 Should / 2 Nice + 附录 24）；所有者验收通过 | [调研 45](../research/45-ponytail-audit-2026-12-30.md) |
@@ -147,8 +148,7 @@
 | 代码卫生 | 长函数清理余项：17 个 200~299 行非测试函数分批清理（一个函数一提） | Q-224 验收遗留（[Phase-26 方案](../plans/phase-26-quality-debt.md) / [调研 33](../research/33-ponytail-audit-2026-12-24.md)） |
 | 清理 | Phase-1 §10 卸载式清理核验（安装/卸载残留） | 未验证：安装版已落地，待安排实机卸载/重装核验 |
 | UI | **cpui 官方语法对齐（报告 32 / Q-197）** | 基础原子层严格官方语法；复杂组件保持自研但按 `widgets.md` 自定义组件写法重写，视觉尽量不变；清单见 [Q-197](../plans/q-197-cpui-syntax-compliance.md)；先做侧栏文件树样板（B1）待所有者目测 |
-| Markdown | **笔记方言批（WikiLink `[[…]]` / Obsidian 嵌入 `![[…]]` / 行内标签 `#tag` / `[TOC]` / 定义列表 / 原生上下标 / Emoji 短码）** | ⏳ 待裁决：[调研 44](../research/44-syntax-coverage-inventory.md) B2~B8 自测档实测全部字面输出；范围与深度待所有者裁决；落地前先在[覆盖矩阵](../specs/phase-12/02-syntax-coverage-matrix.md)加台账行再实现 |
-| Markdown | **CJK 标点定界符方言**（中文标点紧贴粗斜体不生效、粗体跨组合并） | ⏳ 待裁决：[调研 44](../research/44-syntax-coverage-inventory.md) A2/A3；偏离 CommonMark 规范，裁决通过后先小实验再立项 |
+| Markdown | **笔记方言批剩余项**：`![[文档]]` 文档嵌入、定义列表 B3、Emoji 短码 B8 | ⏳ 顺延：B2 `[TOC]`、B4 WikiLink、B5 图片嵌入、B6 行内标签已并入 Phase-30；B7 上下标已由 Q-241 实现；剩余项按需再裁决（[调研 44](../research/44-syntax-coverage-inventory.md)） |
 | CLI | **`export --to html` 出口完善**（引用式链接/图片解析、HTML 注释过滤） | 未实现：仅影响 CLI/Agent 消费者，UI 渲染正常（[调研 44](../research/44-syntax-coverage-inventory.md) C3）；低优先 |
 
 ### 3.2 部分实现（已有基础，缺后续）
@@ -207,6 +207,7 @@
 
 | 日期 | 决策 | 理由 |
 |---|---|---|
+| 2027-01-01 | **Phase-30 Markdown 笔记方言与 CJK 定界符立项**：WikiLink（工作区内解析/Ctrl+单击/缺失态不新建）、Obsidian 图片嵌入（仅图片）、行内标签（仅样式）、`[TOC]`（独占段落任意位置/点击滚动）；CJK 定界符补齐 A3（A2 已 Q-241）；完整闭环 + Phase 轨；不做 B3/B8/文档嵌入；发布收尾先行（合并 phase-29 → main、0.1.4→0.1.5 发布 v0.1.5） | 所有者三轮 grilling 定稿；[方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) / [调研 44](../research/44-syntax-coverage-inventory.md) |
 | 2026-12-31 | **Phase-29 源码单一真源与统一编辑坐标立项**：`TextDoc` 源码唯一真源 / 源字节统一坐标 / 唯一文本编辑内核 / `SourceDisplay` 共享显示状态（单开源码块 + 标记显隐）；所见即所得手势总表（单击可编辑区落光标、不可编辑区仅选中、双击任意块下方展开单开源码块、源码块外单击收叠、Ctrl+单击链接、公式/Mermaid 浮层统一并入、行号同源码页、设置页 `editor_expand_kinds` 块类开关） | 所有者多轮定稿并要求开分支实施；[ADR-0026](../adr/ADR-0026-source-text-single-truth.md) / [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [调研 46](../research/46-winc-unified-editor-refactor-evaluation.md) |
 | 2026-12-30 | **Q-241 D2 定义行两态零高隐藏**（GitHub 口径；几何以块表同构保留 ADR-0023，`edit_source_block` 事务模型级保留）；**遗留**：所见即所得页内定义维护入口待所有者表态（备选 Frontmatter 式折叠摘要行） | 所有者验收反馈要求不显示定义行，与 Phase-20 M2 冲突时以新口径为准 |
 | 2026-12-29 | **图标体系改造分两步**：Q-235 修执行（三态色板 / 悬停变色 / 尺寸收敛 / 自绘收编）；第二步（§3.1）MingCute 双变体 + 智能填充 ⏳ 顺延 | 先治执行漂移再上观感升级；图标入口留变体位 |

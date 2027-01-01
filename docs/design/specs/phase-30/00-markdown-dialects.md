@@ -1,0 +1,135 @@
+# Phase-30 设计稿 00：Markdown 笔记方言与 CJK 定界符
+
+- 状态：定稿（2027-01-01 grilling 共识）
+- 日期：2027-01-01
+- 关联：[Phase-30 方案](../../plans/phase-30-markdown-dialects.md) · [调研 44](../../research/44-syntax-coverage-inventory.md) · [语法覆盖矩阵](../phase-12/02-syntax-coverage-matrix.md) · [ADR-0015](../../adr/ADR-0015-independent-markdown-core.md) · [ADR-0016](../../adr/ADR-0016-ui-only-app-backend-core.md) · [ADR-0026](../../adr/ADR-0026-source-text-single-truth.md) · [standards/11](../../standards/11-backend-first.md)
+- 何时读：实现/验收 Phase-30 任何一个方言语法（WikiLink / 图片嵌入 / 行内标签 / `[TOC]` / CJK 定界符）之前
+
+## 0. 现状实测（2027-01-01，`aimio-core export --to html` 探针）
+
+| 语法 | 实测 | 结论 |
+|---|---|---|
+| A2 `**《女人啊》**MV` | `<strong>《女人啊》</strong>MV` | Q-241 F2 已落地（`parse/dialect.rs::split_dialect`），本轮不重做 |
+| A3 `**（括号边界）** 与全角方括号包裹的另一组粗体` | 单个 `<strong>（括号边界）与【方括号边界】</strong>` | 仍缺口；M5 补齐（跨组合并） |
+| B7 `H~2~O mc^2^` | `H<sub>2</sub>O mc<sup>2</sup>` | Q-241 F1 已落地（`~x~`/`^x^`），backlog 原条目过时，已更正 |
+| B2 `[TOC]`、B4 `[[…]]`、B5 `![[…]]`、B6 `#标签` | 全部字面输出 | 本轮实现 |
+
+> 调研 44 是 Q-240 开工前的盘点：B7 与 A2 已在 Q-241 完成，backlog 原「笔记方言批 B2~B8」「CJK 待裁决」已按本设计更新。
+
+## 1. 原则与后端归属
+
+1. **先归一，再渲染**（矩阵 §1）：方言写法在 parse/L1 归一为语义节点/属性；L2/L3/L4 不识别方言字符串。
+2. **先加矩阵台账行**（矩阵 §6）：M1 先在 `specs/phase-12/02-syntax-coverage-matrix.md` §2/§3/§4/§5 补节点、分组、等价写法与状态行，再实现。
+3. **Phase-29 单一真源**：编辑页/阅读页共用 `TextDoc → parse → RichDoc → semantic → typeset → scene`；新语法在 L1 归一后自动阅读/编辑同源，编辑写的是源文本（原字节保留），无需第二套往返。
+4. **后端优先（standards/11）**：
+
+| 能力 | 归属 | 入口/落点 |
+|---|---|---|
+| 语法识别与语义归一 | `aimio-markdown` | `parse/node.rs` 新 `NodeKind`、`parse/dialect.rs`（或拆 `parse/note_dialect.rs`）、`semantic` 新/扩节点、`document` 模型与源范围 |
+| 源映射与标记显隐 | `aimio-markdown` | `document/source_map`、`query::marker_reveal_ranges` |
+| 排版/场景/命中/导出 | `aimio-markdown` | `render`（调色板 token）、`typeset`、`scene`（`HitRegion`）、`document/export*.rs` |
+| WikiLink/嵌入目标解析、缺失判定、TOC 大纲 | `aimio-workspace` / `aimio-markdown::parse::outline` | `aimio-workspace::links` 新纯函数；大纲条目纯函数 |
+| 主题外观 token | `aimio-markdown::render` 单一真源，`aimio-app` 只映射 | 内部链接/缺失态/标签/大纲块 token |
+| App | `aimio-app` | 只消费场景命中与解析结果表：Ctrl+单击路由、缺失提示、TOC 滚动；零业务/算法/文件解析 |
+| 文案 | `aimio-i18n` | 缺失提示文案键 |
+
+## 2. 方言语法规格
+
+### 2.1 B4 WikiLink
+
+- **写法**：`[[target]]`、`[[target|alias]]`、`[[target#anchor]]`、`[[target#anchor|alias]]`、`[[#anchor]]`。
+- **边界**：同一行内、双中括号内非空、不嵌套、不跨行；`|` 与 `#` 取各自第一个（`#` 在 `|` 之前）；反斜杠转义 `\[[` 不识别；GFM 表格单元格内用 `\|` 转义（解析层还原为 `|` 后交给 WikiLink 识别）。
+- **parse**：`NodeKind::WikiLink { target, alias, anchor }`，range 覆盖整个 `[[…]]`，`Document::slice` 可回原文。
+- **L1**：新增 `InlineNode::WikiLink { target: String, alias: Option<String>, anchor: Option<String> }`（不改 `Link` 现有结构）。
+- **显示文本**：`alias` 非空时显示别名；否则 `[[#锚点]]` 显示锚点文本；否则显示 `target`（原文，不自动加 `.md`）。
+- **样式**：内部链接样式（链接色/悬停下划线沿用链接规则）；缺失态用弱化/警示前景 token（具体色值按视觉基准选，实施时在 `render` 调色板定义语义名，不写死颜色）。
+- **解析（M2，`aimio-workspace::links` 新纯函数）**：`resolve_wiki_link(target, anchor, current_document, workspace_root, files) -> WikiTarget { Anchor(String) | Document { path, anchor } | Missing }`
+  - `target` 为空 + `anchor` 存在 → 同文档 `Anchor`；
+  - 含路径分隔（`/`/`\`）：相对当前文档目录解析（省略 `.md`/`.markdown` 时按 Markdown 补全），canonicalize 后必须位于工作区根之内（复用 `path::strip_path_prefix` 前缀校验）；拒绝盘符/UNC/绝对路径/`..` 逃出工作区根（沿用 `resolve_link` 的拒绝矩阵）；
+  - 纯名称：按文件名在工作区 Markdown 文件表匹配（先精确、再 ASCII 忽略大小写；扩展名可省略）；多个候选 → 当前文档同目录优先，其次按工作区相对路径字典序第一（确定性）；
+  - 命中当前文档 → 按锚点归为 `Anchor`（无锚点 → `Missing`）；命中其它 Markdown → `Document { path, anchor }`；非 Markdown/无命中 → `Missing`；
+  - 锚点归一沿用 `normalize_anchor`，标题跳转沿用现有 anchor 跳转口径（`heading_slugs`/`jump_to_anchor`）。
+- **交互（M4）**：沿用 Phase-29 手势总表——编辑页 Ctrl+单击链接打开；阅读页沿用现有链接点击规则。命中 `Document` → 走现有打开文档并跳锚点路径；`Anchor` → 同文档滚动；`Missing` → 不跳转，提示「未找到」（`aimio-i18n` 新键），**不新建、不写盘**。
+- **缺失态进入渲染的契约**：`aimio-markdown` 布局/场景输入新增按节点源 range（或 `(target, anchor)`）索引的 Wiki 解析结果表（枚举 `Resolved/Missing`）；App 在布局前用 `aimio-workspace` 批量解析本文档全部 WikiLink 生成结果表传入（与 `UiState` 同模式）；缓存键含文档 revision + 工作区文件表版本。场景输出 `HitRegion::WikiLink { target, anchor, status }`（或扩展 `HitRegion::Link` 携带内部链接载荷，二选一在 M3 按现有枚举最小时选）；`A11yNode` 标注内部链接/缺失。
+
+### 2.2 B5 Obsidian 图片嵌入
+
+- **写法**：`![[file.png]]`、`![[file.png|300]]`（`|` 后纯数字 = 宽度 px；其它如 `|300x200` 本轮不识别、保留字面）；表格内 `\|` 同 2.1。
+- **仅图片**：目标扩展名属图片格式表（png/jpg/jpeg/gif/webp/svg/bmp/ico，与 `ImageFormat` 一致）才识别为嵌入；其余（如 `![[README]]`）保留字面文本，不做文档嵌入。
+- **parse**：`NodeKind::WikiEmbed { target, width: Option<u32> }`；L1 归一到既有 `InlineNode::Image(ImageNode)`：`source` 为相对当前文档目录的 target，`sizing = Px(w)` 或 `Natural`，`alt` 为文件名；L3/L4 走唯一图片策略（行内/块流、宽度上限、占位、裂图、缩放）。
+- **目标解析**：相对当前文档目录（含工作区按名解析与 2.1 共用同一解析入口/结果表，M2）；解析到工作区外/不存在 → 既有 `MediaState::Missing` 占位（不新增占位组件）。
+- **交互**：沿用图片既有交互（放大查看器等），无新手势。
+
+### 2.3 B6 行内标签
+
+- **触发**：`#` 位于行首或前一字符为空白/常见开启分隔（`(` `[` `{` `（` 等）；`#` 后至少 1 个允许字符（字母/数字/CJK/下划线/`-`/`/`），遇其它字符或空白结束；前一字符是字母数字、`]`、`)`、`#`、`/` 等时不触发（防 `foo#bar`、URL 片段、`##` 标题）。
+- **排除**：ATX 标题 `# `（块解析已消费）、代码块/行内代码/公式/HTML（仅在普通 `Text` 节点内识别）、转义 `\#`、链接 URL 片段（不在 `Text` 节点内）。
+- **parse**：`NodeKind::InlineTag { value }`；L1 新增 `InlineNode::Tag { text }`；L2 标签样式 token（前景色/可选底色，语义名进调色板）；**仅样式，无命中区、不交互**。
+- **导出**：Markdown 往返保留 `#tag` 原文；HTML 片段 `<span class="tag">#tag</span>`；可读文本保留 `#tag`。
+
+### 2.4 B2 `[TOC]`
+
+- **识别**：独占段落的 `[TOC]`（trim 后等于 `[TOC]`，大小写不敏感），任意位置；代码块/HTML/公式/frontmatter 内不识别。源码原样保留。
+- **parse/document**：`NodeKind::Toc`（块级）→ `BlockKind::TableOfContents { raw }`（保留原文以保未编辑块原字节与往返）；L1 `BlockFamily::TableOfContents`；SourceMap 按块记录范围与叶文本。
+- **排版（M3）**：依据整篇文档大纲（标题列表、层级、锚点 id/slug）生成条目列表：每条目文本 = 标题可读文本，缩进按层级（`level - 1`），复用列表/链接样式；无标题 → 不生成条目（空块，不报错）。块高只依赖标题数量/文本，不依赖后续布局；缓存键含大纲版本。编辑页/阅读页同源（同一 `LaidDoc`）。
+- **交互（M4）**：每个条目一个命中区（`HitRegion::Link` 锚点或内部导航载荷），点击沿用现有链接规则（编辑页 Ctrl+单击、阅读页按现有链接规则），复用现有 anchor 跳转/`jump_geometry`。
+- **导出**：Markdown 往返输出原 `[TOC]`；可读文本展开为条目文本；HTML 片段输出 `<nav class="toc">` 链接列表（指向标题 slug）。
+
+### 2.5 CJK 定界符方言（A3 补齐）
+
+- **现状**：A2 已由 Q-241 F2 在 `parse/dialect.rs::split_dialect` 补判（内容含 CJK 且首/尾紧贴 CJK 标点时补判 Strong/Emphasis）。
+- **缺口**：A3 的 `**（括号边界）** 与全角方括号包裹的另一组粗体 被标准 flanking 规则合并成一个 `Strong`；标准结果已合并，事后补判无法拆分。
+- **方案（M5 小实验先行）**：在 L1 行内归一层对标准产出的 `Strong/Emphasis` 节点按源码范围复查——存在「闭合定界符紧贴 CJK 标点、后跟非空白/CJK 字符」的合法切分点时，按与 A2 同一套 `is_cjk_punct`/边界口径重切为多个并列节点；英文/标准可解析写法保持标准结果，歧义场景保持标准。
+- **实验门禁**：先跑小实验 + 全量等价矩阵（1420 测试基线）+ 新增 A2/A3 用例；破坏面不可接受 → 回退不落地并报所有者。台账加行。
+
+## 3. 源映射、标记显隐与编辑同源
+
+- **SourceMap**：新行内节点经 `SourcedInline` 带源 range，复用现有叶子映射构建；`[TOC]` 新块登记 owner 索引；增量重解析（`plan_reparse`/`reparse_blocks`）覆盖 `[TOC]` 段落与新行内节点，形状不一致走整篇兜底。
+- **标记显隐（`query::marker_reveal_ranges`）**：WikiLink 的 `[[`、`|别名`、`#锚点`，嵌入的 `![[`、`|300]]`，标签的 `#` 在预览 Hidden 隐藏语法标记、编辑 Smart/光标 reveal 与现有链接/图片标记同口径。
+- **双击展开源码块**：`[TOC]` 属不可编辑块，沿用双击展开本块源码卡（显示 `[TOC]` 原文与全文行号）；行内 WikiLink/标签所在段落可编辑，跟随 Phase-29 手势。
+- **往返/导出**：源文本即真源，未编辑块原字节保留；编辑块序列化（`document/export.rs`、内联序列化）输出原方言语法；`export_text.rs` 可读文本按各节口径；HTML 片段出口按各节口径。CLI `export --to html` 简化出口的既有缺口（C3）不在本轮。
+
+## 4. 里程碑落点
+
+| 里程碑 | 交付内容 | 主要落点 |
+|---|---|---|
+| M1 | 矩阵台账行；parse/L1 节点（WikiLink/WikiEmbed/InlineTag/Toc）、document 模型与导出往返、SourceMap/marker 范围；等价归一/几何单测 | `aimio-markdown` parse/document/semantic/render/query；`specs/phase-12/02-syntax-coverage-matrix.md` |
+| M2 | `resolve_wiki_link`/嵌入图片解析/批量解析与缓存键、缺失判定、TOC 大纲条目纯函数；安全拒绝与同名确定性单测 | `aimio-workspace::links`、`aimio-markdown::parse::outline` |
+| M3 | L2 token（内部链接/缺失态/标签/大纲块）、L3 排版（嵌入图宽、TOC 大纲块）、L4 场景/命中、HTML 导出 | `aimio-markdown` render/typeset/scene/document |
+| M4 | App：解析结果表注入、Ctrl+单击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源与手势守卫、i18n、Harness 测试 | `aimio-app`、`aimio-i18n` |
+| M5 | A3 小实验 + 修复 + 等价矩阵全量回归（可回退） | `aimio-markdown::parse::dialect` |
+| M6 | 全量门禁、阶段报告 `specs/phase-30/report.md`、所有者走查、安装版重建（0.1.5 不升） | — |
+
+## 5. 验收对照（方案 §5）
+
+- A1/A2/A3 → M1+M2+M3+M4 的 WikiLink 解析/缺失态/跳转测试与 Harness 行为。
+- A4 → M1（parse/L1 归一到 Image）+ M3（宽度/占位）+ M4（走查）。
+- A5 → M1 标签边界反例测试（标题/URL/代码/转义/邮箱）+ M3 样式。
+- A6 → M1 块识别 + M3 大纲块排版 + M4 点击滚动测试。
+- A7 → M1 往返/原字节保留测试 + M3 可读文本/HTML 导出测试。
+- A8 → M5 小实验 + 全量等价矩阵回归。
+- A9 → 每里程碑门禁 + 结构守卫；A10 → M6 走查与安装版。
+
+## 6. 取舍与否决备选
+
+| 取舍 | 结论 | 理由 |
+|---|---|---|
+| WikiLink 缺失即新建（Obsidian 行为） | 否决 | 扩大写盘边界；本轮只提示不新建 |
+| WikiLink 复用 `InlineNode::Link` | 否决 | `Link` 已有 url/title/HTML 语义；独立 `WikiLink` 节点携带 target/alias/anchor 更清晰且零侵入 |
+| `![[文档]]` 文档嵌入 | 否决（本轮） | 复杂度高，留 backlog 顺延 |
+| 标签可点击筛选/索引 | 否决 | 仅样式，无后端索引需求，保持最小 |
+| `[TOC]` 仅文档开头生效 | 否决 | 独占段落任意位置与 Pandoc `[TOC]` 一致，且实现同一条路径 |
+| 缺失态由 App 绘制 | 否决 | 排版/场景保持单一真源；App 只提供解析结果表并消费命中 |
+| CJK 方言直接落地 | 否决 | 独立里程碑 + 小实验 + 全量回归，可回退；偏离 CommonMark 风险隔离 |
+
+## 7. 风险
+
+| 风险 | 应对 |
+|---|---|
+| 新语法与既有语法冲突（表格 `|`、`#` 标题/URL 锚点、`![[` 与图片/链接嵌套） | M1 边界规则 + 反例测试（表格转义、代码内、转义字符） |
+| WikiLink 同名文件歧义 | 同目录优先 → 工作区相对路径字典序第一；单测锁定 |
+| 路径安全（逃出工作区根、盘符/UNC） | 复用现有拒绝矩阵 + canonicalize 前缀校验；单测覆盖 |
+| 渲染缺失态需注入解析表，缓存失效遗漏 | 缓存键含文档 revision + 工作区文件表版本；变更工作区/文件索引时失效 |
+| `[TOC]` 大文档标题多 | 块高随标题数；大纲版本进缓存键；200KB 基准复核 |
+| CJK 方言破坏等价矩阵 | M5 小实验先行，不可接受回退报所有者 |
+| 发布 CI runner 队列阻塞 | 按 v0.1.4 先例 `gh release create` 手动发布 |
