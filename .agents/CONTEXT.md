@@ -21,12 +21,14 @@
 
 3. **Phase-30 M1 落地（2027-01-01）**：新增 `crates/aimio-markdown/src/semantic/inline_dialect.rs`，在普通 `Text` 原子中切出 WikiLink（`InlineNode::WikiLink{target,alias,anchor}`，`wiki_link_label` 显示文字，`InlineSource::Text` 映射模型偏移）、Obsidian 图片嵌入（归一到 `Image` + `ImageSizing::Px`，仅图片扩展名且宽度纯数字，其它整段字面）、行内标签（`Text` + `TextStyle.tag` 样式位，不新增节点）；`semantic/block.rs::is_toc_paragraph` 将独占纯文本 `[TOC]` 段落归一为 `BlockFamily::TableOfContents` / `LayoutFamily::TableOfContents`（M1 在 typeset/layout 暂按段落排版，M3 换大纲块）；`query::marker_reveal_ranges` 返回方言整段源区间；排版展平/表格宽度/纯文本补齐新节点；未改 parse `NodeKind`/document 模型（document 文本即源原文，往返天然保真）。测试 `tests/phase30_dialect.rs` 8 条全过；`cargo test -p aimio-markdown --locked`、workspace check、fmt、clippy `-D warnings` 通过。shortcut：转义 `\#` 在 RichText 文本已去反斜杠，L1 暂无法区分转义标签，M4 接源映射修正。
 
+4. **Phase-30 M2 落地（2027-01-01）**：工作区解析纯函数（`resolve_wiki_link`/`resolve_wiki_image`/`WikiTarget`，安全拒绝与同名确定性）；`heading_slugs` 下沉 markdown + `toc_entries`（M3 渲染接入）；**缓存键（文档 revision + 工作区文件表版本）与解析结果表归 M3/M4 布局输入阶段**，M2 不预埋 API。验证：`links_tests` 3 条 + `parse::outline` 1 条；fmt/clippy/workspace check 通过。
+
 ## 下一步（按优先级）
 
 1. （低优先）修 `aimio-platform` 命名管道测试在 CI runner 上偶发超时：加长/重试 `recv_timeout(2s)` 或先等监听就绪（已登记 backlog）。
-2. **Phase-30 实现（分支 `phase-30-markdown-dialects`；M1 已落地，继续 M2→M6）**：
+2. **Phase-30 实现（分支 `phase-30-markdown-dialects`；M1/M2 已落地，继续 M3→M6）**：
    - M1 已落地（2027-01-01）：L1 行内方言归一（`semantic/inline_dialect.rs`：WikiLink / Obsidian 图片嵌入 / 行内标签）+ `[TOC]` 块语义（`BlockFamily::TableOfContents`，暂按段落排版）+ 方言 marker reveal 区间 + `tests/phase30_dialect.rs` 8 条；矩阵/设计稿/CHANGELOG 已同步。
-   - M2 工作区解析：`aimio-workspace::links` 新增 `resolve_wiki_link`/嵌入图片解析/批量解析与缓存键、缺失判定、TOC 大纲条目纯函数 + 安全拒绝与同名确定性单测。
+   - M2 已落地（2027-01-01）：`aimio-workspace::links` 新增 `WikiTarget`、`resolve_wiki_link`、`resolve_wiki_image`（按名/相对/锚点/缺失判定、先精确再忽略大小写、同目录优先→相对路径字典序、越界/绝对路径拒绝 + 词法规范化）；`heading_slugs` 下沉 `aimio-markdown::parse::outline`（workspace 重导出），新增 `TocEntry`/`toc_entries`；单测 +4。
    - M3 排版场景与导出：WikiLink 内部链接样式与缺失态注入契约、标签样式 token、嵌入图宽与占位、`[TOC]` 大纲列表块（替代 M1 段落占位）、Smart 标记显式绘制、HTML/文本/Markdown 导出。
    - M4 App 交互与编辑同源：解析结果表注入、Ctrl+单击 WikiLink 打开/锚点/缺失提示（i18n）、TOC 条目点击滚动、Harness 测试；转义 `\#` 标签按源映射修正（shortcut）。
    - M5 CJK A3 小实验 + 等价矩阵全量回归；M6 总验收 + 阶段报告 `specs/phase-30/report.md` + 安装版（0.1.5 不升）。

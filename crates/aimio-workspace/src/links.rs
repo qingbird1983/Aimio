@@ -1,9 +1,8 @@
-//! 文内链接解析与 GitHub 标题 slug（纯逻辑，不碰 UI）。
+//! 文内链接解析、WikiLink 目标解析与锚点 slug（纯逻辑，不碰 UI）。
 
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use aimio_markdown::parse::Heading;
+pub use aimio_markdown::parse::heading_slugs;
 
 /// 解析后的链接目标（App 只消费结果执行打开/滚动/确认）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,42 +21,6 @@ pub enum LinkTarget {
 /// 归一锚点文本：去空白、去前导 `#`、小写（与 `jump_to_anchor` 同口径）。
 pub fn normalize_anchor(raw: &str) -> String {
     raw.trim().trim_start_matches('#').to_lowercase()
-}
-
-/// 大纲标题 → GitHub 风格 slug（小写、去标点、空白换 `-`、重复加 `-1`/`-2`…）。
-pub fn heading_slugs(outline: &[Heading]) -> Vec<String> {
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    let mut used: HashSet<String> = HashSet::new();
-    let mut slugs = Vec::with_capacity(outline.len());
-    for heading in outline {
-        let base = github_slug(&heading.text);
-        let mut suffix = *counts.get(&base).unwrap_or(&0);
-        let mut candidate = if suffix == 0 {
-            base.clone()
-        } else {
-            format!("{base}-{suffix}")
-        };
-        while used.contains(&candidate) {
-            suffix += 1;
-            candidate = format!("{base}-{suffix}");
-        }
-        counts.insert(base, suffix + 1);
-        used.insert(candidate.clone());
-        slugs.push(candidate);
-    }
-    slugs
-}
-
-fn github_slug(text: &str) -> String {
-    let mut slug = String::new();
-    for ch in text.trim().chars() {
-        if ch.is_alphanumeric() || ch == '_' || ch == '-' {
-            slug.extend(ch.to_lowercase());
-        } else if ch.is_whitespace() {
-            slug.push('-');
-        }
-    }
-    slug
 }
 
 /// 百分号解码（非法序列原样保留）。
@@ -304,6 +267,269 @@ pub fn resolve_link(raw: &str, current_document: &Path) -> LinkTarget {
         path: target,
         anchor,
     }
+}
+
+/// WikiLink 解析结果（纯逻辑；App 只消费结果执行打开 / 跳锚点 / 缺失提示）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WikiTarget {
+    /// 同文档锚点（已归一）。
+    Anchor(String),
+    /// 工作区内的另一篇 Markdown 文档。
+    Document {
+        path: PathBuf,
+        anchor: Option<String>,
+    },
+    /// 目标不存在、越出工作区根或非 Markdown 文档。
+    Missing,
+}
+
+/// 解析 WikiLink 目标（`[[target]]` / `[[target|alias]]` / `[[target#anchor]]` / `[[#anchor]]`）。
+///
+/// - `target` 为空 + `anchor` 有效 → 同文档 `Anchor`；
+/// - 含路径分隔（`/` 或 `\`）：相对当前文档目录解析（可省略 `.md`/`.markdown` 扩展名），
+///   规范化后必须位于 `workspace_root` 内且为 Markdown 文件；
+/// - 纯名称：在 `files`（工作区文件表）的 Markdown 文件中按文件名/stem 匹配（先精确、
+///   再 ASCII 忽略大小写）；多候选取同目录优先，其次按工作区相对路径字典序第一；
+/// - 拒绝盘符 / UNC / 绝对路径 / 逃出工作区根（沿用 `resolve_link` 的拒绝矩阵）。
+pub fn resolve_wiki_link(
+    target: &str,
+    anchor: Option<&str>,
+    current_document: &Path,
+    workspace_root: &Path,
+    files: &[PathBuf],
+) -> WikiTarget {
+    let target = target.trim();
+    let anchor = anchor
+        .map(normalize_anchor)
+        .filter(|anchor| !anchor.is_empty());
+    if target.is_empty() {
+        return anchor.map_or(WikiTarget::Missing, WikiTarget::Anchor);
+    }
+    let Some(root) = canonical_directory(workspace_root) else {
+        return WikiTarget::Missing;
+    };
+    let candidate = if target.contains(['/', '\\']) {
+        resolve_wiki_relative(target, current_document, &root, WikiKind::Markdown)
+    } else {
+        resolve_wiki_by_name(target, current_document, files, &root, WikiKind::Markdown)
+    };
+    let Some(path) = candidate else {
+        return WikiTarget::Missing;
+    };
+    if same_file(&path, current_document) {
+        return anchor.map_or(WikiTarget::Missing, WikiTarget::Anchor);
+    }
+    WikiTarget::Document { path, anchor }
+}
+
+/// 解析 Obsidian 图片嵌入 `![[file.png|300]]` 的目标文件（仅图片；相对当前文档或工作区按名）。
+pub fn resolve_wiki_image(
+    target: &str,
+    current_document: &Path,
+    workspace_root: &Path,
+    files: &[PathBuf],
+) -> Option<PathBuf> {
+    let target = target.trim();
+    if target.is_empty() {
+        return None;
+    }
+    let root = canonical_directory(workspace_root)?;
+    if target.contains(['/', '\\']) {
+        resolve_wiki_image_relative(target, current_document, &root)
+    } else {
+        resolve_wiki_by_name(target, current_document, files, &root, WikiKind::Image)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WikiKind {
+    Markdown,
+    Image,
+}
+
+fn canonical_directory(root: &Path) -> Option<PathBuf> {
+    let canonical = root.canonicalize().ok()?;
+    canonical.is_dir().then_some(canonical)
+}
+
+/// 候选存在、类型符合，且规范化后仍位于工作区根内（拒绝 `..` / symlink 逃出）。
+fn verify_wiki_candidate(path: &Path, root: &Path, kind: WikiKind) -> Option<PathBuf> {
+    if !path.is_file() {
+        return None;
+    }
+    let ok_kind = match kind {
+        WikiKind::Markdown => is_markdown_link(&path.to_string_lossy()),
+        WikiKind::Image => {
+            crate::viewer::document_kind(path) == Some(crate::viewer::DocumentKind::Image)
+        }
+    };
+    if !ok_kind {
+        return None;
+    }
+    let canonical = path.canonicalize().ok()?;
+    crate::path::strip_path_prefix(&canonical, root)?;
+    Some(lexical_normalize(path))
+}
+
+/// 词法规范化（去 `.`、折叠位于普通路径段之后的 `..`）；不做文件系统访问。
+fn lexical_normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else {
+                    out.push(component.as_os_str());
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+fn has_markdown_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+}
+
+fn append_extension(path: &Path, ext: &str) -> PathBuf {
+    let mut owned = path.as_os_str().to_os_string();
+    owned.push(".");
+    owned.push(ext);
+    PathBuf::from(owned)
+}
+
+/// `resolve_wiki_*` 共用的相对路径拒绝矩阵（文档内容不可信）。
+fn safe_wiki_relative(raw: &str) -> Option<PathBuf> {
+    let normalized = raw.replace('\\', "/");
+    if normalized.is_empty() || normalized.contains(':') || normalized.starts_with('/') {
+        return None;
+    }
+    let relative = Path::new(&normalized);
+    if relative.is_absolute()
+        || relative.has_root()
+        || relative
+            .components()
+            .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+    {
+        return None;
+    }
+    Some(relative.to_path_buf())
+}
+
+fn resolve_wiki_relative(
+    raw: &str,
+    current_document: &Path,
+    root: &Path,
+    kind: WikiKind,
+) -> Option<PathBuf> {
+    let relative = safe_wiki_relative(raw)?;
+    let base = current_document
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let direct = base.join(relative);
+    let attempts: Vec<PathBuf> = match kind {
+        WikiKind::Image => vec![direct],
+        WikiKind::Markdown => {
+            if has_markdown_extension(&direct) {
+                vec![direct]
+            } else if direct.extension().is_none() {
+                vec![
+                    append_extension(&direct, "md"),
+                    append_extension(&direct, "markdown"),
+                    direct,
+                ]
+            } else {
+                vec![direct]
+            }
+        }
+    };
+    attempts
+        .into_iter()
+        .find_map(|candidate| verify_wiki_candidate(&candidate, root, kind))
+}
+
+fn resolve_wiki_image_relative(raw: &str, current_document: &Path, root: &Path) -> Option<PathBuf> {
+    let relative = safe_wiki_relative(raw)?;
+    let base = current_document
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    verify_wiki_candidate(&base.join(relative), root, WikiKind::Image)
+}
+
+fn resolve_wiki_by_name(
+    target: &str,
+    current_document: &Path,
+    files: &[PathBuf],
+    root: &Path,
+    kind: WikiKind,
+) -> Option<PathBuf> {
+    let matches = |file: &Path, ignore_case: bool| -> bool {
+        let Some(name) = file.file_name().and_then(|name| name.to_str()) else {
+            return false;
+        };
+        let stem = file
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("");
+        if ignore_case {
+            let target = target.to_ascii_lowercase();
+            name.to_ascii_lowercase() == target
+                || (kind == WikiKind::Markdown && stem.to_ascii_lowercase() == target)
+        } else {
+            name == target || (kind == WikiKind::Markdown && stem == target)
+        }
+    };
+    for ignore_case in [false, true] {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        for file in files {
+            if !matches(file, ignore_case) {
+                continue;
+            }
+            if let Some(path) = verify_wiki_candidate(file, root, kind) {
+                candidates.push(path);
+            }
+        }
+        if !candidates.is_empty() {
+            return pick_wiki_candidate(candidates, current_document, root);
+        }
+    }
+    None
+}
+
+/// 多候选确定性：同目录优先，其次按工作区相对路径字典序第一。
+fn pick_wiki_candidate(
+    mut candidates: Vec<PathBuf>,
+    current_document: &Path,
+    root: &Path,
+) -> Option<PathBuf> {
+    let current_dir = current_document
+        .parent()
+        .and_then(|dir| dir.canonicalize().ok());
+    let key = |path: &Path| -> String {
+        let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let relative = canonical.strip_prefix(root).unwrap_or(&canonical);
+        relative.to_string_lossy().into_owned()
+    };
+    let same_dir = |path: &Path| -> bool {
+        current_dir.is_some()
+            && path
+                .parent()
+                .and_then(|dir| dir.canonicalize().ok())
+                .is_some_and(|dir| Some(dir) == current_dir)
+    };
+    candidates.sort_by(|a, b| {
+        same_dir(b)
+            .cmp(&same_dir(a))
+            .then_with(|| key(a).cmp(&key(b)))
+    });
+    candidates.into_iter().next()
 }
 
 #[cfg(test)]

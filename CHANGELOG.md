@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Phase-30 M2 工作区解析（2027-01-01）**：
+  - `aimio-workspace::links` 新增 `WikiTarget { Anchor | Document | Missing }`、`resolve_wiki_link`（按名/相对路径/同文档锚点；省略 `.md`/`.markdown` 自动补全；精确→ASCII 忽略大小写；同目录优先→工作区相对路径字典序第一）、`resolve_wiki_image`（仅图片嵌入目标）；盘符/UNC/绝对路径拒绝 + canonicalize 前缀校验 + 词法规范化（`..` 仅允许在工作区根内）。
+  - `heading_slugs` 下沉 `aimio-markdown::parse::outline`（`aimio_workspace` 重导出保持 API）；新增 `TocEntry { depth, text, slug }` 与 `toc_entries`（`[TOC]` 块渲染用，M3 接入）。
+  - 测试：`links_tests.rs` 新增 3 条（按名/相对/锚点/缺失/同名确定性/大小写、越界与绝对路径拒绝、图片嵌入解析与拒绝）；`parse::outline` 新增 1 条；fmt、clippy `-D warnings`、workspace check 通过。
 - **Phase-30 M1 笔记方言 L1 语义归一（2027-01-01）**：
   - 新增 `semantic/inline_dialect.rs`：在普通 `Text` 原子中切出 WikiLink（`[[doc]]`/`[[doc|alias]]`/`[[doc#anchor]]`/`[[#anchor]]`）、Obsidian 图片嵌入（`![[pic.png]]`/`![[pic.png|300]]`，仅图片扩展名且宽度为纯数字）、行内标签（`#tag`/`#a/b`/`#2026-Q4`，`TextStyle.tag` 样式位）；非图片嵌入/非法参数整段保留字面。
   - L1 新 `InlineNode::WikiLink{target,alias,anchor}` 与 `wiki_link_label` 显示文字派生（`InlineSource::Text` 映射回模型偏移）；嵌入归一到既有 `Image`（`ImageSizing::Px`）；`[TOC]` 独占纯文本段落归一为 `BlockFamily::TableOfContents` / `LayoutFamily::TableOfContents`（M1 暂按段落排版，M3 换大纲列表块）。

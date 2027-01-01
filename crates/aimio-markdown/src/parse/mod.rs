@@ -28,7 +28,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use markdown::{ParseOptions, mdast};
 
 pub use node::{Align, Node, NodeKind};
-pub use outline::{Heading, outline};
+pub use outline::{Heading, TocEntry, heading_slugs, outline, toc_entries};
 pub use references::LinkDefinition;
 
 /// 文首 frontmatter 是否闭合（与 markdown-rs 同口径预扫）：首行精确 `---`，且存在

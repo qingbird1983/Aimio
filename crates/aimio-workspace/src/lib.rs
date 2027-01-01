@@ -43,8 +43,8 @@ pub use files::{
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
 pub use image_menu::{ImageMenuData, image_menu_data};
 pub use links::{
-    LinkTarget, OpenTarget, heading_slugs, is_markdown_link, normalize_anchor, open_target,
-    percent_decode, resolve_link, same_file,
+    LinkTarget, OpenTarget, WikiTarget, heading_slugs, is_markdown_link, normalize_anchor,
+    open_target, percent_decode, resolve_link, resolve_wiki_image, resolve_wiki_link, same_file,
 };
 pub use outline::{extract_outline, heading_plain, plain_titles};
 pub use path::{

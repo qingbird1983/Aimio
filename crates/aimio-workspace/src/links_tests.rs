@@ -1,5 +1,7 @@
 use super::*;
 
+use aimio_markdown::parse::Heading;
+
 fn outline(titles: &[&str]) -> Vec<Heading> {
     titles
         .iter()
@@ -330,5 +332,186 @@ fn open_target_restricts_local_files_to_safe_extensions_inside_doc_dir() {
         OpenTarget::Ignored,
         "absolute local paths are rejected"
     );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn resolve_wiki_link_handles_names_relative_paths_anchors_and_missing() {
+    let base = std::env::temp_dir().join(format!("aimio-wiki-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("docs").join("sub")).unwrap();
+    std::fs::create_dir_all(base.join("other")).unwrap();
+    let doc = base.join("docs").join("doc.md");
+    let guide = base.join("docs").join("guide.md");
+    let nested = base.join("docs").join("sub").join("nested.md");
+    let other_guide = base.join("other").join("guide.md");
+    let photo = base.join("docs").join("photo.png");
+    for path in [&doc, &guide, &nested, &other_guide] {
+        std::fs::write(path, "# hi").unwrap();
+    }
+    std::fs::write(&photo, b"png").unwrap();
+    let files = vec![
+        doc.clone(),
+        guide.clone(),
+        nested.clone(),
+        other_guide.clone(),
+        photo.clone(),
+    ];
+    let resolve =
+        |target: &str, anchor: Option<&str>| resolve_wiki_link(target, anchor, &doc, &base, &files);
+    assert_eq!(
+        resolve("nested", None),
+        WikiTarget::Document {
+            path: nested.clone(),
+            anchor: None
+        }
+    );
+    assert_eq!(
+        resolve("guide", Some("安装")),
+        WikiTarget::Document {
+            path: guide.clone(),
+            anchor: Some("安装".into())
+        }
+    );
+    assert_eq!(
+        resolve("sub/nested", None),
+        WikiTarget::Document {
+            path: nested.clone(),
+            anchor: None
+        }
+    );
+    assert_eq!(
+        resolve("sub/nested.md", None),
+        WikiTarget::Document {
+            path: nested.clone(),
+            anchor: None
+        }
+    );
+    // 忽略大小写（精确优先，缺精确才回落）。
+    assert_eq!(
+        resolve("NESTED", None),
+        WikiTarget::Document {
+            path: nested.clone(),
+            anchor: None
+        }
+    );
+    // 空目标 + 锚点 = 同文档锚点；目标指向自身：有锚点 → Anchor，无锚点 → Missing。
+    assert_eq!(resolve("", Some("本章")), WikiTarget::Anchor("本章".into()));
+    assert_eq!(resolve("doc", None), WikiTarget::Missing);
+    assert_eq!(resolve("doc", Some("hi")), WikiTarget::Anchor("hi".into()));
+    // 缺失与非 Markdown 目标 → Missing。
+    assert_eq!(resolve("nope", None), WikiTarget::Missing);
+    assert_eq!(resolve("photo.png", None), WikiTarget::Missing);
+    assert_eq!(resolve("photo", None), WikiTarget::Missing);
+    // 同名多候选：当前文档同目录优先（docs/guide.md 胜过 other/guide.md）。
+    assert_eq!(
+        resolve("guide", None),
+        WikiTarget::Document {
+            path: guide.clone(),
+            anchor: None
+        }
+    );
+    // 无同目录候选时按工作区相对路径字典序第一（docs/guide.md 胜过 other/guide.md）。
+    let note = base.join("note.md");
+    std::fs::write(&note, "# hi").unwrap();
+    let files = vec![other_guide.clone(), guide.clone(), note.clone()];
+    assert_eq!(
+        resolve_wiki_link("guide", None, &note, &base, &files),
+        WikiTarget::Document {
+            path: guide.clone(),
+            anchor: None
+        }
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn resolve_wiki_link_rejects_escapes_and_absolute_paths() {
+    let base = std::env::temp_dir().join(format!("aimio-wiki-guard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("ws").join("docs")).unwrap();
+    std::fs::create_dir_all(base.join("outside")).unwrap();
+    let ws = base.join("ws");
+    let doc = ws.join("docs").join("doc.md");
+    let outside_doc = base.join("outside").join("secret.md");
+    let top = ws.join("top.md");
+    std::fs::write(&doc, "# hi").unwrap();
+    std::fs::write(&outside_doc, "# secret").unwrap();
+    std::fs::write(&top, "# top").unwrap();
+    let files = vec![doc.clone(), outside_doc.clone(), top.clone()];
+    for raw in [
+        "../../outside/secret",
+        "../../outside/secret.md",
+        r"..\..\outside\secret.md",
+        r"\\evil.example\share\note.md",
+        "//evil.example/share/note.md",
+        "q:/secret.md",
+        r"q:\secret.md",
+        "/etc/passwd",
+    ] {
+        assert_eq!(
+            resolve_wiki_link(raw, None, &doc, &ws, &files),
+            WikiTarget::Missing,
+            "{raw} must be rejected"
+        );
+    }
+    // 文件表里越出工作区根的条目也不允许被按名命中。
+    assert_eq!(
+        resolve_wiki_link("secret", None, &doc, &ws, &files),
+        WikiTarget::Missing
+    );
+    // 仍在工作区根内的 `..` 相对路径合法。
+    assert_eq!(
+        resolve_wiki_link("../top", None, &doc, &ws, &files),
+        WikiTarget::Document {
+            path: top.clone(),
+            anchor: None
+        }
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn resolve_wiki_image_resolves_images_and_rejects_others() {
+    let base = std::env::temp_dir().join(format!("aimio-wiki-image-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("ws").join("docs").join("pics")).unwrap();
+    std::fs::create_dir_all(base.join("ws").join("assets")).unwrap();
+    let ws = base.join("ws");
+    let doc = ws.join("docs").join("doc.md");
+    let local = ws.join("docs").join("local.png");
+    let rel = ws.join("docs").join("pics").join("rel.png");
+    let remote = ws.join("assets").join("pic.png");
+    let note = ws.join("docs").join("note.txt");
+    let outside = base.join("outside.png");
+    for path in [&doc, &note] {
+        std::fs::write(path, "x").unwrap();
+    }
+    for path in [&local, &rel, &remote, &outside] {
+        std::fs::write(path, b"png").unwrap();
+    }
+    let files = vec![local.clone(), rel.clone(), remote.clone(), note.clone()];
+    assert_eq!(
+        resolve_wiki_image("local.png", &doc, &ws, &files),
+        Some(local.clone())
+    );
+    assert_eq!(
+        resolve_wiki_image("pics/rel.png", &doc, &ws, &files),
+        Some(rel)
+    );
+    assert_eq!(
+        resolve_wiki_image("pic.png", &doc, &ws, &files),
+        Some(remote)
+    );
+    assert_eq!(resolve_wiki_image("note.txt", &doc, &ws, &files), None);
+    assert_eq!(resolve_wiki_image("missing.png", &doc, &ws, &files), None);
+    assert_eq!(resolve_wiki_image("q:/x.png", &doc, &ws, &files), None);
+    // 越出工作区根（`../../outside.png` 与文件表外条目）拒绝。
+    assert_eq!(
+        resolve_wiki_image("../../outside.png", &doc, &ws, &files),
+        None
+    );
+    let files = vec![local.clone(), outside.clone()];
+    assert_eq!(resolve_wiki_image("outside.png", &doc, &ws, &files), None);
     let _ = std::fs::remove_dir_all(&base);
 }

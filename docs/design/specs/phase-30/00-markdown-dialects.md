@@ -28,7 +28,7 @@
 | 语法识别与语义归一 | `aimio-markdown` | `semantic/inline_dialect.rs`（行内方言切分）、`semantic/block.rs`（`[TOC]` 块识别）、`semantic/{inline_atoms,inline_build,source,mod}.rs`；document 模型不改（文本即源原文，往返天然保真） |
 | 源映射与标记显隐 | `aimio-markdown` | `document/source_map`、`query::marker_reveal_ranges` |
 | 排版/场景/命中/导出 | `aimio-markdown` | `render`（调色板 token）、`typeset`、`scene`（`HitRegion`）、`document/export*.rs` |
-| WikiLink/嵌入目标解析、缺失判定、TOC 大纲 | `aimio-workspace` / `aimio-markdown::parse::outline` | `aimio-workspace::links` 新纯函数；大纲条目纯函数 |
+| WikiLink/嵌入目标解析、缺失判定、TOC 大纲 | `aimio-workspace` / `aimio-markdown::parse::outline` | `aimio-workspace::links::{resolve_wiki_link, resolve_wiki_image, WikiTarget}`；`heading_slugs` 下沉 markdown、`toc_entries`/`TocEntry`（workspace 重导出保持 API） |
 | 主题外观 token | `aimio-markdown::render` 单一真源，`aimio-app` 只映射 | 内部链接/缺失态/标签/大纲块 token |
 | App | `aimio-app` | 只消费场景命中与解析结果表：Ctrl+单击路由、缺失提示、TOC 滚动；零业务/算法/文件解析 |
 | 文案 | `aimio-i18n` | 缺失提示文案键 |
@@ -48,6 +48,7 @@
   - 纯名称：按文件名在工作区 Markdown 文件表匹配（先精确、再 ASCII 忽略大小写；扩展名可省略）；多个候选 → 当前文档同目录优先，其次按工作区相对路径字典序第一（确定性）；
   - 命中当前文档 → 按锚点归为 `Anchor`（无锚点 → `Missing`）；命中其它 Markdown → `Document { path, anchor }`；非 Markdown/无命中 → `Missing`；
   - 锚点归一沿用 `normalize_anchor`，标题跳转沿用现有 anchor 跳转口径（`heading_slugs`/`jump_to_anchor`）。
+- **M2 已落地（2027-01-01）**：`aimio-workspace::links::{resolve_wiki_link, resolve_wiki_image}` 已实现上述规则——按名匹配先精确再 ASCII 忽略大小写；多候选同目录优先 → 工作区相对路径字典序第一；`..` 仅允许不逃出工作区根并做词法规范化；盘符/UNC/绝对路径拒绝、canonicalize 前缀校验；文件表内越界条目同样拒绝。`heading_slugs` 下沉 `aimio_markdown::parse::outline`（`aimio_workspace` 重导出保持 API），新增 `toc_entries`（`TocEntry { depth, text, slug }`）。单测：`links_tests.rs` 3 条 + `parse::outline` 1 条。
 - **交互（M4）**：沿用 Phase-29 手势总表——编辑页 Ctrl+单击链接打开；阅读页沿用现有链接点击规则。命中 `Document` → 走现有打开文档并跳锚点路径；`Anchor` → 同文档滚动；`Missing` → 不跳转，提示「未找到」（`aimio-i18n` 新键），**不新建、不写盘**。
 - **缺失态进入渲染的契约**：`aimio-markdown` 布局/场景输入新增按节点源 range（或 `(target, anchor)`）索引的 Wiki 解析结果表（枚举 `Resolved/Missing`）；App 在布局前用 `aimio-workspace` 批量解析本文档全部 WikiLink 生成结果表传入（与 `UiState` 同模式）；缓存键含文档 revision + 工作区文件表版本。场景输出 `HitRegion::WikiLink { target, anchor, status }`（或扩展 `HitRegion::Link` 携带内部链接载荷，二选一在 M3 按现有枚举最小时选）；`A11yNode` 标注内部链接/缺失。
 
@@ -56,7 +57,7 @@
 - **写法**：`![[file.png]]`、`![[file.png|300]]`（`|` 后纯数字 = 宽度 px；其它如 `|300x200` 本轮不识别、保留字面）；表格内 `\|` 同 2.1。
 - **仅图片**：目标扩展名属图片格式表（png/jpg/jpeg/gif/webp/svg/bmp/ico，与 `ImageFormat` 一致）才识别为嵌入；其余（如 `![[README]]`）保留字面文本，不做文档嵌入。
 - **L1 归一（M1 落地）**：`semantic/inline_dialect.rs` 识别 `![[…]]`，归一到既有 `InlineNode::Image(ImageNode)`：`source` 为相对当前文档目录的 target，`sizing = Px(w)` 或 `Natural`，`alt` 为 target；非图片扩展名或非法宽度参数整段保留字面（内部 `[[…]]` 不再识别为 WikiLink）；L3/L4 走唯一图片策略（行内/块流、宽度上限、占位、裂图、缩放）。
-- **目标解析**：相对当前文档目录（含工作区按名解析与 2.1 共用同一解析入口/结果表，M2）；解析到工作区外/不存在 → 既有 `MediaState::Missing` 占位（不新增占位组件）。
+- **目标解析**：相对当前文档目录（含工作区按名解析与 2.1 共用同一解析入口/结果表；M2 已落地 `resolve_wiki_image`）；解析到工作区外/不存在 → 既有 `MediaState::Missing` 占位（不新增占位组件）。
 - **交互**：沿用图片既有交互（放大查看器等），无新手势。
 
 ### 2.3 B6 行内标签
@@ -93,7 +94,9 @@
 | 里程碑 | 交付内容 | 主要落点 |
 |---|---|---|
 | M1（已落地 2027-01-01） | 矩阵台账行；L1 行内方言归一（WikiLink/图片嵌入/行内标签）、`[TOC]` 块语义识别、方言 marker reveal 区间；`tests/phase30_dialect.rs` 8 条 | `aimio-markdown` semantic/query/typeset；`specs/phase-12/02-syntax-coverage-matrix.md` |
-| M2 | `resolve_wiki_link`/嵌入图片解析/批量解析与缓存键、缺失判定、TOC 大纲条目纯函数；安全拒绝与同名确定性单测 | `aimio-workspace::links`、`aimio-markdown::parse::outline` |
+| M2（已落地 2027-01-01） | `resolve_wiki_link`/`resolve_wiki_image`/缺失判定、`toc_entries` 大纲条目；安全拒绝、同名确定性、大小写与同目录优先单测 | `aimio-workspace::links`、`aimio-markdown::parse::outline` |
+
+> 解析结果表与缓存键（文档 revision + 工作区文件表版本）在 M3/M4 布局输入接入时随 App 缓存实现；M2 只提供纯函数，不预埋无调用方 API。
 | M3 | L2 token（内部链接/缺失态/标签/大纲块）、L3 排版（嵌入图宽、TOC 大纲块）、L4 场景/命中、HTML 导出 | `aimio-markdown` render/typeset/scene/document |
 | M4 | App：解析结果表注入、Ctrl+单击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源与手势守卫、i18n、Harness 测试 | `aimio-app`、`aimio-i18n` |
 | M5 | A3 小实验 + 修复 + 等价矩阵全量回归（可回退） | `aimio-markdown::parse::dialect` |
