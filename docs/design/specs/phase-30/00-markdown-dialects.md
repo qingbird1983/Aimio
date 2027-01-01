@@ -10,7 +10,7 @@
 | 语法 | 实测 | 结论 |
 |---|---|---|
 | A2 `**《女人啊》**MV` | `<strong>《女人啊》</strong>MV` | Q-241 F2 已落地（`parse/dialect.rs::split_dialect`），本轮不重做 |
-| A3 `**（括号边界）** 与全角方括号包裹的另一组粗体` | 单个 `<strong>（括号边界）与【方括号边界】</strong>` | 仍缺口；M5 补齐（跨组合并） |
+| A3 `**（括号边界）** 与全角方括号包裹的另一组粗体` | 原标准单个 `<strong>` 包住全部；现解析为两组独立 `<strong>` + 中间「与」普通文本 | 缺口已补：M5 `parse/cjk_emphasis.rs` 跨组/悬空链重切 |
 | B7 `H~2~O mc^2^` | `H<sub>2</sub>O mc<sup>2</sup>` | Q-241 F1 已落地（`~x~`/`^x^`），backlog 原条目过时，已更正 |
 | B2 `[TOC]`、B4 `[[…]]`、B5 `![[…]]`、B6 `#标签` | 全部字面输出 | 本轮实现 |
 
@@ -79,9 +79,13 @@
 ### 2.5 CJK 定界符方言（A3 补齐）
 
 - **现状**：A2 已由 Q-241 F2 在 `parse/dialect.rs::split_dialect` 补判（内容含 CJK 且首/尾紧贴 CJK 标点时补判 Strong/Emphasis）。
-- **缺口**：A3 的 `**（括号边界）** 与全角方括号包裹的另一组粗体 被标准 flanking 规则合并成一个 `Strong`；标准结果已合并，事后补判无法拆分。
-- **方案（M5 小实验先行）**：在 L1 行内归一层对标准产出的 `Strong/Emphasis` 节点按源码范围复查——存在「闭合定界符紧贴 CJK 标点、后跟非空白/CJK 字符」的合法切分点时，按与 A2 同一套 `is_cjk_punct`/边界口径重切为多个并列节点；英文/标准可解析写法保持标准结果，歧义场景保持标准。
-- **实验门禁**：先跑小实验 + 全量等价矩阵（1420 测试基线）+ 新增 A2/A3 用例；破坏面不可接受 → 回退不落地并报所有者。台账加行。
+- **缺口**：A3 的 `**（括号边界）**` 与全角方括号包裹的另一组粗体被标准 flanking 规则合并成一个 `Strong`（标准解析为外层 `Strong` 包住内层 `Strong(与)`；行尾跟正文时标准还会把外层开/闭定界符留成字面文本）。
+- **M5 已落地（2027-01-01）**：新增 `parse/cjk_emphasis.rs`（`split_dialect` 完成方言配对后对每层行内子节点调用 `resplit_cjk_emphasis`）：
+  - 标准嵌套同型强调：外层 `Strong`/`Emphasis` 的直接同型子节点按源码定界符交替重配为并列组（`**（括号边界）**与**[方括号边界]**` → 两个独立 `Strong` + 中间普通文本「与」；支持 3 组及以上与组内含 `*x*` 等行内节点）；
+  - 悬空链：标准未闭合外层（如 `...**[方括号边界]**后文` 留下字面 `**` 在兄弟文本中）按「前文本悬空定界符 + 同型强调子节点 + 后文本闭合定界符」链重配，同规则产出并列组与尾随普通文本；
+  - 切分条件与 A2 同一套 `is_cjk_punct` 口径：每个切分点闭合定界符紧贴 CJK 标点、后跟非空白字符；内容段非空、单行、首尾非空白、不含未配对星号；单星 `*`/斜体同规则；英文、空格分隔、标准嵌套（如 `**a **b** c**`）、混合 `*`/`**`、`****` 未配对写法保持标准结果；
+  - 回归：新增 `tests/cjk_dialect.rs` 4 条（覆盖原文切片/子节点范围一致）；全量工作区测试 **1612 passed / 0 failed / 1 ignored**（相对 M4 1608 仅 +4，无既有用例回归）；`aimio-markdown` parse 既有 28 条与方言 A2 用例不回归；实验破坏面可接受，落地不改 parse `NodeKind`/document 模型。
+- **实验门禁（记录）**：小实验直接落在 L1 后跑全量等价矩阵（M4 基线 1608 测试）+ 新增 A3 用例；无既有用例破坏，结论：落地。
 
 ## 3. 源映射、标记显隐与编辑同源
 
@@ -98,7 +102,7 @@
 | M2（已落地 2027-01-01） | `resolve_wiki_link`/`resolve_wiki_image`/缺失判定、`toc_entries` 大纲条目；安全拒绝、同名确定性、大小写与同目录优先单测 | `aimio-workspace::links`、`aimio-markdown::parse::outline` |
 | M3（已落地 2027-01-01） | L2 token（`link` 沿用、`wiki_missing`、`tag`/`tag_bg`）、L3 排版（嵌入图宽、`[TOC]` 大纲列表块）、L4 场景/命中（`HitRegion::Link`）、Wikilink reveal 标记、文本/HTML/Markdown 导出；`phase30_dialect` 13 条 + `m3_image_pipeline` 1 条 | `aimio-markdown` render/typeset/scene/document |
 | M4（已落地 2027-01-01） | App：解析结果表缓存与注入（填 `UiState.wiki`）、Ctrl+单击/链接点击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源、i18n、Harness 测试；修复跨文档锚点打开时新文档回顶清除跳转（跳转优先于回顶、滚动范围量出后启动） | `aimio-app`、`aimio-workspace`、`aimio-markdown::document`、`aimio-i18n` |
-| M5 | A3 小实验 + 修复 + 等价矩阵全量回归（可回退） | `aimio-markdown::parse::dialect` |
+| M5（已落地 2027-01-01） | A3 小实验 + 修复（`parse/cjk_emphasis.rs`：标准嵌套/悬空链重切）+ 等价矩阵全量回归（1612/0/1，无既有回归）；`tests/cjk_dialect.rs` 4 条 | `aimio-markdown::parse::{dialect, cjk_emphasis}` |
 | M6 | 全量门禁、阶段报告 `specs/phase-30/report.md`、所有者走查、安装版重建（0.1.5 不升） | — |
 
 > 解析结果表与缓存键在 M3 落地为 `UiState.wiki` 与 `BlockCacheKey.wiki`/`ui_signature` 签名；M4 由 App 用 `aimio-workspace` 批量解析填充。M4 App 测试：`workspace::links::tests` 2 条阅读/译文行为（解析表缺失态 token、缺失点击不跳转不建文件+toast、跨文档锚点打开滚动、同文档锚点与 TOC 点击滚动）+ `richtext::tests_phase30` 2 条编辑页 Ctrl+单击/缺失 toast/TOC 光标跳转；后端 `document::wiki` 2 条 + `links_tests::wiki_href_roundtrip_and_resolution` 1 条。
@@ -110,7 +114,7 @@
 - A5 → M1 标签边界反例测试（标题/URL/代码/转义/邮箱）+ M3 样式。
 - A6 → M1 块识别 + M3 大纲块排版 + M4 点击滚动测试。
 - A7 → M1 往返/原字节保留测试 + M3 可读文本/HTML 导出测试。
-- A8 → M5 小实验 + 全量等价矩阵回归。
+- A8 → M5 已落地（`tests/cjk_dialect.rs` 4 条）+ 全量等价矩阵回归（1612/0/1，无既有回归）。
 - A9 → 每里程碑门禁 + 结构守卫；A10 → M6 走查与安装版。
 
 ## 6. 取舍与否决备选

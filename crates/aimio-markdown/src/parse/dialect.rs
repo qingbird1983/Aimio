@@ -122,7 +122,7 @@ fn split_dialect_children(children: Vec<Node>, source: &str) -> Vec<Node> {
         }
     }
     flush_plain(&mut out, &mut pending, source);
-    out
+    super::cjk_emphasis::resplit_cjk_emphasis(out, source)
 }
 
 /// 为 `open` 在剩余片段队列中找同标记的可配对闭合(与高亮同款的 find-next 模型;
@@ -301,7 +301,7 @@ fn is_cjk_char(ch: char) -> bool {
 }
 
 /// CJK 标点(定界符内侧紧贴判定;表意文字本身不算标点)。
-fn is_cjk_punct(ch: char) -> bool {
+pub(super) fn is_cjk_punct(ch: char) -> bool {
     matches!(ch as u32,
         0x3000..=0x303F            // CJK 符号与标点
         | 0xFF01..=0xFF0F          // 全角 ！＂＃…

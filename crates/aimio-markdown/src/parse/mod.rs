@@ -16,6 +16,7 @@
 //! assert_eq!(doc.slice(&doc.blocks()[0]), "# 标题");
 //! ```
 
+mod cjk_emphasis;
 mod dialect;
 mod node;
 mod outline;

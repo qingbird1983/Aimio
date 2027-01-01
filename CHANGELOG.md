@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Phase-30 M5 CJK 括号边界强调重切（2027-01-01）**：
+  - 新增 `aimio-markdown::parse::cjk_emphasis`（`dialect.rs::split_dialect` 在方言配对完成后调用 `resplit_cjk_emphasis`）：对标准产出的同型 `Strong`/`Emphasis` 复查源码定界符——标准嵌套（`**（括号边界）**与**[方括号边界]**` 标准为外层 Strong 包内层 `Strong(与)`）按源码定界符交替重配为并列组（两个独立 Strong + 中间普通文本「与」），支持 3 组及以上、组内含 Emphasis 等行内节点与单星斜体；悬空链（`...**[方括号边界]**后文` 标准把外层定界符留成兄弟文本）按「前文本悬空定界符 + 同型强调节点 + 后文本闭合定界符」链同规则重配。
+  - 切分条件沿用 A2 `is_cjk_punct` 口径：闭合定界符紧贴 CJK 标点、后跟非空白字符；内容段非空、单行、首尾非空白、不含未配对星号；英文/空格分隔/标准嵌套（`**a **b** c**`）/混合 `*`/`**`/`****` 未配对写法保持标准结果；不改 parse `NodeKind`/document 模型，所有新节点仍可 `Document::slice` 回原文。
+  - 测试：新增 `tests/cjk_dialect.rs` 4 条（相邻/三组/前导尾随文本/斜体/组内含格式/标准与 `****` 保持/切片范围一致）；全量工作区测试 **1612 passed / 0 failed / 1 ignored**（M4 基线 1608 + 4，无既有回归）；fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 通过。
 - **Phase-30 M4 WikiLink 交互与解析表注入（2027-01-01）**：
   - `aimio-markdown::document::wiki` 新增 `collect_wiki_links(&RichDoc) -> Vec<WikiLinkRef { href, target, anchor }>`（只在普通 `Text` run 内识别，跳过代码/行内对象/HTML/frontmatter，含表格单元格）；`aimio-workspace::links` 新增 `parse_wiki_href`/`is_wiki_href`/`resolve_wiki_href`，`scan` 新增 `collect_files`/`scanned_files` 供工作区文件表（优先复用已扫描树，未扫描时按根扫描）。
   - App `workspace/wiki.rs` 缓存当前文档 WikiLink 解析结果表（键含文档代次/`text.revision()`/解析代次/扫描代次/工作区与文档路径；无工作区时以文档所在目录为解析根），布局前注入 `UiState.wiki`（阅读/译文/编辑同一入口；编辑页首次导入后立即刷新），点击按当前文件表现解析。
