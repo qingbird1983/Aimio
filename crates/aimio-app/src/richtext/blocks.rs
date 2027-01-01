@@ -201,8 +201,12 @@ pub(crate) fn ui_state(
     code_folds: &HashMap<BlockId, u16>,
     expanded: Option<BlockId>,
     source_folds: &HashMap<BlockId, u16>,
+    wiki: &HashMap<String, aimio_markdown::typeset::WikiLinkStatus>,
 ) -> UiState {
-    let mut ui = UiState::default();
+    let mut ui = UiState {
+        wiki: wiki.clone(),
+        ..Default::default()
+    };
     for &id in &state.unwrapped {
         ui.block_mut(id).code_unwrapped = true;
     }

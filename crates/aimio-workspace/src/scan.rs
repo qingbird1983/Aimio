@@ -100,6 +100,33 @@ pub fn scan(root: &Path) -> ScanOutcome {
     ScanOutcome { entries, truncated }
 }
 
+/// 扫描 `root` 并平铺收集其内全部可打开文件路径（WikiLink 文件表 / 文档解析用）。
+pub fn collect_files(root: &Path) -> Vec<PathBuf> {
+    let outcome = scan(root);
+    let mut out = Vec::new();
+    collect_file_paths(&outcome.entries, &mut out);
+    out
+}
+
+/// 从已扫描的工作区树收集 `root` 内文件；树未缓存该根时返回 `None`。
+pub fn scanned_files(scanned: &[(PathBuf, ScanOutcome)], root: &Path) -> Option<Vec<PathBuf>> {
+    let (_, outcome) = scanned
+        .iter()
+        .find(|(entry, _)| entry == root || crate::path::same_path(entry, root))?;
+    let mut out = Vec::new();
+    collect_file_paths(&outcome.entries, &mut out);
+    Some(out)
+}
+
+fn collect_file_paths(entries: &[Entry], out: &mut Vec<PathBuf>) {
+    for entry in entries {
+        match entry.kind {
+            Kind::Directory => collect_file_paths(&entry.children, out),
+            Kind::File => out.push(entry.path.clone()),
+        }
+    }
+}
+
 fn read_dir(dir: &Path, depth: usize, budget: &mut usize, truncated: &mut bool) -> Vec<Entry> {
     let Ok(reader) = std::fs::read_dir(dir) else {
         return Vec::new();

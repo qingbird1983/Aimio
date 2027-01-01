@@ -37,6 +37,16 @@ pub(crate) fn reading_scroll_shell(
         .1
 }
 
+/// 跳转目标钳到可滚动范围（审计 33·7）。新文档首帧滚动范围尚未量出
+/// （`max_offset` 为 0 而目标 > 0）返回 `None`：保留 `jump_row`，下一帧范围有效再启动。
+pub(crate) fn clamp_jump_target(ui: &Ui<'_>, scroll: &Response, target: f32) -> Option<f32> {
+    match ui.scroll_metrics(scroll) {
+        Some(metrics) if metrics.max_offset() <= 0.0 && target > 0.0 => None,
+        Some(metrics) => Some(target.clamp(0.0, metrics.max_offset())),
+        None => Some(target),
+    }
+}
+
 /// 目录/脚注跳转启动：没有进行中的动画且有目标块与目标坐标时，开启一次
 /// 平滑跳转（目标坐标可来自本帧高度表实测，也可来自块缓存的估计值）。
 pub(crate) fn maybe_start_jump(

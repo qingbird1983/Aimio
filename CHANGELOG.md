@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Phase-30 M4 WikiLink 交互与解析表注入（2027-01-01）**：
+  - `aimio-markdown::document::wiki` 新增 `collect_wiki_links(&RichDoc) -> Vec<WikiLinkRef { href, target, anchor }>`（只在普通 `Text` run 内识别，跳过代码/行内对象/HTML/frontmatter，含表格单元格）；`aimio-workspace::links` 新增 `parse_wiki_href`/`is_wiki_href`/`resolve_wiki_href`，`scan` 新增 `collect_files`/`scanned_files` 供工作区文件表（优先复用已扫描树，未扫描时按根扫描）。
+  - App `workspace/wiki.rs` 缓存当前文档 WikiLink 解析结果表（键含文档代次/`text.revision()`/解析代次/扫描代次/工作区与文档路径；无工作区时以文档所在目录为解析根），布局前注入 `UiState.wiki`（阅读/译文/编辑同一入口；编辑页首次导入后立即刷新），点击按当前文件表现解析。
+  - 点击路由：阅读/译文 `reading_base/action.rs::click_link` 对 `[[...]]` 显式分流（避免 `#`/`:` 误判为 URL scheme）→ `workspace/links.rs::open_wiki_link`：`Document` 阅读页同窗口打开并跳锚点、编辑页 Ctrl+单击 `doc_windows.queue` 新窗口；`Anchor` 同文档跳转；`Missing`/锚点未命中仅 toast（i18n `workspace-wikilink-missing`：`未找到：{ target }` / `Not found: { target }`），不跳转、不新建、不写盘。编辑页 `richtext/hits.rs::open_link_at` 对 WikiLink 走同一入口；TOC 条目 `#slug` 阅读点击滚动、编辑 Ctrl+单击移动光标到标题（Harness 锁定）。
+  - 修复既有跨文档锚点打开缺陷：新文档带 `pending_anchor` 时视口回顶（`ViewportRestore::Top`）会清掉跳转目标，且新文档首帧滚动范围未量出会把目标钳到 0；现跳转优先于回顶（`reading_base/shell.rs::clamp_jump_target` 在 `max_offset` 为 0 且目标 > 0 时保留 `jump_row` 下帧再启动），阅读/译文共用。
+  - 测试：`aimio-markdown` `document::wiki` 2 条；`aimio-workspace` `links_tests::wiki_href_roundtrip_and_resolution` 1 条；App 阅读/译文 Harness 2 条（`workspace::links::tests::wikilink_*`：解析表缺失态 token、缺失点击不跳转不建文件+toast、跨文档锚点打开滚动、同文档锚点与 TOC 点击滚动）+ 编辑页 Harness 2 条（`richtext::tests_phase30`：Ctrl+单击 WikiLink 新窗口/锚点/缺失 toast、Ctrl+单击 TOC 移动光标）；`aimio-i18n` 文案一致性通过；全量工作区测试、fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 通过。
+  - 遗留 shortcut：转义 `\#tag` 在 `RichText` 已去反斜杠，L1/L2 暂无法区分，已登记 roadmap backlog。
 - **Phase-30 M3 排版、场景与导出（2027-01-01）**：
   - `note_dialect.rs` 上移为 crate 顶层模块（供 semantic 与文档导出共用）；`document/toc.rs` 提供 `[TOC]` 识别、`doc_toc_entries`（由 `RichDoc` 标题递归生成）与 `doc_toc_signature`（TOC 块缓存键）；`semantic::fill_toc_entries` 在整篇投影与块级/窗口缓存路径填入条目。
   - L2 token：`DocumentColors` 新增 `tag`/`tag_bg`（行内标签前景与圆角底色）与 `wiki_missing`（WikiLink 缺失态前景）；内部链接与 `[TOC]` 条目沿用 `link`。`Typeset` 行内 span 接入标签/缺失态样式。

@@ -31,6 +31,8 @@ mod selection_toolbar;
 mod slash_menu;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_phase30;
 
 use cpui::Ui;
 

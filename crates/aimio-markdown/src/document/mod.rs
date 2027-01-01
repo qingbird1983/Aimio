@@ -42,6 +42,7 @@ mod table;
 mod text;
 mod text_edit;
 pub(crate) mod toc;
+mod wiki;
 
 pub use activity::{SelectionActivity, selection_activity};
 pub use block_ops::{
@@ -87,6 +88,7 @@ pub use source::{
 };
 pub use source_map::SourceMap;
 pub use text_edit::{TextEdit, diff_bounds};
+pub use wiki::{WikiLinkRef, collect_wiki_links};
 
 /// 显示位置（`DocPos`）→ 整篇源码字节（Phase-29 M1；经 `RichDoc::source_map`）。
 pub fn doc_to_source(doc: &RichDoc, pos: &DocPos) -> usize {

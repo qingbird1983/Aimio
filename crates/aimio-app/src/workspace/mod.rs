@@ -21,6 +21,7 @@ pub(crate) mod sidebar;
 pub(crate) mod status_bar;
 pub(crate) mod unsaved_dialog;
 pub(crate) mod viewer;
+pub(crate) mod wiki;
 
 pub(crate) use aimio_workspace::same_path as path_eq;
 pub(crate) use aimio_workspace::{

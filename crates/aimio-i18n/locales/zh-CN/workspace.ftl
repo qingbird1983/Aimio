@@ -46,6 +46,7 @@ workspace-move-cross-device = 暂不支持跨盘移动，请先复制到目标�
 workspace-new-failed = 新建失败：{ $error }
 workspace-duplicate-failed = 创建副本失败：{ $error }
 workspace-path-copied = 路径已复制。
+workspace-wikilink-missing = 未找到：{ $target }
 workspace-deleted-to-trash = 已移入{ common-trash }。
 workspace-untitled-document = 未命名
 workspace-new-folder-default = 新建文件夹

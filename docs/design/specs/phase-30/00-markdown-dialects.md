@@ -49,8 +49,8 @@
   - 命中当前文档 → 按锚点归为 `Anchor`（无锚点 → `Missing`）；命中其它 Markdown → `Document { path, anchor }`；非 Markdown/无命中 → `Missing`；
   - 锚点归一沿用 `normalize_anchor`，标题跳转沿用现有 anchor 跳转口径（`heading_slugs`/`jump_to_anchor`）。
 - **M2 已落地（2027-01-01）**：`aimio-workspace::links::{resolve_wiki_link, resolve_wiki_image}` 已实现上述规则——按名匹配先精确再 ASCII 忽略大小写；多候选同目录优先 → 工作区相对路径字典序第一；`..` 仅允许不逃出工作区根并做词法规范化；盘符/UNC/绝对路径拒绝、canonicalize 前缀校验；文件表内越界条目同样拒绝。`heading_slugs` 下沉 `aimio_markdown::parse::outline`（`aimio_workspace` 重导出保持 API），新增 `toc_entries`（`TocEntry { depth, text, slug }`）。单测：`links_tests.rs` 3 条 + `parse::outline` 1 条。
-- **交互（M4）**：沿用 Phase-29 手势总表——编辑页 Ctrl+单击链接打开；阅读页沿用现有链接点击规则。命中 `Document` → 走现有打开文档并跳锚点路径；`Anchor` → 同文档滚动；`Missing` → 不跳转，提示「未找到」（`aimio-i18n` 新键），**不新建、不写盘**。
-- **缺失态进入渲染的契约（M3 落地）**：`UiState.wiki: HashMap<String, WikiLinkStatus>`（键 = `wiki_link_href` 编码 `[[target#anchor]]`；枚举 `WikiLinkStatus { Resolved, Missing }`，默认 `Resolved`），App 在布局前用 `aimio-workspace` 批量解析本文档全部 WikiLink 填充（M4 接入）；`BlockCacheKey.wiki` 与窗口键 `ui_signature` 含解析表签名（缺失态变化只失效受影响块）。场景沿用现有 `HitRegion::Link { url }` 携带内部链接载荷（url 为 `[[target#anchor]]`；TOC 条目为 `#slug`），`A11yNode` 复用 `Role::Link` + 显示文字（无新增命中枚举）。
+- **交互（M4 落地 2027-01-01）**：沿用 Phase-29 手势总表——编辑页 Ctrl+单击链接打开（`Document` 走 `doc_windows.queue` 新窗口，`Anchor` 同窗口跳转，`Missing` 提示「未找到」）；阅读/译文页沿用现有链接点击规则（`Document` 同窗口打开并跳锚点，`Anchor` 同文档滚动，`Missing` 提示「未找到」）。`aimio-markdown::document::collect_wiki_links` 提取本文档全部 WikiLink（只在普通 `Text` run 内识别，跳过代码/行内对象/HTML/frontmatter，含表格单元格）；`aimio-workspace::{parse_wiki_href, is_wiki_href, resolve_wiki_href}` 解析 `[[target#anchor]]` 载荷，`scan::{collect_files, scanned_files}` 提供工作区文件表；App `workspace/wiki.rs` 缓存解析结果表（键含文档代次/`text.revision()`/解析代次/扫描代次/工作区与文档路径）并在布局前注入 `UiState.wiki`，点击时按当前文件表重新解析。文档不在任何工作区时以文档所在目录为解析根。缺失只提示（i18n `workspace-wikilink-missing`），**不新建、不写盘**；同文档锚点未命中同样按缺失提示处理。
+- **缺失态进入渲染的契约（M3 落地）**：`UiState.wiki: HashMap<String, WikiLinkStatus>`（键 = `wiki_link_href` 编码 `[[target#anchor]]`；枚举 `WikiLinkStatus { Resolved, Missing }`，默认 `Resolved`），App 在布局前用 `aimio-workspace` 批量解析本文档全部 WikiLink 填充（M4 已接入）；`BlockCacheKey.wiki` 与窗口键 `ui_signature` 含解析表签名（缺失态变化只失效受影响块）。场景沿用现有 `HitRegion::Link { url }` 携带内部链接载荷（url 为 `[[target#anchor]]`；TOC 条目为 `#slug`），`A11yNode` 复用 `Role::Link` + 显示文字（无新增命中枚举）。
 
 ### 2.2 B5 Obsidian 图片嵌入
 
@@ -65,6 +65,7 @@
 - **触发**：`#` 位于行首或前一字符为空白/常见开启分隔（`(` `[` `{` `（` 等）；`#` 后至少 1 个允许字符（字母/数字/CJK/下划线/`-`/`/`），遇其它字符或空白结束；前一字符是字母数字、`]`、`)`、`#`、`/` 等时不触发（防 `foo#bar`、URL 片段、`##` 标题）。
 - **排除**：ATX 标题 `# `（块解析已消费）、代码块/行内代码/公式/HTML（仅在普通 `Text` 节点内识别）、转义 `\#`、链接 URL 片段（不在 `Text` 节点内）。
 - **L1 归一（M1 落地）**：`note_dialect.rs` 切出标签片段 → `InlineNode::Text` + `TextStyle.tag = true`（不新增节点）；**M3 已接入 L2 标签样式 token**：前景 `DocumentColors.tag` + 圆角底色 `DocumentColors.tag_bg`（`inline_spans.rs`，亮暗两套）；**仅样式，无命中区、不交互**。
+- **已知限制（shortcut）**：转义 `\#tag` 在导入的 `RichText` 文本中已去反斜杠，L1/L2 暂无法区分并会按标签着色；待后续接源字节映射修正，已登记 roadmap backlog。
 - **导出**：Markdown 往返保留 `#tag` 原文；HTML 片段 `<span class="tag">#tag</span>`；可读文本保留 `#tag`。
 
 ### 2.4 B2 `[TOC]`
@@ -72,7 +73,7 @@
 - **识别**：独占段落的 `[TOC]`（trim 后等于 `[TOC]`，大小写不敏感），任意位置；代码块/HTML/公式/frontmatter 内不识别。源码原样保留。
 - **L1 归一块族（M1 落地）**：`document/toc.rs::is_toc_text` 识别独占纯文本 `[TOC]` 段落（大小写不敏感、任意位置、无样式/无对象）→ `LayoutFamily::TableOfContents { entries }` / `BlockFamily::TableOfContents`；document 模型保持段落（源原文与往返不变）。
 - **排版（M3 落地）**：`document/toc.rs::doc_toc_entries` 从 `RichDoc` 标题递归生成 `TocEntry { depth, text, slug }`（slug 与 `heading_slugs` 同口径）；`semantic::fill_toc_entries` 在整篇投影与块级缓存单块路径填入条目；`typeset/layout_flow.rs::layout_toc` 排大纲列表（缩进 `level - 1`、条目文字与 `Item::Link` 锚点 `#slug`，复用 `colors.link`，无标题则空块零高）；`BlockCacheKey.toc`/`EstimateKey.toc` 含大纲签名 `doc_toc_signature`（标题变化只失效 TOC 块）；双击源码卡沿用通用 `layout_block_source`。编辑页/阅读页同源（同一 `LaidDoc`）。
-- **交互（M4）**：每个条目一个命中区（`HitRegion::Link` 锚点或内部导航载荷），点击沿用现有链接规则（编辑页 Ctrl+单击、阅读页按现有链接规则），复用现有 anchor 跳转/`jump_geometry`。
+- **交互（M4 落地 2027-01-01）**：每个条目一个命中区（`HitRegion::Link`，url=`#slug`）；阅读/译文页点击走现有 `resolve_link`→`jump_to_anchor` 滚动，编辑页 Ctrl+单击经 `open_link_at` 的 `OpenTarget::Anchor` 走 `outline_target` 移动编辑光标并滚动到标题。`reading_base/action.rs::click_link` 对 `[[...]]` 显式分流，避免内部的 `#`/`:` 被 URL scheme 判定误判。
 - **导出**：Markdown 往返输出原 `[TOC]`；可读文本展开为条目文本；HTML 片段输出 `<nav class="toc">` 链接列表（指向标题 slug）。
 
 ### 2.5 CJK 定界符方言（A3 补齐）
@@ -96,11 +97,11 @@
 | M1（已落地 2027-01-01） | 矩阵台账行；L1 行内方言归一（WikiLink/图片嵌入/行内标签）、`[TOC]` 块语义识别、方言 marker reveal 区间；`tests/phase30_dialect.rs` 8 条 | `aimio-markdown` semantic/query/typeset；`specs/phase-12/02-syntax-coverage-matrix.md` |
 | M2（已落地 2027-01-01） | `resolve_wiki_link`/`resolve_wiki_image`/缺失判定、`toc_entries` 大纲条目；安全拒绝、同名确定性、大小写与同目录优先单测 | `aimio-workspace::links`、`aimio-markdown::parse::outline` |
 | M3（已落地 2027-01-01） | L2 token（`link` 沿用、`wiki_missing`、`tag`/`tag_bg`）、L3 排版（嵌入图宽、`[TOC]` 大纲列表块）、L4 场景/命中（`HitRegion::Link`）、Wikilink reveal 标记、文本/HTML/Markdown 导出；`phase30_dialect` 13 条 + `m3_image_pipeline` 1 条 | `aimio-markdown` render/typeset/scene/document |
-| M4 | App：解析结果表注入（填 `UiState.wiki`）、Ctrl+单击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源与手势守卫、i18n、Harness 测试 | `aimio-app`、`aimio-i18n` |
+| M4（已落地 2027-01-01） | App：解析结果表缓存与注入（填 `UiState.wiki`）、Ctrl+单击/链接点击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源、i18n、Harness 测试；修复跨文档锚点打开时新文档回顶清除跳转（跳转优先于回顶、滚动范围量出后启动） | `aimio-app`、`aimio-workspace`、`aimio-markdown::document`、`aimio-i18n` |
 | M5 | A3 小实验 + 修复 + 等价矩阵全量回归（可回退） | `aimio-markdown::parse::dialect` |
 | M6 | 全量门禁、阶段报告 `specs/phase-30/report.md`、所有者走查、安装版重建（0.1.5 不升） | — |
 
-> 解析结果表与缓存键在 M3 落地为 `UiState.wiki` 与 `BlockCacheKey.wiki`/`ui_signature` 签名；M4 由 App 用 `aimio-workspace` 批量解析填充。
+> 解析结果表与缓存键在 M3 落地为 `UiState.wiki` 与 `BlockCacheKey.wiki`/`ui_signature` 签名；M4 由 App 用 `aimio-workspace` 批量解析填充。M4 App 测试：`workspace::links::tests` 2 条阅读/译文行为（解析表缺失态 token、缺失点击不跳转不建文件+toast、跨文档锚点打开滚动、同文档锚点与 TOC 点击滚动）+ `richtext::tests_phase30` 2 条编辑页 Ctrl+单击/缺失 toast/TOC 光标跳转；后端 `document::wiki` 2 条 + `links_tests::wiki_href_roundtrip_and_resolution` 1 条。
 
 ## 5. 验收对照（方案 §5）
 

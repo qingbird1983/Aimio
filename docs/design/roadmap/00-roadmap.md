@@ -29,7 +29,7 @@
 
 | 范围 | 状态 / 一句话结论 |
 |---|---|
-| Phase-30 Markdown 笔记方言与 CJK 定界符 | 进行中（2027-01-01 grilling 共识定稿）：WikiLink（工作区内解析、Ctrl+单击打开/锚点、缺失态提示不新建）、Obsidian 图片嵌入（仅图片，含宽度）、行内标签（仅样式）、`[TOC]` 大纲块（独占段落任意位置、点击滚动）、CJK 定界符 A3 补齐（A2 已由 Q-241 实现）；完整闭环（阅读/编辑/导出/交互）；M0 已完成（v0.1.5 已发布）；M1/M2/M3 已落地（L1 行内语义归一、`[TOC]` 块语义、方言 marker reveal；`resolve_wiki_link`/`resolve_wiki_image` 目标解析与 `toc_entries` 大纲条目；L2 token 与缺失态注入契约、`[TOC]` 大纲列表块、嵌入图宽几何、Wikilink reveal 合成、文本/HTML 导出）；M4 交互/M5 CJK A3 待做 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) |
+| Phase-30 Markdown 笔记方言与 CJK 定界符 | 进行中（2027-01-01 grilling 共识定稿）：WikiLink（工作区内解析、Ctrl+单击打开/锚点、缺失态提示不新建）、Obsidian 图片嵌入（仅图片，含宽度）、行内标签（仅样式）、`[TOC]` 大纲块（独占段落任意位置、点击滚动）、CJK 定界符 A3 补齐（A2 已由 Q-241 实现）；完整闭环（阅读/编辑/导出/交互）；M0 已完成（v0.1.5 已发布）；M1/M2/M3 已落地（L1 行内语义归一、`[TOC]` 块语义、方言 marker reveal；`resolve_wiki_link`/`resolve_wiki_image` 目标解析与 `toc_entries` 大纲条目；L2 token 与缺失态注入契约、`[TOC]` 大纲列表块、嵌入图宽几何、Wikilink reveal 合成、文本/HTML 导出）；M4 交互已落地、M5 CJK A3 待做 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
 
@@ -162,6 +162,7 @@
 | 宫格 | 快照管线精修（预取策略 / 多页快照 / 缩放过场动效） | 初版已交付（首屏单页 + 哈希缓存）；精修未做 |
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
 | 性能 | 窗口化滚动锚定 | 折行宽度已固定；剩余：离屏块估算对 HTML/表格/图片粗估，编辑/跳转时的锚定未做 |
+| Markdown | **转义 `\#tag` 标签误识别**（shortcut） | L1/L2 在已去反斜杠的 `RichText` 文本上识别 `#tag`，暂无法区分转义；待源字节映射方案时修正（`note_dialect.rs` 已有 shortcut 注记） |
 
 ### 3.3 顺延 / 阻塞
 
@@ -210,6 +211,7 @@
 
 | 日期 | 决策 | 理由 |
 |---|---|---|
+| 2027-01-01 | **Phase-30 M4 WikiLink 交互与解析表注入**：`document::collect_wiki_links` 提取普通文本（含表格）WikiLink；`workspace::links::{parse_wiki_href,is_wiki_href,resolve_wiki_href}` 解析场景 href，`scan::{collect_files,scanned_files}` 供文件表；App `workspace/wiki.rs` 按文档/解析/扫描代次与工作区/文档路径缓存解析表注入 `UiState.wiki`，点击按当前文件表现解析；无工作区时以文档所在目录为解析根；缺失/锚点未命中仅 toast「未找到」不建文件；修复新文档带锚点打开被视口回顶清除、首帧滚动范围未量出导致钳到 0 | 复用后端纯函数与 Phase-29 手势；缺失态契约 M3 已定；设计稿 §2.1/§2.4 |
 | 2027-01-01 | **Phase-30 M3 缺失态/命中契约**：WikiLink 解析结果表挂 `UiState.wiki`（键 `wiki_link_href` 编码 `[[target#anchor]]`，默认 `Resolved`），缓存键增 `BlockCacheKey.wiki`/`EstimateKey.wiki` 与窗口 `ui_signature`；场景沿用 `HitRegion::Link`（内部链接 url 编码 `[[...]]`，TOC 为 `#slug`），不新增命中枚举；缺失态仅换前景 token `wiki_missing` | 与 `UiState` 同模式最小契约，App M4 仅注入解析表并分流 `[[` 前缀；设计稿 §2.1/§2.4 |
 | 2027-01-01 | **Phase-30 Markdown 笔记方言与 CJK 定界符立项**：WikiLink（工作区内解析/Ctrl+单击/缺失态不新建）、Obsidian 图片嵌入（仅图片）、行内标签（仅样式）、`[TOC]`（独占段落任意位置/点击滚动）；CJK 定界符补齐 A3（A2 已 Q-241）；完整闭环 + Phase 轨；不做 B3/B8/文档嵌入；发布收尾先行（合并 phase-29 → main、0.1.4→0.1.5 发布 v0.1.5） | 所有者三轮 grilling 定稿；[方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) / [调研 44](../research/44-syntax-coverage-inventory.md) |
 | 2026-12-31 | **Phase-29 源码单一真源与统一编辑坐标立项**：`TextDoc` 源码唯一真源 / 源字节统一坐标 / 唯一文本编辑内核 / `SourceDisplay` 共享显示状态（单开源码块 + 标记显隐）；所见即所得手势总表（单击可编辑区落光标、不可编辑区仅选中、双击任意块下方展开单开源码块、源码块外单击收叠、Ctrl+单击链接、公式/Mermaid 浮层统一并入、行号同源码页、设置页 `editor_expand_kinds` 块类开关） | 所有者多轮定稿并要求开分支实施；[ADR-0026](../adr/ADR-0026-source-text-single-truth.md) / [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [调研 46](../research/46-winc-unified-editor-refactor-evaluation.md) |

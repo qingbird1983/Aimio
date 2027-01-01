@@ -2,7 +2,8 @@
 //!
 //! 链接解析与标题 slug 纯逻辑在 `aimio-workspace::links`；这里只执行打开/跳转/确认框。
 
-use aimio_workspace::LinkTarget;
+use aimio_i18n::t;
+use aimio_workspace::{LinkTarget, WikiTarget};
 
 use crate::app::App;
 use crate::workspace::reading_base::LinkClick;
@@ -47,8 +48,12 @@ impl App {
         self.apply_source(text);
     }
 
-    /// `#slug` 标题锚点 / 相对路径 `.md`（可带 `#anchor`）链接。
+    /// `#slug` 标题锚点 / 相对路径 `.md`（可带 `#anchor`）/ WikiLink 内部链接。
     fn follow_document_link(&mut self, raw: &str) {
+        if aimio_workspace::is_wiki_href(raw) {
+            self.open_wiki_link(raw, false);
+            return;
+        }
         let Some(current) = self.document_path.clone() else {
             return;
         };
@@ -65,6 +70,47 @@ impl App {
             }
             LinkTarget::Unsupported => {}
         }
+    }
+
+    /// 执行 WikiLink 目标（Phase-30 M4）：`Anchor` 同文档滚动；`Document` 打开目标文档并跳
+    /// 锚点（编辑页 Ctrl+单击沿用既有新窗口规则，阅读页同窗口）；`Missing` 提示「未找到」
+    /// 且不新建、不写盘。
+    pub(crate) fn open_wiki_link(&mut self, href: &str, new_window: bool) {
+        let Some(target) = self.wiki_click_target(href) else {
+            self.wiki_missing_toast(href);
+            return;
+        };
+        match target {
+            WikiTarget::Anchor(anchor) => {
+                if !self.jump_to_anchor(&anchor) {
+                    self.wiki_missing_toast(href);
+                }
+            }
+            WikiTarget::Document { path, anchor } => {
+                if new_window {
+                    self.doc_windows.queue(path, anchor);
+                } else {
+                    self.open_document(path);
+                    if self.unsaved.is_none() {
+                        self.pending_anchor = anchor;
+                    }
+                }
+            }
+            WikiTarget::Missing => self.wiki_missing_toast(href),
+        }
+    }
+
+    /// WikiLink 缺失提示：只提示不跳转、不新建文件。
+    fn wiki_missing_toast(&mut self, href: &str) {
+        let label = aimio_workspace::parse_wiki_href(href)
+            .map(|(target, anchor)| match (target.is_empty(), anchor) {
+                (true, Some(anchor)) => anchor,
+                (false, Some(anchor)) => format!("{target}#{anchor}"),
+                (false, None) => target,
+                (true, None) => href.to_owned(),
+            })
+            .unwrap_or_else(|| href.to_owned());
+        self.message = Some(t!("workspace-wikilink-missing", target = label).to_string());
     }
 
     /// 按 GitHub 标题 slug 跳到对应大纲项（复用目录的平滑跳转）。
@@ -199,6 +245,158 @@ mod tests {
             .app
             .handle_link_click(LinkClick::Link("missing.md".to_owned()));
         assert_eq!(harness.app.document_path.as_deref(), Some(other.as_path()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn click_visible_link(harness: &mut Harness<crate::app::App>, name: &str) {
+        let element = harness
+            .all(Role::Link)
+            .into_iter()
+            .find(|element| element.name() == Some(name) && element.rect().w > 0.0)
+            .unwrap_or_else(|| panic!("visible link {name} not found"));
+        harness.click_at(element.center());
+    }
+
+    fn wait_until(
+        harness: &mut Harness<crate::app::App>,
+        mut ready: impl FnMut(&Harness<crate::app::App>) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !ready(harness) {
+            assert!(Instant::now() < deadline, "document did not settle in time");
+            harness.frame();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        harness.settle();
+    }
+
+    fn open_wiki_doc(
+        tag: &str,
+        doc_markdown: &str,
+        target_markdown: Option<&str>,
+    ) -> (
+        std::path::PathBuf,
+        std::path::PathBuf,
+        Harness<crate::app::App>,
+    ) {
+        let root =
+            std::env::temp_dir().join(format!("aimio-wiki-app-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let doc = root.join("doc.md");
+        std::fs::write(&doc, doc_markdown).unwrap();
+        if let Some(markdown) = target_markdown {
+            std::fs::write(root.join("target.md"), markdown).unwrap();
+        }
+        let mut harness = Harness::with(
+            Setup::new().size(1000, 700).motion(false),
+            crate::boot::offscreen("preview", Some(doc.clone()), Some(root.clone()), false),
+        );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        wait_until(&mut harness, |h| {
+            h.app.units_ready && !h.app.wiki_links.status.is_empty()
+        });
+        (root, doc, harness)
+    }
+
+    #[test]
+    fn wikilink_resolution_table_marks_missing_and_click_opens_target_with_anchor() {
+        let root = std::env::temp_dir().join(format!("aimio-wiki-nav-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let filler = "填充段落。\n\n".repeat(80);
+        let doc = root.join("doc.md");
+        std::fs::write(&doc, "[[target#节|去目标]] 与 [[缺失|缺失链接]]\n").unwrap();
+        let target = root.join("target.md");
+        std::fs::write(&target, format!("# 目标\n\n{filler}## 节\n\n末尾段落。\n")).unwrap();
+        let mut harness = Harness::with(
+            Setup::new().size(1000, 700).motion(false),
+            crate::boot::offscreen("preview", Some(doc.clone()), Some(root.clone()), false),
+        );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        harness.settle();
+        assert!(harness.app.units_ready, "document parse should settle");
+        assert_eq!(
+            harness.app.wiki_links.status.get("[[缺失]]"),
+            Some(&aimio_markdown::typeset::WikiLinkStatus::Missing)
+        );
+        assert!(
+            harness.find(Role::Link, "去目标").is_some(),
+            "wikilink should render as a link"
+        );
+
+        // 解析表注入：存在目标与缺失态；渲染 span 使用缺失态前景 token。
+        assert_eq!(
+            harness.app.wiki_links.status.get("[[target#节]]"),
+            Some(&aimio_markdown::typeset::WikiLinkStatus::Resolved)
+        );
+        assert!(matches!(
+            harness.app.wiki_links.targets.get("[[target#节]]"),
+            Some(WikiTarget::Document { path, anchor: Some(anchor) })
+                if path == &target && anchor == "节"
+        ));
+        let laid = harness
+            .app
+            .base_reading
+            .last_layout()
+            .expect("reading laid");
+        let missing_span = laid
+            .blocks
+            .iter()
+            .flat_map(|block| block.spans.iter())
+            .find(|span| span.link.as_deref() == Some("[[缺失]]"))
+            .expect("missing wikilink span");
+        assert_eq!(
+            missing_span.color,
+            aimio_markdown::render::colors::colors(false).wiki_missing
+        );
+
+        // 缺失点击：不切文档、不新建文件，toast 提示「未找到」。
+        harness.click(Role::Link, "缺失链接");
+        harness.settle();
+        assert_eq!(harness.app.document_path.as_deref(), Some(doc.as_path()));
+        assert!(!root.join("缺失.md").exists());
+        let toast = harness
+            .all(Role::Status)
+            .into_iter()
+            .filter_map(|element| element.name().map(str::to_owned))
+            .any(|name| name.contains("未找到"));
+        assert!(toast, "missing toast should be visible");
+
+        // WikiLink 跨文档点击：打开目标文档并跳到 `#节` 锚点（长文档滚动）。
+        harness.click(Role::Link, "去目标");
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        wait_until(&mut harness, |h| {
+            h.app.units_ready
+                && h.app.document_path.as_deref() == Some(target.as_path())
+                && h.app.viewport.offset() > 50.0
+        });
+        assert_eq!(harness.app.document_path.as_deref(), Some(target.as_path()));
+        assert!(harness.app.viewport.offset() > 50.0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn wikilink_local_anchor_and_toc_entry_click_scroll() {
+        let filler = "填充段落。\n\n".repeat(80);
+        let markdown =
+            format!("# 开始\n\n[[#本地标题|回本地]]\n\n[TOC]\n\n{filler}## 本地标题\n\n底部。\n");
+        let (root, doc, mut harness) = open_wiki_doc("anchor-toc", &markdown, None);
+        assert_eq!(harness.app.document_path.as_deref(), Some(doc.as_path()));
+        assert!((harness.app.viewport.offset()).abs() < 1.0);
+
+        harness.click(Role::Link, "回本地");
+        wait_until(&mut harness, |h| h.app.viewport.offset() > 50.0);
+        assert!(harness.app.viewport.offset() > 50.0);
+
+        // 回到顶部后点击 TOC 条目（锚点链接）同样滚动到标题。
+        harness
+            .app
+            .handle_link_click(LinkClick::Link("[[#开始]]".to_owned()));
+        wait_until(&mut harness, |h| h.app.viewport.offset() < 1.0);
+        click_visible_link(&mut harness, "本地标题");
+        wait_until(&mut harness, |h| h.app.viewport.offset() > 50.0);
+        assert!(harness.app.viewport.offset() > 50.0);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

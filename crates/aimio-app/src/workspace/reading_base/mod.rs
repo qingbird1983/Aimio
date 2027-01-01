@@ -22,7 +22,7 @@ pub(crate) use action::{LinkClick, OutlineMap, click_link, open_in_browser, open
 mod context_menu;
 mod selection;
 mod shell;
-pub(crate) use shell::{advance_jump, maybe_start_jump, reading_scroll_shell};
+pub(crate) use shell::{advance_jump, clamp_jump_target, maybe_start_jump, reading_scroll_shell};
 
 pub(crate) use crate::preview::image_actions::PreviewAction;
 
@@ -275,6 +275,8 @@ pub(crate) fn render_document(
     selection: &mut SourceSelection,
     display: &mut aimio_markdown::typeset::SourceDisplay,
     transient: &aimio_markdown::typeset::MarkerTransient,
+    // 本文档全部 WikiLink 解析结果状态（Phase-30 M4）：缺失态样式注入 `UiState.wiki`。
+    wiki: &HashMap<String, aimio_markdown::typeset::WikiLinkStatus>,
     // 本栏是否接受键盘 Ctrl+A / Ctrl+C（分栏左栏源码编辑器持焦点时为 false，审计 47·1）。
     accept_keys: bool,
 ) -> OutlineMap {
@@ -344,6 +346,7 @@ pub(crate) fn render_document(
 
     let mut ui_state = md_base::UiState {
         hide_table_copy: true,
+        wiki: wiki.clone(),
         ..Default::default()
     };
     for &id in &state.unwrapped {

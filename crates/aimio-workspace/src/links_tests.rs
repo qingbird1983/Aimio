@@ -515,3 +515,53 @@ fn resolve_wiki_image_resolves_images_and_rejects_others() {
     assert_eq!(resolve_wiki_image("outside.png", &doc, &ws, &files), None);
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn wiki_href_roundtrip_and_resolution() {
+    assert_eq!(
+        parse_wiki_href("[[guide]]"),
+        Some(("guide".to_owned(), None))
+    );
+    assert_eq!(
+        parse_wiki_href("[[guide#Install]]"),
+        Some(("guide".to_owned(), Some("Install".to_owned())))
+    );
+    assert_eq!(
+        parse_wiki_href("[[#section]]"),
+        Some((String::new(), Some("section".to_owned())))
+    );
+    assert!(is_wiki_href("[[doc#a]]"));
+    assert!(!is_wiki_href("[[doc|alias]]"));
+    assert!(!is_wiki_href("[[doc"));
+    assert!(!is_wiki_href("plain.md"));
+
+    let base = std::env::temp_dir().join(format!("aimio-wiki-href-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let doc = base.join("doc.md");
+    let target = base.join("guide.md");
+    std::fs::write(&doc, "# doc").unwrap();
+    std::fs::write(&target, "# guide").unwrap();
+    let files = vec![doc.clone(), target.clone()];
+    assert_eq!(
+        resolve_wiki_href("[[guide#Install]]", &doc, &base, &files),
+        Some(WikiTarget::Document {
+            path: target.clone(),
+            anchor: Some("install".to_owned())
+        })
+    );
+    assert_eq!(
+        resolve_wiki_href("[[#local]]", &doc, &base, &files),
+        Some(WikiTarget::Anchor("local".to_owned()))
+    );
+    assert_eq!(
+        resolve_wiki_href("[[nope]]", &doc, &base, &files),
+        Some(WikiTarget::Missing)
+    );
+    assert_eq!(resolve_wiki_href("guide.md", &doc, &base, &files), None);
+    let scanned = vec![(base.clone(), crate::scan::scan(&base))];
+    let files_in_tree = crate::scan::scanned_files(&scanned, &base).expect("scanned root");
+    assert!(files_in_tree.contains(&doc) && files_in_tree.contains(&target));
+    assert!(crate::scan::collect_files(&base).contains(&target));
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -196,6 +196,7 @@ pub(crate) fn render(
                         &mut selection,
                         &mut translation_display,
                         aimio_markdown::typeset::MarkerTransient::empty(),
+                        &app.wiki_links.status,
                         true,
                     );
                     jump_offset = map.jump_offset;
@@ -230,21 +231,20 @@ pub(crate) fn render(
             (scroll.rect().y, metrics.viewport.max(1.0))
         });
 
-    let jump_offset = jump_offset.map(|target| {
-        let max_offset = ui
-            .scroll_metrics(&scroll)
-            .map_or(target, |metrics| metrics.max_offset());
-        target.clamp(0.0, max_offset)
-    });
+    let jump_offset = jump_offset
+        .and_then(|target| crate::workspace::reading_base::clamp_jump_target(ui, &scroll, target));
     maybe_start_jump(app, jump_block, jump_offset, offset);
     let mut restored = None;
     match app.viewport.take_restore(view.view.last_layout(), page_top) {
         crate::workspace::doc_viewport::ViewportRestore::None => {}
         crate::workspace::doc_viewport::ViewportRestore::Top => {
-            app.scroll_jump = None;
-            app.jump_row = None;
-            ui.set_scroll_offset(&scroll, 0.0);
-            restored = Some(0.0);
+            // 新文档带锚点跳转（`outline_target` 已落成 jump_row）时优先跳转，不让回顶清掉目标。
+            if jump_block.is_none() {
+                app.scroll_jump = None;
+                app.jump_row = None;
+                ui.set_scroll_offset(&scroll, 0.0);
+                restored = Some(0.0);
+            }
         }
         crate::workspace::doc_viewport::ViewportRestore::Offset(target) => {
             let target = ui

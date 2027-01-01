@@ -61,6 +61,10 @@ pub(crate) fn click_link(url: &str, links: &mut Option<LinkClick>) {
     if trimmed.is_empty() {
         return;
     }
+    if aimio_workspace::is_wiki_href(trimmed) {
+        *links = Some(LinkClick::Link(trimmed.to_owned()));
+        return;
+    }
     if trimmed.starts_with('#') || !has_scheme(trimmed) {
         *links = Some(LinkClick::Link(trimmed.to_owned()));
         return;

@@ -43,8 +43,9 @@ pub use files::{
 pub use filter::{WorkspaceFilter, filter_outcome, format_of, is_selected};
 pub use image_menu::{ImageMenuData, image_menu_data};
 pub use links::{
-    LinkTarget, OpenTarget, WikiTarget, heading_slugs, is_markdown_link, normalize_anchor,
-    open_target, percent_decode, resolve_link, resolve_wiki_image, resolve_wiki_link, same_file,
+    LinkTarget, OpenTarget, WikiTarget, heading_slugs, is_markdown_link, is_wiki_href,
+    normalize_anchor, open_target, parse_wiki_href, percent_decode, resolve_link,
+    resolve_wiki_href, resolve_wiki_image, resolve_wiki_link, same_file,
 };
 pub use outline::{extract_outline, heading_plain, plain_titles};
 pub use path::{
@@ -59,8 +60,8 @@ pub use quick_open::{
 pub use recent::{RecentEntry, RecentKind, new_document_dir, recent_entries, remember_workspace};
 pub use save::{SaveAsError, plan_save_as, write_document};
 pub use scan::{
-    Entry, Kind, SCAN_MAX_DEPTH, SCAN_MAX_ENTRIES, ScanOutcome, is_markdown, markdown_stem,
-    root_label, scan,
+    Entry, Kind, SCAN_MAX_DEPTH, SCAN_MAX_ENTRIES, ScanOutcome, collect_files, is_markdown,
+    markdown_stem, root_label, scan, scanned_files,
 };
 pub use sidebar::{
     Row, RowKey, RowKind, SectionId, SidebarSections, build_rows, build_workspace_detail_rows,

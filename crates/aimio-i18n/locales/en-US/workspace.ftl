@@ -49,6 +49,7 @@ workspace-move-cross-device = Moving across drives is not supported yet; copy it
 workspace-new-failed = Could not create: { $error }
 workspace-duplicate-failed = Could not duplicate: { $error }
 workspace-path-copied = Path copied.
+workspace-wikilink-missing = Not found: { $target }
 workspace-deleted-to-trash = Moved to the { common-trash }.
 workspace-untitled-document = Untitled
 workspace-new-folder-default = New Folder

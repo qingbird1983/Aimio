@@ -323,6 +323,53 @@ pub fn resolve_wiki_link(
 }
 
 /// 解析 Obsidian 图片嵌入 `![[file.png|300]]` 的目标文件（仅图片；相对当前文档或工作区按名）。
+/// 解析内部链接编码（布局/场景中 `wiki_link_href` 产出的 `[[target#anchor]]`）。
+/// 只接受非别名形式；格式不符返回 `None`。
+pub fn parse_wiki_href(raw: &str) -> Option<(String, Option<String>)> {
+    let trimmed = raw.trim();
+    let inner = trimmed.strip_prefix("[[")?.strip_suffix("]]")?;
+    if inner.is_empty() || inner.contains(['[', ']', '|', '\n', '\r']) {
+        return None;
+    }
+    let (target, anchor) = match inner.split_once('#') {
+        Some((target, anchor)) => {
+            let target = target.trim();
+            let anchor = anchor.trim();
+            (
+                target.to_owned(),
+                (!anchor.is_empty()).then(|| anchor.to_owned()),
+            )
+        }
+        None => (inner.trim().to_owned(), None),
+    };
+    if target.is_empty() && anchor.is_none() {
+        return None;
+    }
+    Some((target, anchor))
+}
+
+/// 是否为 WikiLink 场景链接编码（`[[...]]`）。
+pub fn is_wiki_href(raw: &str) -> bool {
+    parse_wiki_href(raw).is_some()
+}
+
+/// 解析场景命中的 WikiLink 编码 `[[target#anchor]]`；非 WikiLink 返回 `None`。
+pub fn resolve_wiki_href(
+    href: &str,
+    current_document: &Path,
+    workspace_root: &Path,
+    files: &[PathBuf],
+) -> Option<WikiTarget> {
+    let (target, anchor) = parse_wiki_href(href)?;
+    Some(resolve_wiki_link(
+        &target,
+        anchor.as_deref(),
+        current_document,
+        workspace_root,
+        files,
+    ))
+}
+
 pub fn resolve_wiki_image(
     target: &str,
     current_document: &Path,

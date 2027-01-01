@@ -1,11 +1,11 @@
 # 工作上下文交接卡
 
-- 更新：2027-01-01（会话主题：Phase-30 Markdown 笔记方言 M1/M2/M3 实现）
+- 更新：2027-01-01（会话主题：Phase-30 Markdown 笔记方言 M4 实现）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理：T2 标准、模板版本 v2.1。版本 **0.1.5（已发布，Release workflow 成功）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
-- 分支：当前 `phase-30-markdown-dialects`（自 `main` `8a8f921` 新开，已有 M1 `4ce37be`、M2 `5dd1af4`、M3 提交）；`main` 已含 Phase-29 + Q-252 + Phase-30 规划文档 + v0.1.5 发布提交 + CI 记录 `f5c6a43`。
+- 分支：当前 `phase-30-markdown-dialects`（自 `main` `8a8f921` 新开，已有 M1 `4ce37be`、M2 `5dd1af4`、M3 `37d3cc4`、M4 提交）；`main` 已含 Phase-29 + Q-252 + Phase-30 规划文档 + v0.1.5 发布提交 + CI 记录 `f5c6a43`。
 - `main` CI：`53097830045` 首次 FAIL 于 `aimio-platform` 既有命名管道测试 `a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections`（CI runner 上 `rx.recv_timeout(2s)` 超时，本地全量通过）；rerun success；最新 CI `53099813637` success。判定既有测试偶发超时（Flaky），已登记 backlog。
 - 当前安装版（本地）：`dist/aimio-0.1.5-setup.exe` 8,850,397 B（2027-01-01 13:59:23，sha256 `c70bf18650c77d01a631aa1bcee9da36aecbc796b870510b8d8ac03704443553`）；`target/release/aimio.exe` 24,346,112 B（13:58:54）。GitHub Release v0.1.5 资产为 CI 构建：`aimio-0.1.5-setup.exe` 8,847,314 B（digest `sha256:ea9bdea042c4b1d8f28e1362e55418338f054f70cad46d4447fc5515d81f053b`）。
 
@@ -23,19 +23,20 @@
    - 标记显隐：`inline_markup` `RevealFlags.markup`/`RunState.markup` + `inline_flat.FlatInline.markup`（开/闭标记，含键去重）；Shown/reveal 时合成原语法 `[[target#anchor|`/`]]`，Hidden 只显别名/目标。
    - 导出：新增 `document/export_dialect.rs`（`export_text.rs` 调用），可读文本展开 WikiLink（显示文字）/嵌入（target）/`[TOC]`（按层级缩进条目）；HTML `<a class="wikilink" href="target.md#anchor">`、`<img src alt width>`、`<span class="tag">#tag</span>`、`<nav class="toc"><ul><li class="toc-depth-N"><a href="#slug">…</a></li></ul></nav>`；Markdown 往返保留原方言。
    - 测试：`phase30_dialect.rs` 新增 5 条（共 13 条）+ `m3_image_pipeline.rs` 嵌入图宽 1 条；全量工作区测试、fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 通过。
+6. **Phase-30 M4 App 解析表与点击交互落地（本轮，已提交）**：
+   - 后端：`aimio-markdown::document::wiki` 新增 `collect_wiki_links(&RichDoc)`（`WikiLinkRef { href, target, anchor }`，只在普通 `Text` run 识别，跳过代码/行内对象/HTML/frontmatter，含表格单元格）；`aimio-workspace::links` 新增 `parse_wiki_href`/`is_wiki_href`/`resolve_wiki_href`；`scan` 新增 `collect_files`/`scanned_files`（优先复用 `app.scanned` 已扫描树，否则按根扫描）。
+   - App：新增 `workspace/wiki.rs`（`WikiLinksState` 缓存，键含文档代次/`text.revision()`/解析代次/扫描代次/工作区与文档路径；无工作区时以文档所在目录为解析根）；`App.wiki_links` 在 `App::ui` 与编辑页首次导入后刷新，阅读/译文 `render_document` 与编辑 `blocks::ui_state` 注入 `UiState.wiki`；点击时按当前文件表重新解析。
+   - 交互：`reading_base/action.rs::click_link` 对 `[[...]]` 显式分流（避免 `#`/`:` 误判 scheme）；`workspace/links.rs::open_wiki_link`：`Document` 阅读页同窗口打开+跳锚点、编辑页 Ctrl+单击 `doc_windows.queue` 新窗口；`Anchor` 同文档跳转；`Missing`/锚点未命中仅 toast（i18n `workspace-wikilink-missing`，含「未找到」），不新建不写盘；编辑页 `richtext/hits.rs::open_link_at` 同入口；TOC `#slug` 阅读点击滚动、编辑 Ctrl+单击移动光标到标题。
+   - 修复既有跨文档锚点打开缺陷：新文档 `ViewportRestore::Top` 不再清除已请求的锚点跳转（`panes.rs`/`translate_base.rs`），且 `reading_base/shell.rs::clamp_jump_target` 在首帧 `max_offset` 为 0 而目标 > 0 时返回 `None` 保留 `jump_row` 下帧再启动，避免目标被钳到 0。
+   - 测试：`document::wiki` 2 条；`links_tests::wiki_href_roundtrip_and_resolution` 1 条；阅读 Harness `workspace::links::tests::wikilink_*` 2 条（解析表缺失态 token、缺失点击不跳转不建文件+toast、跨文档锚点打开滚动、同文档锚点与 TOC 点击滚动）；编辑 Harness `richtext::tests_phase30` 2 条（Ctrl+单击 WikiLink 新窗口/锚点/缺失 toast、Ctrl+单击 TOC 移动光标）；全量 **1608 passed / 0 failed / 1 ignored**；fmt、clippy `-D warnings`、check-size（`app.rs` 600 行整）、check-secrets、govern verify 全绿。
+   - 遗留 shortcut：转义 `\#tag` 在 `RichText` 已去反斜杠，L1/L2 暂无法区分（已登记 roadmap §3.2 backlog）。
 
 ## 下一步（按优先级）
 
 1. （低优先）修 `aimio-platform` 命名管道测试在 CI runner 上偶发超时：加长/重试 `recv_timeout(2s)` 或先等监听就绪（已登记 backlog）。
-2. **Phase-30 M4 App 交互与编辑同源**（分支 `phase-30-markdown-dialects`）：
-   - App 在布局前用 `aimio-workspace::{resolve_wiki_link, resolve_wiki_image, WikiTarget}` 批量解析本文档全部 WikiLink 填入 `UiState.wiki`（键 `wiki_link_href`/`[[target#anchor]]`，`Missing` → `WikiLinkStatus::Missing`）；工作区文件表变化时重算（窗口键 `ui_signature` 已含解析表签名）。
-   - 链接点击路由：`LinkClick::Link(url)` 中 `[[...]]` 前缀分流到工作区解析（`Document` → 打开文档并跳锚点；`Anchor` → 同文档滚动/`jump_geometry`；`Missing` → 不跳转、i18n「未找到」提示，不新建写盘）；编辑页沿用 Ctrl+单击、阅读页既有链接规则。
-   - TOC 条目点击（`HitRegion::Link` url=`#slug`）走现有 anchor 跳转；验证编辑页/阅读页同源几何与双击源码卡。
-   - 修复转义 `\#` 标签 shortcut（按源字节判定，M1 遗留）。
-   - 补 i18n 文案键、Harness 测试、结构守卫（App 零业务逻辑）。
-3. **Phase-30 M5 CJK A3**：小实验 + 修复 + 等价矩阵（1420 基线）全量回归，破坏面不可接受则回退并报所有者。
-4. **Phase-30 M6**：全量门禁、阶段报告 `specs/phase-30/report.md`、所有者走查、安装版重建（0.1.5 不升）。
-5. 每个里程碑后小步提交；验收走所有者实机走查。
+2. **Phase-30 M5 CJK A3**（分支 `phase-30-markdown-dialects`）：小实验 + 修复 + 等价矩阵（1420 基线）全量回归，破坏面不可接受则回退并报所有者。
+3. **Phase-30 M6**：全量门禁、阶段报告 `specs/phase-30/report.md`、所有者走查、安装版重建（0.1.5 不升）。
+4. 每个里程碑后小步提交；验收走所有者实机走查。
 
 ## 未决问题
 
@@ -44,6 +45,6 @@
 ## 关键提醒
 
 - 调研 44 有两条过时：B7 上下标、A2 CJK 补充强调已由 Q-241 F1/F2 在 `parse/dialect.rs::split_dialect` 落地；本轮只余 A3。
-- Phase-30 矩阵台账行在 `specs/phase-12/02-syntax-coverage-matrix.md`（M1/M2/M3 状态已同步；M4/M5 完成后再更新）。
-- Phase-30 实现注记：方言识别在 L1（`note_dialect.rs`），未改 parse NodeKind / document 模型；行内标签用 `TextStyle.tag` 样式位（非独立节点）；`[TOC]` 识别为 `BlockFamily::TableOfContents`，M3 已换大纲列表块；缺失态契约 `UiState.wiki`（M3），App 注入在 M4；shortcut：转义 `\#` 标签 L1 暂无法区分（M4 修）。
-- 测试基线：Phase-30 M1 后全量 1589/0/1，M2 后 1593/0/1，M3 后全量 **1601 passed / 0 failed / 1 ignored**（fmt、clippy `-D warnings`、check-size 通过含 1 项活文档软上限提醒、check-secrets、govern verify 全绿）。
+- Phase-30 矩阵台账行在 `specs/phase-12/02-syntax-coverage-matrix.md`（M1/M2/M3/M4 状态已同步；M5 完成后再更新）。
+- Phase-30 实现注记：方言识别在 L1（`note_dialect.rs`），未改 parse NodeKind / document 模型；行内标签用 `TextStyle.tag` 样式位（非独立节点）；`[TOC]` 识别为 `BlockFamily::TableOfContents`，M3 已换大纲列表块；缺失态契约 `UiState.wiki`（M3），App 注入在 M4 已接；shortcut：转义 `\#` 标签 L1 暂无法区分（已记 backlog）。
+- 测试基线：Phase-30 M1 后全量 1589/0/1，M2 后 1593/0/1，M3 后 1601/0/1，M4 后全量 **1608 passed / 0 failed / 1 ignored**（fmt、clippy `-D warnings`、check-size 通过含 1 项活文档软上限提醒、check-secrets、govern verify 全绿）。

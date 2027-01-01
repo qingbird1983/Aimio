@@ -24,6 +24,8 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         crate::workspace::panes::render_document_skeleton(ui);
         return;
     }
+    // 编辑页首次导入活文档后立即刷新 WikiLink 解析表，避免首帧缺失态/命中依赖旧帧状态。
+    app.sync_wiki_links();
     let panel_fades = panels::prime(ui, app);
     find::sync_state(&mut app.rich_editor);
     let style = app.reading_style(ui.theme().is_dark());
@@ -58,6 +60,7 @@ pub(crate) fn render(app: &mut App, ui: &mut Ui<'_>) {
         &code_folds,
         app.display.expanded,
         &source_folds,
+        &app.wiki_links.status,
     );
     let view_h = if app.rich_editor.view_h > 1.0 {
         app.rich_editor.view_h

@@ -89,6 +89,10 @@ pub(crate) fn open_link_at(app: &mut App, scene: &Scene, origin: (f32, f32), loc
     let Some(link) = hit_link_target(scene, origin, local) else {
         return false;
     };
+    if aimio_workspace::is_wiki_href(&link.url) {
+        app.open_wiki_link(&link.url, true);
+        return true;
+    }
     let target = aimio_workspace::open_target(&link.url, app.document_path.as_deref());
     match target {
         OpenTarget::Url(url) => crate::workspace::reading_base::open_in_browser(&url),

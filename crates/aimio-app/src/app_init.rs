@@ -143,6 +143,7 @@ impl App {
             translation_revision: 0,
             translation_side_by_side: side_by_side,
             image_base: PathBuf::new(),
+            wiki_links: Default::default(),
             source_dirty_at: None,
             editor_mutated: false,
             debounce_rev_seen: 0,

@@ -163,6 +163,7 @@ pub(crate) struct App {
     pub(crate) translation_side_by_side: bool,
     /// 图片相对路径基准(当前文档所在目录)。
     pub(crate) image_base: PathBuf,
+    pub(crate) wiki_links: crate::workspace::wiki::WikiLinksState,
     /// 编辑器值与镜像不一致的起始时刻(elapsed 秒);防抖期满即 apply_source。
     pub(crate) source_dirty_at: Option<f64>,
     /// 编辑器值有变化信号(富编辑回写/外部改写置位;源码编辑走 rev 比对):
@@ -570,7 +571,7 @@ impl App {
         crate::richtext::poll_offscreen_unlock(self);
         // 窗口化翻译的滚动轮询节拍(进入译文期间)。
         self.poll_scroll_window(ui);
-
+        self.sync_wiki_links();
         // 窗口标题:文档名 + 应用名,脏标记加 `*`(原版 window_title 口径)。
         ui.set_title(crate::workspace::document::window_title(
             &self.document,
