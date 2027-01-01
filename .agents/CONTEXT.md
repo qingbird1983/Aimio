@@ -1,34 +1,39 @@
 # 工作上下文交接卡
 
-- 更新：2027-01-01（会话主题：Q-252 修复审计 47 全部 14 条发现，所有者验收通过，安装版已重建）
+- 更新：2027-01-01（会话主题：Phase-30 Markdown 笔记方言规划立项 + v0.1.5 发布收尾）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理：T2 标准、模板版本 v2.1。版本 **0.1.4（已发布；本轮未升级版本）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
-- 分支 `phase-29-unified-source-truth`；Phase-29 方案/设计稿 00/ADR-0026 定稿，M1~M4 及验收后三项修复（双击展开不跳+ fold 动效、取消不可编辑对象单击选中环等）均已获所有者 **2027-01-01 验收通过**。
-- 本轮 **Q-252**：修复 `docs/design/research/47-ponytail-audit-2027-01-01.md` 全部 14 条发现（5 Must / 6 Should / 3 Nice），**所有者 2027-01-01 验收通过**，看板行已移入已完成。
-- 当前安装版（Q-252 验收后重建，版本 0.1.4 不升）：`dist/aimio-0.1.4-setup.exe` 8,852,168 B（2027-01-01 13:28:35，sha256 `852d4a9cafa4efec13b82f74c8aef55a7c9fd16948e3eaff2dd5111d60d58f3d`）；`target/release/aimio.exe` 24,344,576 B（13:28:25）。
+- 治理：T2 标准、模板版本 v2.1。版本 **0.1.5（已发布，Release workflow 成功）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
+- 分支：当前 `phase-30-markdown-dialects`（自 `main` `8a8f921` 新开，尚无代码提交）；`main` 已含 Phase-29 + Q-252 + Phase-30 规划文档 + v0.1.5 发布提交。
+- `main` CI `53097830045` 首次 FAIL：`aimio-platform` 既有命名管道测试 `a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections` 在 CI runner 上 `rx.recv_timeout(2s)` 超时（本地全量通过）；已触发 rerun，结果待核对（`gh run view 53097830045`）。
+- 当前安装版（本地）：`dist/aimio-0.1.5-setup.exe` 8,850,397 B（2027-01-01 13:59:23，sha256 `c70bf18650c77d01a631aa1bcee9da36aecbc796b870510b8d8ac03704443553`）；`target/release/aimio.exe` 24,346,112 B（13:58:54）。GitHub Release v0.1.5 资产为 CI 构建：`aimio-0.1.5-setup.exe` 8,847,314 B（digest `sha256:ea9bdea042c4b1d8f28e1362e55418338f054f70cad46d4447fc5515d81f053b`）。
 
-## 上一轮完成了什么（Q-252）
+## 本轮完成了什么（2027-01-01）
 
-1. **must-fix 交互**：分栏左栏源码编辑器持焦时右栏阅读覆盖层不再消费 Ctrl+A/Ctrl+C（`render_document` 新增 `accept_keys` 门控；复制保留原始 Markdown）；跨块选区经过 HTML/图片/公式等源码型块时按整篇源字节选区替换（`input_source::active_target` 只在选区完全落在源码型块内时块内接管，跨块时整篇范围接管，不再只改该块前缀）；删除/替换最后一个可编辑段落只剩不可编辑块时补空段落编辑锚点（`mutation::caret_after_removal`，不再落 block id 0）。
-2. **重解析与性能**：`plan_reparse` 对代码块首/末围栏行（含分隔换行）被触碰时回退整篇（删除闭合围栏不再与全量分叉）；`EditPlanner::apply` 不再整篇 `refresh` + `diff_bounds`：从 `EditPlan.patches` 收缩最小 `TextEdit`，用 `plan_reparse`/`reparse_blocks` 局部结果增量安装 `SourceMap`（形状不一致或整篇计划回落 `refresh`）；`SourceMapBuilder`/`SourceMap` 建 `(block,cell)` 与按顶层块索引（导入 O(N²)→近线性，`finish` 一次遍历建 owner 索引），查询拆到 `source_map/query.rs`。
-3. **映射与缓存一致性**：`record_text` 转义优先于直接匹配且合并循环不吞 `\`（`a\\b` 往返正确）；代码块 `record_embedded` 从首行围栏之后定位内容；`typeset_flow` 展开缓存断言更新为按块失效（miss 1 / hit 1）；`SourceMap` 规模基准与 `EditPlanner` 键入基准进 `xtask bench`。
-4. **app 侧状态与批处理**：后台整篇解析落地经 `document::adopt_fresh(fresh, previous)` 保留旧块 id（`install_live_rich` 替换活文档时展开目标不再跳块）；`editor_replace_batch` 批量 pin 平移按升序原始范围 + 累计 delta 映射后再 `shift_edits`；`blocks::retain_expanded_block` 去重收口到 `App::retain_expanded_block`。
-5. **清理**：删除死文件 `planner/{session,store}.rs`（804 行）；删除 `aimio-editor::model` 旧 `EditorState` 历史/选区/替换接口（`Cursor`/`EditGroup`/`apply`/`record`/`replace`/`replace_group`/`undo`/`redo`/`can_undo`/`can_redo`/`select`/`invalidate`/`indent`/`outdent`/`line_count`/`logical_line` 及其旧测试；`EditorState` 只留视图状态/高亮/布局缓存；`reset()` 改无参，已同步 app 4 处调用；`aimio-editor/README.md` 已更新）。
+1. **Phase-30 规划落盘（所有者三轮 grilling 定稿，确认）**：
+   - 方案 `docs/design/plans/phase-30-markdown-dialects.md`、设计稿 `docs/design/specs/phase-30/00-markdown-dialects.md`（提交 `fdbd013`）。
+   - 范围：B4 WikiLink（工作区内解析、Ctrl+单击、缺失态提示不新建）、B5 Obsidian 图片嵌入（仅图片含宽度）、B6 行内标签（仅样式）、B2 `[TOC]`（独占段落任意位置、点击滚动）；CJK 定界符补 A3（A2 已 Q-241 落地）；完整闭环（阅读/编辑/导出/交互）；Phase 轨。
+   - 不做/顺延：B3 定义列表、B8 Emoji 短码、`![[文档]]` 文档嵌入；B7 上下标已 Q-241 实现。
+   - 语法覆盖矩阵台账行已加（`specs/phase-12/02-syntax-coverage-matrix.md` §2/§3/§4/§5，状态「待实现（Phase-30）」）；roadmap §1/§3/§4 已更新（Phase-30 进行中、backlog 更正、决策日志）。
+   - 现状实测（2027-01-01 探针）：A2 `**《女人啊》**MV` 已实现、B7 `H~2~O mc^2^` 已实现；A3 跨组合并仍缺口；B2/B4/B5/B6 字面输出。
+2. **v0.1.5 发布**：合并 `phase-29-unified-source-truth` 到 `main`（ff）；版本 0.1.4→0.1.5（`Cargo.toml` / `Cargo.lock` 14 包）；发布日志 `.github/release-notes/v0.1.5.md`；本地全量 `cargo test --workspace --locked` 1578 passed / 0 failed / 1 ignored，fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 通过；release 构建 4m11s；ISCC 安装版 4.375s；push `main`（`8a8f921`）+ tag `v0.1.5`；Release workflow `53097852316` 成功，GitHub Release [Aimio v0.1.5](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.5) 已创建（正式版，body 为手写发布日志）。
 
 ## 下一步（按优先级）
 
-1. Q-252 已验收并重建安装版；发布需所有者明确要求（push tag 触发 release 工作流）。
-2. 可选后续（未列入当前阶段）：`EditPlan`/规划函数改纯输出 `TextEdit`（每键仍整篇 clone `work`；release 键均 4.3ms 已 < 16ms 预算）；增量重解析局部块类扩展（列表/引用/表格等）；长文档性能验收（`cargo xtask bench`：既存 `UI 线程链路` 预算在 debug 下本就 FAIL，按 release 口径；release 下该项也仍 25ms > 16ms，属既有 markdown 1.0 限制，非 Q-252 引入）。
+1. 核对 `main` CI 重跑结果（`gh run view 53097830045`）；若仍失败：`aimio-platform` 命名管道测试在 CI runner 上超时（本地通过），属既有测试环境偶发——加长/重试 timeout 或等待监听就绪（小修提交 `main` 后重跑）。
+2. **Phase-30 实现（分支 `phase-30-markdown-dialects`，从 M1 开工）**：
+   - M1 语义归一与台账：parse/L1 新节点（`WikiLink`/`WikiEmbed`/`InlineTag`/`Toc`）、document 模型与导出往返、SourceMap/marker 范围、等价归一/几何单测；落点见设计稿 §2/§3。
+   - M2 工作区解析（`aimio-workspace::links` 新增 `resolve_wiki_link` 等 + 缺失判定 + TOC 大纲条目）。
+   - M3 排版场景与导出；M4 App 交互与编辑同源；M5 CJK A3 小实验 + 等价矩阵全量回归；M6 总验收 + 阶段报告 `specs/phase-30/report.md` + 安装版（0.1.5 不升）。
+3. 每个里程碑后小步提交；验收走所有者实机走查。
 
 ## 未决问题
 
-- 无。`cargo xtask bench` 会因既有 `UI 线程链路`（release 25.07ms vs 16ms 预算）以 exit 1 结束，新增项无预算仅打印。
+- 无（CJK A3 若小实验破坏等价矩阵不可接受 → 回退并报所有者，设计稿已定）。
 
 ## 关键提醒
 
-- 新坑已沉淀 [P-079](pitfalls/P-079-audit47-source-map-escape-and-batch-delta.md)：SourceMap 转义/围栏匹配顺序与批量编辑累计 delta。
-- `SourceMap` 查询已外移 `source_map/query.rs`（`source_map.rs` 保持 <600 行）；私有字段由子模块直接访问，改结构时同步两边。
-- 修 `EditPlanner::apply` 时不要改用 `reparse` 的 doc 整体替换 `plan.doc_after`：`map_blocks` 对交换块按位置匹配可能对调 id；当前实现保留 `doc_after` 只安装增量 map（形状一致才采用）。
-- 验证证据（本轮）：全量 `cargo test --workspace --locked` = 全绿（上次 1578 passed/2 failed 的两条失败均已通过，且新增测试全过；app lib 453 passed）；fmt、clippy `-D warnings`、check-size（仅活文档 WARN）、check-secrets 通过；`cargo test -p xtask` 通过；bench 新项实测 release：import 2000 块 38.6ms / 4000 块 92.1ms、`to_source ×1000` 0.02ms、EditPlanner 键入（2000 块）4.31ms/键。
+- 调研 44 有两条过时：B7 上下标、A2 CJK 补充强调已由 Q-241 F1/F2 在 `parse/dialect.rs::split_dialect` 落地；本轮只余 A3；backlog 已更正。
+- Phase-30 矩阵台账行在 `specs/phase-12/02-syntax-coverage-matrix.md`（实现后更新状态/证据）。设计稿定 WikiLink 为独立 `InlineNode::WikiLink`；缺失态由布局输入解析结果表注入（不拆第二套排版）。
+- 验证证据（本轮）：govern verify、fmt、clippy、全量测试 1578/0/1、check-size（1 项既存活文档软上限提醒）、check-secrets、Release workflow = passed；main CI = failed（aimio-platform 命名管道测试偶发超时，rerun 观察中，非本轮引入）。
