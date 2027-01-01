@@ -7,6 +7,7 @@
 
 ### Added
 
+- **v0.1.5 发布（2027-01-01）**：合并 `phase-29-unified-source-truth` 到 `main`（Phase-29 源码单一真源与统一编辑坐标 + Q-252 审计 47 修复；完整分节见发布日志 [.github/release-notes/v0.1.5.md](.github/release-notes/v0.1.5.md)）。版本 0.1.4→0.1.5（`Cargo.toml` / `Cargo.lock`；exe FileVersion/ProductVersion 0.1.5，`target\release\aimio.exe` 24,346,112 B，13:58:54）；本地门禁全绿（fmt / clippy `-D warnings` / 全量 **1578 passed / 0 failed / 1 ignored** / check-size / check-secrets）；本地安装版 `dist\aimio-0.1.5-setup.exe` 8,850,397 B（2027-01-01 13:59:23，`sha256:c70bf18650c77d01a631aa1bcee9da36aecbc796b870510b8d8ac03704443553`）。
 - **Q-252 修复审计 47 全部 14 条发现（5 Must / 6 Should / 3 Nice，2027-01-01，所有者验收通过；安装版已重建）**：
   - Must：分栏左栏源码编辑器持焦时右栏阅读覆盖层不再处理 Ctrl+A/Ctrl+C（`render_document` 传 `accept_keys`，复制保留原始 Markdown）；删除/替换最后一个可编辑段落只剩不可编辑块时补空段落编辑锚点（不再落 block id 0 导致键入失败）；代码块首/末围栏行被触碰时增量重解析回退整篇（删除闭合围栏与全量一致）；跨块选区经过 HTML/图片/公式等源码型块时按整篇源字节选区替换；`EditPlanner::apply` 用事务源补丁收缩最小 `TextEdit` + 局部增量更新 `SourceMap`（不再整篇 `refresh` 与 `diff_bounds`；2000 块文档每键约 108ms → release 4.3ms）。
   - Should：`typeset_flow` 展开缓存断言改为按块失效（miss 1 / hit 1）；`SourceMap` 反斜杠转义优先匹配（`a\\b` 逐字节往返正确）、代码块内容与语言名同名时从内容区起映射；`SourceMap` 索引化（构建 `(block,cell)` 与按顶层块索引，导入 O(N²)→近线性：2000/4000 块 release 38.6/92.1ms），`xtask bench` 增 import/查询/键入基准；后台整篇解析落地经 `adopt_fresh` 保留旧块 id（展开目标不再跳块）；批量源码替换/多行缩进按累计 delta 平移固定标记。
