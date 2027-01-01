@@ -162,6 +162,7 @@
 | 宫格 | 转场三向一致（Switch 硬切） | Enter/Exit 有离屏快照；树行 press 不可达，Switch 降级硬切 |
 | 性能 | 窗口化滚动锚定 | 折行宽度已固定；剩余：离屏块估算对 HTML/表格/图片粗估，编辑/跳转时的锚定未做 |
 | Markdown | **转义 `\#tag` 标签误识别**（shortcut） | L1/L2 在已去反斜杠的 `RichText` 文本上识别 `#tag`，暂无法区分转义；待源字节映射方案时修正（`note_dialect.rs` 已有 shortcut 注记） |
+| 性能 | **WikiLink 文件表后台扫描**（无已扫描工作区 / 大根目录） | 文档首次含 WikiLink 时仍同步扫描文档所在目录一次（`workspace/wiki.rs::sync_wiki_links`）；点击 WikiLink 的 `wiki_click_target` 仍实时扫描保最新。后续将扫描移后台线程经 waker 回灌（空链接跳过与按根缓存已落地，2027-01-01） |
 
 ### 3.3 顺延 / 阻塞
 

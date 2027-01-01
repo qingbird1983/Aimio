@@ -156,6 +156,11 @@
 
 ### Fixed
 
+- **启动链路：打开文档不再递归扫描文档所在目录（2027-01-01，Phase-30 M4 回归修复）**：
+  - 根因：`workspace/wiki.rs::sync_wiki_links` 在缓存键变化时无条件取工作区文件表，文档没有 WikiLink 也照扫；无工作区文档的根回退到文档所在目录，位于大目录（如 `E:\Warehouse`，33 万条目、50k 预算扫描约 1–2 秒）时在首帧与每次解析阶段变化时同步递归扫描，双击打开文档要等 1–2 秒才出窗口内容。
+  - 修复：先收集链接，空链接直接记录缓存键返回、不碰文件系统；非空时文件表按（根、`scan_epoch`）缓存在 `WikiLinksState`，文档 revision/解析代次变化不再重扫目录。
+  - 测试：`workspace::links::tests::document_without_wikilinks_does_not_scan_its_directory`、`wikilink_file_table_is_cached_until_scan_epoch_changes`；`cargo test -p aimio-app` 全绿；实测 `target\release\aimio.exe` 打开目标文档冷启动到窗口标题出现 94–226 ms（3 次）。
+  - 已知遗留（已登记 roadmap §3.2 backlog）：首次出现 WikiLink 且无已扫描工作区的文档仍同步扫描目录一次；有 WikiLink 文档点击时仍实时扫描文件表。
 - **Q-247 ~ Q-250 修复审计 45 全部 44 条发现（6 Must / 12 Should / 2 Nice + 24 附录；2026-12-31 所有者验收通过，随 v0.1.4 发布；[调研 45](docs/design/research/45-ponytail-audit-2026-12-30.md)）**：
   - **Q-247 Must 6 条**：方言转义补 `^`（字面 caret 往返不再变上标丢字符）；`split_dialect` 未配对定界符不再 O(n²)（首个失败候选即停）；窗口化排版全选/选区对离屏占位块回退 `RichDoc` 模型纯文本（Ctrl+A/滚动后选区保留整篇与模型文本）；翻译投影跳过独占 `<br>` 还原段、callout 单元剥离头行与正文对齐；CLI 分发层统一禁止 `--output` 指回 `--input`（除 `edit --in-place`）；源码编辑器 CRLF 行范围排除 `\r`、删除/移动把 `\r\n` 当整体、Enter/粘贴沿用文件换行风格。
   - **Q-248 翻译/文档域**：文档导入识别 `<sub>/<sup>` 回退并还原样式位（含跨粗体/删除线与 `~$x$~` 保留字面 `~`）；SSE `finish_reason` 按值判定（`stop` 收尾、`length`/`content_filter` 协议错误、空串不结束），错误文本截断 200 字；免费源 markup 切点空白抽成 Keep 不丢空格、链接扫描嵌套括号/徽标/行内代码、短路引用拒绝 `]` 后续；导出层表格形状校验回退原表、纯注释判定、callout 标题导出；`is_local_endpoint` 大小写/userinfo；Microsoft `decode_html` 实体窗口线性化；frontmatter 仅闭合 `---` 才识别、`...` 不算；图片 scheme 大小写/协议相对统一；更新图大写 scheme、IPv6 IPv4-compatible/translated 与 240/4 SSRF 拦截、缓存清理 10 分钟节流。

@@ -14,6 +14,8 @@ use crate::app::App;
 #[derive(Default)]
 pub(crate) struct WikiLinksState {
     key: Option<WikiLinksKey>,
+    /// 文件表缓存（根、扫描代次、路径表）：文档内容/解析阶段变化不重扫目录。
+    files: Option<(PathBuf, u64, Vec<PathBuf>)>,
     pub(crate) targets: HashMap<String, WikiTarget>,
     pub(crate) status: HashMap<String, WikiLinkStatus>,
 }
@@ -40,6 +42,14 @@ impl WikiLinksKey {
             && self.scan_epoch == app.scan_epoch
             && self.workspaces == app.workspaces
             && self.document_path == app.document_path
+    }
+}
+
+#[cfg(test)]
+impl WikiLinksState {
+    /// 测试用：当前缓存的文件表（根、扫描代次、路径表）。
+    pub(crate) fn cached_files(&self) -> Option<&(PathBuf, u64, Vec<PathBuf>)> {
+        self.files.as_ref()
     }
 }
 
@@ -75,16 +85,31 @@ impl App {
             .unwrap_or_default();
         let mut targets = HashMap::new();
         let mut status = HashMap::new();
-        if let Some(current) = self.document_path.as_ref() {
-            let root = wiki_root(current, &self.workspaces);
-            let files = wiki_files(self, &root);
+        // 文档没有 WikiLink 时不碰文件系统：否则每次打开/解析阶段变化都会递归重扫
+        // 文档所在目录（无工作区文档的根可能是数十万条目的大目录，首帧卡顿 1–2 秒）。
+        if !links.is_empty()
+            && let Some(current) = self.document_path.clone()
+        {
+            let root = wiki_root(&current, &self.workspaces);
+            let stale = self
+                .wiki_links
+                .files
+                .as_ref()
+                .is_none_or(|(cached_root, epoch, _)| {
+                    *epoch != self.scan_epoch || cached_root != &root
+                });
+            if stale {
+                let files = wiki_files(self, &root);
+                self.wiki_links.files = Some((root.clone(), self.scan_epoch, files));
+            }
+            let (_, _, files) = self.wiki_links.files.as_ref().expect("files cached above");
             for link in links {
                 let target = aimio_workspace::resolve_wiki_link(
                     &link.target,
                     link.anchor.as_deref(),
-                    current,
+                    &current,
                     &root,
-                    &files,
+                    files,
                 );
                 status.insert(
                     link.href.clone(),

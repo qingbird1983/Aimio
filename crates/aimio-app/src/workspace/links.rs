@@ -399,4 +399,74 @@ mod tests {
         assert!(harness.app.viewport.offset() > 50.0);
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn document_without_wikilinks_does_not_scan_its_directory() {
+        let root = std::env::temp_dir().join(format!("aimio-nolink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let doc = root.join("doc.md");
+        std::fs::write(&doc, "# 普通文档\n\n没有 WikiLink 的正文。\n").unwrap();
+        let mut harness = Harness::with(
+            Setup::new().size(1000, 700).motion(false),
+            crate::boot::offscreen("preview", Some(doc.clone()), None, false),
+        );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        harness.settle();
+        assert!(harness.app.units_ready);
+        assert!(
+            harness.app.wiki_links.cached_files().is_none(),
+            "a document without wikilinks must not scan its directory"
+        );
+        assert!(harness.app.wiki_links.status.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn wikilink_file_table_is_cached_until_scan_epoch_changes() {
+        let root = std::env::temp_dir().join(format!("aimio-wikicache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let doc = root.join("doc.md");
+        std::fs::write(&doc, "[[newdoc]]\n").unwrap();
+        // 不给 workspace：wiki_root = 文档所在目录，文件表走真实目录扫描而非侧栏扫描树。
+        let mut harness = Harness::with(
+            Setup::new().size(1000, 700).motion(false),
+            crate::boot::offscreen("preview", Some(doc.clone()), None, false),
+        );
+        crate::boot_offscreen::wait_idle(&mut harness, 30_000);
+        wait_until(&mut harness, |h| {
+            h.app.units_ready && !h.app.wiki_links.status.is_empty()
+        });
+        let cached = harness
+            .app
+            .wiki_links
+            .cached_files()
+            .expect("file table cached");
+        assert_eq!(cached.0, root);
+        assert_eq!(
+            harness.app.wiki_links.status.get("[[newdoc]]"),
+            Some(&aimio_markdown::typeset::WikiLinkStatus::Missing)
+        );
+
+        // 解析代次变化（key 失效）但扫描代次未变：复用文件表，不重扫目录，
+        // 因此新出现的文件要等下一次扫描代次变化才被文件表看见。
+        std::fs::write(root.join("newdoc.md"), "# 新文档\n").unwrap();
+        harness.app.units_generation += 1;
+        harness.frame();
+        assert_eq!(
+            harness.app.wiki_links.status.get("[[newdoc]]"),
+            Some(&aimio_markdown::typeset::WikiLinkStatus::Missing),
+            "cached file table must be reused across parse stages"
+        );
+
+        // 扫描代次变化才重取文件表。
+        harness.app.scan_epoch += 1;
+        harness.frame();
+        assert_eq!(
+            harness.app.wiki_links.status.get("[[newdoc]]"),
+            Some(&aimio_markdown::typeset::WikiLinkStatus::Resolved)
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
