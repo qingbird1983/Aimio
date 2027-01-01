@@ -1,13 +1,13 @@
 # 工作上下文交接卡
 
-- 更新：2027-01-01（会话主题：Q-252 修复审计 47 全部 14 条发现，自测通过待所有者验收）
+- 更新：2027-01-01（会话主题：Q-252 修复审计 47 全部 14 条发现，所有者验收通过，安装版已重建）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理：T2 标准、模板版本 v2.1。版本 **0.1.4（已发布；本轮未升级版本）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
 - 分支 `phase-29-unified-source-truth`；Phase-29 方案/设计稿 00/ADR-0026 定稿，M1~M4 及验收后三项修复（双击展开不跳+ fold 动效、取消不可编辑对象单击选中环等）均已获所有者 **2027-01-01 验收通过**。
-- 本轮 **Q-252**（看板进行中行）：修复 `docs/design/research/47-ponytail-audit-2027-01-01.md` 全部 14 条发现（5 Must / 6 Should / 3 Nice）。自测通过，**待所有者验收**；安装版仍是上一轮验收态（版本 0.1.4；Q-252 验收通过后按惯例重建安装版）。
-- 上一轮验收态安装包：`dist/aimio-0.1.4-setup.exe` 8,842,034 B（2027-01-01 02:30:36，sha256 `a071ac4cc8db9d61371e9f1515d7a1d65c999f036928920cbb1e7b8c64328e26`）；`target/release/aimio.exe` 24,313,856 B（02:30:31）。
+- 本轮 **Q-252**：修复 `docs/design/research/47-ponytail-audit-2027-01-01.md` 全部 14 条发现（5 Must / 6 Should / 3 Nice），**所有者 2027-01-01 验收通过**，看板行已移入已完成。
+- 当前安装版（Q-252 验收后重建，版本 0.1.4 不升）：`dist/aimio-0.1.4-setup.exe` 8,852,168 B（2027-01-01 13:28:35，sha256 `852d4a9cafa4efec13b82f74c8aef55a7c9fd16948e3eaff2dd5111d60d58f3d`）；`target/release/aimio.exe` 24,344,576 B（13:28:25）。
 
 ## 上一轮完成了什么（Q-252）
 
@@ -19,12 +19,12 @@
 
 ## 下一步（按优先级）
 
-1. 所有者验收 Q-252；验收通过后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.4-setup.exe`，版本不升），再看板行移入已完成。
+1. Q-252 已验收并重建安装版；发布需所有者明确要求（push tag 触发 release 工作流）。
 2. 可选后续（未列入当前阶段）：`EditPlan`/规划函数改纯输出 `TextEdit`（每键仍整篇 clone `work`；release 键均 4.3ms 已 < 16ms 预算）；增量重解析局部块类扩展（列表/引用/表格等）；长文档性能验收（`cargo xtask bench`：既存 `UI 线程链路` 预算在 debug 下本就 FAIL，按 release 口径；release 下该项也仍 25ms > 16ms，属既有 markdown 1.0 限制，非 Q-252 引入）。
 
 ## 未决问题
 
-- Q-252 待所有者验收；无其它未决设计问题。`cargo xtask bench` 会因既有 `UI 线程链路`（release 25.07ms vs 16ms 预算）以 exit 1 结束，新增项无预算仅打印。
+- 无。`cargo xtask bench` 会因既有 `UI 线程链路`（release 25.07ms vs 16ms 预算）以 exit 1 结束，新增项无预算仅打印。
 
 ## 关键提醒
 
