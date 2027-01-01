@@ -6,7 +6,7 @@
 
 - 治理：T2 标准、模板版本 v2.1。版本 **0.1.5（已发布，Release workflow 成功）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
 - 分支：当前 `phase-30-markdown-dialects`（自 `main` `8a8f921` 新开，尚无代码提交）；`main` 已含 Phase-29 + Q-252 + Phase-30 规划文档 + v0.1.5 发布提交。
-- `main` CI `53097830045` 首次 FAIL：`aimio-platform` 既有命名管道测试 `a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections` 在 CI runner 上 `rx.recv_timeout(2s)` 超时（本地全量通过）；已触发 rerun，结果待核对（`gh run view 53097830045`）。
+- `main` CI：`53097830045` 首次 FAIL 于 `aimio-platform` 既有命名管道测试 `a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections`（CI runner 上 `rx.recv_timeout(2s)` 超时，本地全量通过）；rerun success；最新 CI `53099813637` success（main `a12018d`）。判定既有测试偶发超时（Flaky），已登记 backlog。
 - 当前安装版（本地）：`dist/aimio-0.1.5-setup.exe` 8,850,397 B（2027-01-01 13:59:23，sha256 `c70bf18650c77d01a631aa1bcee9da36aecbc796b870510b8d8ac03704443553`）；`target/release/aimio.exe` 24,346,112 B（13:58:54）。GitHub Release v0.1.5 资产为 CI 构建：`aimio-0.1.5-setup.exe` 8,847,314 B（digest `sha256:ea9bdea042c4b1d8f28e1362e55418338f054f70cad46d4447fc5515d81f053b`）。
 
 ## 本轮完成了什么（2027-01-01）
@@ -21,7 +21,7 @@
 
 ## 下一步（按优先级）
 
-1. 核对 `main` CI 重跑结果（`gh run view 53097830045`）；若仍失败：`aimio-platform` 命名管道测试在 CI runner 上超时（本地通过），属既有测试环境偶发——加长/重试 timeout 或等待监听就绪（小修提交 `main` 后重跑）。
+1. （低优先）修 `aimio-platform` 命名管道测试在 CI runner 上偶发超时：加长/重试 `recv_timeout(2s)` 或先等监听就绪（已登记 backlog）。
 2. **Phase-30 实现（分支 `phase-30-markdown-dialects`，从 M1 开工）**：
    - M1 语义归一与台账：parse/L1 新节点（`WikiLink`/`WikiEmbed`/`InlineTag`/`Toc`）、document 模型与导出往返、SourceMap/marker 范围、等价归一/几何单测；落点见设计稿 §2/§3。
    - M2 工作区解析（`aimio-workspace::links` 新增 `resolve_wiki_link` 等 + 缺失判定 + TOC 大纲条目）。
@@ -36,4 +36,4 @@
 
 - 调研 44 有两条过时：B7 上下标、A2 CJK 补充强调已由 Q-241 F1/F2 在 `parse/dialect.rs::split_dialect` 落地；本轮只余 A3；backlog 已更正。
 - Phase-30 矩阵台账行在 `specs/phase-12/02-syntax-coverage-matrix.md`（实现后更新状态/证据）。设计稿定 WikiLink 为独立 `InlineNode::WikiLink`；缺失态由布局输入解析结果表注入（不拆第二套排版）。
-- 验证证据（本轮）：govern verify、fmt、clippy、全量测试 1578/0/1、check-size（1 项既存活文档软上限提醒）、check-secrets、Release workflow = passed；main CI = failed（aimio-platform 命名管道测试偶发超时，rerun 观察中，非本轮引入）。
+- 验证证据（本轮）：govern verify、fmt、clippy、全量测试 1578/0/1、check-size（1 项既存活文档软上限提醒）、check-secrets、Release workflow、main CI（`53097830045` 重跑 + `53099813637`）= passed；首次 CI 失败为既有 `aimio-platform` 命名管道测试偶发超时（Flaky，非本轮引入）。
