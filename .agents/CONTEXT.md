@@ -6,7 +6,7 @@
 
 - 治理：T2 标准、模板版本 v2.1。版本 **0.1.5（已发布，Release workflow 成功）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
 - 分支：当前 `phase-30-markdown-dialects`（未推送/未合并）；Phase-30 M1~M6 已完成并验收（M6 收尾提交 `589cfce`），本轮修复在其上新增提交（`fix(app): skip wikilink directory scan for documents without links`）。
-- 安装版：`target\release\aimio.exe` 已于 2027-01-01 17:55:39 重建（含本轮修复，24,464,896 B）；`dist\aimio-0.1.5-setup.exe` 仍是 17:21 旧构建（未含修复），待所有者实机验收后重建。GitHub Release v0.1.5 资产保持原 CI 构建。
+- 安装版（含本轮修复，所有者 2027-01-01 实机验收通过）：`target\release\aimio.exe` 24,464,896 B（17:55:39，sha256 `119bf1b923053d926e686d934f6e4e2ee1e08f1191ceccfbee1d3667404aac2d`）；`dist\aimio-0.1.5-setup.exe` 8,886,175 B（18:02:28，sha256 `e3a797a44273d9080ca49f9f6df29f2b53e7836bda8df1e2fdae123ae74f149f`）。GitHub Release v0.1.5 资产保持原 CI 构建不变。
 
 ## 本轮完成了什么（2027-01-01，启动链路修复）
 
@@ -20,7 +20,7 @@
 
 ## 下一步（按优先级）
 
-1. 所有者实机验收本轮修复；验收通过后重建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio.iss`，版本沿用 0.1.5 不升），并决定分支推送/合并。
+1. 本轮修复已验收且安装版已重建（见上）；等所有者决定分支推送/合并与后续阶段。
 2. backlog 新增：WikiLink 文件表后台扫描（无已扫描工作区/大根目录首次仍有同步扫描一次；`wiki_click_target` 点击仍实时扫描）。
 3. 既有 backlog：转义 `\#tag` 源字节修复、`![[文档]]` 文档嵌入、定义列表 B3、Emoji 短码 B8、`aimio-platform` 管道测试 CI flaky。
 
