@@ -1,13 +1,13 @@
 # 工作上下文交接卡
 
-- 更新：2027-01-01（会话主题：Phase-30 M6 阶段报告与自动门禁，待所有者实机走查）
+- 更新：2027-01-01（会话主题：Phase-30 M6 验收通过、安装版重建与阶段收尾）
 
 ## 当前状态（对照 roadmap 看板）
 
 - 治理：T2 标准、模板版本 v2.1。版本 **0.1.5（已发布，Release workflow 成功）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
-- 分支：当前 `phase-30-markdown-dialects`（自 `main` `8a8f921` 新开，已有 M1 `4ce37be`、M2 `5dd1af4`、M3 `37d3cc4`、M4 `b54c0fa`、M5 提交）；`main` 已含 Phase-29 + Q-252 + Phase-30 规划文档 + v0.1.5 发布提交 + CI 记录 `f5c6a43`。
+- 分支：当前 `phase-30-markdown-dialects`（自 `main` `8a8f921` 新开，已有 M1 `4ce37be`、M2 `5dd1af4`、M3 `37d3cc4`、M4 `b54c0fa`、M5 `0b367a4`、M6 报告 `e911406`、M6 验收/安装版提交）；`main` 已含 Phase-29 + Q-252 + Phase-30 规划文档 + v0.1.5 发布提交 + CI 记录 `f5c6a43`；分支未推送/未合并。
 - `main` CI：`53097830045` 首次 FAIL 于 `aimio-platform` 既有命名管道测试 `a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections`（CI runner 上 `rx.recv_timeout(2s)` 超时，本地全量通过）；rerun success；最新 CI `53099813637` success。判定既有测试偶发超时（Flaky），已登记 backlog。
-- 当前安装版（本地）：`dist/aimio-0.1.5-setup.exe` 8,850,397 B（2027-01-01 13:59:23，sha256 `c70bf18650c77d01a631aa1bcee9da36aecbc796b870510b8d8ac03704443553`）；`target/release/aimio.exe` 24,346,112 B（13:58:54）。GitHub Release v0.1.5 资产为 CI 构建：`aimio-0.1.5-setup.exe` 8,847,314 B（digest `sha256:ea9bdea042c4b1d8f28e1362e55418338f054f70cad46d4447fc5515d81f053b`）。
+- 当前安装版（本地，Phase-30 重建，版本沿用 0.1.5）：`dist\aimio-0.1.5-setup.exe` 8,886,753 B（2027-01-01 17:21:59，sha256 `f646d482118c469de3b83d754efad4eb3c0b8b99c02361b12a40f01cfb19d7f1`）；`target\release\aimio.exe` 24,463,872 B（17:21:41，sha256 `88f4fd1263b2c1b429a24ac244993194138fe508381193ad19eabbcc2289a3dd`，exe 版本 0.1.5）。GitHub Release v0.1.5 资产仍为原 CI 构建：`aimio-0.1.5-setup.exe` 8,847,314 B（digest `sha256:ea9bdea042c4b1d8f28e1362e55418338f054f70cad46d4447fc5515d81f053b`；未随本轮重建发布）。
 
 ## 本轮完成了什么（2027-01-01）
 
@@ -34,16 +34,17 @@
    - 新增 `aimio-markdown::parse::cjk_emphasis`（`parse/mod.rs` 挂载，`dialect.rs::split_dialect` 在方言配对完成后调用 `resplit_cjk_emphasis`）：对标准产出的同型 `Strong`/`Emphasis` 按源码定界符重切。标准嵌套（`**（括号边界）**与**[方括号边界]**` 标准为外层 `Strong` 包内层 `Strong(与)`）交替重配为并列组（两个独立 Strong + 中间普通文本「与」）；标准未闭合外层的悬空链（如 `...**[方括号边界]**后文` 留下兄弟文本 `**`）按「前文本悬空定界符 + 同型强调节点 + 后文本闭合定界符」同规则重配。支持 3 组及以上、组内含 Emphasis 等行内节点、单星斜体。
    - 切分条件沿用 A2 `is_cjk_punct`：闭合定界符紧贴 CJK 标点、后跟非空白字符；内容段非空、单行、首尾非空白、不含未配对星号；英文/空格分隔/标准嵌套（`**a **b** c**`）/混合 `*`/`**`/`****` 未配对写法保持标准结果；不改 parse `NodeKind`/document 模型，节点范围均 `Document::slice` 回原文。
    - 测试：新增 `tests/cjk_dialect.rs` 4 条（相邻两组/三组与尾随/前导/斜体与组内格式/标准及 `****` 保持 + 全节点切片/子节点范围一致）；全量工作区测试 **1612 passed / 0 failed / 1 ignored**（M4 1608 + 4，无既有用例回归）；fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 全绿。
-8. **Phase-30 M6 阶段报告与自动门禁（本轮）**：
-   - 新增阶段报告 `docs/design/specs/phase-30/report.md`（A1~A9 自动通过、A10 未执行：所有者实机走查/安装版重建待做；含架构接缝、体量、规范复查、已知问题、文档清单）；设计稿 M6 行、roadmap 状态同步。
-   - 走查样例准备于 `tmp/phase30-walkthrough/`（`doc.md`、`target.md`、`demo.png`；AI 管理临时目录，不入库），覆盖 WikiLink/缺失/锚点、嵌入图宽、标签、`[TOC]`、CJK A2/A3。
-   - 自动门禁复跑：fmt、clippy `-D warnings`、全量工作区测试 **1612 passed / 0 failed / 1 ignored**、check-size（活文档 170 篇，1 项软上限提醒）、check-secrets、govern verify 全绿；报告提交后续待所有者走查通过再构建安装版（0.1.5 不升）。
+8. **Phase-30 M6 总验收与阶段收尾（2027-01-01，本轮提交）**：
+   - 阶段报告 `docs/design/specs/phase-30/report.md`：A1~A9 自动通过、A10 所有者实机走查通过（2027-01-01，走查样例 `tmp/phase30-walkthrough/` 覆盖 A1~A8）；阅读/编辑 UI 走查 L2 通过；架构接缝、体量核对、规范复查已记录；设计稿 M6 行、roadmap（Phase-30 移入已完成/已验收）、CHANGELOG、CONTEXT 同步。
+   - 自动门禁复跑：fmt、clippy `-D warnings`、全量工作区测试 **1612 passed / 0 failed / 1 ignored**、check-size（活文档 170 篇，1 项软上限提醒）、check-secrets、govern verify 全绿。
+   - 安装版重建（版本沿用 0.1.5 不升）：`cargo build --release -p aimio --locked` → `target\release\aimio.exe` 24,463,872 B（2027-01-01 17:21:41，sha256 `88f4fd1263b2c1b429a24ac244993194138fe508381193ad19eabbcc2289a3dd`）→ `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.5-setup.exe` 8,886,753 B（17:21:59，sha256 `f646d482118c469de3b83d754efad4eb3c0b8b99c02361b12a40f01cfb19d7f1`）；GitHub Release v0.1.5 资产保持原 CI 构建不变。
+   - 已知遗留（backlog）：转义 `\#tag` 标签 shortcut、`aimio-platform` CI flaky 测试。
 
 ## 下一步（按优先级）
 
-1. （低优先）修 `aimio-platform` 命名管道测试在 CI runner 上偶发超时：加长/重试 `recv_timeout(2s)` 或先等监听就绪（已登记 backlog）。
-2. **Phase-30 M6 所有者实机走查**：使用 `tmp/phase30-walkthrough/` 按报告 A1~A8 逐项目测（阅读/编辑 WikiLink、缺失 toast、嵌入图宽、标签、`[TOC]` 点击滚动、CJK A3）；走查通过后构建安装版（`cargo build --release -p aimio --locked` → `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.5-setup.exe`，版本 0.1.5 不升），回填报告 A10 与 roadmap/CHANGELOG/CONTEXT，并可封存 Phase-30 看板（不推送/不合并，等待所有者指示）。
-3. 每个里程碑后小步提交；验收走所有者实机走查。
+1. Phase-30 已收尾（分支 `phase-30-markdown-dialects` 已提交全部里程碑，未推送/未合并；推送、合并 main、tag 等按所有者指示执行）。
+2. 后续候选 backlog：`![[文档]]` 文档嵌入、定义列表 B3、Emoji 短码 B8、转义 `\#tag` 源字节修复、`aimio-platform` 命名管道 CI flaky 测试（加长/重试 `recv_timeout(2s)` 或先等监听就绪）。
+3. 新阶段按所有者指示立项（先 grilling/方案/设计稿/看板再动代码）。
 
 ## 未决问题
 
@@ -52,6 +53,6 @@
 ## 关键提醒
 
 - 调研 44 有两条过时：B7 上下标、A2 CJK 补充强调已由 Q-241 F1/F2 在 `parse/dialect.rs::split_dialect` 落地；本轮只余 A3。
-- Phase-30 矩阵台账行在 `specs/phase-12/02-syntax-coverage-matrix.md`（M1/M2/M3/M4/M5 状态已同步；M6 收尾）。
+- Phase-30 矩阵台账行在 `specs/phase-12/02-syntax-coverage-matrix.md`（M1~M6 状态已同步；阶段已收尾）。
 - Phase-30 实现注记：方言识别在 L1（`note_dialect.rs`），未改 parse NodeKind / document 模型；CJK A3 在 `parse/cjk_emphasis.rs`（标准嵌套与悬空链按 `is_cjk_punct` 口径重切）；行内标签用 `TextStyle.tag` 样式位（非独立节点）；`[TOC]` 识别为 `BlockFamily::TableOfContents`，M3 已换大纲列表块；缺失态契约 `UiState.wiki`（M3），App 注入在 M4 已接；shortcut：转义 `\#` 标签 L1 暂无法区分（已记 backlog）。
-- 测试基线：Phase-30 M1 后全量 1589/0/1，M2 后 1593/0/1，M3 后 1601/0/1，M4 后 1608/0/1，M5 后全量 **1612 passed / 0 failed / 1 ignored**（fmt、clippy `-D warnings`、check-size 通过含 1 项活文档软上限提醒、check-secrets、govern verify 全绿）。
+- 测试基线：Phase-30 M1 后全量 1589/0/1，M2 后 1593/0/1，M3 后 1601/0/1，M4 后 1608/0/1，M5/M6 后全量 **1612 passed / 0 failed / 1 ignored**（fmt、clippy `-D warnings`、check-size 通过含 1 项活文档软上限提醒、check-secrets、govern verify 全绿）。

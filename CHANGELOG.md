@@ -7,6 +7,11 @@
 
 ### Added
 
+- **Phase-30 M6 总验收与安装版（2027-01-01）**：
+  - 阶段报告 `docs/design/specs/phase-30/report.md`：A1~A9 自动验证通过、A10 所有者实机走查（2027-01-01）通过；架构接缝、体量核对、规范复查已记录；UI 走查阅读/编辑 L2 通过。
+  - 全量门禁：`cargo test --workspace --locked` **1612 passed / 0 failed / 1 ignored**、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`scripts/check-size`（1 项活文档软上限提醒）、`scripts/check-secrets`、`govern.py verify` 全绿。
+  - 安装版重建（版本沿用 0.1.5 不升）：`cargo build --release -p aimio --locked` → `target\release\aimio.exe` 24,463,872 B（2027-01-01 17:21:41，sha256 `88f4fd1263b2c1b429a24ac244993194138fe508381193ad19eabbcc2289a3dd`，exe 版本 0.1.5）→ `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.5-setup.exe` 8,886,753 B（2027-01-01 17:21:59，sha256 `f646d482118c469de3b83d754efad4eb3c0b8b99c02361b12a40f01cfb19d7f1`）；GitHub Release v0.1.5 资产保持原 CI 构建不变。
+  - 已知遗留（backlog）：转义 `\#tag` 标签识别 shortcut、`aimio-platform` 命名管道 CI flaky；分支 `phase-30-markdown-dialects` 未推送/未合并。
 - **Phase-30 M5 CJK 括号边界强调重切（2027-01-01）**：
   - 新增 `aimio-markdown::parse::cjk_emphasis`（`dialect.rs::split_dialect` 在方言配对完成后调用 `resplit_cjk_emphasis`）：对标准产出的同型 `Strong`/`Emphasis` 复查源码定界符——标准嵌套（`**（括号边界）**与**[方括号边界]**` 标准为外层 Strong 包内层 `Strong(与)`）按源码定界符交替重配为并列组（两个独立 Strong + 中间普通文本「与」），支持 3 组及以上、组内含 Emphasis 等行内节点与单星斜体；悬空链（`...**[方括号边界]**后文` 标准把外层定界符留成兄弟文本）按「前文本悬空定界符 + 同型强调节点 + 后文本闭合定界符」链同规则重配。
   - 切分条件沿用 A2 `is_cjk_punct` 口径：闭合定界符紧贴 CJK 标点、后跟非空白字符；内容段非空、单行、首尾非空白、不含未配对星号；英文/空格分隔/标准嵌套（`**a **b** c**`）/混合 `*`/`**`/`****` 未配对写法保持标准结果；不改 parse `NodeKind`/document 模型，所有新节点仍可 `Document::slice` 回原文。

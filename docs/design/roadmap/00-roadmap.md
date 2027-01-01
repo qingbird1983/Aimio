@@ -27,14 +27,13 @@
 
 **进行中**
 
-| 范围 | 状态 / 一句话结论 |
-|---|---|
-| Phase-30 Markdown 笔记方言与 CJK 定界符 | 进行中（2027-01-01 grilling 共识定稿）：WikiLink（工作区内解析、Ctrl+单击打开/锚点、缺失态提示不新建）、Obsidian 图片嵌入（仅图片，含宽度）、行内标签（仅样式）、`[TOC]` 大纲块（独占段落任意位置、点击滚动）、CJK 定界符 A3 补齐（A2 已由 Q-241 实现）；完整闭环（阅读/编辑/导出/交互）；M0 已完成（v0.1.5 已发布）；M1/M2/M3 已落地（L1 行内语义归一、`[TOC]` 块语义、方言 marker reveal；`resolve_wiki_link`/`resolve_wiki_image` 目标解析与 `toc_entries` 大纲条目；L2 token 与缺失态注入契约、`[TOC]` 大纲列表块、嵌入图宽几何、Wikilink reveal 合成、文本/HTML 导出）；M4 交互、M5 CJK A3 已落地（`parse/cjk_emphasis.rs` 跨组/悬空链重切，1612/0/1 无既有回归）；M6 阶段报告与自动门禁已完成（`specs/phase-30/report.md`，A1~A9 自动通过），所有者实机走查与安装版重建待做 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) |
+（无；下一轮任务按所有者指示）
 
-**已完成 / 已验收 · 近期（2026-12-21 ~ 31）**
+**已完成 / 已验收 · 近期（2026-12-21 ~ 2027-01-01）**
 
 | 日期 | 范围 / 一句话结论 | 文档 |
 |---|---|---|
+| 2027-01-01 | Phase-30 Markdown 笔记方言与 CJK 定界符（WikiLink、Obsidian 图片嵌入、行内标签、`[TOC]`、CJK A3 补齐）；所有者验收通过，安装版已重建（v0.1.5 未升） | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) / [阶段报告](../specs/phase-30/report.md) |
 | 2027-01-01 | **v0.1.5 发布**（0.1.4→0.1.5；含 Phase-29 源码单一真源与统一编辑坐标、Q-252 审计 47 修复；完整见发布日志） | [GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.5) / [发布日志](../../../.github/release-notes/v0.1.5.md) |
 | 2027-01-01 | Phase-29 源码单一真源与统一编辑坐标（M1~M4 + 验收后修复：双击展开不跳与 fold 动效、取消不可编辑对象单击环）；所有者验收通过，随 v0.1.5 发布 | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
 | 2027-01-01 | Q-252 修复审计 47 全部 14 条发现（5 Must / 6 Should / 3 Nice）；所有者验收通过，安装版已重建 | [调研 47](../research/47-ponytail-audit-2027-01-01.md) |

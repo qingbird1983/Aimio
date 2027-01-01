@@ -1,6 +1,6 @@
 # Phase 30 阶段进度报告（写给非技术读者）
 
-- 日期：2027-01-01（实现与自动验证）· 所有者实机走查：待执行
+- 日期：2027-01-01（实现与自动验证）· 2027-01-01（所有者实机走查通过）
 - 本阶段目标（一句话）：让 Aimio 的 Markdown 阅读与编辑支持常用中文笔记方言（WikiLink 双链、Obsidian 图片嵌入、行内标签、`[TOC]` 大纲块），并修好中文标点紧贴粗体/斜体时的解析问题。
 
 ## 完成了什么（3~5 条，无行话）
@@ -25,14 +25,14 @@
 | A7 | passed（自动） | 导出与编辑往返：`phase30_dialect.rs` 文本/HTML/往返断言 + `roundtrip.rs`/`edit.rs` 既有往返回归；未编辑块原字节保留 |
 | A8 | passed（自动） | A3 重切：`tests/cjk_dialect.rs` 4 条（相邻两组、三组/前导尾随、斜体/组内格式、标准与 `****` 保持、节点切片范围一致）；A2 用例 `tests/parse.rs` 2 条不回归；全量等价矩阵 **1612 passed / 0 failed / 1 ignored**（M4 基线 1608 + 4） |
 | A9 | passed（自动） | `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked`、`scripts/check-size`（1 项活文档软上限提醒）、`scripts/check-secrets`、`govern.py verify` 全绿；结构守卫 `structure_guard.rs`/`dependency_guard.rs`/`phase29_guard.rs` 随全量测试通过 |
-| A10 | not run | 所有者实机走查待执行（走查样例：`tmp/phase30-walkthrough/`，含 `doc.md`、`target.md`、`demo.png`）；安装版重建须在走查通过后执行（版本沿用 0.1.5，不升） |
+| A10 | passed | 所有者 2027-01-01 实机走查通过（走查样例 `tmp/phase30-walkthrough/`，A1~A8 逐项目测）；安装版重建（版本沿用 0.1.5 不升）：`cargo build --release -p aimio --locked` → `target\release\aimio.exe` 24,463,872 B（2027-01-01 17:21:41，sha256 `88f4fd1263b2c1b429a24ac244993194138fe508381193ad19eabbcc2289a3dd`，exe 版本 0.1.5）→ `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.5-setup.exe` 8,886,753 B（2027-01-01 17:21:59，sha256 `f646d482118c469de3b83d754efad4eb3c0b8b99c02361b12a40f01cfb19d7f1`） |
 
 ## UI 走查（仅启用 standards/10 且本阶段含 UI 交付时必填；其余写"不适用"）
 
 | 页面/视图 | 目标等级 | 达成等级 | 走查清单（10 §6） | 所有者目测 |
 |---|---|---|---|---|
-| 阅读/译文页 WikiLink/标签/嵌入图/`[TOC]` | L2 | 自动部分通过 | Harness/场景查询：显示文字、缺失态 token、链接命中、TOC 条目锚点滚动、嵌入图宽几何 | 待走查 |
-| 编辑页 WikiLink/标签/`[TOC]`/CJK 重切 | L2 | 自动部分通过 | Harness：Ctrl+单击 WikiLink 新窗口/锚点/缺失 toast、Ctrl+单击 TOC 移动光标、缺失态 token、reveal markup、实时解析表刷新 | 待走查 |
+| 阅读/译文页 WikiLink/标签/嵌入图/`[TOC]` | L2 | L2 | Harness/场景查询：显示文字、缺失态 token、链接命中、TOC 条目锚点滚动、嵌入图宽几何 | 通过（2027-01-01） |
+| 编辑页 WikiLink/标签/`[TOC]`/CJK 重切 | L2 | L2 | Harness：Ctrl+单击 WikiLink 新窗口/锚点/缺失 toast、Ctrl+单击 TOC 移动光标、缺失态 token、reveal markup、实时解析表刷新 | 通过（2027-01-01） |
 
 > 本阶段无 L3 宣称；L2 完成以所有者实机走查通过为准（A10）。
 
@@ -57,7 +57,7 @@
 
 - 有漏洞吗：转义 `\#tag` 在 `RichText` 去反斜杠后无法区分（已知 shortcut，backlog）；WikiLink 缺失仅提示不新建；跨文档锚点跳转已修复（视口回顶与首帧滚动范围）；A3 重切对非匹配/含未配对星号写法保守保持标准结果。整体边界集中在 L1/workspace 纯函数与 `workspace/wiki.rs` 缓存，无 App 业务逻辑回潮。
 - 过严吗：无新增过严门禁；`check-size` 活文档软上限提醒属既有问题，按流程不强行清理；CJK A3 条件仅在「闭合定界符紧贴 CJK 标点、后跟非空白」时触发，标准写法保持。
-- 过松吗：各里程碑均有后端单测或 Harness 行为测试；M4 的解析表/点击/缺失/滚动与 M5 的 A3 都有专门回归；全量 1612/0/1 无既有回归；UI L2 仍待所有者实机走查（A10 未执行，不冒称通过）。
+- 过松吗：各里程碑均有后端单测或 Harness 行为测试；M4 的解析表/点击/缺失/滚动与 M5 的 A3 都有专门回归；全量 1612/0/1 无既有回归；UI L2 已由所有者 2027-01-01 实机走查确认（A10）。
 - 冗余或矛盾吗：设计稿 §0/§2.1/§2.3/§2.4/§2.5/§4/§5、矩阵台账行、roadmap、CHANGELOG、CONTEXT 已同步；计划文档保留历史验收清单；M6 报告新增并登记进阶段目录（无需额外索引，沿用 specs 目录约定）。
 
 ## 已知问题与风险
@@ -65,11 +65,11 @@
 - 转义 `\#tag` 仍会按标签着色（shortcut；修复需源字节映射方案），已记 backlog。
 - M5 A3 重切为保守策略：混合 `*`/`**` 交叉场景与 `****` 相邻未配对组保持 CommonMark/标准既有解析结果，不强行重切。
 - `aimio-platform` 命名管道测试在 CI runner 上偶发 `recv_timeout(2s)` 超时（本地全量通过），既有 flaky，已记 backlog。
-- 所有者实机走查与安装版重建尚未完成；在走查通过前不更新版本号（0.1.5 不升）。
+- 安装版按所有者验收后重建，版本沿用 0.1.5（不升）；其余已知项见上。
 
 ## 对下阶段的影响
 
-- 实机走查样例位于 `tmp/phase30-walkthrough/`（`doc.md`、`target.md`、`demo.png`），按 A1~A8 场景逐项目测；走查通过后重建安装版（`cargo build --release -p aimio --locked` → ISCC → `dist\aimio-0.1.5-setup.exe`）并回填本报告 A10。
+- 所有者 2027-01-01 已实机走查通过（`tmp/phase30-walkthrough/` 样例）；安装版重建与产物记录见 A10；隔离的已知问题（转义标签、CI flaky）按 backlog 保留。
 - Phase-30 收尾后可继续 backlog：`![[文档]]` 文档嵌入、定义列表 B3、Emoji 短码 B8、转义标签源字节修复、`aimio-platform` CI flaky 测试。
 - 无发布版本号变更（沿用 0.1.5）；分支不推送/不合并，等待所有者指示。
 

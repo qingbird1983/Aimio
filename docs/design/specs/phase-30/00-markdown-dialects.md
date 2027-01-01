@@ -103,7 +103,7 @@
 | M3（已落地 2027-01-01） | L2 token（`link` 沿用、`wiki_missing`、`tag`/`tag_bg`）、L3 排版（嵌入图宽、`[TOC]` 大纲列表块）、L4 场景/命中（`HitRegion::Link`）、Wikilink reveal 标记、文本/HTML/Markdown 导出；`phase30_dialect` 13 条 + `m3_image_pipeline` 1 条 | `aimio-markdown` render/typeset/scene/document |
 | M4（已落地 2027-01-01） | App：解析结果表缓存与注入（填 `UiState.wiki`）、Ctrl+单击/链接点击 WikiLink（打开/锚点/缺失提示）、TOC 条目点击滚动、编辑同源、i18n、Harness 测试；修复跨文档锚点打开时新文档回顶清除跳转（跳转优先于回顶、滚动范围量出后启动） | `aimio-app`、`aimio-workspace`、`aimio-markdown::document`、`aimio-i18n` |
 | M5（已落地 2027-01-01） | A3 小实验 + 修复（`parse/cjk_emphasis.rs`：标准嵌套/悬空链重切）+ 等价矩阵全量回归（1612/0/1，无既有回归）；`tests/cjk_dialect.rs` 4 条 | `aimio-markdown::parse::{dialect, cjk_emphasis}` |
-| M6（进行中：阶段报告与自动门禁已落地 2027-01-01） | 阶段报告 `specs/phase-30/report.md`（A1~A9 自动通过，A10 待所有者实机走查）、全量门禁全绿；所有者走查通过后重建安装版（0.1.5 不升） | — |
+| M6（已落地 2027-01-01） | 阶段报告 `specs/phase-30/report.md`（A1~A10 通过，所有者实机走查通过）、全量门禁全绿、安装版重建（0.1.5 不升：`dist\aimio-0.1.5-setup.exe`） | — |
 
 > 解析结果表与缓存键在 M3 落地为 `UiState.wiki` 与 `BlockCacheKey.wiki`/`ui_signature` 签名；M4 由 App 用 `aimio-workspace` 批量解析填充。M4 App 测试：`workspace::links::tests` 2 条阅读/译文行为（解析表缺失态 token、缺失点击不跳转不建文件+toast、跨文档锚点打开滚动、同文档锚点与 TOC 点击滚动）+ `richtext::tests_phase30` 2 条编辑页 Ctrl+单击/缺失 toast/TOC 光标跳转；后端 `document::wiki` 2 条 + `links_tests::wiki_href_roundtrip_and_resolution` 1 条。
 
