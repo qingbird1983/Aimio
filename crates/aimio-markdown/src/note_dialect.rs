@@ -3,7 +3,7 @@
 
 /// 方言片段：偏移相对传入的文本切片。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum DialectPiece {
+pub(crate) enum DialectPiece {
     Plain {
         start: usize,
         end: usize,
@@ -34,7 +34,7 @@ pub(super) enum DialectPiece {
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"];
 
 /// 切分一段文本；`prev_char` 为同一行内紧邻该段之前的字符（文本起点为 `None`）。
-pub(super) fn split_note_dialect(text: &str, prev_char: Option<char>) -> Vec<DialectPiece> {
+pub(crate) fn split_note_dialect(text: &str, prev_char: Option<char>) -> Vec<DialectPiece> {
     let mut pieces: Vec<DialectPiece> = Vec::new();
     let mut plain_start: Option<usize> = None;
     let mut pos = 0usize;
@@ -200,6 +200,25 @@ fn parse_wikilink(inner: &str, inner_start: usize) -> Option<ParsedWikiLink> {
         label_start,
         label_len,
     })
+}
+
+/// WikiLink 显示文字：别名优先；`[[#锚点]]` 显示锚点；否则显示目标原文。
+pub fn wiki_link_label(target: &str, alias: Option<&str>, anchor: Option<&str>) -> String {
+    if let Some(alias) = alias {
+        return alias.to_owned();
+    }
+    if target.is_empty() {
+        return anchor.unwrap_or_default().to_owned();
+    }
+    target.to_owned()
+}
+
+/// WikiLink 内部链接目标编码（沿用现有链接 `url` 字符串通道；App 按 `[[` 前缀分流到工作区解析）。
+pub fn wiki_link_href(target: &str, anchor: Option<&str>) -> String {
+    match anchor {
+        Some(anchor) if !anchor.is_empty() => format!("[[{target}#{anchor}]]"),
+        _ => format!("[[{target}]]"),
+    }
 }
 
 /// 方言语法的完整文本区间（WikiLink / 图片嵌入 / 行内标签），供源码标记 reveal 使用。

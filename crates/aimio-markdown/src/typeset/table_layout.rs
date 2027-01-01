@@ -171,7 +171,7 @@ fn layout_table_cell(
     let spec = &typo.table;
     let colors = ctx.style.colors;
     let inner_w = (col_w - spec.pad_x * 2.0).max(1.0);
-    let atoms = flatten_inlines(&cell.inlines);
+    let atoms = flatten_inlines(&cell.inlines, ctx.ui);
     let mut images: Vec<ImageNode> = Vec::new();
     let mut anchors: Vec<Option<(crate::document::DocPos, u32)>> = Vec::new();
     for atom in &atoms {

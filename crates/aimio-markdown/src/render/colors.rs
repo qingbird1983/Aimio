@@ -38,6 +38,12 @@ struct Palette {
     table_line: u32,
     table_header: u32,
     highlight_bg: u32,
+    /// 行内标签前景色（笔记方言 `#tag`，Phase-30）。
+    tag: u32,
+    /// 行内标签底色。
+    tag_bg: u32,
+    /// WikiLink 缺失态前景色（Phase-30）。
+    wiki_missing: u32,
 }
 
 // 值按 0xRRGGBBAA 打包（ArcMD 默认纸面派生色，见 Phase-6 W0 设计稿 §2.1/§2.5/§2.6）。
@@ -71,6 +77,9 @@ const LIGHT: Palette = Palette {
     table_line: 0xdee0e3ff,
     table_header: 0xf2f3f5ff,
     highlight_bg: 0xfff3a3ff,
+    tag: 0x245bdbff,
+    tag_bg: 0x245bdb1f,
+    wiki_missing: 0x9a6700ff,
 };
 
 const DARK: Palette = Palette {
@@ -103,6 +112,9 @@ const DARK: Palette = Palette {
     table_line: 0x393b40ff,
     table_header: 0x28292dff,
     highlight_bg: 0x5c4a1aff,
+    tag: 0x79acffff,
+    tag_bg: 0x4c88ff26,
+    wiki_missing: 0xd9a04aff,
 };
 
 fn palette(is_dark: bool) -> &'static Palette {
@@ -313,6 +325,12 @@ pub struct DocumentColors {
     pub table_line: Color,
     pub table_header: Color,
     pub highlight_bg: Color,
+    /// 行内标签前景色（笔记方言 `#tag`，Phase-30）。
+    pub tag: Color,
+    /// 行内标签底色。
+    pub tag_bg: Color,
+    /// WikiLink 缺失态前景色。
+    pub wiki_missing: Color,
     pub syntax: SyntaxColors,
     pub diagram: DiagramColors,
 }
@@ -379,6 +397,9 @@ pub fn colors(is_dark: bool) -> DocumentColors {
         table_line: pick(|p| p.table_line),
         table_header: pick(|p| p.table_header),
         highlight_bg: pick(|p| p.highlight_bg),
+        tag: pick(|p| p.tag),
+        tag_bg: pick(|p| p.tag_bg),
+        wiki_missing: pick(|p| p.wiki_missing),
         syntax: if is_dark {
             DARK_SYNTAX.colors()
         } else {

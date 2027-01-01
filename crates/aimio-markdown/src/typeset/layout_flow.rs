@@ -13,6 +13,8 @@ use super::inline::{self};
 use super::inline_flat::{FlatInline, FlatNode, flatten_inlines};
 use super::layout::{BlockEnv, BuiltBlock, Ctx, append_inline_at, layout_block_into, linear_color};
 use super::math_inline;
+use super::text::TextEngineExt;
+use super::types::Item;
 
 enum ParagraphSegment {
     Text(Vec<FlatInline>),
@@ -80,7 +82,7 @@ pub(super) fn layout_paragraph(
     let typo = &ctx.style.typo;
     let z = typo.z();
     let gap = 6.0 * z;
-    let atoms = flatten_inlines(&block.inlines);
+    let atoms = flatten_inlines(&block.inlines, ctx.ui);
     if atoms.is_empty() {
         return typo.body.line_height;
     }
@@ -319,4 +321,49 @@ pub(super) fn layout_html_group(
     }
     out.block_source = block_source;
     y
+}
+
+/// `[TOC]` 大纲列表块（Phase-30 M3）：按文档大纲逐条排版；条目为内部锚点链接（`#slug`），
+/// 点击走现有链接通道（`resolve_link("#slug")` → `jump_to_anchor`）。
+pub(super) fn layout_toc(
+    ctx: &Ctx<'_>,
+    out: &mut BuiltBlock,
+    entries: &[crate::heading::TocEntry],
+    origin_x: f32,
+    origin_y: f32,
+    width: f32,
+) -> f32 {
+    let typo = &ctx.style.typo;
+    let colors = ctx.style.colors;
+    let body = typo.body;
+    let font = Font::ui(body.size);
+    let line_h = body.line_height;
+    let metrics = ctx.engine.font_metrics(font);
+    let thickness = (body.size / 16.0).max(1.0);
+    let indent_unit = body.size;
+    let max_indent = (width * 0.5).max(0.0);
+    let mut y = origin_y;
+    for entry in entries {
+        let indent = (entry.depth.saturating_sub(1) as f32 * indent_unit).min(max_indent);
+        let x = origin_x + indent;
+        let baseline = y + metrics.ascent;
+        let text_w = ctx.engine.width(font, &entry.text).max(1.0);
+        out.items.push(Item::Text {
+            x,
+            baseline_y: baseline,
+            text: entry.text.clone(),
+            font,
+            color: colors.link,
+        });
+        out.items.push(Item::Link {
+            rect: Rect::new(x, y, text_w, line_h),
+            url: format!("#{}", entry.slug),
+            label: entry.text.clone(),
+            underline_y: baseline + (metrics.descent * 0.4).max(1.0) - y,
+            thickness,
+            color: colors.link,
+        });
+        y += line_h;
+    }
+    y - origin_y
 }

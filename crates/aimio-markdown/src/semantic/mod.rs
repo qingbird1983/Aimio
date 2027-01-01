@@ -15,13 +15,13 @@ mod html_bridge;
 mod inline;
 mod inline_atoms;
 mod inline_build;
-pub(crate) mod inline_dialect;
 
 use crate::document::RichDoc;
 use crate::document::callout::CalloutFold;
 use crate::document::callout::CalloutKind;
 use crate::document::meta::DocMeta;
 
+pub(crate) use block::fill_toc_entries;
 pub use block::{
     html_block_has_image, is_single_image_paragraph, normalize_group, normalize_layout, step_align,
 };
@@ -228,16 +228,7 @@ pub struct TextStyle {
     pub color: Option<u32>,
 }
 
-/// WikiLink 显示文字：别名优先；`[[#锚点]]` 显示锚点；否则显示目标原文。
-pub fn wiki_link_label(target: &str, alias: Option<&str>, anchor: Option<&str>) -> String {
-    if let Some(alias) = alias {
-        return alias.to_owned();
-    }
-    if target.is_empty() {
-        return anchor.unwrap_or_default().to_owned();
-    }
-    target.to_owned()
-}
+pub use crate::note_dialect::{wiki_link_href, wiki_link_label};
 
 /// 链接目标：引用在 L1 解析；定义缺失保留未解析标识。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

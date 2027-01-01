@@ -255,6 +255,20 @@ fn markdown_and_html_image_spellings_share_layout_geometry() {
 }
 
 #[test]
+fn obsidian_image_embed_px_width_controls_layout_geometry() {
+    let media = MockMedia::new();
+    let embedded = layout("![[ok.png|120]]\n", false, 800.0, &media);
+    let natural = layout("![[ok.png]]\n", false, 800.0, &media);
+    let embedded_images = images(&embedded);
+    let natural_images = images(&natural);
+    assert_eq!(embedded_images.len(), 1);
+    assert!((embedded_images[0].0.width - 120.0).abs() < 0.01);
+    assert!((embedded_images[0].0.height - 60.0).abs() < 0.01);
+    assert_eq!(natural_images[0].0.width, 200.0);
+    assert_eq!(natural_images[0].0.height, 100.0);
+}
+
+#[test]
 fn paragraph_mixed_images_share_single_wrapping_flow() {
     let media = MockMedia::new();
     let markdown = "前 ![a](ok-a.png) ![b](missing-b.png) ![c](ok-c.png) 后\n\n![x](ok-x.png) ![y](ok-y.png)\n";

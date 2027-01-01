@@ -11,9 +11,9 @@ use crate::document::{InlineObject, LinkTarget as DocLinkTarget, Marks, RichText
 use super::html::{self, Token};
 use super::image::{ImageNode, ImagePresentation, ImageSizing};
 use super::inline::InlineCtx;
-use super::inline_dialect::{DialectPiece, split_note_dialect};
 use super::source::{InlineSource, SourcePiece};
 use super::{InlineNode, LinkTarget, TextStyle};
+use crate::note_dialect::{DialectPiece, split_note_dialect};
 
 pub(super) enum Atom {
     Text {

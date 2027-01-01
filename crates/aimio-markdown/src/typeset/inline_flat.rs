@@ -38,6 +38,10 @@ pub(crate) struct FlatInline {
     pub(crate) link_markup: Option<String>,
     /// 合成源码卡的语法高亮色（`None` = 跟随行内基础色；普通文本原子恒为 `None`）。
     pub(crate) color: Option<Color>,
+    /// WikiLink 缺失态（App 解析结果表注入；仅 `WikiLink` 原子可能为 true）。
+    pub(crate) wiki_missing: bool,
+    /// 方言标记显隐（开标记, 闭标记）：reveal 时在原显示文字两侧绘制原语法。
+    pub(crate) markup: Option<(usize, String, String)>,
     pub(crate) source: InlineSource,
 }
 
@@ -69,13 +73,14 @@ impl FlatInline {
 }
 
 #[derive(Clone, Default)]
-struct Ctx {
+struct Ctx<'a> {
     style: TextStyle,
     kbd: bool,
     sub: bool,
     sup: bool,
     link: Option<String>,
     link_markup: Option<String>,
+    ui: Option<&'a super::types::UiState>,
 }
 
 fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
@@ -93,9 +98,15 @@ fn combine(left: TextStyle, right: TextStyle) -> TextStyle {
     }
 }
 
-pub(crate) fn flatten_inlines(inlines: &[SourcedInline]) -> Vec<FlatInline> {
+pub(crate) fn flatten_inlines(
+    inlines: &[SourcedInline],
+    ui: &super::types::UiState,
+) -> Vec<FlatInline> {
     let mut out = Vec::new();
-    let ctx = Ctx::default();
+    let ctx = Ctx {
+        ui: Some(ui),
+        ..Default::default()
+    };
     for inline in inlines {
         flatten_node(&inline.node, Some(&inline.source), &ctx, &mut out);
     }
@@ -105,7 +116,7 @@ pub(crate) fn flatten_inlines(inlines: &[SourcedInline]) -> Vec<FlatInline> {
 fn flatten_node(
     node: &InlineNode,
     source: Option<&InlineSource>,
-    ctx: &Ctx,
+    ctx: &Ctx<'_>,
     out: &mut Vec<FlatInline>,
 ) {
     let source = source.cloned().unwrap_or(InlineSource::Synthetic);
@@ -122,6 +133,8 @@ fn flatten_node(
             link_markup: ctx.link_markup.clone(),
             // HTML style color 的字面色（0xRRGGBB）→ L2 场景色（research 44·C2）。
             color: style.color.map(Color::hex),
+            wiki_missing: false,
+            markup: None,
             source: source.clone(),
         });
     };
@@ -154,6 +167,8 @@ fn flatten_node(
                 link,
                 link_markup,
                 color: None,
+                wiki_missing: false,
+                markup: None,
                 source,
             });
         }
@@ -183,18 +198,40 @@ fn flatten_node(
             alias,
             anchor,
         } => {
-            // Phase-30 M1：显示文字由三要素派生，源映射随 `InlineSource::Text` 的显示片段；
-            // 内部链接样式、命中与缺失态在 M3/M4 接入。
+            // Phase-30 M3：显示文字由三要素派生；内部链接走链接通道（链接色/下划线/命中），
+            // 目标编码为 `[[target#anchor]]`，App 按 `[[` 前缀分流到工作区解析。
             let label = wiki_link_label(target, alias.as_deref(), anchor.as_deref());
+            let href = crate::semantic::wiki_link_href(target, anchor.as_deref());
+            let wiki_missing = ctx
+                .ui
+                .is_some_and(|ui| ui.wiki_status(&href) == super::types::WikiLinkStatus::Missing);
+            let anchor_part = anchor
+                .as_deref()
+                .map(|a| format!("#{a}"))
+                .unwrap_or_default();
+            let (open, close) = if alias.is_some() {
+                (format!("[[{target}{anchor_part}|"), "]]".to_owned())
+            } else if target.is_empty() {
+                ("[[#".to_owned(), "]]".to_owned())
+            } else {
+                ("[[".to_owned(), format!("{anchor_part}]]"))
+            };
+            let markup_key = match &source {
+                InlineSource::Text(pieces) => pieces.first().and_then(|p| p.offset).unwrap_or(0),
+                InlineSource::Anchor(offset) => *offset,
+                _ => 0,
+            };
             out.push(FlatInline {
                 node: FlatNode::Text(label),
                 style: ctx.style,
                 kbd: ctx.kbd,
                 sub: ctx.sub || ctx.style.sub,
                 sup: ctx.sup || ctx.style.sup,
-                link: ctx.link.clone(),
-                link_markup: ctx.link_markup.clone(),
+                link: Some(href),
+                link_markup: None,
                 color: None,
+                wiki_missing,
+                markup: Some((markup_key, open, close)),
                 source,
             });
         }
@@ -267,6 +304,8 @@ pub(crate) fn synthetic_text_at(text: &str, offset: usize) -> Vec<FlatInline> {
         link: None,
         link_markup: None,
         color: None,
+        wiki_missing: false,
+        markup: None,
         source: InlineSource::Text(vec![crate::semantic::source::SourcePiece::even(
             text.len(),
             Some(offset),
@@ -368,6 +407,8 @@ fn push_source_atom(
         link: None,
         link_markup: None,
         color,
+        wiki_missing: false,
+        markup: None,
         source: InlineSource::Text(vec![crate::semantic::source::SourcePiece::even(
             end - start,
             Some(offset + start),

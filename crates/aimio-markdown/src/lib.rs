@@ -7,7 +7,9 @@
 //! （解析与导入边界只经 `document`/`RichDoc`）。
 
 pub mod document;
+pub mod heading;
 pub mod media;
+pub(crate) mod note_dialect;
 pub mod parse;
 pub mod ports;
 pub mod query;

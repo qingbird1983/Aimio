@@ -100,8 +100,14 @@ fn text_atom_style(
         font.size = base_font.size * 0.72;
     }
     let link = atom.link.clone();
+    let tag = atom.style.tag;
+    let missing = atom.wiki_missing && link.is_some();
     let color = if kbd {
         colors.inline_text
+    } else if tag {
+        colors.tag
+    } else if missing {
+        colors.wiki_missing
     } else if link.is_some() {
         colors.link
     } else if code {
@@ -118,6 +124,8 @@ fn text_atom_style(
             3.5 * z,
             Some((colors.code_border, 1.0)),
         )
+    } else if tag {
+        (Some(colors.tag_bg), 3.0 * z, 2.0 * z, None)
     } else if code {
         (Some(colors.inline_fill), 4.0 * z, 4.0 * z, None)
     } else if atom.style.highlight {
@@ -324,6 +332,9 @@ pub(super) fn build_spans(
         next.code &= flag.code;
         if !flag.link {
             next.link_markup = None;
+        }
+        if !flag.markup {
+            next.markup = None;
         }
         super::inline_markup::transition(
             &mut text,

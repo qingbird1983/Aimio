@@ -12,62 +12,20 @@ pub struct Heading {
     pub range: Range<usize>,
 }
 
+pub use crate::heading::TocEntry;
+
 /// 标题 → GitHub 风格 slug（小写、去标点、空白换 `-`、重复加 `-1`/`-2`…）。
 pub fn heading_slugs(outline: &[Heading]) -> Vec<String> {
-    let mut counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut slugs = Vec::with_capacity(outline.len());
-    for heading in outline {
-        let base = github_slug(&heading.text);
-        let mut suffix = *counts.get(&base).unwrap_or(&0);
-        let mut candidate = if suffix == 0 {
-            base.clone()
-        } else {
-            format!("{base}-{suffix}")
-        };
-        while used.contains(&candidate) {
-            suffix += 1;
-            candidate = format!("{base}-{suffix}");
-        }
-        counts.insert(base, suffix + 1);
-        used.insert(candidate.clone());
-        slugs.push(candidate);
-    }
-    slugs
-}
-
-fn github_slug(text: &str) -> String {
-    let mut slug = String::new();
-    for ch in text.trim().chars() {
-        if ch.is_alphanumeric() || ch == '_' || ch == '-' {
-            slug.extend(ch.to_lowercase());
-        } else if ch.is_whitespace() {
-            slug.push('-');
-        }
-    }
-    slug
-}
-
-/// 目录条目（`[TOC]` 块渲染用）：层级 + 标题文本 + 锚点 slug。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TocEntry {
-    pub depth: u8,
-    pub text: String,
-    pub slug: String,
+    crate::heading::heading_slugs(outline.iter().map(|heading| heading.text.as_str()))
 }
 
 /// 由大纲生成目录条目（slug 与 `heading_slugs` 同口径）。
 pub fn toc_entries(outline: &[Heading]) -> Vec<TocEntry> {
-    let slugs = heading_slugs(outline);
-    outline
-        .iter()
-        .zip(slugs)
-        .map(|(heading, slug)| TocEntry {
-            depth: heading.depth,
-            text: heading.text.clone(),
-            slug,
-        })
-        .collect()
+    crate::heading::toc_entries(
+        outline
+            .iter()
+            .map(|heading| (heading.depth, heading.text.as_str())),
+    )
 }
 
 /// 收集整篇文档的标题，按出现顺序。

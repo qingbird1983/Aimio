@@ -22,12 +22,15 @@ use crate::ports::TextEngine;
 use crate::render::highlight::HighlightCache;
 use crate::scene::Align;
 use crate::semantic::source::LayoutGroup;
-use crate::semantic::{normalize_group, step_align};
+use crate::semantic::{fill_toc_entries, normalize_group, step_align};
 
 #[path = "cache_window.rs"]
 mod window;
 
-use window::{SkeletonKey, SkeletonRow, WindowKey, doc_signature, placeholder_for, ui_signature};
+use window::{
+    SkeletonKey, SkeletonRow, WindowKey, doc_signature, placeholder_for, ui_signature,
+    wiki_signature,
+};
 
 use super::blocks::block_spacing;
 use super::cache_estimate::estimate_group;
@@ -60,6 +63,10 @@ struct BlockCacheKey {
     align: u8,
     /// 本块是否展开源码卡（展开/收起只失效该块）。
     expanded: bool,
+    /// `[TOC]` 块的大纲签名（标题变化只失效 TOC 块；其它块恒 0）。
+    toc: u64,
+    /// WikiLink 解析结果表签名（缺失态变化只失效受影响块）。
+    wiki: u64,
     ui: BlockUiState,
 }
 
@@ -80,6 +87,8 @@ struct EstimateKey {
     view: u64,
     align: u8,
     expanded: bool,
+    toc: u64,
+    wiki: u64,
     ui: BlockUiState,
 }
 
@@ -99,6 +108,8 @@ impl BlockCacheKey {
             view: self.view,
             align: self.align,
             expanded: self.expanded,
+            toc: self.toc,
+            wiki: self.wiki,
             ui: self.ui.clone(),
         }
     }
@@ -328,6 +339,8 @@ impl LayoutCache {
         self.last_misses = 0;
         self.last_estimated = 0;
         let meta: DocMeta = doc_meta(doc);
+        let toc_sig = crate::document::toc::doc_toc_signature(doc);
+        let wiki_sig = wiki_signature(ui);
         let media = MediaEnv {
             codec: env.codec,
             math: &self.math,
@@ -387,6 +400,8 @@ impl LayoutCache {
                 view,
                 align: align_code(core_align),
                 expanded: env.display.is_expanded(block.id),
+                toc: window::toc_cache_key(block, toc_sig),
+                wiki: wiki_sig,
                 ui: ui.of(block.id),
             };
             let cached = self
@@ -428,7 +443,9 @@ impl LayoutCache {
             };
             let mut group: Option<LayoutGroup> = None;
             if estimate_cached.is_none() {
-                let normalized = normalize_group(block, &meta, inherited, env.style.colors.is_dark);
+                let mut normalized =
+                    normalize_group(block, &meta, inherited, env.style.colors.is_dark);
+                fill_toc_entries(doc, &mut normalized);
                 group = Some(normalized);
             }
             let (before, after, estimate) = if let Some((before, after, height)) = estimate_cached {
@@ -472,9 +489,10 @@ impl LayoutCache {
                     placeholder_for(&mut self.estimates, &key.estimate_key(), block.id, estimate)
                 } else {
                     self.last_misses += 1;
-                    let normalized = group.take().unwrap_or_else(|| {
+                    let mut normalized = group.take().unwrap_or_else(|| {
                         normalize_group(block, &meta, inherited, env.style.colors.is_dark)
                     });
+                    fill_toc_entries(doc, &mut normalized);
                     let laid = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                     let bytes = cached_block_bytes(&laid);
                     self.bytes += bytes;

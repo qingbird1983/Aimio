@@ -37,6 +37,15 @@ pub struct BlockUiState {
     pub source_fold: Option<u16>,
 }
 
+/// WikiLink 解析结果状态（Phase-30）：App 在布局前经工作区解析本文档全部 WikiLink 后写入
+/// `UiState::wiki`（键 = `[[target#anchor]]` 编码）；缺失态只改前景 token，不阻断链接命中。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WikiLinkStatus {
+    #[default]
+    Resolved,
+    Missing,
+}
+
 /// 当前帧的交互状态表（覆盖层维护并传入基座）；块表进入排版缓存键，
 /// 悬停瞬时字段不进入缓存键（场景/覆盖层直接消费，悬停不触发重排）。
 #[derive(Clone, Debug, Default)]
@@ -54,6 +63,8 @@ pub struct UiState {
     pub lang_hover: Option<BlockId>,
     /// 预览模式隐藏表格右上悬停复制按钮（代码块 / Mermaid 复制保留）。阅读与编辑各用独立排版缓存，同缓存内不变。
     pub hide_table_copy: bool,
+    /// WikiLink 解析结果表（App 注入；键 = `wiki_link_href` 编码）。进入排版缓存键。
+    pub wiki: std::collections::HashMap<String, WikiLinkStatus>,
 }
 
 impl UiState {
@@ -63,6 +74,11 @@ impl UiState {
 
     pub fn block_mut(&mut self, id: BlockId) -> &mut BlockUiState {
         self.blocks.entry(id).or_default()
+    }
+
+    /// 取 WikiLink 状态；未入表按 `Resolved`（App 未注入时保持普通内部链接样式）。
+    pub fn wiki_status(&self, href: &str) -> WikiLinkStatus {
+        self.wiki.get(href).copied().unwrap_or_default()
     }
 }
 

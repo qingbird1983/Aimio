@@ -7,6 +7,14 @@
 
 ### Added
 
+- **Phase-30 M3 排版、场景与导出（2027-01-01）**：
+  - `note_dialect.rs` 上移为 crate 顶层模块（供 semantic 与文档导出共用）；`document/toc.rs` 提供 `[TOC]` 识别、`doc_toc_entries`（由 `RichDoc` 标题递归生成）与 `doc_toc_signature`（TOC 块缓存键）；`semantic::fill_toc_entries` 在整篇投影与块级/窗口缓存路径填入条目。
+  - L2 token：`DocumentColors` 新增 `tag`/`tag_bg`（行内标签前景与圆角底色）与 `wiki_missing`（WikiLink 缺失态前景）；内部链接与 `[TOC]` 条目沿用 `link`。`Typeset` 行内 span 接入标签/缺失态样式。
+  - 缺失态注入契约：`UiState.wiki: HashMap<String, WikiLinkStatus>`（键 = `wiki_link_href` 的 `[[target#anchor]]`；默认 `Resolved`），`BlockCacheKey.wiki` 与窗口键 `ui_signature` 含解析表签名；WikiLink 走既有链接通道（`Item::Link`/`HitRegion::Link` url=`[[target#anchor]]`）。
+  - L3：`LayoutFamily::TableOfContents { entries }` 改排大纲列表块（缩进 `level - 1`、条目链接 `#slug`，无标题空块零高；`BlockCacheKey.toc`/`EstimateKey.toc` 含大纲签名）；嵌入图宽验证（`![[ok.png|120]]` → 120×60）。M1 段落占位移除。
+  - 标记显隐：`inline_markup` 增加方言 `markup` 开闭标记，Shown/reveal 时按显示文字两侧合成原语法（`[[target#anchor|`/`]]` 等），Hidden 仍只显别名/目标。
+  - 导出：新增 `document/export_dialect.rs`（由 `export_text.rs` 调用），可读文本展开 WikiLink/嵌入/`[TOC]` 条目；HTML 输出 `<a class="wikilink" href>`、`<img src alt width>`、`<span class="tag">`、`<nav class="toc">` 列表；Markdown 往返保留原文。
+  - 测试：`phase30_dialect.rs` 新增 5 条（13 条全过）+ `m3_image_pipeline.rs` 嵌入图宽 1 条；全量工作区测试、fmt、clippy `-D warnings`、check-size、check-secrets、govern verify 通过。
 - **Phase-30 M2 工作区解析（2027-01-01）**：
   - `aimio-workspace::links` 新增 `WikiTarget { Anchor | Document | Missing }`、`resolve_wiki_link`（按名/相对路径/同文档锚点；省略 `.md`/`.markdown` 自动补全；精确→ASCII 忽略大小写；同目录优先→工作区相对路径字典序第一）、`resolve_wiki_image`（仅图片嵌入目标）；盘符/UNC/绝对路径拒绝 + canonicalize 前缀校验 + 词法规范化（`..` 仅允许在工作区根内）。
   - `heading_slugs` 下沉 `aimio-markdown::parse::outline`（`aimio_workspace` 重导出保持 API）；新增 `TocEntry { depth, text, slug }` 与 `toc_entries`（`[TOC]` 块渲染用，M3 接入）。

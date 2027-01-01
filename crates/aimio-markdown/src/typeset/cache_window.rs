@@ -46,6 +46,26 @@ pub(super) fn ui_signature(ui: &UiState) -> u64 {
     items.sort_by_key(|(id, _)| *id);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     items.hash(&mut hasher);
+    wiki_signature(ui).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// `[TOC]` 块的大纲缓存键：仅 TOC 块携带大纲签名，其它块恒 0。
+pub(super) fn toc_cache_key(block: &crate::document::Block, toc_sig: u64) -> u64 {
+    if crate::document::toc::is_toc_block(block) {
+        toc_sig
+    } else {
+        0
+    }
+}
+
+/// WikiLink 解析结果表签名（按键排序哈希，HashMap 次序无关）。
+pub(super) fn wiki_signature(ui: &UiState) -> u64 {
+    let mut items: Vec<(&String, &crate::typeset::types::WikiLinkStatus)> =
+        ui.wiki.iter().collect();
+    items.sort_by(|a, b| a.0.cmp(b.0));
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    items.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -218,7 +238,9 @@ impl LayoutCache {
                     self.skeleton_rows[idx].key = key.clone();
                     key
                 };
-                let normalized = normalize_group(block, meta, inherited, env.style.colors.is_dark);
+                let mut normalized =
+                    normalize_group(block, meta, inherited, env.style.colors.is_dark);
+                crate::semantic::fill_toc_entries(doc, &mut normalized);
                 let laid_block = Rc::new(layout_group_top(&ctx, &normalized, block_env));
                 let bytes = cached_block_bytes(&laid_block);
                 self.bytes += bytes;

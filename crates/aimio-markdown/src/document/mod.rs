@@ -13,6 +13,7 @@ pub mod clipboard;
 pub mod convert;
 mod edit;
 mod export;
+mod export_dialect;
 mod export_text;
 pub mod flow;
 pub mod footnote;
@@ -40,6 +41,7 @@ mod sync;
 mod table;
 mod text;
 mod text_edit;
+pub(crate) mod toc;
 
 pub use activity::{SelectionActivity, selection_activity};
 pub use block_ops::{

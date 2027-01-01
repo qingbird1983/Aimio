@@ -153,7 +153,7 @@ fn inline_reveal_ranges(doc: &RichDoc, caret: &DocPos, out: &mut Vec<Range<usize
         }
     }
     // 笔记方言（WikiLink / 图片嵌入 / 行内标签，Phase-30）：光标接触时暴露整段源语法。
-    for range in crate::semantic::inline_dialect::marker_ranges(&text.text) {
+    for range in crate::note_dialect::marker_ranges(&text.text) {
         if range.start <= offset
             && offset <= range.end
             && let Some(range) = source_range(range.start, range.end)

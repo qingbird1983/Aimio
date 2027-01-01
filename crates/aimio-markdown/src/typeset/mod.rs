@@ -52,5 +52,5 @@ pub use text::TextEngineExt;
 pub use types::{
     ActionKind, BlockChrome, BlockUiState, DisplayKey, DisplayOptions, Hit, HoverRing, Item,
     LaidBlock, LaidDoc, LaidLine, LeafBox, MarkVisibility, MediaButton, MediaKind, MediaLink,
-    MediaSlot, ModelMap, ScrollRegion, SourceCardMap, Span, UiState,
+    MediaSlot, ModelMap, ScrollRegion, SourceCardMap, Span, UiState, WikiLinkStatus,
 };

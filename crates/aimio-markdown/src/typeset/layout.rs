@@ -438,16 +438,15 @@ pub(super) fn layout_block_into(
         LayoutFamily::Paragraph => {
             layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
         }
-        LayoutFamily::TableOfContents => {
-            // Phase-30 M1 语义占位：暂按段落渲染（原文随 inlines 保留）；M3 改为文档大纲列表块。
-            layout_paragraph(ctx, out, block, origin_x, origin_y, width, env)
+        LayoutFamily::TableOfContents { entries } => {
+            super::layout_flow::layout_toc(ctx, out, entries, origin_x, origin_y, width)
         }
         LayoutFamily::EmptyParagraph => {
             layout_empty_paragraph(ctx, out, block, origin_x, origin_y, width, env)
         }
         LayoutFamily::Heading { level } => {
             let spec = typo.heading_at(*level, env.first_doc);
-            let atoms = flatten_inlines(&block.inlines);
+            let atoms = flatten_inlines(&block.inlines, ctx.ui);
             let font = Font::ui(spec.size).weight(typo.heading_weight);
             let color = linear_color(ctx, env);
             let align = block.align.unwrap_or(env.align);

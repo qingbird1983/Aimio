@@ -3,14 +3,21 @@
 //! 只消费 `RichDoc` 模型；不读解析 AST、不依赖 `render`/`typeset`。输出为确定性文本，
 //! 供 `aimio-core export --to text|html` 使用。
 
+use super::export_dialect::{dialect_html, dialect_plain, toc_html, toc_plain};
 use crate::document::export::ExportError;
 use crate::document::import::import_inline;
 use crate::document::model::*;
+use crate::document::toc::{doc_toc_entries, is_toc_text};
+use crate::heading::TocEntry;
 
 fn inline_plain(text: &RichText) -> String {
     let mut out = String::new();
     for run in &text.runs {
         let slice = text.text.get(run.range.clone()).unwrap_or("");
+        let prev = text
+            .text
+            .get(..run.range.start.min(text.text.len()))
+            .and_then(|prefix| prefix.chars().next_back());
         match &run.marks.inline {
             Some(InlineObject::Math(tex)) => out.push_str(tex),
             Some(InlineObject::Image { alt, .. }) | Some(InlineObject::ImageRef { alt, .. }) => {
@@ -29,7 +36,7 @@ fn inline_plain(text: &RichText) -> String {
                     out.push(' ');
                 }
             }
-            None => out.push_str(slice),
+            None => dialect_plain(slice, prev, &mut out),
         }
     }
     out
@@ -54,17 +61,18 @@ fn comment_only_html(raw: &str) -> bool {
     rest.trim().is_empty()
 }
 
-fn plain_blocks(blocks: &[Block], out: &mut Vec<String>) {
+fn plain_blocks(blocks: &[Block], entries: &[TocEntry], out: &mut Vec<String>) {
     for block in blocks {
-        let rendered = plain_block(block);
+        let rendered = plain_block(block, entries);
         if !rendered.is_empty() {
             out.push(rendered);
         }
     }
 }
 
-fn plain_block(block: &Block) -> String {
+fn plain_block(block: &Block, entries: &[TocEntry]) -> String {
     match &block.kind {
+        BlockKind::Paragraph if is_toc_text(&block.text) => toc_plain(entries),
         BlockKind::Paragraph | BlockKind::Heading { .. } => inline_plain(&block.text),
         BlockKind::CodeBlock { .. } => block.text.text.clone(),
         BlockKind::Blockquote { callout } => {
@@ -76,7 +84,7 @@ fn plain_block(block: &Block) -> String {
             {
                 parts.push(title);
             }
-            plain_blocks(&block.children, &mut parts);
+            plain_blocks(&block.children, entries, &mut parts);
             parts.join("\n\n")
         }
         BlockKind::List { ordered, start } => {
@@ -100,7 +108,7 @@ fn plain_block(block: &Block) -> String {
                     _ => "",
                 };
                 let mut parts = Vec::new();
-                plain_blocks(&item.children, &mut parts);
+                plain_blocks(&item.children, entries, &mut parts);
                 let body = parts.join("\n");
                 lines.push(format!("{marker}{checkbox}{}", body.replace('\n', "\n  ")));
             }
@@ -108,7 +116,7 @@ fn plain_block(block: &Block) -> String {
         }
         BlockKind::ListItem { .. } => {
             let mut parts = Vec::new();
-            plain_blocks(&block.children, &mut parts);
+            plain_blocks(&block.children, entries, &mut parts);
             parts.join("\n\n")
         }
         BlockKind::Table { header, rows, .. } => {
@@ -135,7 +143,7 @@ fn plain_block(block: &Block) -> String {
         BlockKind::ThematicBreak => "---".to_owned(),
         BlockKind::FootnoteDefinition { identifier, .. } => {
             let mut parts = Vec::new();
-            plain_blocks(&block.children, &mut parts);
+            plain_blocks(&block.children, entries, &mut parts);
             format!("[^{identifier}]: {}", parts.join("\n\n"))
         }
     }
@@ -144,11 +152,12 @@ fn plain_block(block: &Block) -> String {
 /// 把富文档导出为可读纯文本（保留块结构与行内文字，去掉 Markdown 样式标记）。
 pub fn export_plain_text(doc: &RichDoc) -> Result<String, ExportError> {
     let mut parts = Vec::new();
-    plain_blocks(&doc.blocks, &mut parts);
+    let entries = doc_toc_entries(doc);
+    plain_blocks(&doc.blocks, &entries, &mut parts);
     Ok(parts.join("\n\n"))
 }
 
-fn escape_html(text: &str) -> String {
+pub(super) fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         match ch {
@@ -214,6 +223,10 @@ fn inline_html(text: &RichText) -> String {
     let mut out = String::new();
     for run in &text.runs {
         let slice = text.text.get(run.range.clone()).unwrap_or("");
+        let prev = text
+            .text
+            .get(..run.range.start.min(text.text.len()))
+            .and_then(|prefix| prefix.chars().next_back());
         match &run.marks.inline {
             Some(InlineObject::Math(tex)) => {
                 let inner = format!("<span class=\"math\">{}</span>", escape_html(tex));
@@ -258,25 +271,26 @@ fn inline_html(text: &RichText) -> String {
                 }
             }
             None => {
-                let escaped = escape_html(slice);
-                out.push_str(&wrap_inline_marks(&escaped, &run.marks));
+                let inner = dialect_html(slice, prev);
+                out.push_str(&wrap_inline_marks(&inner, &run.marks));
             }
         }
     }
     out
 }
 
-fn html_blocks(blocks: &[Block], out: &mut Vec<String>) {
+fn html_blocks(blocks: &[Block], entries: &[TocEntry], out: &mut Vec<String>) {
     for block in blocks {
-        let rendered = html_block(block);
+        let rendered = html_block(block, entries);
         if !rendered.is_empty() {
             out.push(rendered);
         }
     }
 }
 
-fn html_block(block: &Block) -> String {
+fn html_block(block: &Block, entries: &[TocEntry]) -> String {
     match &block.kind {
+        BlockKind::Paragraph if is_toc_text(&block.text) => toc_html(entries),
         BlockKind::Paragraph => format!("<p>{}</p>", inline_html(&block.text)),
         BlockKind::Heading { level } => {
             let level = (*level).clamp(1, 6);
@@ -308,7 +322,7 @@ fn html_block(block: &Block) -> String {
                     escape_html(&title)
                 ));
             }
-            html_blocks(&block.children, &mut children);
+            html_blocks(&block.children, entries, &mut children);
             format!(
                 "<blockquote{kind_attr}>{}</blockquote>",
                 children.join("\n")
@@ -323,7 +337,7 @@ fn html_block(block: &Block) -> String {
             let mut items = Vec::new();
             for item in &block.children {
                 let mut parts = Vec::new();
-                html_blocks(&item.children, &mut parts);
+                html_blocks(&item.children, entries, &mut parts);
                 let checkbox = match &item.kind {
                     BlockKind::ListItem {
                         checked: Some(checked),
@@ -339,7 +353,7 @@ fn html_block(block: &Block) -> String {
         }
         BlockKind::ListItem { .. } => {
             let mut parts = Vec::new();
-            html_blocks(&block.children, &mut parts);
+            html_blocks(&block.children, entries, &mut parts);
             parts.join("\n")
         }
         BlockKind::Table {
@@ -411,7 +425,7 @@ fn html_block(block: &Block) -> String {
         BlockKind::ThematicBreak => "<hr>".to_owned(),
         BlockKind::FootnoteDefinition { identifier, .. } => {
             let mut parts = Vec::new();
-            html_blocks(&block.children, &mut parts);
+            html_blocks(&block.children, entries, &mut parts);
             format!(
                 "<div class=\"footnote\" id=\"fn-{}\">{}</div>",
                 escape_html(identifier),
@@ -424,7 +438,8 @@ fn html_block(block: &Block) -> String {
 /// 把富文档导出为语义化 HTML 片段（不含 `<html>`/`<head>`/样式主题；块间换行分隔）。
 pub fn export_html(doc: &RichDoc) -> Result<String, ExportError> {
     let mut parts = Vec::new();
-    html_blocks(&doc.blocks, &mut parts);
+    let entries = doc_toc_entries(doc);
+    html_blocks(&doc.blocks, &entries, &mut parts);
     Ok(parts.join("\n"))
 }
 

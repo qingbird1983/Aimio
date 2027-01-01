@@ -21,6 +21,7 @@ pub(super) struct RevealFlags {
     pub(super) sup: bool,
     pub(super) code: bool,
     pub(super) link: bool,
+    pub(super) markup: bool,
 }
 
 impl RevealFlags {
@@ -34,6 +35,7 @@ impl RevealFlags {
             sup: true,
             code: true,
             link: true,
+            markup: true,
         }
     }
 }
@@ -88,6 +90,37 @@ fn mark_bool_runs(
         if lo != usize::MAX && lo <= hi && visible(&(lo..hi)) {
             for flag in &mut flags[start..index] {
                 apply(flag);
+            }
+        }
+    }
+}
+
+/// 方言原子（WikiLink 等）的源区间被 pin/reveal 覆盖时显示原语法标记。
+fn mark_markup_runs(
+    atoms: &[FlatInline],
+    ranges: &[Option<Range<usize>>],
+    visible: &dyn Fn(&Range<usize>) -> bool,
+    flags: &mut [RevealFlags],
+) {
+    let mut index = 0usize;
+    while index < atoms.len() {
+        if atoms[index].markup.is_none() {
+            index += 1;
+            continue;
+        }
+        let start = index;
+        let mut lo = usize::MAX;
+        let mut hi = 0usize;
+        while index < atoms.len() && atoms[index].markup.is_some() {
+            if let Some(range) = &ranges[index] {
+                lo = lo.min(range.start);
+                hi = hi.max(range.end);
+            }
+            index += 1;
+        }
+        if lo != usize::MAX && lo <= hi && visible(&(lo..hi)) {
+            for flag in &mut flags[start..index] {
+                flag.markup = true;
             }
         }
     }
@@ -188,6 +221,7 @@ pub(super) fn visible_flags(
         |f| f.code = true,
     );
     mark_link_runs(atoms, ranges, visible, &mut flags);
+    mark_markup_runs(atoms, ranges, visible, &mut flags);
     flags
 }
 
@@ -202,6 +236,7 @@ pub(super) struct RunState {
     pub(super) sup: bool,
     pub(super) code: bool,
     pub(super) link_markup: Option<String>,
+    pub(super) markup: Option<(usize, String, String)>,
 }
 
 impl RunState {
@@ -223,6 +258,7 @@ impl RunState {
             sup,
             code,
             link_markup: atom.link_markup.clone(),
+            markup: atom.markup.clone(),
         })
     }
 }
@@ -316,6 +352,14 @@ pub(super) fn transition(
     }
     if prev.link_markup != cur.link_markup && cur.link_markup.is_some() {
         marker.push('[');
+    }
+    if prev.markup != cur.markup {
+        if let Some((_, _, close)) = &prev.markup {
+            marker.push_str(close);
+        }
+        if let Some((_, open, _)) = &cur.markup {
+            marker.push_str(open);
+        }
     }
     if !prev.bold && cur.bold {
         marker.push_str("**");

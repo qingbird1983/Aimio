@@ -113,8 +113,10 @@ impl SourcedInline {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayoutFamily {
     Paragraph,
-    /// `[TOC]` 独占段落（Phase-30）。
-    TableOfContents,
+    /// `[TOC]` 独占段落（Phase-30）：条目由整篇文档大纲生成（M3 渲染为大纲列表块）。
+    TableOfContents {
+        entries: Vec<crate::heading::TocEntry>,
+    },
     Heading {
         level: u8,
     },
@@ -242,7 +244,7 @@ impl LayoutBlock {
     pub fn to_semantic(&self) -> super::SemanticBlock {
         let family = match &self.family {
             LayoutFamily::Paragraph => BlockFamily::Paragraph,
-            LayoutFamily::TableOfContents => BlockFamily::TableOfContents,
+            LayoutFamily::TableOfContents { .. } => BlockFamily::TableOfContents,
             LayoutFamily::Heading { level } => BlockFamily::Heading { level: *level },
             LayoutFamily::List { ordered, start } => BlockFamily::List {
                 ordered: *ordered,

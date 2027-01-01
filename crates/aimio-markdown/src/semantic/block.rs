@@ -36,9 +36,28 @@ pub fn normalize_layout(doc: &RichDoc, meta: &DocMeta, dark: bool) -> Vec<Layout
     let mut groups = Vec::with_capacity(doc.blocks.len());
     for block in doc.blocks.iter() {
         let inherited = step_align(block, &mut stack);
-        groups.push(normalize_group(block, meta, inherited, dark));
+        let mut group = normalize_group(block, meta, inherited, dark);
+        fill_toc_entries(doc, &mut group);
+        groups.push(group);
     }
     groups
+}
+
+/// 给 `[TOC]` 块填入整篇文档大纲条目（整篇投影与缓存单块路径共用的后处理）。
+pub(crate) fn fill_toc_entries(doc: &RichDoc, group: &mut LayoutGroup) {
+    if !group
+        .blocks
+        .iter()
+        .any(|block| matches!(block.family, LayoutFamily::TableOfContents { .. }))
+    {
+        return;
+    }
+    let entries = crate::document::toc::doc_toc_entries(doc);
+    for block in &mut group.blocks {
+        if let LayoutFamily::TableOfContents { entries: slot } = &mut block.family {
+            *slot = entries.clone();
+        }
+    }
 }
 
 /// 跨块 HTML 对齐栈步进（L1 唯一读取 `HtmlBlock.raw` 做对齐追踪的位置）。
@@ -71,15 +90,6 @@ pub fn normalize_group(
         edit_source,
         blocks,
     }
-}
-
-/// `[TOC]` 独占段落（纯文本、无样式、大小写不敏感；任意位置）。
-fn is_toc_paragraph(text: &RichText) -> bool {
-    let trimmed = text.text.trim();
-    trimmed.eq_ignore_ascii_case("[toc]")
-        && !trimmed.is_empty()
-        && !text.runs.is_empty()
-        && text.runs.iter().all(|run| run.marks.is_plain())
 }
 
 fn inline_ctx<'a>(meta: &'a DocMeta, presentation: ImagePresentation) -> InlineCtx<'a> {
@@ -127,14 +137,18 @@ fn normalize_block_layout(
     let text_path = leaf_path(chain, PlacePath::Text);
     match &block.kind {
         BlockKind::Paragraph => {
-            let inlines = normalize_inlines_sourced(&block.text, &ctx);
-            if is_toc_paragraph(&block.text) {
-                let mut laid =
-                    LayoutBlock::empty(text_path, LayoutFamily::TableOfContents, inherited, source);
-                laid.inlines = inlines;
-                out.push(laid);
+            if crate::document::toc::is_toc_text(&block.text) {
+                out.push(LayoutBlock::empty(
+                    text_path,
+                    LayoutFamily::TableOfContents {
+                        entries: Vec::new(),
+                    },
+                    inherited,
+                    source,
+                ));
                 return;
             }
+            let inlines = normalize_inlines_sourced(&block.text, &ctx);
             out.extend(paragraph_blocks(inlines, inherited, text_path, source));
         }
         BlockKind::Heading { level } => {
