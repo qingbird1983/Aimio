@@ -1,28 +1,31 @@
 # 工作上下文交接卡
 
-- 更新：2027-01-01（会话主题：启动链路 WikiLink 同步扫描回归修复）
+- 更新：2027-01-02（会话主题：分支合并清理、CI 修复与 v0.1.6 发布）
 
 ## 当前状态（对照 roadmap 看板）
 
-- 治理：T2 标准、模板版本 v2.1。版本 **0.1.5（已发布，Release workflow 成功）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
-- 分支：当前 `phase-30-markdown-dialects`（未推送/未合并）；Phase-30 M1~M6 已完成并验收（M6 收尾提交 `589cfce`），本轮修复在其上新增提交（`fix(app): skip wikilink directory scan for documents without links`）。
-- 安装版（含本轮修复，所有者 2027-01-01 实机验收通过）：`target\release\aimio.exe` 24,464,896 B（17:55:39，sha256 `119bf1b923053d926e686d934f6e4e2ee1e08f1191ceccfbee1d3667404aac2d`）；`dist\aimio-0.1.5-setup.exe` 8,886,175 B（18:02:28，sha256 `e3a797a44273d9080ca49f9f6df29f2b53e7836bda8df1e2fdae123ae74f149f`）。GitHub Release v0.1.5 资产保持原 CI 构建不变。
+- 治理：T2 标准、模板版本 v2.1。版本 **0.1.6（已发布）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
+- 分支：`main` 与 `origin/main` 同步（最新提交 `23798c1`）；`phase-30-markdown-dialects` 已合并入 `main`，本地已合并分支 `phase-29-unified-source-truth`、`q-244-gallery-thumb-pipeline`、`phase-30-markdown-dialects` 及临时发布/修复分支均已删除；当前无本地 feature 分支。
+- CI：main CI 绿（run `53263692131`，提交 `23798c1`）；Release workflow 绿（run `53265001804`）。
+- 发布：[GitHub Release Aimio v0.1.6](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.6)（正式版，资产 `aimio-0.1.6-setup.exe` 8,884,430 B，digest `sha256:1c67e77717912052df66596a8ec24b680baffecc7172b0990ec08dd3ba86969e`）。
+- 安装版（最终提交 `23798c1` 本地重建）：`target\release\aimio.exe` 24,463,872 B（2027-01-02 15:29:43，版本 0.1.6，sha256 `d32b8e2637f43f401c23155b180dbd607367881674a7c67a74e43f41ab642fbb`）；`dist\aimio-0.1.6-setup.exe` 8,886,175 B（15:29:49，sha256 `89bc15905f6cde258d1083bad6d133fa259c32776d2cd95e6208d21001a2b456`）。
 
-## 本轮完成了什么（2027-01-01，启动链路修复）
+## 本轮完成了什么（2027-01-02）
 
-1. 现象：资源管理器双击 md 文档（用户本机某 53KB 无 WikiLink 文档，位于大目录根下），要 1–2 秒才弹出窗口/内容；此前秒开。
-2. 根因（Phase-30 M4 `b54c0fa` 回归）：`crates/aimio-app/src/workspace/wiki.rs::sync_wiki_links` 缓存键含 `revision`/`units_generation`/`units_ready`，变化即重算；不管文档有无 WikiLink 都调用 `wiki_files` → `app.scanned` 无该根时 `collect_files(文档所在目录)` 同步递归扫描到 50k 条目上限。无工作区文档根回退到文档所在目录（该大目录含 33 万条目，debug CLI 扫描 2.6 秒）；长文档渐进解析多次改变代次 → 多次重扫，首帧即卡。
-3. 修复（`crates/aimio-app/src/workspace/wiki.rs`）：
-   - `links.is_empty()` 时只记录缓存键、清空 targets/status，不访问文件系统。
-   - 文件表缓存 `WikiLinksState.files: Option<(root, scan_epoch, Vec<PathBuf>)>`，仅当根变化或 `scan_epoch` 变化才重取；文档 revision/解析代次变化复用缓存。
-4. 测试：`workspace::links::tests` 新增 2 条（无 WikiLink 不建文件表；解析代次变化复用文件表、`scan_epoch` 变化才重取新文件），共 7 条通过；全量 `cargo test --workspace` **1614 passed / 0 failed**（一次并行跑曾偶发 `base_media_source_toggle_expands_with_fold_animation` 失败，单跑与重跑通过）；fmt、`cargo clippy --workspace --all-targets --locked -- -D warnings`、check-size（1 项既有软上限提醒）、check-secrets 通过。
-5. 实测：`target\release\aimio.exe`（17:55:39 构建）带目标文档冷启动到窗口标题出现 3 次：226 / 94 / 110 ms。
+1. **分支合并与清理**：`phase-30-markdown-dialects` fast-forward 合并入 `main`（含 Phase-30 M1~M6 与启动链路修复）；删除 3 个已合并本地分支及临时 `release-v0.1.6` / 修复分支。远端只有一个分支 `main`。
+2. **v0.1.6 发布**：版本 0.1.5→0.1.6（`Cargo.toml` / `Cargo.lock`）；发布日志 `.github/release-notes/v0.1.6.md`；发布提交 `6ca70ef`；tag `v0.1.6` 推送触发 Release workflow，产物 `aimio-0.1.6-setup.exe` 8,884,430 B（digest `sha256:1c67e77717912052df66596a8ec24b680baffecc7172b0990ec08dd3ba86969e`），Release 正式版已创建。
+3. **CI 抖动与真实缺陷修复（4 个提交）**：
+   - `a76382b` `ci(tests)`：`ci.yml` test 步骤限制 `RUST_TEST_THREADS=2`；缩略图等待测试超时 20s→60s；`aimio-platform` 管道测试接收超时 2s→5s；移除 roadmap §3.1 既有 CI flaky 条目。
+   - `21ab0a7` `docs`：清除 CHANGELOG/CONTEXT 中本机绝对路径（check-secrets 命中）。
+   - `3f57377` `fix(platform)`：命名管道监听 `ConnectNamedPipe` 返回非 pending 错误（如 `ERROR_NO_DATA`，客户端抢先连上又立即关闭）时不再等事件直到 10s 连接超时，改按未连接关闭重开；这是管道测试偶发超时的真实根因（空探测连接后转发停顿约 10 秒）。
+   - `23798c1` `fix(platform)`：清掉未使用的 `ERROR_NO_DATA` 常量（clippy `-D warnings` 硬门禁）。
+4. **CI 失败排查记录**：`6ca70ef`/21ab0a7/3f57377 上多次失败分别来自 gallery 缩略图等待超时（runner 并发/时序）、`aimio-platform` 管道测试、`layout.rs` fresh_start 时序、check-secrets 本机路径、clippy 死常量；修复后最终 `23798c1` CI 绿灯。
+5. **测试基线**：本地 `cargo test --workspace` 1614 passed / 0 failed；fmt、clippy `-D warnings`、check-size、check-secrets 通过；Release workflow 成功。
 
 ## 下一步（按优先级）
 
-1. 本轮修复已验收且安装版已重建（见上）；等所有者决定分支推送/合并与后续阶段。
-2. backlog 新增：WikiLink 文件表后台扫描（无已扫描工作区/大根目录首次仍有同步扫描一次；`wiki_click_target` 点击仍实时扫描）。
-3. 既有 backlog：转义 `\#tag` 源字节修复、`![[文档]]` 文档嵌入、定义列表 B3、Emoji 短码 B8、`aimio-platform` 管道测试 CI flaky。
+1. 后续阶段/任务按所有者指示立项（先设计/看板再动代码）。
+2. 既有 backlog：WikiLink 文件表后台扫描（无已扫描工作区/大根目录首次仍有同步扫描一次；`wiki_click_target` 点击仍实时扫描）、转义 `\#tag` 源字节修复、`![[文档]]` 文档嵌入、定义列表 B3、Emoji 短码 B8。
 
 ## 未决问题
 
@@ -30,6 +33,7 @@
 
 ## 关键提醒
 
-- 本轮只改 `workspace/wiki.rs` + 2 条测试 + 文档记录；未改解析/渲染语义。
-- WikiLink 文件表缓存只在根或 `scan_epoch` 变化时刷新；显示侧缺失态可能滞后到下一次扫描代次变化，点击时 `wiki_click_target` 仍实时扫描判定最新。
-- 测试基线：Phase-30 M6 后 1612/0/1，本轮修复后 **1614 passed / 0 failed**。
+- CI test 步骤限制 `RUST_TEST_THREADS=2`（`ci.yml`）用于降低 4 核 runner 时序敏感测试抖动；若后续测试变慢可按需评估。
+- 命名管道监听对 `ConnectNamedPipe` 只对 `ERROR_PIPE_CONNECTED`（已完成）与 `ERROR_IO_PENDING`（等事件）分支处理，其它错误直接关闭重开。
+- 文档/日志中禁止写个人绝对路径（check-secrets 硬门禁）：用“用户本机某目录”等脱敏表述。
+- 本地 `dist\aimio-0.1.6-setup.exe` 与 GitHub Release 资产不是同一构建（本地 8,886,175 B vs CI 8,884,430 B），两者版本均为 0.1.6。
