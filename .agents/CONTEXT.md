@@ -10,8 +10,8 @@
 
 ## 本轮完成了什么（2027-01-01，启动链路修复）
 
-1. 现象：资源管理器双击 md 文档（如 `E:\Warehouse\异步子智能体大团队思路调研与重启借鉴.md`，53KB 无 WikiLink），要 1–2 秒才弹出窗口/内容；此前秒开。
-2. 根因（Phase-30 M4 `b54c0fa` 回归）：`crates/aimio-app/src/workspace/wiki.rs::sync_wiki_links` 缓存键含 `revision`/`units_generation`/`units_ready`，变化即重算；不管文档有无 WikiLink 都调用 `wiki_files` → `app.scanned` 无该根时 `collect_files(文档所在目录)` 同步递归扫描到 50k 条目上限。无工作区文档根回退到文档所在目录（`E:\Warehouse` 有 33 万条目，debug CLI 扫描 2.6 秒）；长文档渐进解析多次改变代次 → 多次重扫，首帧即卡。
+1. 现象：资源管理器双击 md 文档（用户本机某 53KB 无 WikiLink 文档，位于大目录根下），要 1–2 秒才弹出窗口/内容；此前秒开。
+2. 根因（Phase-30 M4 `b54c0fa` 回归）：`crates/aimio-app/src/workspace/wiki.rs::sync_wiki_links` 缓存键含 `revision`/`units_generation`/`units_ready`，变化即重算；不管文档有无 WikiLink 都调用 `wiki_files` → `app.scanned` 无该根时 `collect_files(文档所在目录)` 同步递归扫描到 50k 条目上限。无工作区文档根回退到文档所在目录（该大目录含 33 万条目，debug CLI 扫描 2.6 秒）；长文档渐进解析多次改变代次 → 多次重扫，首帧即卡。
 3. 修复（`crates/aimio-app/src/workspace/wiki.rs`）：
    - `links.is_empty()` 时只记录缓存键、清空 targets/status，不访问文件系统。
    - 文件表缓存 `WikiLinksState.files: Option<(root, scan_epoch, Vec<PathBuf>)>`，仅当根变化或 `scan_epoch` 变化才重取；文档 revision/解析代次变化复用缓存。

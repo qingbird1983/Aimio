@@ -159,7 +159,7 @@
 
 - **CI 测试稳定性（2027-01-02）**：CI runner 4 核并发下时序敏感测试偶发超时（缩略图等待、命名管道、列表扫描）；`ci.yml` test 步骤限制 `RUST_TEST_THREADS=2`，缩略图等待测试超时 20s→60s，`aimio-platform` 管道测试接收超时 2s→5s、发送重试 20→80 次（约 2 秒）；移除 roadmap §3.1 既有 CI flaky 条目。
 - **启动链路：打开文档不再递归扫描文档所在目录（2027-01-01，Phase-30 M4 回归修复）**：
-  - 根因：`workspace/wiki.rs::sync_wiki_links` 在缓存键变化时无条件取工作区文件表，文档没有 WikiLink 也照扫；无工作区文档的根回退到文档所在目录，位于大目录（如 `E:\Warehouse`，33 万条目、50k 预算扫描约 1–2 秒）时在首帧与每次解析阶段变化时同步递归扫描，双击打开文档要等 1–2 秒才出窗口内容。
+  - 根因：`workspace/wiki.rs::sync_wiki_links` 在缓存键变化时无条件取工作区文件表，文档没有 WikiLink 也照扫；无工作区文档的根回退到文档所在目录，位于大型目录（用户本机某目录含约 33 万条目，50k 预算扫描约 1–2 秒）时在首帧与每次解析阶段变化时同步递归扫描，双击打开文档要等 1–2 秒才出窗口内容。
   - 修复：先收集链接，空链接直接记录缓存键返回、不碰文件系统；非空时文件表按（根、`scan_epoch`）缓存在 `WikiLinksState`，文档 revision/解析代次变化不再重扫目录。
   - 测试：`workspace::links::tests::document_without_wikilinks_does_not_scan_its_directory`、`wikilink_file_table_is_cached_until_scan_epoch_changes`；`cargo test -p aimio-app` 全绿；实测 `target\release\aimio.exe` 打开目标文档冷启动到窗口标题出现 94–226 ms（3 次）。
   - 所有者实机验收通过（2027-01-01）；安装版重建（版本沿用 0.1.5 不升）：`cargo build --release -p aimio --locked` → `target\release\aimio.exe` 24,464,896 B（2027-01-01 17:55:39，sha256 `119bf1b923053d926e686d934f6e4e2ee1e08f1191ceccfbee1d3667404aac2d`）→ `ISCC.exe installer\aimio.iss` → `dist\aimio-0.1.5-setup.exe` 8,886,175 B（18:02:28，sha256 `e3a797a44273d9080ca49f9f6df29f2b53e7836bda8df1e2fdae123ae74f149f`）。
