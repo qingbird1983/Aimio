@@ -78,8 +78,6 @@ mod windows {
     const ERROR_ALREADY_EXISTS: u32 = 183;
     const ERROR_IO_PENDING: u32 = 997;
     const ERROR_PIPE_CONNECTED: u32 = 535;
-    /// 客户端在 ConnectNamedPipe 调用前已连上并关闭（探测连接竞态）：不得等待事件。
-    const ERROR_NO_DATA: u32 = 232;
     const PIPE_ACCESS_INBOUND: u32 = 0x1;
     const PIPE_TYPE_BYTE: u32 = 0;
     const PIPE_READMODE_BYTE: u32 = 0;
