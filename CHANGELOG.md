@@ -7,6 +7,7 @@
 
 ### Added
 
+- **v0.1.6 发布（2027-01-02）**：合并 `phase-30-markdown-dialects` 到 `main`（Phase-30 Markdown 笔记方言与 CJK 定界符 + 启动链路 WikiLink 同步扫描修复；完整分节见发布日志 [.github/release-notes/v0.1.6.md](.github/release-notes/v0.1.6.md)）。版本 0.1.5→0.1.6（`Cargo.toml` / `Cargo.lock`）；本地门禁全绿（fmt / clippy `-D warnings` / 全量 **1614 passed / 0 failed** / check-size / check-secrets）；本地安装版 `dist\aimio-0.1.6-setup.exe`（构建结果见 Release 记录）。
 - **Phase-30 M6 总验收与安装版（2027-01-01）**：
   - 阶段报告 `docs/design/specs/phase-30/report.md`：A1~A9 自动验证通过、A10 所有者实机走查（2027-01-01）通过；架构接缝、体量核对、规范复查已记录；UI 走查阅读/编辑 L2 通过。
   - 全量门禁：`cargo test --workspace --locked` **1612 passed / 0 failed / 1 ignored**、`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`scripts/check-size`（1 项活文档软上限提醒）、`scripts/check-secrets`、`govern.py verify` 全绿。

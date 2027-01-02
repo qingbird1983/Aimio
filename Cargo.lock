@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "aimio"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-app",
  "winresource",
@@ -157,11 +157,11 @@ dependencies = [
 
 [[package]]
 name = "aimio-actions"
-version = "0.1.5"
+version = "0.1.6"
 
 [[package]]
 name = "aimio-app"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-actions",
  "aimio-config",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-cli"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-actions",
  "aimio-config",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-config"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-actions",
  "aimio-i18n",
@@ -205,14 +205,14 @@ dependencies = [
 
 [[package]]
 name = "aimio-editor"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-markdown",
 ]
 
 [[package]]
 name = "aimio-gallery"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-config",
  "aimio-i18n",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-i18n"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-markdown"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "gif",
  "icu_segmenter",
@@ -246,11 +246,11 @@ dependencies = [
 
 [[package]]
 name = "aimio-platform"
-version = "0.1.5"
+version = "0.1.6"
 
 [[package]]
 name = "aimio-translate"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-config",
  "aimio-markdown",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-update"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-config",
  "serde_json",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "aimio-workspace"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-config",
  "aimio-markdown",
@@ -4181,7 +4181,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "aimio-markdown",
  "aimio-translate",

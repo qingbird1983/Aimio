@@ -23,7 +23,7 @@
 
 ## 1. 任务看板
 
-### 1.1 当前里程碑（`v0.1.5`）
+### 1.1 当前里程碑（`v0.1.6`）
 
 **进行中**
 
@@ -33,7 +33,9 @@
 
 | 日期 | 范围 / 一句话结论 | 文档 |
 |---|---|---|
-| 2027-01-01 | Phase-30 Markdown 笔记方言与 CJK 定界符（WikiLink、Obsidian 图片嵌入、行内标签、`[TOC]`、CJK A3 补齐）；所有者验收通过，安装版已重建（v0.1.5 未升） | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) / [阶段报告](../specs/phase-30/report.md) |
+| 2027-01-02 | **v0.1.6 发布**（0.1.5→0.1.6；含 Phase-30 Markdown 笔记方言与 CJK 定界符、启动链路 WikiLink 扫描修复；完整见发布日志） | [GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.6) / [发布日志](../../../.github/release-notes/v0.1.6.md) |
+| 2027-01-01 | 启动链路修复：打开文档首帧不再递归扫描文档所在目录（WikiLink 回归）；所有者实机验收通过 | — |
+| 2027-01-01 | Phase-30 Markdown 笔记方言与 CJK 定界符（WikiLink、Obsidian 图片嵌入、行内标签、`[TOC]`、CJK A3 补齐）；所有者验收通过，随 v0.1.6 发布 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) / [阶段报告](../specs/phase-30/report.md) |
 | 2027-01-01 | **v0.1.5 发布**（0.1.4→0.1.5；含 Phase-29 源码单一真源与统一编辑坐标、Q-252 审计 47 修复；完整见发布日志） | [GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.5) / [发布日志](../../../.github/release-notes/v0.1.5.md) |
 | 2027-01-01 | Phase-29 源码单一真源与统一编辑坐标（M1~M4 + 验收后修复：双击展开不跳与 fold 动效、取消不可编辑对象单击环）；所有者验收通过，随 v0.1.5 发布 | [方案](../plans/phase-29-unified-source-truth.md) / [设计稿 00](../specs/phase-29/00-unified-source-truth.md) / [ADR-0026](../adr/ADR-0026-source-text-single-truth.md) |
 | 2027-01-01 | Q-252 修复审计 47 全部 14 条发现（5 Must / 6 Should / 3 Nice）；所有者验收通过，安装版已重建 | [调研 47](../research/47-ponytail-audit-2027-01-01.md) |
@@ -92,6 +94,7 @@
 
 ### 1.2 已发布里程碑摘要
 
+- **v0.1.6（2027-01-02）**：自 v0.1.5 以来的累计交付（Phase-30 Markdown 笔记方言：WikiLink 双链、Obsidian 图片嵌入、行内标签、`[TOC]` 目录块、CJK 括号边界强调、导出与往返保留方言；启动链路修复：无 WikiLink 文档不再递归扫描目录、文件表按根缓存）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.6)、[发布日志](../../../.github/release-notes/v0.1.6.md)。
 - **v0.1.5（2027-01-01）**：自 v0.1.4 以来的累计交付（Phase-29 源码单一真源与统一编辑坐标：统一 `TextDoc`/源字节坐标/源码卡展开与 fold 动效/手势收敛/语法标记固定/分栏选区同步/增量重解析；Q-252 审计 47 全部 14 条修复）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.5)、[发布日志](../../../.github/release-notes/v0.1.5.md)。
 - **v0.1.4（2026-12-31）**：自 v0.1.3 以来累计交付（Markdown 语法覆盖 Q-240 / Q-241、双栏源码→预览同步 Q-242、宫格缩略图统一管线 Q-243 / Q-244、预览图片交互与放大查看器 Q-245、审计 43 全部发现、审计 45 全部 44 条 Q-247 ~ Q-250）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.4)、[发布日志](../../../.github/release-notes/v0.1.4.md)。
 - **v0.1.3（2026-12-30）**：自 v0.1.2 以来的累计交付（侧栏与工作区导航改造 Q-231 ~ Q-234、图标体系统一第一步、顶栏与侧栏微调、侧栏滚动容器化、预览 / 编辑体验修复批次、译文缓存写失败修复）；[GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.3)、[发布日志](../../../.github/release-notes/v0.1.3.md)。
