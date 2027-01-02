@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "cpui"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -846,11 +846,11 @@ dependencies = [
 
 [[package]]
 name = "cpui-icons"
-version = "0.4.3"
+version = "0.5.0"
 
 [[package]]
 name = "cpui-render"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "fontconfig",
  "harfrust 0.16.2",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "cpui-test"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "cpui",
  "cpui-render",

@@ -7,7 +7,7 @@ exclude = ["third_party/cpui"]
 [workspace.package]
 version = "0.1.6"
 edition = "2024"
-# 跟随 cpui 0.4 的 MSRV（1.89）；逻辑层自 Aimio 迁入，实测在该线内编译。
+# 跟随 cpui 0.5 的 MSRV（1.89）；逻辑层自 Aimio 迁入，实测在该线内编译。
 rust-version = "1.89"
 publish = false        # 实验项目；LICENSE 现为"保留所有权利"占位
 
@@ -32,7 +32,7 @@ aimio-config = { path = "crates/aimio-config" }
 aimio-actions = { path = "crates/aimio-actions" }
 aimio-i18n = { path = "crates/aimio-i18n" }
 aimio-update = { path = "crates/aimio-update" }
-# UI 框架：cpui 0.4（CPU 渲染，immediate-mode）；上游 0.4.3 快照 + 1 组主题焦点环宽度补丁（ADR-0022），来源见 third_party/cpui/AIMIO-MD-SNAPSHOT.md（ADR-0007）。
+# UI 框架：cpui 0.5（CPU 渲染，immediate-mode）；上游 0.5.0 快照 + 两组本地补丁（焦点环宽度 ADR-0022、运行时换字体 Q-225-B），来源见 third_party/cpui/AIMIO-MD-SNAPSHOT.md（ADR-0007）。
 cpui = { path = "third_party/cpui/crates/cpui", features = ["jpeg", "webp"] }
 # 离屏渲染(仅 examples/shot.rs 与后续宫格快照管线;正式产物不链接,ADR-0002)。
 cpui-test = { path = "third_party/cpui/crates/cpui-test" }

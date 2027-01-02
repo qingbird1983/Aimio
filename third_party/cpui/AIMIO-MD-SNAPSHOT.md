@@ -1,16 +1,17 @@
 # Aimio-MD cpui 快照来源与本地补丁
 
 - 上游：https://github.com/DEEIX-AI/cpui
-- 基线与补丁：`v0.4.3`（tag 对象 `ae6d2bc025c683f51bcf5d7adc9455a03985db60`，指向 commit `1ae45c625a4f63c00e7c4814a406711393dda7bc`，2026-12-21 发布）
-- 快照日期：2026-12-21（Q-170 从 `v0.4.0` 升级）
+- 基线与补丁：`v0.5.0`（tag 对象 `ae35de1aeafeb444824f74a84d6d0cf4d6783a53`，指向 commit `9da2ac3e45f42eed85f79c1810d9879eb6d89a01`，2026-12-31 发布）
+- 快照日期：2027-01-02（Q-253 从 `v0.4.3` 升级）
 - 说明：按 ADR-0007 在本仓 `third_party/cpui/` 保存可构建快照（根 `Cargo.toml`、`README.md`、`LICENSE`、
   `NOTICE`、`TRADEMARKS.md`、`rustfmt.toml`、`CHANGELOG.md` 与 `crates/cpui`、`crates/cpui-icons`、
   `crates/cpui-render`、`crates/cpui-test`）；未复制 `.git`、`examples`、`docs`、`crates/cpui-desktop`、
-  `crates/cpui-notify`、`tools` 与 `crates/cpui/tests`。
+  `crates/cpui-documents`、`crates/cpui-notify`、`tools`、`scripts`、`assets`、`about.toml`、
+  `README.zh-CN.md`、`Cargo.lock` 与 `crates/cpui/tests`。
 
-## 本地补丁（相对上游 0.4.3）
+## 本地补丁（相对上游 0.5.0）
 
-**13 个源码文件改动，两组补丁：焦点环宽度可主题配置（Q-203 / ADR-0022）+ 运行时换字体（Q-225-B）**
+**12 个源码文件改动，两组补丁：焦点环宽度可主题配置（Q-203 / ADR-0022）+ 运行时换字体（Q-225-B）**
 
 ### A. 焦点环宽度可主题配置（Q-203 / ADR-0022）
 
@@ -37,8 +38,11 @@
 | `crates/cpui/src/context/settings.rs` | `Context::set_fonts` / `current_fonts` / `take_fonts_changed` |
 | `crates/cpui/src/ui.rs` | `Ui::set_fonts`（帧内请求，帧末应用，下一帧按新字体排版/绘制） |
 | `crates/cpui/src/app/runner.rs` | 任一窗口换字体后使其共享字体系统的全部窗口 `invalidate` 并重绘 |
-| `crates/cpui-test/src/harness.rs` | Harness 跟随已应用字体（离屏目标重建时用当前字体） |
 
+- 0.5.0 升级差异：`cpui-test/src/harness.rs` 补丁**取消**（0.5.0 的 `Harness` 已无 `fonts` 字段、
+  `Offscreen::resize` 不再重载字体；`Context::current_fonts()` 仍保留供 Aimio 测试使用）；
+  `context.rs` 3 处（0.5.0 新增 `ime_reset` 字段、`else if !self.custom_damage.is_empty()` 分支）与
+  `lib.rs` 1 处（`pub use cpui_render` 列表新增 `PixelRect`）需手工合入，其余文件随行偏移自动重放。
 - 上游候选：**高层运行时换字体入口（`Context`/`Ui::set_fonts`，帧末应用 + 多窗口重绘）与可配置
   `MAX_STACKS`**；上游合入后删除 B 组补丁。应用层用法见
   `crates/aimio-app/src/settings/fonts.rs`（选字体后 `ui.set_fonts(...)`）与
@@ -51,8 +55,13 @@
   常规/图标/工具条/胶囊按钮 → `ui/buttons.rs` + `ui/icons.rs`；`ui/menu.rs`/`style.rs`/`ui/popup.rs` →
   `ui/menu_system.rs` + `ui/menu_row.rs`；`rich.rs`/`ui/rich_text.rs` → `preview/inline_text/`（后续基座化）；
   `platform/windows/file_dialog.rs` → 应用层 `rfd`（ADR-0012）；`ui/sidebar.rs`/`ui/segmented.rs` 等价应用层组件。
-- 上游 0.4.3 新增仅 unix 目标的依赖 `zed-xim 0.4.0-zed` 与 `encoding_rs 0.8`（Windows 构建不编译，
-  `Cargo.lock` 记录 11 个 unix-only 传递包）；不涉及 Windows 产物。
+- 上游 0.5.0 仅新增 `serde` 可选依赖（`serde` feature，默认不开）；unix 目标依赖仍为 `zed-xim 0.4.0-zed` 与
+  `encoding_rs 0.8`（Windows 构建不编译，`Cargo.lock` 记录 unix-only 传递包）；`Cargo.lock` 仅 4 个 cpui crate
+  版本号 0.4.3→0.5.0，无新增/删除包。
+- 0.5.0 行为提示（对测试/视觉有影响）：无障碍元素矩形裁到滚动视口（`crates/aimio-app/src/richtext/tests.rs::editor_rect`
+  已改取 `last_origin` + 排版总高恢复内容几何；程序性滚动 `pending_anchor` 的几何隔一帧更新，见
+  `richtext::tests::phase22::scrolled_media_zoom_keeps_scroll` 的第二次 `settle`）；字重取整改为最近 10（Aimio
+  `code_weight = 350` 此前按 400 档渲染，现按 350 走）。
 
 ## 同步方式
 

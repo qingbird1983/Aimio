@@ -27,11 +27,11 @@
 
 ## cpui（Apache-2.0）
 
-- 来源：https://github.com/DEEIX-AI/cpui，`v0.4.3`（commit `1ae45c625a4f63c00e7c4814a406711393dda7bc`，2026-12-21）。
+- 来源：https://github.com/DEEIX-AI/cpui，`v0.5.0`（commit `9da2ac3e45f42eed85f79c1810d9879eb6d89a01`，2026-12-31）。
 - 许可：Apache License 2.0。完整 `LICENSE` / `NOTICE` / `TRADEMARKS.md` 见 `third_party/cpui/`。
 - 使用方式：`third_party/cpui/` 内固定快照（四个 crate：`cpui` / `cpui-icons` / `cpui-render` / `cpui-test`），
-  上游 0.4.3 原样、0 本地源码补丁；来源、快照形态与同步方式见
-  `third_party/cpui/AIMIO-MD-SNAPSHOT.md`（决策见 ADR-0007）。
+  上游 0.5.0 原样 + 2 组可复核的本地源码补丁（焦点环宽度 ADR-0022、运行时换字体 Q-225-B，共 12 文件）；
+  来源、快照形态、补丁表与同步方式见 `third_party/cpui/AIMIO-MD-SNAPSHOT.md`（决策见 ADR-0007）。
 
 ## resvg / usvg（Apache-2.0 OR MIT）
 
