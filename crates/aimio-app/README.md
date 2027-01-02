@@ -1,6 +1,6 @@
 # aimio-app
 
-UI 层：cpui 0.4(CPU 渲染、immediate-mode)上的窗口 / 侧栏 / 宫格 / 预览编辑 / 译文 / 设置 /
+UI 层：cpui 0.5(CPU 渲染、immediate-mode)上的窗口 / 侧栏 / 宫格 / 预览编辑 / 译文 / 设置 /
 菜单快捷键,以及 `aimio.exe` 的组装入口(`run()`)。cpui 接触面**全仓唯一**在本 crate。
 
 ## 用途

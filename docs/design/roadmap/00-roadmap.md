@@ -27,12 +27,15 @@
 
 **进行中**
 
-（无；下一轮任务按所有者指示）
+| 编号 | 任务（一句话目标） | 交付形态 | 自验方式 |
+|---|---|---|---|
+| — | （暂无） | — | — |
 
 **已完成 / 已验收 · 近期（2026-12-21 ~ 2027-01-01）**
 
 | 日期 | 范围 / 一句话结论 | 文档 |
 |---|---|---|
+| 2027-01-02 | Q-253 升级 cpui 快照 `v0.4.3` → `v0.5.0`（快照替换、本地补丁重放、lock 与文档同步、测试适配）；门禁全绿、自检图重拍目视正常，实机走查待所有者确认 | [调研 48](../research/48-cpui-0.5.0-upgrade-evaluation.md) / [快照说明](../../../third_party/cpui/AIMIO-MD-SNAPSHOT.md) |
 | 2027-01-02 | **v0.1.6 发布**（0.1.5→0.1.6；含 Phase-30 Markdown 笔记方言与 CJK 定界符、启动链路 WikiLink 扫描修复；完整见发布日志） | [GitHub Release](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.6) / [发布日志](../../../.github/release-notes/v0.1.6.md) |
 | 2027-01-01 | 启动链路修复：打开文档首帧不再递归扫描文档所在目录（WikiLink 回归）；所有者实机验收通过 | — |
 | 2027-01-01 | Phase-30 Markdown 笔记方言与 CJK 定界符（WikiLink、Obsidian 图片嵌入、行内标签、`[TOC]`、CJK A3 补齐）；所有者验收通过，随 v0.1.6 发布 | [方案](../plans/phase-30-markdown-dialects.md) / [设计稿 00](../specs/phase-30/00-markdown-dialects.md) / [阶段报告](../specs/phase-30/report.md) |
@@ -253,7 +256,7 @@
 
 | 风险 | 等级 | 对策 |
 |---|---|---|
-| cpui 0.x 迭代快、API 可能破坏（当前 path 快照 0.4.3、0 补丁） | 高 | 接触面收在 `aimio-app`；升级 = 替换快照 + 门禁；关键用法以官方文档/pitfalls 固化 |
+| cpui 0.x 迭代快、API 可能破坏（当前 path 快照 0.5.0、2 组本地补丁） | 高 | 接触面收在 `aimio-app`；升级 = 替换快照 + 门禁；关键用法以官方文档/pitfalls 固化 |
 | 所见即所得：富模型↔Markdown 往返保真 / 覆盖与编辑层复杂度 | 高 | ADR-0013 原字节保留 + 编辑块规范化序列化；W0 语料往返门先行；块级缓存/窗口化；不通过先报所有者 |
 | 自绘画布宽度依赖 `available_width` 首 pass 回退（窗口化高度回填振荡） | 中 | 折行/表格/代码宽度显式用 `content_width`；回归在 `workspace/panes_tests.rs` |
 | 长文档窗口化高度粗估（HTML/表格/图片） | 中 | 内容哈希缓存 + 后台线程 + `ui.waker()`；编辑/跳转锚定优化见 §3.2 |

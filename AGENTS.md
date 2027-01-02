@@ -8,7 +8,7 @@
 > (门禁 / 脚本 / 看板结构 / 疏导通道)——跟着流程走自然不偏。
 > **治理级别:T2(标准)· 模板版本:v2.1** —— 规范总览见 [standards/00](docs/design/standards/00-governance-index.md);
 > 下一级升级(T3 发布):由用户级治理套件(技能 `govern`)的 `upgrade` 命令驱动——铺 tier3 增量包后机械执行其 UPGRADE.md。
-> 项目定位一句话:Aimio——在 **cpui 0.4(CPU 渲染、immediate-mode)** 上的 Markdown 翻译阅读编辑器;
+> 项目定位一句话:Aimio——在 **cpui 0.5(CPU 渲染、immediate-mode)** 上的 Markdown 翻译阅读编辑器;
 > 功能基线 = 早期 Aimio v0.1.4 已实现功能,逻辑层自原工程迁入,UI 层为 cpui 重写。2026-12-27 起正名为 Aimio。
 
 ## 文档索引(按需进入)
