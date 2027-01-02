@@ -5,7 +5,7 @@
 ## 当前状态（对照 roadmap 看板）
 
 - 治理：T2 标准、模板版本 v2.1。版本 **0.1.6（已发布）**，仓库 `qingbird1983/Aimio`（public，base `main`）。
-- 分支：`main` 与 `origin/main` 同步（最新提交 `23798c1`）；`phase-30-markdown-dialects` 已合并入 `main`，本地已合并分支 `phase-29-unified-source-truth`、`q-244-gallery-thumb-pipeline`、`phase-30-markdown-dialects` 及临时发布/修复分支均已删除；当前无本地 feature 分支。
+- 分支：`main` 与 `origin/main` 同步（最新提交 `f53d7f5`；发布记录文档 `c7a53ea`、CI 触发优化 `f53d7f5`）；`phase-30-markdown-dialects` 已合并入 `main`，本地已合并分支 `phase-29-unified-source-truth`、`q-244-gallery-thumb-pipeline`、`phase-30-markdown-dialects` 及临时发布/修复分支均已删除；当前无本地 feature 分支。
 - CI：**触发机制已改（2027-01-02，所有者要求）**——`ci.yml` 不再随 push main / PR 自动跑，仅 `workflow_call`（由 `release.yml` 的 `check` job 在发布 tag 时调用，门禁通过才构建发布）与 `workflow_dispatch`（手动）。历史 main CI 绿（run `53263692131`，提交 `23798c1`；文档提交 `c7a53ea` 的 run `53267497209` 也已完成 success）；Release workflow 绿（run `53265001804`）。
 - 发布：[GitHub Release Aimio v0.1.6](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.6)（正式版，资产 `aimio-0.1.6-setup.exe` 8,884,430 B，digest `sha256:1c67e77717912052df66596a8ec24b680baffecc7172b0990ec08dd3ba86969e`）。
 - 安装版（最终提交 `23798c1` 本地重建）：`target\release\aimio.exe` 24,463,872 B（2027-01-02 15:29:43，版本 0.1.6，sha256 `d32b8e2637f43f401c23155b180dbd607367881674a7c67a74e43f41ab642fbb`）；`dist\aimio-0.1.6-setup.exe` 8,886,175 B（15:29:49，sha256 `89bc15905f6cde258d1083bad6d133fa259c32776d2cd95e6208d21001a2b456`）。
@@ -21,7 +21,7 @@
    - `23798c1` `fix(platform)`：清掉未使用的 `ERROR_NO_DATA` 常量（clippy `-D warnings` 硬门禁）。
 4. **CI 失败排查记录**：`6ca70ef`/21ab0a7/3f57377 上多次失败分别来自 gallery 缩略图等待超时（runner 并发/时序）、`aimio-platform` 管道测试、`layout.rs` fresh_start 时序、check-secrets 本机路径、clippy 死常量；修复后最终 `23798c1` CI 绿灯。
 5. **测试基线**：本地 `cargo test --workspace` 1614 passed / 0 failed；fmt、clippy `-D warnings`、check-size、check-secrets 通过；Release workflow 成功。
-6. **CI 触发优化（所有者反馈：改文档不必跑 CI，以后只在发布前跑）**：`ci.yml` 改 `workflow_call` + `workflow_dispatch`（去 push/PR 触发、加 `contents: read`）；`release.yml` 加 `check` job 复用 `ci.yml`，`release` `needs: check`；同步 AGENTS.md 发布段、standards/00 §3、CHANGELOG。
+6. **CI 触发优化（所有者反馈：改文档不必跑 CI，以后只在发布前跑）**：`ci.yml` 改 `workflow_call` + `workflow_dispatch`（去 push/PR 触发、加 `contents: read`）；`release.yml` 加 `check` job 复用 `ci.yml`，`release` `needs: check`；同步 AGENTS.md 发布段、standards/00 §3、CHANGELOG。推送 `f53d7f5` 后已验证不再产生新的 main CI run（最新仍为 `c7a53ea` 的 `53267497209`）。
 
 ## 下一步（按优先级）
 
