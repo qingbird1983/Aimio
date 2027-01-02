@@ -78,6 +78,8 @@ mod windows {
     const ERROR_ALREADY_EXISTS: u32 = 183;
     const ERROR_IO_PENDING: u32 = 997;
     const ERROR_PIPE_CONNECTED: u32 = 535;
+    /// 客户端在 ConnectNamedPipe 调用前已连上并关闭（探测连接竞态）：不得等待事件。
+    const ERROR_NO_DATA: u32 = 232;
     const PIPE_ACCESS_INBOUND: u32 = 0x1;
     const PIPE_TYPE_BYTE: u32 = 0;
     const PIPE_READMODE_BYTE: u32 = 0;
@@ -91,7 +93,7 @@ mod windows {
     const WAIT_OBJECT_0: u32 = 0;
     const PIPE_BUFFER: usize = 4096;
     const MAX_MESSAGE: usize = 128 * 1024;
-    const SEND_ATTEMPTS: u32 = 80;
+    const SEND_ATTEMPTS: u32 = 20;
     const SEND_RETRY: Duration = Duration::from_millis(25);
     /// 管道名兜底形态(取不到会话 id 时使用)。
     const IPC_PIPE: &str = r"\\.\pipe\Aimio-single-instance";
@@ -414,19 +416,20 @@ mod windows {
                 }
                 return;
             }
-            // 等客户端连接；客户端抢先连接时返回 ERROR_PIPE_CONNECTED，I/O 已完成。
+            // 等客户端连接：抢先连接返回 ERROR_PIPE_CONNECTED；客户端已连上又立即关闭时
+            // 返回 ERROR_NO_DATA（或其它非 pending 错误）——此时没有在途 I/O，绝不能等
+            // 事件直到 connect_timeout，否则空探测连接会让监听线程停顿 10 秒（CI flaky 根因）。
             let mut overlapped = Overlapped::zeroed_with(event);
             let pending =
                 unsafe { ConnectNamedPipe(handle, (&mut overlapped as *mut Overlapped).cast()) };
-            let connected = if pending == 0 {
-                let error = unsafe { GetLastError() };
-                if error == ERROR_PIPE_CONNECTED {
-                    Some(0)
-                } else {
-                    wait_io(handle, &mut overlapped, connect_timeout_ms)
-                }
-            } else {
+            let connected = if pending != 0 {
                 Some(0)
+            } else {
+                match unsafe { GetLastError() } {
+                    ERROR_PIPE_CONNECTED => Some(0),
+                    ERROR_IO_PENDING => wait_io(handle, &mut overlapped, connect_timeout_ms),
+                    _ => None,
+                }
             };
             if connected.is_none() {
                 // SAFETY: 放弃本客户端（超时/失败），断开并重开管道继续监听。
