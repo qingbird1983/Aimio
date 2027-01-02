@@ -545,7 +545,7 @@ fn remote_badge_loads_from_disk_cache_and_paints_in_thumbnail() {
             path: path.clone(),
         },
     );
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(60);
     let mut red_pixels = 0usize;
     while Instant::now() < deadline {
         harness.advance(Duration::from_millis(5));

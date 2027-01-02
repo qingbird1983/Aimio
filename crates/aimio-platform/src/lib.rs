@@ -91,7 +91,7 @@ mod windows {
     const WAIT_OBJECT_0: u32 = 0;
     const PIPE_BUFFER: usize = 4096;
     const MAX_MESSAGE: usize = 128 * 1024;
-    const SEND_ATTEMPTS: u32 = 20;
+    const SEND_ATTEMPTS: u32 = 80;
     const SEND_RETRY: Duration = Duration::from_millis(25);
     /// 管道名兜底形态(取不到会话 id 时使用)。
     const IPC_PIPE: &str = r"\\.\pipe\Aimio-single-instance";

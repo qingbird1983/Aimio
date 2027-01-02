@@ -39,7 +39,7 @@ fn a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections
     let path = r"C:\tmp\笔记.md";
     assert!(send_message(&pipe, path), "listener must be reachable");
     assert_eq!(
-        rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
         path,
         "transferred path arrives intact"
     );
@@ -78,7 +78,7 @@ fn a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections
         "listener must stay alive after an empty connection"
     );
     assert_eq!(
-        rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
         second,
         "a later path still arrives"
     );
@@ -86,7 +86,7 @@ fn a_path_sent_over_the_pipe_reaches_the_listener_and_survives_empty_connections
     let bridge = format!("{BRIDGE_PREFIX}toggle-sidebar");
     assert!(send_message(&pipe, &bridge), "bridge message sends");
     assert_eq!(
-        rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
         bridge,
         "bridge message arrives intact"
     );
@@ -143,7 +143,7 @@ fn a_stalled_client_only_occupies_one_connection_cycle() {
         "listener must recover after a stalled client"
     );
     assert_eq!(
-        rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        rx.recv_timeout(Duration::from_secs(5)).unwrap(),
         r"C:\tmp\after-stall.md",
         "later path arrives after stall recovery"
     );

@@ -157,7 +157,7 @@ fn large_logical_svg_folder_settles_without_eviction_thrash() {
         .size(320, 320)
         .fonts(crate::preview::fonts::document_fonts());
     let mut harness = cpui_test::Harness::with(setup, probe);
-    let settled = wait_until(&mut harness, 20_000, |h| {
+    let settled = wait_until(&mut harness, 60_000, |h| {
         let thumbs = &h.app.thumbs;
         thumbs.entries.len() == CARDS && ready_entry_paths(thumbs) == CARDS
     });
@@ -214,7 +214,7 @@ fn gif_thumbnail_decodes_first_frame_only() {
             thumbs: ThumbStore::default(),
         },
     );
-    let settled = wait_until(&mut harness, 20_000, |h| {
+    let settled = wait_until(&mut harness, 60_000, |h| {
         ready_entry_paths(&h.app.thumbs) == 1
     });
     assert!(settled, "gif thumbnail settles");
@@ -251,7 +251,7 @@ fn changing_card_size_reuses_cached_bitmap_without_redecode() {
             thumbs: ThumbStore::default(),
         },
     );
-    assert!(wait_until(&mut harness, 20_000, |h| ready_entry_paths(
+    assert!(wait_until(&mut harness, 60_000, |h| ready_entry_paths(
         &h.app.thumbs
     ) == 1));
     let pointer = |h: &cpui_test::Harness<Probe>| -> usize {

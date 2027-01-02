@@ -32,6 +32,9 @@ jobs:
         run: cargo check --workspace --all-targets --locked
       - name: test
         # 默认并行：转场快照槽已线程本地化、后台等待判据与剪贴板串行已收口（Q-223）。
+        # CI runner 4 核：限制并发到 2，避免时序敏感的后台缩略图/扫描等待测试被饿死（2027-01-02）。
+        env:
+          RUST_TEST_THREADS: 2
         run: cargo test --workspace --locked --no-fail-fast
       - name: check-size（体量哨兵）
         shell: bash
