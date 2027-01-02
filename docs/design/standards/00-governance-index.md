@@ -35,7 +35,7 @@
 
 - `scripts/check-size`：体量预算 + 豁免复查到期（收尾必跑，standards/04）。
 - `scripts/check-secrets`：密钥 / 个人路径扫描（收尾必跑，standards/03）。
-- CI 门禁（ci.yml）：格式化 / lint / 测试 / 体量（T2 起全门禁）。
+- CI 门禁（ci.yml）：格式化 / lint / 测试 / 体量（T2 起全门禁）；仅发布前由 Release workflow 调用（`workflow_call`）或手动触发，不随 push/PR 自动跑（2027-01-02 起）。
 
 ## 4. 修订与复查
 

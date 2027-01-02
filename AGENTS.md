@@ -114,8 +114,9 @@
   工具权限 ≠ 授权。**安装版**：功能、优化或修复经所有者验收合格后**主动构建安装版**（`cargo build --release
   -p aimio --locked` → `ISCC.exe installer\aimio.iss` → `dist\aimio-{版本}-setup.exe`），不必询问；
   无特别要求**默认不升级版本号**（沿用当前 Cargo / exe 版本），升级版本号须所有者明确通知。
-  **发布**：push tag `v*` 触发 `.github/workflows/release.yml`，自动构建 `aimio-{版本}-setup.exe`
-  并发布 GitHub Release（测试版标 prerelease）。
+  **发布**：push tag `v*` 触发 `.github/workflows/release.yml`，先调用 `ci.yml` 跑完整 CI 门禁，
+  通过后自动构建 `aimio-{版本}-setup.exe` 并发布 GitHub Release（测试版标 prerelease）；
+  日常 push/PR 不自动跑 CI（需要时手动 `workflow_dispatch`，2027-01-02 所有者要求）。
 
 > 每条规则都挂执行器(机制 / 流程位置 / 疏导通道 / 显式纪律类);"为什么"在对应规范篇。
 > README 不逐轮改:仅重大变更(定位/架构/重要能力增删)或明显失真时修订——日常迭代只进 CHANGELOG 与 roadmap

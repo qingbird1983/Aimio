@@ -1,15 +1,17 @@
 # CI —— 全门禁流水线（tier2 全文版）
 # 门禁组合固定五连：格式化检查 / lint（-D warnings）/ 测试 / check-size（体量哨兵） / check-secrets（安全扫描）。
 # 平台：Windows（应用仅 Windows 发布；FFI / winresource / Inno 安装链路均在 Windows 上验证）。
-# 公开仓库：push main 与 pull_request 触发。
+# 触发：仅发布前由 Release workflow 调用（workflow_call）或手动触发（workflow_dispatch）；
+# 不随 push main / PR 自动跑（2027-01-02 所有者要求：Rust 构建慢，日常改文档/代码不烧 CI 用时）。
 
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   check:

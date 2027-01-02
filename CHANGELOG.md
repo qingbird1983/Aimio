@@ -7,6 +7,7 @@
 
 ### Added
 
+- **CI 触发优化（2027-01-02）**：`ci.yml` 去掉 `push main` / `pull_request` 自动触发，改为仅 `workflow_call`（供 Release 调用）与 `workflow_dispatch`（手动）；`release.yml` 新增 `check` job 调用 `ci.yml` 完整门禁，`release` job `needs: check`——发布 tag 时先验证待发布版本，门禁通过才构建安装包并发布。日常改代码/文档 push 不再消耗 GitHub CI 用时。
 - **v0.1.6 发布（2027-01-02）**：合并 `phase-30-markdown-dialects` 到 `main`（Phase-30 Markdown 笔记方言与 CJK 定界符 + 启动链路 WikiLink 同步扫描修复 + CI 测试稳定性与命名管道监听修复；完整分节见发布日志 [.github/release-notes/v0.1.6.md](.github/release-notes/v0.1.6.md)）。版本 0.1.5→0.1.6（`Cargo.toml` / `Cargo.lock`）；main CI 绿（run `53263692131`）；[GitHub Release Aimio v0.1.6](https://github.com/qingbird1983/Aimio/releases/tag/v0.1.6) 已发布（Release workflow run `53265001804` 成功，资产 `aimio-0.1.6-setup.exe` 8,884,430 B，digest `sha256:1c67e77717912052df66596a8ec24b680baffecc7172b0990ec08dd3ba86969e`）；本地最终构建 `target\release\aimio.exe` 24,463,872 B（2027-01-02 15:29:43，sha256 `d32b8e2637f43f401c23155b180dbd607367881674a7c67a74e43f41ab642fbb`，版本 0.1.6）→ `dist\aimio-0.1.6-setup.exe` 8,886,175 B（15:29:49，sha256 `89bc15905f6cde258d1083bad6d133fa259c32776d2cd95e6208d21001a2b456`）。
 - **Phase-30 M6 总验收与安装版（2027-01-01）**：
   - 阶段报告 `docs/design/specs/phase-30/report.md`：A1~A9 自动验证通过、A10 所有者实机走查（2027-01-01）通过；架构接缝、体量核对、规范复查已记录；UI 走查阅读/编辑 L2 通过。

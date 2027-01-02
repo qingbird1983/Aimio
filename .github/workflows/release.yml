@@ -1,4 +1,4 @@
-# Release —— push tag `v*` 时构建 Windows 安装包并发布 GitHub Release。
+# Release —— push tag `v*` 时先跑完整 CI 门禁（复用 ci.yml），通过后构建 Windows 安装包并发布 GitHub Release。
 # 资产命名 `aimio-{version}-setup.exe` 与 aimio-update 的定位约定一致（含 sha256 digest 校验）。
 
 name: Release
@@ -11,7 +11,11 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
