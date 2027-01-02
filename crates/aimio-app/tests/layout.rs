@@ -987,7 +987,13 @@ fn translation_table_uses_the_reading_column() {
         aimio_app::offscreen("document+translation", Some(path), None, false),
     );
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
-    while harness.find(Role::Label, "甲").is_none() {
+    // 译文视图首帧可能先出部分内容（0.5 帧节奏变化后容易撞上中间帧）；
+    // 等到五列表头全部落位且都有正宽再断言几何。
+    while !["甲", "乙", "丙", "丁", "戊"].into_iter().all(|header| {
+        harness
+            .find(Role::Label, header)
+            .is_some_and(|element| element.rect().w > 0.)
+    }) {
         assert!(
             std::time::Instant::now() < deadline,
             "译文表格未在 5 秒内落地"
@@ -995,6 +1001,7 @@ fn translation_table_uses_the_reading_column() {
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+    harness.settle();
     for header in ["甲", "乙", "丙", "丁", "戊"] {
         let rect = harness.get(Role::Label, header).rect();
         assert!(rect.w > 0., "{header} 单元格宽度为 0");
@@ -1093,21 +1100,17 @@ fn long_outline_reveals_the_active_item() {
         harness.settle();
     }
     // 目录已按当前正文位置滚过：首项被推出面板视口，说明目录跟随生效。
+    // cpui 0.5 起滚动视口外的无障碍矩形裁到视口边缘（高 0），以「标题 0 不再可见」判断。
+    let first_visible = |harness: &Harness<aimio_app::Offscreen>| {
+        harness.all(Role::Label).into_iter().any(|element| {
+            element.name() == Some("标题 0") && element.rect().x < 420. && element.rect().h > 0.0
+        })
+    };
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(common::WAIT_MS);
-    loop {
-        let entry = harness
-            .all(Role::Label)
-            .into_iter()
-            .filter(|element| element.rect().x < 420.)
-            .find(|element| element.name() == Some("标题 0"))
-            .expect("first outline entry");
-        if entry.rect().y < 40. {
-            break;
-        }
+    while first_visible(&harness) {
         assert!(
             std::time::Instant::now() < deadline,
-            "outline panel should scroll away from its first item: {:?}",
-            entry.rect()
+            "outline panel should scroll away from its first item"
         );
         harness.frame();
         std::thread::sleep(std::time::Duration::from_millis(2));
@@ -1144,45 +1147,55 @@ fn long_outline_follows_the_active_item_smoothly() {
     harness.settle();
     harness.click_at((310., 74.));
     harness.settle();
-    let panel_first_y = |harness: &Harness<_>| {
+    // cpui 0.5 起滚动视口外的无障碍矩形裁到视口边缘（高 0、位置被钳到视口边），不能再按
+    // 「首项的 y」观察滚动；改看面板内可见标题条目（高 > 0）的编号推进。
+    let visible_tail = |harness: &Harness<_>| -> Option<usize> {
         harness
             .all(Role::Label)
             .into_iter()
-            .find(|element| element.name() == Some("标题 0") && element.rect().x < 420.)
-            .map(|element| element.rect().y)
+            .filter(|element| element.rect().x < 420. && element.rect().h > 0.0)
+            .filter_map(|element| element.name()?.strip_prefix("标题 ")?.parse::<usize>().ok())
+            .max()
     };
-    let first = panel_first_y(&harness).expect("first outline entry");
+    let first = visible_tail(&harness).expect("first visible outline entry");
     harness.scroll_at((700., 400.), 0., 20_000.);
-    let mut positions = vec![first];
+    let mut steps = vec![first];
+    let mut first_item_visible = true;
     for _ in 0..180 {
         harness.advance(std::time::Duration::from_millis(16));
-        if let Some(y) = panel_first_y(&harness)
-            && positions.last().is_none_or(|last| (last - y).abs() > 0.01)
+        if !harness.all(Role::Label).into_iter().any(|element| {
+            element.name() == Some("标题 0") && element.rect().x < 420. && element.rect().h > 0.0
+        }) {
+            first_item_visible = false;
+        }
+        if let Some(tail) = visible_tail(&harness)
+            && *steps.last().unwrap() != tail
         {
-            positions.push(y);
+            steps.push(tail);
         }
     }
-    let last = *positions.last().unwrap();
+    let last = *steps.last().unwrap();
     assert!(
-        positions.len() > 3,
-        "outline should travel through intermediate positions, not jump: {positions:?}"
+        !first_item_visible,
+        "first item should leave the panel: {steps:?}"
     );
     assert!(
-        positions.windows(2).all(|pair| pair[1] <= pair[0] + 0.5),
-        "outline should move monotonically upward: {positions:?}"
+        steps.len() > 3,
+        "outline should travel through intermediate positions, not jump: {steps:?}"
     );
     assert!(
-        last < 40.,
-        "first item should leave the panel: {positions:?}"
+        steps.windows(2).all(|pair| pair[1] >= pair[0]),
+        "outline should move monotonically toward later entries: {steps:?}"
     );
-    let total = first - last;
-    let max_step = positions
+    let total = last - first;
+    let max_step = steps
         .windows(2)
-        .map(|pair| pair[0] - pair[1])
-        .fold(0f32, f32::max);
+        .map(|pair| pair[1] - pair[0])
+        .max()
+        .unwrap_or(0);
     assert!(
-        max_step < total * 0.9,
-        "one frame should not cover the whole trip: total {total}, max step {max_step}, {positions:?}"
+        max_step < total * 9 / 10,
+        "one frame should not cover the whole trip: total {total}, max step {max_step}, {steps:?}"
     );
     let _ = fs::remove_dir_all(&root);
 }

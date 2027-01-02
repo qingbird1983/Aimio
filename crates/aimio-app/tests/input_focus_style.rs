@@ -203,7 +203,26 @@ fn native_switch_keyboard_focus_uses_blue_hairline() {
     let switch = tab_to(&mut harness, |el| {
         el.node.role() == Role::Switch && el.name() == Some("显示 Markdown 标记")
     });
-    assert_hairline_ring(&harness, width, switch.rect());
+    // cpui 0.5 起无标签开关的命中矩形是 track 向外扩 8 的居中目标（焦点环仍围 track 画，
+    // 落在扩展矩形内部）；按 track 左右边缘处的发丝线验证 1px accent 环。
+    let rect = switch.rect();
+    let cy = rect.y + rect.h / 2.0;
+    let ring_x = (0..rect.w as i32)
+        .map(|dx| rect.x + dx as f32)
+        .find(|&x| is_blue(common::rgb_at(&harness, width, x, cy)))
+        .expect("switch focus ring inside its target");
+    let ring = common::rgb_at(&harness, width, ring_x, cy);
+    assert!(
+        is_blue(ring),
+        "keyboard focus shows the accent hairline: rgb={ring:?} at x={ring_x}"
+    );
+    for dx in [-2.0, -1.0] {
+        let rgb = common::rgb_at(&harness, width, ring_x + dx, cy);
+        assert!(
+            !is_blue(rgb),
+            "switch focus ring is a 1px hairline, blue found at dx={dx}: rgb={rgb:?}"
+        );
+    }
     drop(harness);
     let _ = std::fs::remove_dir_all(&fixture.root);
 }

@@ -199,16 +199,17 @@ fn typing_keeps_the_caret_inside_the_viewport() {
         (1300, 600),
     );
     focus_editor(&mut harness);
-    let before = harness.only(Role::MultilineTextInput).rect();
-    // 连续回车把光标推到视口底之外；滚动跟随后画布整体上移。
+    let before = harness.app.source_scroll_offset();
+    // 连续回车把光标推到视口底之外；滚动跟随使偏移下移。
+    // cpui 0.5 起无障碍矩形裁到滚动视口，画布 rect 不再随滚动上移，故改以滚动偏移断言。
     for _ in 0..60 {
         harness.key(Key::Enter);
     }
     harness.settle();
-    let after = harness.only(Role::MultilineTextInput).rect();
+    let after = harness.app.source_scroll_offset();
     assert!(
-        after.y < before.y - 10.0,
-        "typing past the viewport must scroll the editor: before={before:?} after={after:?}"
+        after > before + 10.0,
+        "typing past the viewport must scroll the editor: before={before} after={after}"
     );
 }
 

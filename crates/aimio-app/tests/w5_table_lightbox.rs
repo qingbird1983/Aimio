@@ -278,24 +278,25 @@ fn lightbox_opens_zooms_pans_and_closes() {
     harness.scroll_at((ww / 2.0, wh / 2.0), 0.0, -1400.0);
     harness.settle();
     assert_eq!(zoom_percent(&harness), Some(800), "wheel zooms up to 8x");
-    let zoomed = overlay_image(&harness, "大图");
-    assert!(
-        (zoomed.w - 2560.0).abs() < 4.0 && (zoomed.h - 1920.0).abs() < 4.0,
-        "8x image size: {zoomed:?}"
-    );
+    // cpui 0.5 起无障碍矩形裁到视口：放大后的图片 a11y rect 只反映可见区域（800x600），
+    // 实际显示尺寸（320x240 → 2560x1920）改由 lightbox 视图状态断言。
+    let (scale, _) = harness.app.lightbox_view().expect("lightbox open");
+    assert!((scale - 8.0).abs() < 0.01, "8x image scale: {scale}");
 
     // 放大后拖动平移：按住图片中心拖动 (+48, +36) 在收界内（max pan = 880, 660）。
     let cx = ww / 2.0;
     let cy = wh / 2.0;
+    let (_, before_pan) = harness.app.lightbox_view().expect("lightbox open");
     harness.press_at((cx, cy));
     harness.move_to((cx + 48.0, cy + 36.0));
     harness.frame();
     harness.release_at((cx + 48.0, cy + 36.0));
     harness.settle();
-    let moved = overlay_image(&harness, "大图");
+    let (_, after_pan) = harness.app.lightbox_view().expect("lightbox open");
     assert!(
-        (moved.x - zoomed.x - 48.0).abs() < 6.0 && (moved.y - zoomed.y - 36.0).abs() < 6.0,
-        "drag pans zoomed image: before {zoomed:?} after {moved:?}"
+        (after_pan.0 - before_pan.0 - 48.0).abs() < 6.0
+            && (after_pan.1 - before_pan.1 - 36.0).abs() < 6.0,
+        "drag pans zoomed image: before {before_pan:?} after {after_pan:?}"
     );
 
     // Esc 关闭。

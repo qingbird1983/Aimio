@@ -467,6 +467,8 @@ fn scrolled_media_zoom_keeps_scroll() {
         .id;
     harness.app.viewport.pending_anchor = Some((diagram, 0.0));
     harness.settle();
+    // cpui 0.5：程序性滚动请求在下一帧布局后生效，画布几何（last_origin）再隔一帧更新。
+    harness.settle();
     let before = harness.app.viewport.offset;
     assert!(before > 300.0, "scrolled down: {before}");
     let media = media_points(&harness);

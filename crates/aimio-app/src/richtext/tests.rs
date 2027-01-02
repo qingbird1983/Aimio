@@ -52,10 +52,22 @@ pub(super) fn unlock(harness: &mut Harness<App>) {
 
 pub(super) fn editor_rect(harness: &Harness<App>) -> cpui::Rect {
     let label = tr("richtext-editor-label");
-    harness
+    let rect = harness
         .find(Role::MultilineTextInput, label)
         .expect("rich editor canvas")
-        .rect()
+        .rect();
+    // cpui 0.5 起无障碍矩形裁到滚动视口（视口高、不随滚动平移）；编辑画布的内容几何
+    // 仍取自 canvas 原点与排版总高（与 0.4 语义一致），供滚动后的点击/断言点换算。
+    if let Some((x, y)) = harness.app.rich_editor.last_origin {
+        let h = harness
+            .app
+            .rich_editor
+            .laid
+            .as_ref()
+            .map_or(rect.h, |laid| laid.total_height.max(1.0));
+        return cpui::Rect { x, y, w: rect.w, h };
+    }
+    rect
 }
 
 /// 展开包含指定源码文本的媒体块源码卡（Phase-22 默认折叠）。

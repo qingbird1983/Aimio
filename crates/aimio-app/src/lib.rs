@@ -285,6 +285,20 @@ impl Offscreen {
         self.0.viewport.offset()
     }
 
+    /// 测试钩子：源码/文本编辑器当前滚动偏移（Q-253 cpui 0.5 起无障碍矩形裁到滚动
+    /// 视口，画布 rect 不再随滚动上移，改以滚动偏移断言跟随）。
+    #[doc(hidden)]
+    pub fn source_scroll_offset(&self) -> f32 {
+        self.0.source_scroll_offset
+    }
+
+    /// 测试钩子：图片 lightbox 当前视图 `(绝对比例, 平移)`，未打开时 `None`
+    /// （Q-253 cpui 0.5 起无障碍矩形裁到视口，放大后的图片 rect 只反映视口可见区域）。
+    #[doc(hidden)]
+    pub fn lightbox_view(&self) -> Option<(f32, (f32, f32))> {
+        self.0.lightbox.view()
+    }
+
     /// 测试钩子：当前 toast 消息文案（Q-245）。
     #[doc(hidden)]
     pub fn message(&self) -> Option<&str> {

@@ -224,6 +224,13 @@ impl Lightbox {
         self.load.is_some()
     }
 
+    /// 当前视图状态 `(绝对比例, 平移)`，未打开时 `None`（测试断言用；cpui 0.5 起无障碍
+    /// 矩形裁到视口，放大后图片 rect 不再反映完整尺寸与平移量）。
+    pub(crate) fn view(&self) -> Option<(f32, (f32, f32))> {
+        let item = self.open.as_ref()?;
+        self.is_open().then_some((item.scale, item.pan))
+    }
+
     /// 带文档图集打开图片：当前项按 url+alt 定位；图集里找不到时追加为末项（不丢翻页）。
     pub(crate) fn open_image_gallery(
         &mut self,
